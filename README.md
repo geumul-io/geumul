@@ -46,6 +46,10 @@ npm run dev          # the web app with hot reload (API calls need `geumul app` 
 Node 22.22 or newer. The CLI is TypeScript that Node runs as it is, so it has
 no build step; only the web app is built.
 
+## Licence
+
+Apache-2.0. See [LICENSE](LICENSE).
+
 ## Credits
 
 The web app's shell and themes come from
