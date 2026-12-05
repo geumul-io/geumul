@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>geumul</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script>
+      // Paint the saved theme before anything draws, so a light theme doesn't
+      // flash dark. "custom" and "system" are settled by the app once it loads.
+      try {
+        var t = localStorage.getItem("geumul:theme");
+        var light = window.matchMedia && matchMedia("(prefers-color-scheme: light)").matches;
+        var id = t || "system";
+        var cls = id === "system" || id === "custom" ? (light ? "light" : "dark") : id === "light" || id === "dark" ? id : "theme-" + id;
+        document.documentElement.className = cls;
+      } catch (e) {}
+    </script>
+  </head>
+  <body class="min-h-screen bg-bg text-text antialiased">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

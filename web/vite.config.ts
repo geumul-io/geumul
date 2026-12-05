@@ -1,0 +1,36 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+
+// The web app lives in web/ and builds into dist/web, which `geumul app` serves.
+const GEUMUL = "http://127.0.0.1:5180";
+
+export default defineConfig({
+  root: here,
+  plugins: [react(), tailwindcss()],
+  resolve: { alias: { "@": path.join(here, "src") } },
+  build: {
+    outDir: path.join(here, "..", "dist", "web"),
+    emptyOutDir: true,
+    // Served from this machine, not over a network, so a 500 kB chunk costs
+    // little. three.js is split into the studio chunk.
+    chunkSizeWarningLimit: 800,
+  },
+  server: {
+    host: "127.0.0.1",
+    // The API and the live socket are geumul's server's (`geumul app`). It
+    // takes requests only from its own origin, so the proxy presents that one.
+    proxy: {
+      "/api": {
+        target: GEUMUL,
+        ws: true,
+        changeOrigin: true,
+        headers: { origin: GEUMUL },
+      },
+    },
+  },
+});

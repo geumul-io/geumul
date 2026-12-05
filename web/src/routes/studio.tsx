@@ -1,0 +1,279 @@
+// The studio: one scene, in Edit, Pick or Review. It takes the whole
+// workspace and nests its own panels in it, as Mycelium's room page nests its
+// main and inspector panels:
+//
+//   outliner | centre (viewport over log) | properties
+//
+// Each side panel and the log is shown or hidden from its dock toggle in the
+// status bar. Under 900 px of workspace the outliner and properties become
+// sheets, so the viewport keeps its width. No scene loads yet: every panel
+// shows its empty state, and the viewport shows the floor grid.
+
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useParams } from "react-router";
+import { ListTree, ScrollText, SlidersHorizontal } from "lucide-react";
+import { useDefaultLayout } from "react-resizable-panels";
+import { DockToggle } from "@/components/app-shell";
+import { useDocumentTitle } from "@/components/brand";
+import { EmptyNote } from "@/components/empty-state";
+import { RailSheet } from "@/components/rail-sheet";
+import { ShellSlot } from "@/components/shell-slots";
+import { Crumb } from "@/components/title-bar";
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
+import {
+  CENTRE_PANEL,
+  LOG_PANEL,
+  OUTLINER_PANEL,
+  PANEL_CENTRE,
+  PANEL_LOG,
+  PANEL_OUTLINER,
+  PANEL_PROPERTIES,
+  PANEL_VIEWPORT,
+  PROPERTIES_PANEL,
+  STUDIO_CENTRE_GROUP_ID,
+  STUDIO_GROUP_ID,
+  STUDIO_SHEET_WIDTH,
+  VIEWPORT_PANEL,
+  layoutStorage,
+} from "@/lib/panel-layout";
+import { useStoredState } from "@/lib/stored-state";
+import { NotFoundPage } from "@/routes/not-found";
+import { ModeSwitch } from "@/studio/mode-switch";
+import { modeFromSegment, type Mode } from "@/studio/modes";
+import { Viewport } from "@/studio/viewport";
+
+const STUDIO_PANEL_IDS = [PANEL_OUTLINER, PANEL_CENTRE, PANEL_PROPERTIES];
+const CENTRE_PANEL_IDS = [PANEL_VIEWPORT, PANEL_LOG];
+
+interface Docks {
+  outliner: boolean;
+  properties: boolean;
+  log: boolean;
+}
+
+export function StudioPage() {
+  const { project = "", scene = "", mode: segment } = useParams();
+  const mode = modeFromSegment(segment);
+  if (!mode) return <NotFoundPage />;
+  return <Studio project={project} scene={scene} mode={mode} />;
+}
+
+function Studio({ project, scene, mode }: { project: string; scene: string; mode: Mode }) {
+  const [docks, setDocks] = useStoredState<Docks>("geumul:studio-docks", { outliner: true, properties: true, log: true });
+  const toggle = (dock: keyof Docks) => setDocks((d) => ({ ...d, [dock]: !d[dock] }));
+  useDocumentTitle(scene);
+
+  // The studio measures its own width, not the window's: the rail beside it
+  // can take a lot of the window.
+  const box = useRef<HTMLDivElement>(null);
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => setNarrow(entry.contentRect.width < STUDIO_SHEET_WIDTH));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const outliner = <Outliner />;
+  const properties = <Properties />;
+
+  return (
+    <>
+      <ShellSlot name="crumb">
+        <Crumb>
+          <span className="truncate text-muted-foreground">{project}</span>
+          <span aria-hidden className="text-faint">
+            ›
+          </span>
+          <span className="truncate font-medium">{scene}</span>
+        </Crumb>
+      </ShellSlot>
+      <ShellSlot name="headerRight">
+        <ModeSwitch project={project} scene={scene} mode={mode} />
+      </ShellSlot>
+      <ShellSlot name="statusLeft">
+        <span>renderer —</span>
+        <span>Blender —</span>
+      </ShellSlot>
+      <ShellSlot name="statusRight">
+        <span>checks —</span>
+        <span aria-hidden className="h-3 w-px bg-border" />
+        <span className="flex items-center gap-0.5">
+          <DockToggle label={docks.outliner ? "Hide the outliner" : "Show the outliner"} active={docks.outliner} onClick={() => toggle("outliner")}>
+            <ListTree className="size-3.5" />
+          </DockToggle>
+          <DockToggle label={docks.properties ? "Hide properties" : "Show properties"} active={docks.properties} onClick={() => toggle("properties")}>
+            <SlidersHorizontal className="size-3.5" />
+          </DockToggle>
+          <DockToggle label={docks.log ? "Hide the log" : "Show the log"} active={docks.log} onClick={() => toggle("log")}>
+            <ScrollText className="size-3.5" />
+          </DockToggle>
+        </span>
+      </ShellSlot>
+
+      <div ref={box} className="flex min-h-0 flex-1" data-studio-mode={mode}>
+        {narrow ? (
+          <>
+            <Centre mode={mode} log={docks.log} />
+            <RailSheet open={docks.outliner} onClose={() => toggle("outliner")} side="left" label="Outliner">
+              {outliner}
+            </RailSheet>
+            <RailSheet open={docks.properties} onClose={() => toggle("properties")} side="right" label="Properties">
+              {properties}
+            </RailSheet>
+          </>
+        ) : (
+          <WideLayout docks={docks} outliner={outliner} properties={properties} centre={<Centre mode={mode} log={docks.log} />} />
+        )}
+      </div>
+    </>
+  );
+}
+
+function WideLayout({ docks, outliner, properties, centre }: { docks: Docks; outliner: ReactNode; properties: ReactNode; centre: ReactNode }) {
+  const all = docks.outliner && docks.properties;
+  const { defaultLayout, onLayoutChange, onLayoutChanged } = useDefaultLayout({
+    id: STUDIO_GROUP_ID,
+    storage: layoutStorage,
+    panelIds: STUDIO_PANEL_IDS,
+  });
+  return (
+    <ResizablePanelGroup
+      className="min-h-0 flex-1"
+      defaultLayout={defaultLayout}
+      // Saved only while every panel is here, as the shell does: a layout
+      // without a panel would lose that panel's remembered width.
+      onLayoutChange={all ? onLayoutChange : undefined}
+      onLayoutChanged={all ? onLayoutChanged : undefined}
+    >
+      {docks.outliner && (
+        <>
+          <ResizablePanel
+            id={PANEL_OUTLINER}
+            defaultSize={OUTLINER_PANEL.default}
+            minSize={OUTLINER_PANEL.min}
+            maxSize={OUTLINER_PANEL.max}
+            groupResizeBehavior="preserve-pixel-size"
+            className="flex flex-col"
+          >
+            {outliner}
+          </ResizablePanel>
+          <ResizableHandle withHandle />
+        </>
+      )}
+      <ResizablePanel id={PANEL_CENTRE} minSize={CENTRE_PANEL.min} className="flex min-w-0 flex-col">
+        {centre}
+      </ResizablePanel>
+      {docks.properties && (
+        <>
+          <ResizableHandle withHandle />
+          <ResizablePanel
+            id={PANEL_PROPERTIES}
+            defaultSize={PROPERTIES_PANEL.default}
+            minSize={PROPERTIES_PANEL.min}
+            maxSize={PROPERTIES_PANEL.max}
+            groupResizeBehavior="preserve-pixel-size"
+            className="flex flex-col"
+          >
+            {properties}
+          </ResizablePanel>
+        </>
+      )}
+    </ResizablePanelGroup>
+  );
+}
+
+/** The viewport area over the log. Pick and Review swap only the viewport area. */
+function Centre({ mode, log }: { mode: Mode; log: boolean }) {
+  const { defaultLayout, onLayoutChange, onLayoutChanged } = useDefaultLayout({
+    id: STUDIO_CENTRE_GROUP_ID,
+    storage: layoutStorage,
+    panelIds: CENTRE_PANEL_IDS,
+  });
+  return (
+    <ResizablePanelGroup
+      orientation="vertical"
+      className="min-h-0 flex-1"
+      defaultLayout={defaultLayout}
+      onLayoutChange={log ? onLayoutChange : undefined}
+      onLayoutChanged={log ? onLayoutChanged : undefined}
+    >
+      <ResizablePanel id={PANEL_VIEWPORT} minSize={VIEWPORT_PANEL.min} className="flex min-h-0 flex-col">
+        {mode === "edit" && <Viewport />}
+        {mode === "pick" && <PickArea />}
+        {mode === "review" && <ReviewArea />}
+      </ResizablePanel>
+      {log && (
+        <>
+          <ResizableHandle withHandle />
+          <ResizablePanel
+            id={PANEL_LOG}
+            defaultSize={LOG_PANEL.default}
+            minSize={LOG_PANEL.min}
+            maxSize={LOG_PANEL.max}
+            groupResizeBehavior="preserve-pixel-size"
+            className="flex flex-col"
+          >
+            <Panel title="Log">
+              <EmptyNote>Changes from you and the agent will show here.</EmptyNote>
+            </Panel>
+          </ResizablePanel>
+        </>
+      )}
+    </ResizablePanelGroup>
+  );
+}
+
+/** A studio panel: Mycelium's panel header, then its body. */
+function Panel({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="flex min-h-0 flex-1 flex-col bg-bg">
+      <header className="flex h-8 flex-shrink-0 items-center border-b border-border bg-surface px-3 text-label text-muted-foreground">
+        {title}
+      </header>
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2">{children}</div>
+    </section>
+  );
+}
+
+function Outliner() {
+  return (
+    <Panel title="Outliner">
+      <EmptyNote>No scene loaded yet.</EmptyNote>
+    </Panel>
+  );
+}
+
+function Properties() {
+  return (
+    <Panel title="Properties">
+      <EmptyNote>Select something to edit it.</EmptyNote>
+    </Panel>
+  );
+}
+
+function PickArea() {
+  return (
+    <div className="flex size-full items-center justify-center bg-viewport-bg p-6" data-studio-area="pick">
+      <EmptyNote className="max-w-sm text-center">
+        No variants yet. An agent adds them with <code className="font-mono text-micro">geumul render --variants</code>.
+      </EmptyNote>
+    </div>
+  );
+}
+
+function ReviewArea() {
+  return (
+    <div className="grid size-full grid-cols-2 divide-x divide-border bg-viewport-bg" data-studio-area="review">
+      {["Now", "Before"].map((side) => (
+        <div key={side} className="flex flex-col">
+          <div className="px-3 py-2 text-label text-muted-foreground">{side}</div>
+          <div className="flex flex-1 items-center justify-center p-6">
+            <EmptyNote>Nothing to review yet.</EmptyNote>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}

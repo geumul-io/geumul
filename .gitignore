@@ -1,0 +1,6 @@
+node_modules/
+dist/
+# geumul's own output (renders, builds, review files) in a project.
+.geumul/
+*.tsbuildinfo
+.shotkit/

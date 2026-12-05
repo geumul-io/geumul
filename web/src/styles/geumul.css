@@ -1,0 +1,40 @@
+/* geumul's own styles, on top of Mycelium's (globals.css). */
+
+/* Fonts ship with the app, since geumul runs offline: the same faces Mycelium
+ * loads from Google Fonts, from @fontsource. Their family names carry a
+ * "Variable" suffix, so the stacks name them first. */
+@theme inline {
+  --font-sans: "IBM Plex Sans Variable", "IBM Plex Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "Geist Mono", "SF Mono", "JetBrains Mono", Menlo, monospace;
+}
+/* Written out, not var(--font-sans): an inline @theme token is not a runtime
+ * variable. `html body` outranks Mycelium's own body rule. */
+html body {
+  font-family: "IBM Plex Sans Variable", "IBM Plex Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+/* ── 3D tokens ────────────────────────────────────────────────────────────
+ * Derived from Mycelium's tokens, so they follow every theme. three.js can't
+ * read CSS variables, so the viewport resolves these with getComputedStyle at
+ * mount and whenever the theme class on <html> changes (lib/viewport-colors).
+ * Tone mapping and lighting are not here: they belong to the scene, so a
+ * material never changes colour when the theme does. */
+:root {
+  --viewport-bg: var(--surface);
+  --grid-minor: color-mix(in srgb, var(--text) 7%, transparent);
+  --grid-major: color-mix(in srgb, var(--text) 16%, transparent);
+  --axis-x: var(--red);
+  --axis-y: var(--green);
+  /* No blue token in Mycelium; leans to the theme's text so it holds contrast in light and dark. */
+  --axis-z: color-mix(in oklab, #4f86e8 78%, var(--text));
+  --selection: var(--accent);
+  --pin: var(--accent);
+  --pin-fg: var(--accent-fg);
+}
+
+@theme inline {
+  --color-viewport-bg: var(--viewport-bg);
+  --color-axis-x: var(--axis-x);
+  --color-axis-y: var(--axis-y);
+  --color-axis-z: var(--axis-z);
+}

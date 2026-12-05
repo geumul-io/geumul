@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Mycelium Contributors
+//
+// Changed for geumul: drawn once as the router's layout, with the page in
+// <Outlet/> and its title-bar and status-bar pieces in shell slots. The rail
+// is geumul's (pages, projects, scenes) in place of Mycelium's rooms sidebar.
+// The title bar keeps Inbox and the theme; the status bar keeps the rail's
+// toggle and gains the server dot. Mycelium's search, settings, install, app
+// download, docs, hub, machines, metrics and agent controls are gone.
+
+import { Link, Outlet } from "react-router";
+import { Inbox, PanelLeft } from "lucide-react";
+import { useDefaultLayout } from "react-resizable-panels";
+import { NavRail } from "@/components/nav-rail";
+import { OfflineBanner, ServerDot } from "@/components/server-status";
+import { ShellSlotsProvider, SlotTarget } from "@/components/shell-slots";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { TitleBar } from "@/components/title-bar";
+import { RailSheet } from "@/components/rail-sheet";
+import { buttonVariants } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
+import { Tooltip } from "@/components/ui/tooltip";
+import { useHotkey } from "@/lib/hotkeys";
+import {
+  PANEL_RAIL,
+  PANEL_WORKSPACE,
+  RAIL_FOLD_WIDTH,
+  RAIL_PANEL,
+  SHELL_GROUP_ID,
+  SHELL_PANEL_IDS,
+  WORKSPACE_PANEL,
+  layoutStorage,
+} from "@/lib/panel-layout";
+import { useStoredState } from "@/lib/stored-state";
+import { useCollapsibleRail } from "@/lib/use-collapsible-rail";
+import { useSheetLayout } from "@/lib/use-viewport";
+
+/** Inbox: what waits on Julia. Goes Home, where the inbox is. No data yet, so no chip. */
+function InboxButton({ waiting = 0 }: { waiting?: number }) {
+  return (
+    <Tooltip content={waiting ? `${waiting} waiting for you` : "Nothing waiting for you"} side="bottom">
+      <Link to="/" className={buttonVariants({ variant: "ghost", size: "sm", className: "gap-1.5" })}>
+        <Inbox className="size-3.5" />
+        <span className="hidden sm:inline">Inbox</span>
+        {waiting > 0 && (
+          <span className="rounded-full bg-accent px-1.5 text-micro font-semibold tabular text-accent-fg">{waiting}</span>
+        )}
+      </Link>
+    </Tooltip>
+  );
+}
+
+/** A status-bar icon that shows or hides a dock, lit while the dock is open. */
+export function DockToggle({
+  label,
+  keys,
+  active,
+  onClick,
+  children,
+}: {
+  label: string;
+  keys?: string;
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <IconButton label={label} keys={keys} size="xs" side="top" pressed={active} onClick={onClick}>
+      {children}
+    </IconButton>
+  );
+}
+
+/** The app frame: title bar, rail, workspace and status bar (editor-style).
+ *
+ *  The rail is draggable and its width is remembered per browser. Double-
+ *  clicking the seam puts it back to the default, and on a window too narrow
+ *  to hold the rail and the workspace at once it folds itself to a strip of
+ *  page icons and project monograms. */
+export function AppShell() {
+  return (
+    <ShellSlotsProvider>
+      <Frame />
+    </ShellSlotsProvider>
+  );
+}
+
+function Frame() {
+  const { defaultLayout, onLayoutChange, onLayoutChanged } = useDefaultLayout({
+    id: SHELL_GROUP_ID,
+    storage: layoutStorage,
+    panelIds: SHELL_PANEL_IDS,
+  });
+
+  // Remembered, as Mycelium remembers the rooms rail: the studio never folds it on its own.
+  const [railOpen, setRailOpen] = useStoredState("geumul:rail-open", true);
+  const { panelRef, size, onResize } = useCollapsibleRail({
+    foldWidth: RAIL_FOLD_WIDTH,
+    defaultWidth: RAIL_PANEL.default,
+    open: railOpen,
+    onOpenChange: setRailOpen,
+  });
+  useHotkey("[", () => setRailOpen((open) => !open));
+
+  // Too narrow for a split: the rail leaves the group and becomes a sheet over
+  // the workspace, and its strip stays put so it is still one tap away.
+  const sheetLayout = useSheetLayout();
+  const railInPanel = railOpen && !sheetLayout;
+
+  return (
+    <div className="flex h-screen flex-col overflow-hidden bg-bg text-text" data-app-shell="ready">
+      <TitleBar
+        right={
+          <>
+            <InboxButton />
+            <ThemeToggle />
+          </>
+        }
+      />
+      <OfflineBanner />
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {/* Folded, the rail is a plain strip beside the group rather than a
+            panel inside it, so it comes back at the width it left at. */}
+        {!railInPanel && (
+          <div className="flex w-12 flex-none border-r border-border">
+            <NavRail collapsed onCollapsedChange={() => setRailOpen((open) => !open)} />
+          </div>
+        )}
+        <RailSheet open={sheetLayout && railOpen} onClose={() => setRailOpen(false)} side="left" label="Navigation">
+          <NavRail onCollapsedChange={() => setRailOpen(false)} />
+        </RailSheet>
+        <ResizablePanelGroup
+          className="min-h-0 flex-1"
+          defaultLayout={defaultLayout}
+          // Only while both panels are here: a one-panel layout saved over
+          // the split would be the rail's remembered width, gone.
+          onLayoutChange={railInPanel ? onLayoutChange : undefined}
+          onLayoutChanged={railInPanel ? onLayoutChanged : undefined}
+        >
+          {railInPanel && (
+            <>
+              <ResizablePanel
+                id={PANEL_RAIL}
+                panelRef={panelRef}
+                collapsible
+                collapsedSize={RAIL_PANEL.collapsed}
+                defaultSize={size}
+                minSize={RAIL_PANEL.min}
+                maxSize={RAIL_PANEL.max}
+                groupResizeBehavior="preserve-pixel-size"
+                className="flex"
+                onResize={onResize}
+              >
+                <NavRail onCollapsedChange={(next) => setRailOpen(!next)} />
+              </ResizablePanel>
+              <ResizableHandle withHandle />
+            </>
+          )}
+          <ResizablePanel id={PANEL_WORKSPACE} minSize={WORKSPACE_PANEL.min} className="flex min-w-0 flex-col">
+            <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <Outlet />
+            </main>
+          </ResizablePanel>
+        </ResizablePanelGroup>
+      </div>
+      {/* One line, always: it scrolls sideways rather than wrapping. Left: the
+          rail's toggle, the server, then what the page shows. Right: the
+          page's own items. */}
+      <footer className="flex h-6 flex-shrink-0 items-center gap-3 overflow-x-auto border-t border-border bg-surface px-2 text-label whitespace-nowrap text-muted-foreground [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <DockToggle
+          label={railOpen ? "Hide the rail" : "Show the rail"}
+          keys="["
+          active={railOpen}
+          onClick={() => setRailOpen((open) => !open)}
+        >
+          <PanelLeft className="size-3.5" />
+        </DockToggle>
+        <ServerDot />
+        <SlotTarget name="statusLeft" className="flex items-center gap-3" />
+        <SlotTarget name="statusRight" className="ml-auto flex flex-shrink-0 items-center gap-3" />
+      </footer>
+    </div>
+  );
+}

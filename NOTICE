@@ -1,0 +1,35 @@
+geumul
+
+The web app's shell, its theme tokens and some of its components come from
+Mycelium (https://github.com/mycelium-io/mycelium), Copyright 2026 Mycelium
+Contributors, licensed under the Apache License, Version 2.0
+(https://www.apache.org/licenses/LICENSE-2.0). Each such file keeps its
+SPDX-License-Identifier and copyright lines, and says at the top what geumul
+changed. They are:
+
+  web/src/styles/globals.css            (the 16 themes and the type scale)
+  web/src/components/app-shell.tsx      (changed: the layout route, geumul's rail)
+  web/src/components/title-bar.tsx      (changed: crumb slot)
+  web/src/components/theme-provider.tsx (rewritten for Vite; same theme model)
+  web/src/components/theme-toggle.tsx   (changed: geumul's groups)
+  web/src/components/empty-state.tsx
+  web/src/components/rail-sheet.tsx
+  web/src/components/ui/copy-field.tsx
+  web/src/components/ui/icon-button.tsx (changed: plain-text key hints)
+  web/src/components/ui/resizable.tsx
+  web/src/components/ui/room-avatar.tsx
+  web/src/components/ui/tooltip.tsx
+  web/src/lib/avatar-color.ts
+  web/src/lib/custom-themes.ts
+  web/src/lib/panel-layout.ts           (rewritten: geumul's panels)
+  web/src/lib/theme-contrast.ts
+  web/src/lib/theme-contrast.test.ts
+  web/src/lib/theme-preview.ts
+  web/src/lib/themes.ts                 (changed: labels)
+  web/src/lib/use-collapsible-rail.ts
+  web/src/lib/use-viewport.ts
+  web/src/lib/utils.ts
+  web/src/test/theme-tokens.ts
+
+web/src/components/ui/button.tsx is the shadcn/ui button
+(https://ui.shadcn.com), MIT licensed, as Mycelium ships it.
