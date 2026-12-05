@@ -9,10 +9,12 @@
 import * as THREE from "three";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 const linear = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.LinearSRGBColorSpace);
 
 let renderer = null;
+let envMap = null; // built once per page: a live studio would keep it too
 
 function getRenderer(size, transparent) {
   if (!renderer) {
@@ -79,14 +81,40 @@ export function buildNet() {
   return { scene, radius: 1 + 0.055 };
 }
 
+// A GLB from Blender (spikes/blender/export.py), so the hybrid's return path
+// can be timed: Blender builds it, three.js shows it. glTF is Y-up, the same
+// as three, so it needs no turning.
+async function loadGlb(base64) {
+  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  const gltf = await new GLTFLoader().parseAsync(bytes.buffer, "");
+  const scene = new THREE.Scene();
+  scene.add(gltf.scene);
+  scene.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(gltf.scene);
+  const center = box.getCenter(new THREE.Vector3());
+  gltf.scene.position.sub(center); // the camera looks at the origin
+  scene.updateMatrixWorld(true);
+  let radius = 0;
+  const v = new THREE.Vector3();
+  gltf.scene.traverse((o) => {
+    const p = o.geometry?.attributes?.position;
+    if (!p) return;
+    for (let i = 0; i < p.count; i++) radius = Math.max(radius, v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).length());
+  });
+  return { scene, radius };
+}
+
 function light(scene, renderer) {
   // Blender has a grey world (0.6 at 0.8 strength) lighting from every side,
   // a sun, and two area lights. Stand-ins: a soft room environment, a sun,
   // and two directional lights from the same spots.
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  if (!envMap) {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+  }
+  scene.environment = envMap;
   scene.environmentIntensity = 0.6;
-  pmrem.dispose();
   const sun = new THREE.DirectionalLight(0xffffff, 2.0);
   sun.position.set(0.6, 1, 0.4);
   scene.add(sun);
@@ -113,19 +141,21 @@ function camera(radius) {
 
 // One job, the same shape as render.py's render_job: build, light, frame,
 // render, and hand back a PNG data URL with per-phase timings.
-export async function renderJob({ size = 1024, transparent = true } = {}) {
+export async function renderJob({ size = 1024, transparent = true, glb = null } = {}) {
   const t0 = performance.now();
   const r = getRenderer(size, transparent);
-  const { scene, radius } = buildNet();
+  const { scene, radius } = glb ? await loadGlb(glb) : buildNet();
   light(scene, r);
   const cam = camera(radius);
   const t1 = performance.now();
   r.render(scene, cam);
-  r.getContext().finish();
+  // WebGL queues work and runs it when someone reads the pixels; reading one
+  // pixel makes the render finish here, so "render" and "encode" are honest.
+  const gl = r.getContext();
+  gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
   const t2 = performance.now();
   const png = r.domElement.toDataURL("image/png");
   const t3 = performance.now();
   scene.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); });
-  scene.environment?.dispose();
   return { png, ms: { setup: +(t1 - t0).toFixed(1), render: +(t2 - t1).toFixed(1), encode: +(t3 - t2).toFixed(1), total: +(t3 - t0).toFixed(1) } };
 }

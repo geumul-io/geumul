@@ -1,6 +1,8 @@
 // Render the net scene with three.js in headless Chromium. Spike code.
 //
-//   node render.mjs out.png [--size 1024] [--opaque]
+//   node render.mjs out.png [--size 1024] [--opaque] [--glb model.glb]
+//
+// Without --glb it builds the net scene in code; with it, it shows that GLB.
 //
 // One process per render is the cold path. bench.mjs keeps one browser and
 // page open and calls renderTo() again for the warm path, the way shotkit
@@ -45,8 +47,11 @@ export async function openStudio({ launch = LAUNCH } = {}) {
   return { browser, page, errors };
 }
 
-export async function renderTo(page, out, { size = 1024, transparent = true } = {}) {
-  const r = await page.evaluate((opts) => window.renderJob(opts), { size, transparent });
+export async function renderTo(page, out, { size = 1024, transparent = true, glb = null } = {}) {
+  const t = performance.now();
+  const glbData = glb ? (await readFile(glb)).toString("base64") : null;
+  const r = await page.evaluate((opts) => window.renderJob(opts), { size, transparent, glb: glbData });
+  if (glb) r.ms.read = +(performance.now() - t - r.ms.total).toFixed(1);
   const t0 = performance.now();
   await writeFile(out, Buffer.from(r.png.split(",")[1], "base64"));
   r.ms.write = +(performance.now() - t0).toFixed(1);
@@ -64,12 +69,14 @@ export async function glInfo(page) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
-  const out = args.find((a) => !a.startsWith("--") && args[args.indexOf(a) - 1] !== "--size") ?? "net.png";
+  const valued = new Set(["--size", "--glb"]); // flags that take a value
+  const out = args.find((a, i) => !a.startsWith("--") && !valued.has(args[i - 1])) ?? "net.png";
+  const glb = args.includes("--glb") ? args[args.indexOf("--glb") + 1] : null;
   const size = args.includes("--size") ? Number(args[args.indexOf("--size") + 1]) : 1024;
   const transparent = !args.includes("--opaque");
   const { browser, page } = await openStudio();
   try {
-    console.log("GEUMUL " + JSON.stringify(await renderTo(page, out, { size, transparent })));
+    console.log("GEUMUL " + JSON.stringify(await renderTo(page, out, { size, transparent, glb })));
   } finally {
     await browser.close();
   }
