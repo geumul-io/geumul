@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import http from "node:http";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,7 +12,9 @@ import { EXIT, UsageError, type Io } from "../src/cli/output.ts";
 import type { AppServer } from "../src/server/app-server.ts";
 import { readRegistry } from "../src/registry.ts";
 
-const BIN = fileURLToPath(new URL("../bin/geumul.mjs", import.meta.url));
+// The bin as package.json names it, which is what `npm link` and an install use.
+const PACKAGE = new URL("../package.json", import.meta.url);
+const BIN = fileURLToPath(new URL(JSON.parse(readFileSync(PACKAGE, "utf8")).bin.geumul, PACKAGE));
 
 function capture(): Io & { stdout: string[]; stderr: string[] } {
   const stdout: string[] = [];
@@ -181,7 +183,7 @@ describe("the geumul command", () => {
     expect(bad.stderr).toEqual(['[geumul] error: unknown command "rendr"; run `geumul --help`']);
   });
 
-  it("runs from bin/ under plain node, with no build step", async () => {
+  it("runs as package.json's bin under plain node, with no build step", async () => {
     const { stdout } = await promisify(execFile)(process.execPath, [BIN, "--version"]);
     expect(stdout.trim()).toBe(VERSION);
   });

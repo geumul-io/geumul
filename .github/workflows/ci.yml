@@ -21,3 +21,5 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - run: npm test
+      # The install story: the bin package.json names, on PATH.
+      - run: npm link && geumul --version

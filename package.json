@@ -4,10 +4,10 @@
   "private": true,
   "type": "module",
   "description": "A 3D pipeline for coding agents: build a model, light it, render it, and export it, all from the command line.",
-  "license": "Apache-2.0",
+  "license": "UNLICENSED",
   "repository": "github:juliarvalenti/geumul",
   "bin": {
-    "geumul": "./bin/geumul.ts"
+    "geumul": "./bin/geumul.mjs"
   },
   "engines": {
     "node": ">=22.22.0"

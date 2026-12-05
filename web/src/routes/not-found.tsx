@@ -13,7 +13,7 @@ export function NotFoundPage() {
       <ShellSlot name="crumb">
         <Crumb>Not found</Crumb>
       </ShellSlot>
-      <div className="flex h-full flex-col items-center justify-center gap-2 p-6">
+      <div className="flex h-full flex-col items-center justify-center gap-6 p-6">
         <figure className="flex flex-col items-center gap-2">
           <Mark height={64} label="geumul (그물)" />
           <figcaption className="text-label text-muted-foreground">{APP_GLOSS}</figcaption>
@@ -26,6 +26,8 @@ export function NotFoundPage() {
               Home
             </Link>
           }
+          // Its own padding would push it away from the mark; the gap above spaces them.
+          className="py-0"
         />
       </div>
     </>
