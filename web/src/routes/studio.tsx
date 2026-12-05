@@ -6,10 +6,13 @@
 //
 // Each side panel and the log is shown or hidden from its dock toggle in the
 // status bar. Under 900 px of workspace the outliner and properties become
-// sheets, so the viewport keeps its width. No scene loads yet: every panel
-// shows its empty state, and the viewport shows the floor grid.
+// sheets, so the viewport keeps its width.
+//
+// The scene is live: useScene holds what the server last pushed, and every
+// panel draws from it. Selection is a key ("objects.net", "lights.key",
+// "camera") shared by the viewport, the outliner and properties.
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useParams } from "react-router";
 import { ListTree, ScrollText, SlidersHorizontal } from "lucide-react";
 import { useDefaultLayout } from "react-resizable-panels";
@@ -40,6 +43,9 @@ import { useStoredState } from "@/lib/stored-state";
 import { NotFoundPage } from "@/routes/not-found";
 import { ModeSwitch } from "@/studio/mode-switch";
 import { modeFromSegment, type Mode } from "@/studio/modes";
+import { LogList, OutlinerList, PropertiesFor, SceneErrors } from "@/studio/panels";
+import type { SelectKey } from "@/studio/scene-view";
+import { useScene, type SceneState } from "@/studio/use-scene";
 import { Viewport } from "@/studio/viewport";
 
 const STUDIO_PANEL_IDS = [PANEL_OUTLINER, PANEL_CENTRE, PANEL_PROPERTIES];
@@ -75,8 +81,37 @@ function Studio({ project, scene, mode }: { project: string; scene: string; mode
     return () => observer.disconnect();
   }, []);
 
-  const outliner = <Outliner />;
-  const properties = <Properties />;
+  const live = useScene(project, scene);
+  const [selected, setSelected] = useState<SelectKey>();
+  // A selection whose thing is gone (renamed or removed in the file) clears.
+  const shownSelection = selected && live.data && (selected === "camera" || exists(live.data, selected)) ? selected : undefined;
+  const { preview, commit } = live;
+  const io = useMemo(() => ({ preview, commit: (p: (string | number)[], v: unknown) => void commit(p, v) }), [preview, commit]);
+
+  if (live.missing) return <NotFoundPage />;
+
+  const outliner = (
+    <Panel title="Outliner">
+      {live.data ? <OutlinerList data={live.data} selected={shownSelection} onSelect={setSelected} /> : <EmptyNote>Loading the scene…</EmptyNote>}
+    </Panel>
+  );
+  const properties = (
+    <Panel title="Properties" flush>
+      {live.writeError && (
+        <p role="alert" className="mx-3 mt-2 rounded-md border border-red/50 px-2 py-1 font-mono text-micro whitespace-pre-wrap text-red">
+          {live.writeError}
+        </p>
+      )}
+      {live.data ? (
+        <PropertiesFor data={live.data} raw={live.push?.raw} selected={shownSelection} io={io} />
+      ) : (
+        <div className="px-3 py-2">
+          <EmptyNote>Loading the scene…</EmptyNote>
+        </div>
+      )}
+    </Panel>
+  );
+  const centre = <Centre mode={mode} log={docks.log} live={live} selected={shownSelection} onSelect={setSelected} />;
 
   return (
     <>
@@ -115,7 +150,7 @@ function Studio({ project, scene, mode }: { project: string; scene: string; mode
       <div ref={box} className="flex min-h-0 flex-1" data-studio-mode={mode}>
         {narrow ? (
           <>
-            <Centre mode={mode} log={docks.log} />
+            {centre}
             <RailSheet open={docks.outliner} onClose={() => toggle("outliner")} side="left" label="Outliner">
               {outliner}
             </RailSheet>
@@ -124,7 +159,7 @@ function Studio({ project, scene, mode }: { project: string; scene: string; mode
             </RailSheet>
           </>
         ) : (
-          <WideLayout docks={docks} outliner={outliner} properties={properties} centre={<Centre mode={mode} log={docks.log} />} />
+          <WideLayout docks={docks} outliner={outliner} properties={properties} centre={centre} />
         )}
       </div>
     </>
@@ -185,7 +220,19 @@ function WideLayout({ docks, outliner, properties, centre }: { docks: Docks; out
 }
 
 /** The viewport area over the log. Pick and Review swap only the viewport area. */
-function Centre({ mode, log }: { mode: Mode; log: boolean }) {
+function Centre({
+  mode,
+  log,
+  live,
+  selected,
+  onSelect,
+}: {
+  mode: Mode;
+  log: boolean;
+  live: SceneState;
+  selected?: SelectKey;
+  onSelect: (key: SelectKey | undefined) => void;
+}) {
   const { defaultLayout, onLayoutChange, onLayoutChanged } = useDefaultLayout({
     id: STUDIO_CENTRE_GROUP_ID,
     storage: layoutStorage,
@@ -200,7 +247,12 @@ function Centre({ mode, log }: { mode: Mode; log: boolean }) {
       onLayoutChanged={log ? onLayoutChanged : undefined}
     >
       <ResizablePanel id={PANEL_VIEWPORT} minSize={VIEWPORT_PANEL.min} className="flex min-h-0 flex-col">
-        {mode === "edit" && <Viewport />}
+        {mode === "edit" && (
+          <div className="relative min-h-0 flex-1">
+            <SceneErrors errors={live.push?.errors ?? []} kept={!!live.push?.data} />
+            <Viewport data={live.data} files={live.push?.files} selected={selected} onSelect={onSelect} />
+          </div>
+        )}
         {mode === "pick" && <PickArea />}
         {mode === "review" && <ReviewArea />}
       </ResizablePanel>
@@ -216,7 +268,7 @@ function Centre({ mode, log }: { mode: Mode; log: boolean }) {
             className="flex flex-col"
           >
             <Panel title="Log">
-              <EmptyNote>Changes from you and the agent will show here.</EmptyNote>
+              <LogList entries={live.log} />
             </Panel>
           </ResizablePanel>
         </>
@@ -226,31 +278,21 @@ function Centre({ mode, log }: { mode: Mode; log: boolean }) {
 }
 
 /** A studio panel: Mycelium's panel header, then its body. */
-function Panel({ title, children }: { title: string; children: ReactNode }) {
+function Panel({ title, children, flush }: { title: string; children: ReactNode; flush?: boolean }) {
   return (
     <section aria-label={title} className="flex min-h-0 flex-1 flex-col bg-bg">
       <header className="flex h-8 flex-shrink-0 items-center border-b border-border bg-surface px-3 text-label text-muted-foreground">
         {title}
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2">{children}</div>
+      <div className={flush ? "min-h-0 flex-1 overflow-y-auto" : "min-h-0 flex-1 overflow-y-auto px-3 py-2"}>{children}</div>
     </section>
   );
 }
 
-function Outliner() {
-  return (
-    <Panel title="Outliner">
-      <EmptyNote>No scene loaded yet.</EmptyNote>
-    </Panel>
-  );
-}
-
-function Properties() {
-  return (
-    <Panel title="Properties">
-      <EmptyNote>Select something to edit it.</EmptyNote>
-    </Panel>
-  );
+function exists(data: NonNullable<SceneState["data"]>, key: SelectKey): boolean {
+  const i = key.indexOf(".");
+  const [kind, name] = [key.slice(0, i), key.slice(i + 1)];
+  return kind === "objects" ? name in data.objects : kind === "lights" ? name in data.lights : false;
 }
 
 function PickArea() {

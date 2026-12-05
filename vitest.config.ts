@@ -7,7 +7,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
   plugins: [react()],
-  resolve: { alias: { "@": path.join(here, "web", "src") } },
+  resolve: { alias: { "@": path.join(here, "web", "src"), "@scene": path.join(here, "src", "scene") } },
   test: {
     projects: [
       // The CLI and the server: plain Node.
