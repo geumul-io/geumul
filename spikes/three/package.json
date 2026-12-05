@@ -1,0 +1,14 @@
+{
+  "name": "geumul-spike-three",
+  "private": true,
+  "type": "module",
+  "description": "Spike: render a code-built scene with three.js in headless Chromium, cold and warm.",
+  "scripts": {
+    "render": "node render.mjs",
+    "bench": "node bench.mjs"
+  },
+  "dependencies": {
+    "playwright": "^1.65.2",
+    "three": "^0.187.0"
+  }
+}
