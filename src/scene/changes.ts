@@ -1,0 +1,58 @@
+// Changes between two versions of a scene file, and how a change reads in
+// words. A change is one leaf: a number, a string, a flag, or a whole list (an
+// `at` of three numbers is one change, not three). Values are as the file
+// wrote them ("44cm" stays "44cm").
+
+import { formatPath, type Path } from "./paths.ts";
+
+export type Who = "agent" | "julia";
+
+export interface Change {
+  path: string;
+  from: unknown;
+  to: unknown;
+}
+
+export interface LogEntry extends Change {
+  who: Who;
+  /** ISO 8601. */
+  at: string;
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
+
+export function diffScenes(before: unknown, after: unknown, path: Path = []): Change[] {
+  if (isObj(before) && isObj(after)) {
+    const out: Change[] = [];
+    for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+      out.push(...diffScenes(before[key], after[key], [...path, key]));
+    }
+    return out;
+  }
+  if (sameValue(before, after)) return [];
+  return [{ path: formatPath(path), from: before, to: after }];
+}
+
+function sameValue(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** A value as a log line shows it: short, and "—" for nothing. */
+export function showValue(v: unknown): string {
+  if (v === undefined) return "—";
+  if (typeof v === "string") return v;
+  if (Array.isArray(v) && v.every((x) => typeof x !== "object" || x === null)) return `[${v.map(showValue).join(", ")}]`;
+  if (typeof v === "number") return String(Number(v.toPrecision(6)));
+  const text = JSON.stringify(v);
+  return text.length > 48 ? `${text.slice(0, 45)}…` : text;
+}
+
+/** "lights.key.intensity 3 → 5", "added objects.cube", "removed lights.fill". */
+export function describeChange(c: Change): string {
+  if (c.from === undefined) return isObj(c.to) ? `added ${c.path}` : `${c.path} set to ${showValue(c.to)}`;
+  if (c.to === undefined) return `removed ${c.path}`;
+  return `${c.path} ${showValue(c.from)} → ${showValue(c.to)}`;
+}
+
+/** Who as a person reads it: Julia, or the agent. */
+export const whoName = (who: Who) => (who === "julia" ? "Julia" : "agent");
