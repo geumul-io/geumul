@@ -166,6 +166,25 @@ Eevee is only worth it with a GPU.
 - Cycles prints `CUEW initialization failed` because there's no CUDA. It's
   harmless.
 
+## Carry into the real code
+
+The spike stays a draft for reference. These parts go into geumul when the
+renderer is built:
+
+- **The Blender job server** (`blender/server.py`): one warm Blender taking
+  jobs over a Unix socket, resetting the scene between jobs (the leak check
+  fails without the reset).
+- **Framing to the farthest vertex**, with 15% padding, from a
+  three-quarter view (-35°, 20° up).
+- **The cached environment map** in three.js: built once per page, not per
+  job. It's most of the 1 s → 0.14 s.
+- **The grey-Workbench fix**: copy glTF base colours to the viewport colour,
+  and pick Workbench's colour mode from how the materials are wired.
+- **Reading back one pixel** to time WebGL honestly.
+- Found later, in the app shell (PR #2): SwiftShader drops a whole line
+  segment that crosses behind the camera instead of clipping it. Long lines
+  (grids, wireframes) have to be drawn in short pieces to render headless.
+
 ## Not checked
 
 - Any GPU: these are CPU numbers only.
