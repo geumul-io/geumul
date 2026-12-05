@@ -1,6 +1,6 @@
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/geumul-lockup-dark.svg">
-  <img alt="geumul (그물)" src="docs/brand/geumul-lockup-light.svg" height="64">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/logo/geumul-banner-dark.png">
+  <img alt="geumul (그물): 그 as patchwork cloth, 물 as a wireframe mesh" src="assets/logo/geumul-banner-light.png" width="640">
 </picture>
 
 # geumul
