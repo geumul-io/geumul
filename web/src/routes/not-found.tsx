@@ -1,5 +1,6 @@
 import { Compass } from "lucide-react";
 import { Link, useLocation } from "react-router";
+import { APP_GLOSS, Mark } from "@/components/brand";
 import { EmptyState } from "@/components/empty-state";
 import { ShellSlot } from "@/components/shell-slots";
 import { Crumb } from "@/components/title-bar";
@@ -12,16 +13,21 @@ export function NotFoundPage() {
       <ShellSlot name="crumb">
         <Crumb>Not found</Crumb>
       </ShellSlot>
-      <EmptyState
-        icon={Compass}
-        title={`Nothing at ${pathname}`}
-        action={
-          <Link to="/" className={buttonVariants({ variant: "default", size: "sm" })}>
-            Home
-          </Link>
-        }
-        className="h-full"
-      />
+      <div className="flex h-full flex-col items-center justify-center gap-2 p-6">
+        <figure className="flex flex-col items-center gap-2">
+          <Mark height={64} label="geumul (그물)" />
+          <figcaption className="text-label text-muted-foreground">{APP_GLOSS}</figcaption>
+        </figure>
+        <EmptyState
+          icon={Compass}
+          title={`Nothing at ${pathname}`}
+          action={
+            <Link to="/" className={buttonVariants({ variant: "default", size: "sm" })}>
+              Home
+            </Link>
+          }
+        />
+      </div>
     </>
   );
 }

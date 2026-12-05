@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Mycelium Contributors
 //
-// Changed for geumul: the left end is geumul's name and goes Home; the crumb
+// Changed for geumul: the left end is geumul's mark and name and goes Home; the crumb
 // and the right side come from the page (shell slots). Mycelium's hub label,
 // settings, notifications and account menu are gone.
 
@@ -21,7 +21,7 @@ export function TitleBar({ right }: { right?: React.ReactNode }) {
         to="/"
         className="relative flex min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-muted-foreground transition-colors hover:bg-hairline hover:text-text"
       >
-        <Wordmark className="truncate font-medium" />
+        <Wordmark className="min-w-0" />
       </Link>
       <span aria-hidden className="text-faint">
         /

@@ -19,6 +19,12 @@ describe("the shell", () => {
     expect(document.body.textContent).not.toMatch(/mycelium/i);
   });
 
+  it("shows the mark and the name in the title bar", async () => {
+    renderApp("/");
+    await banner().findByText("geumul");
+    expect(document.querySelector('[data-title-bar] [data-brand-mark="small"]')).toBeInTheDocument();
+  });
+
   it("shows the server as live once the socket opens", async () => {
     renderApp("/");
     await waitFor(() => expect(document.querySelector("[data-server-status]")).toHaveAttribute("data-server-status", "live"));
@@ -78,6 +84,15 @@ describe("the studio", () => {
     expect(screen.getByText("Select something to edit it.")).toBeInTheDocument();
     expect(screen.getByText("Changes from you and the agent will show here.")).toBeInTheDocument();
     expect(screen.getByText("renderer —")).toBeInTheDocument();
+    expect(document.title).toBe("logo · geumul");
+  });
+
+  it("gives the tab back to geumul on leaving", async () => {
+    const { router } = renderApp("/studio/shelf/logo");
+    await screen.findByText("No scene loaded yet.");
+    await router.navigate("/library");
+    await screen.findByText("Library comes in v1");
+    expect(document.title).toBe("geumul");
   });
 
   it("says so when the browser can't draw 3D", async () => {
@@ -122,6 +137,8 @@ describe("other pages", () => {
   it("names the path it couldn't find, with a way home", async () => {
     renderApp("/that/path");
     expect(await screen.findByText("Nothing at /that/path")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "geumul (그물)" })).toBeInTheDocument();
+    expect(screen.getByText("geumul (그물): a net")).toBeInTheDocument();
     expect(within(screen.getByRole("main")).getByRole("link", { name: /home/i })).toHaveAttribute("href", "/");
   });
 });

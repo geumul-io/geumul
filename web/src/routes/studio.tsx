@@ -14,6 +14,7 @@ import { useParams } from "react-router";
 import { ListTree, ScrollText, SlidersHorizontal } from "lucide-react";
 import { useDefaultLayout } from "react-resizable-panels";
 import { DockToggle } from "@/components/app-shell";
+import { useDocumentTitle } from "@/components/brand";
 import { EmptyNote } from "@/components/empty-state";
 import { RailSheet } from "@/components/rail-sheet";
 import { ShellSlot } from "@/components/shell-slots";
@@ -60,6 +61,7 @@ export function StudioPage() {
 function Studio({ project, scene, mode }: { project: string; scene: string; mode: Mode }) {
   const [docks, setDocks] = useStoredState<Docks>("geumul:studio-docks", { outliner: true, properties: true, log: true });
   const toggle = (dock: keyof Docks) => setDocks((d) => ({ ...d, [dock]: !d[dock] }));
+  useDocumentTitle(scene);
 
   // The studio measures its own width, not the window's: the rail beside it
   // can take a lot of the window.

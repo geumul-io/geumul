@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/geumul-lockup-dark.svg">
+  <img alt="geumul (그물)" src="docs/brand/geumul-lockup-light.svg" height="64">
+</picture>
+
 # geumul
 
 A 3D pipeline for coding agents: build a model, light it, render it, and
