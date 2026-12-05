@@ -1,6 +1,6 @@
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/geumul-lockup-dark.svg">
-  <img alt="geumul (그물)" src="docs/brand/geumul-lockup-light.svg" height="64">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/logo/geumul-banner-dark.png">
+  <img alt="geumul (그물): 그 as patchwork cloth, 물 as a wireframe mesh" src="assets/logo/geumul-banner-light.png" width="640">
 </picture>
 
 # geumul
@@ -46,11 +46,13 @@ npm run dev          # the web app with hot reload (API calls need `geumul app` 
 Node 22.22 or newer. The CLI is TypeScript that Node runs as it is, so it has
 no build step; only the web app is built.
 
-## Credits
+## Licence
+
+geumul is licensed under the Apache License 2.0; see [LICENSE](LICENSE).
 
 The web app's shell and themes come from
-[Mycelium](https://github.com/mycelium-io/mycelium), under the Apache License
-2.0. [NOTICE](NOTICE) lists the files.
+[Mycelium](https://github.com/mycelium-io/mycelium), also Apache-2.0, and keep
+their own copyright lines. [NOTICE](NOTICE) lists them.
 
 ## The name
 
