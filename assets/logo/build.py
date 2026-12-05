@@ -71,6 +71,8 @@ DEPTH = 1.5        # extrusion of 물, units
 WIRE_R = 0.11      # tube radius, units
 KNOT_R = 0.2       # vertex sphere radius, units
 CLOTH_T = 0.08     # cloth thickness, units
+LAYER_GAP = 0.2    # depth between overlapping cloth layers, units (> CLOTH_T)
+SEAM_FLAT = 0.6    # panels stay flat this far in from each edge, units (> 2 * GROW)
 TOP = 15.7         # tallest y in the 2D spec, for flipping to z-up
 
 
@@ -188,16 +190,28 @@ def cloth_patch(name, rect, ox, layer, mat, coll, sag):
     """A thin, slightly sagging panel, grown so it overlaps its neighbours."""
     x0, y0, x1, y1 = rect
     x0, y0, x1, y1 = x0 - GROW + ox, y0 - GROW, x1 + GROW + ox, y1 + GROW
-    nx = max(2, int((x1 - x0) / 0.5))
-    nz = max(2, int((y1 - y0) / 0.5))
+    nx = max(4, int((x1 - x0) / 0.25))
+    nz = max(4, int((y1 - y0) / 0.25))
+
+    def bulge(t, span):
+        # 0 along the edge band, where neighbours overlap, rising to 1 inside,
+        # so a panel's sag never reaches into the panel it overlaps
+        e = SEAM_FLAT
+        ramp = max(0.2, min(1.5, span / 2 - e))
+        s = min(1.0, max(0.0, (min(t, span - t) - e) / ramp))
+        return s * s * (3 - 2 * s)
+
     verts, faces = [], []
     for j in range(nz + 1):
         for i in range(nx + 1):
             u, v = i / nx, j / nz
             x = x0 + (x1 - x0) * u
             y = y0 + (y1 - y0) * v
-            # a gentle sag: the middle of each panel sits a little further back
-            d = -layer * 0.03 + sag * math.sin(math.pi * u) * math.sin(math.pi * v)
+            # Layers sit LAYER_GAP apart, more than the cloth is thick, so an
+            # overlap is two panels one in front of the other, never one through
+            # the other. The sag pushes each panel's middle back, away from the
+            # panel in front.
+            d = -layer * LAYER_GAP + sag * bulge(x - x0, x1 - x0) * bulge(y - y0, y1 - y0)
             verts.append(p3(x, y, d))
     for j in range(nz):
         for i in range(nx):
@@ -264,7 +278,7 @@ def build(variant):
     coll = sc.collection
     fade = (4.0, 18.0) if variant == "fade" else None
     metal = 0.6 if variant == "metal" else 0.0
-    sag = 0.0 if variant == "flat" else 0.9
+    sag = 0.6 if variant == "sag" else 0.0  # sag reads as dents at logo size
     alpha = 0.86
 
     cloth = {c: cloth_material(f"cloth.{c}", PALETTE[c], alpha, fade) for c in ("indigo", "red", "yellow", "jade")}
@@ -361,7 +375,7 @@ def frame_camera(sc, az, el, size, margin=0.9):
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     ap = argparse.ArgumentParser()
-    ap.add_argument("--variant", default="base", choices=["base", "flat", "fade", "metal", "ink"])
+    ap.add_argument("--variant", default="base", choices=["base", "sag", "fade", "metal", "ink"])
     ap.add_argument("--out", required=True)
     ap.add_argument("--size", default="1024")
     ap.add_argument("--az", type=float, default=30)

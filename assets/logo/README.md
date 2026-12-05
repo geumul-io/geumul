@@ -23,7 +23,7 @@ One render:
 blender -b --factory-startup --python assets/logo/build.py -- --out /tmp/logo.png --size 512 --samples 32
 ```
 
-`--variant` takes `base` (the pick), `flat` (no sag), `fade` (cloth dissolving
+`--variant` takes `base` (the pick), `sag` (panels that sag in the middle), `fade` (cloth dissolving
 into wire from 그 to 물, render only) and `ink` (black wire, red knots).
 
 **What the GLB can't carry:** the cloth's translucency and weave bump are
