@@ -48,11 +48,11 @@ no build step; only the web app is built.
 
 ## Licence
 
-geumul is MIT licensed; see [LICENSE](LICENSE).
+geumul is licensed under the Apache License 2.0; see [LICENSE](LICENSE).
 
 The web app's shell and themes come from
-[Mycelium](https://github.com/mycelium-io/mycelium) and stay under the Apache
-License 2.0, each file with its own SPDX line. [NOTICE](NOTICE) lists them.
+[Mycelium](https://github.com/mycelium-io/mycelium), also Apache-2.0, and keep
+their own copyright lines. [NOTICE](NOTICE) lists them.
 
 ## The name
 

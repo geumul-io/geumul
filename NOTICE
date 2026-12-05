@@ -1,6 +1,6 @@
 geumul
-Copyright (c) 2026 Julia Valenti. Licensed under the MIT License (see LICENSE),
-except for the files listed below, which keep their own licences.
+Copyright 2026 Julia Valenti. Licensed under the Apache License, Version 2.0
+(see LICENSE). The files listed below keep their own copyright and licence lines.
 
 The web app's shell, its theme tokens and some of its components come from
 Mycelium (https://github.com/mycelium-io/mycelium), Copyright 2026 Mycelium
