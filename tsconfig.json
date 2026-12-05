@@ -1,0 +1,21 @@
+{
+  // The CLI and the local server. Node runs these .ts files as they are
+  // (type stripping), so only erasable syntax is allowed and imports name
+  // their .ts extension. The web app has its own config in web/.
+  "compilerOptions": {
+    "target": "es2024",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "lib": ["es2024"],
+    "types": ["node"],
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true
+  },
+  "include": ["bin", "src", "test", "vitest.config.ts", "eslint.config.js"]
+}

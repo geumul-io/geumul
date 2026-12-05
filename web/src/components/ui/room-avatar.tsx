@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Mycelium Contributors
+
+import { cn } from "@/lib/utils";
+import { avatarTint, initials, softAvatar } from "@/lib/avatar-color";
+
+interface Props {
+  name: string;
+  /** Size and radius, e.g. "size-7 rounded-md". Defaults to a size-9 tile. */
+  className?: string;
+  children?: React.ReactNode;
+}
+
+/** A room's tile: its monogram over a soft wash of the room's own stable color.
+ *
+ *  Rooms are the thing you navigate between all day, so the tile is what you
+ *  aim at — a column of identical gray squares makes you read every name first.
+ *  The color comes from the name, so it needs no storage and never drifts
+ *  between the rail, the command center and a card.
+ *
+ *  Selection is carried by the surrounding row (its own background + ring), not
+ *  the tile, so the identity color reads the same open or not.
+ *
+ *  Decorative: the room name is always spelled beside or beneath it, so the
+ *  tile is `aria-hidden` and adds nothing for a screen reader to re-read. */
+export function RoomAvatar({ name, className, children }: Props) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "relative flex size-9 flex-shrink-0 items-center justify-center rounded-lg",
+        "font-sans text-micro font-semibold",
+        className,
+      )}
+      style={softAvatar(avatarTint(name))}
+    >
+      {initials(name)}
+      {children}
+    </span>
+  );
+}

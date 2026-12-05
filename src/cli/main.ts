@@ -1,0 +1,157 @@
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { parseArgs, parsePort } from "./args.ts";
+import { EXIT, fail, processIo, timing, UsageError, warn, type ExitCode, type Io } from "./output.ts";
+import {
+  DEFAULT_PORT,
+  defaultWebDir,
+  findRunningServer,
+  HOST,
+  NotBuiltError,
+  startAppServer,
+  type AppServer,
+} from "../server/app-server.ts";
+import { registerProject } from "../registry.ts";
+
+export const VERSION: string = JSON.parse(
+  readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
+).version;
+
+const USAGE = `geumul ${VERSION}: a 3D pipeline for coding agents
+
+usage:
+  geumul app [--port <n>] [--json]   serve the geumul web app on 127.0.0.1 and print its URL
+  geumul doctor [--json]             check this machine has what geumul needs
+  geumul --version | --help
+
+One geumul server runs per user, on ${HOST}:${DEFAULT_PORT}. \`geumul app\` starts it and
+runs until stopped (Ctrl-C), or prints its URL if it is already running.
+--port 0 picks any free port.
+
+Any geumul command run inside a git repository adds that repository to the
+project list (~/.geumul/projects.json).
+`;
+
+export interface RunOptions {
+  io?: Io;
+  /** The folder the command runs in; its git repository is registered as a project. */
+  cwd?: string;
+  /** Called with the running server, so a caller (a test) can stop it. */
+  onServer?: (server: AppServer) => void;
+}
+
+/** Runs one command and returns its exit code. `app` returns once it is serving. */
+export async function main(
+  argv: string[],
+  { io = processIo, onServer, cwd = process.cwd() }: RunOptions = {},
+): Promise<ExitCode> {
+  const [command, ...rest] = argv;
+  try {
+    if (command === "app" || command === "doctor") register(cwd, io);
+    switch (command) {
+      case "app":
+        return await app(rest, io, onServer);
+      case "doctor":
+        return doctor(rest, io);
+      case "--version":
+      case "-v":
+        io.out(VERSION);
+        return EXIT.ok;
+      case undefined:
+      case "--help":
+      case "-h":
+      case "help":
+        io.out(USAGE.trimEnd());
+        return EXIT.ok;
+      default:
+        throw new UsageError(`unknown command "${command}"; run \`geumul --help\``);
+    }
+  } catch (e) {
+    if (e instanceof UsageError || e instanceof NotBuiltError) return fail(io, EXIT.usage, e.message);
+    if (process.env.GEUMUL_DEBUG) io.err(String((e as Error).stack ?? e));
+    return fail(io, EXIT.engine, (e as Error).message ?? String(e));
+  }
+}
+
+/** Adds the current repository to the project list. Never fails the command. */
+function register(cwd: string, io: Io): void {
+  try {
+    registerProject(cwd);
+  } catch (e) {
+    warn(io, `couldn't add this project to the project list: ${(e as Error).message}`);
+  }
+}
+
+async function app(argv: string[], io: Io, onServer?: (s: AppServer) => void): Promise<ExitCode> {
+  const t0 = performance.now();
+  const { args, flags } = parseArgs(argv, { valued: ["port"], bare: ["json"] });
+  if (args.length) throw new UsageError(`app takes no arguments, got "${args[0]}"`);
+  const port = flags.has("port") ? parsePort(flags.get("port") as string) : DEFAULT_PORT;
+  const report = (url: string, ms: number, reused: boolean) => {
+    if (flags.has("json")) io.out(JSON.stringify({ url, port: Number(new URL(url).port), reused, ms: Math.round(ms) }));
+    else io.out(url);
+    timing(io, "app", ms, ...(reused ? ["already running"] : []), url);
+  };
+
+  // One server per user: if geumul is already up on this port, use it.
+  if (port !== 0) {
+    const running = await findRunningServer(port);
+    if (running) {
+      if (running.version && running.version !== VERSION) {
+        warn(io, `the running server is geumul ${running.version}, this is ${VERSION}; stop it to start this one`);
+      }
+      report(`http://${HOST}:${port}/`, performance.now() - t0, true);
+      return EXIT.ok;
+    }
+  }
+
+  let server: AppServer;
+  try {
+    server = await startAppServer({ port, version: VERSION });
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "EADDRINUSE") {
+      throw new UsageError(`port ${port} is in use by something other than geumul; pass --port <n>, or --port 0 for any free port`);
+    }
+    throw e;
+  }
+  onServer?.(server);
+  report(server.url, performance.now() - t0, false);
+  return EXIT.ok;
+}
+
+interface Check {
+  name: string;
+  ok: boolean;
+  detail: string;
+}
+
+/** A stub for now: the checks that exist today. Blender and the browser come with the commands that need them. */
+function doctor(argv: string[], io: Io): ExitCode {
+  const t0 = performance.now();
+  const { args, flags } = parseArgs(argv, { valued: [], bare: ["json"] });
+  if (args.length) throw new UsageError(`doctor takes no arguments, got "${args[0]}"`);
+
+  const [major, minor] = process.versions.node.split(".").map(Number);
+  const webDir = defaultWebDir();
+  const checks: Check[] = [
+    {
+      name: "node",
+      ok: major > 22 || (major === 22 && minor >= 22),
+      detail: `v${process.versions.node} (needs 22.22 or later)`,
+    },
+    {
+      name: "web app",
+      ok: existsSync(path.join(webDir, "index.html")),
+      detail: existsSync(path.join(webDir, "index.html")) ? `built, in ${webDir}` : "not built; run `npm run build`",
+    },
+  ];
+  const failed = checks.filter((c) => !c.ok).length;
+  if (flags.has("json")) io.out(JSON.stringify({ ok: failed === 0, checks }));
+  else {
+    const width = Math.max(...checks.map((c) => c.name.length));
+    for (const c of checks) io.out(`${c.ok ? "ok  " : "FAIL"}  ${c.name.padEnd(width)}  ${c.detail}`);
+    io.out("not checked yet: Blender, the headless browser (they arrive with render)");
+  }
+  timing(io, "doctor", performance.now() - t0, failed ? `${failed} failed` : "all ok");
+  return failed ? EXIT.check : EXIT.ok;
+}
