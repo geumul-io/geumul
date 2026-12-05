@@ -1,0 +1,235 @@
+// The studio's panels once a scene is loaded: the outliner (what's in the
+// scene), properties (the selected thing's values, editable), the log strip
+// (who changed what, in words) and the banner for a file that doesn't read.
+
+import { Box, Camera as CameraIcon, Lightbulb, Package } from "lucide-react";
+import type { ReactNode } from "react";
+import { describeChange, whoName, type LogEntry } from "@scene/changes.ts";
+import { getAt, type Path } from "@scene/paths.ts";
+import type { Scene } from "@scene/types.ts";
+import { isLengthUnit, LENGTH_UNITS } from "@scene/units.ts";
+import { EmptyNote } from "@/components/empty-state";
+import { cn } from "@/lib/utils";
+import { ColorField, NumberField, ReadOnlyField, Section, SelectField, SliderField, ToggleField, Vec3Field, round, type FieldIo } from "@/studio/fields";
+import type { SelectKey } from "@/studio/scene-view";
+
+export function OutlinerList({ data, selected, onSelect }: { data: Scene; selected?: SelectKey; onSelect: (key: SelectKey) => void }) {
+  const item = (key: SelectKey, label: string, icon: ReactNode, hint?: string, hidden?: boolean) => (
+    <li key={key}>
+      <button
+        type="button"
+        aria-pressed={selected === key}
+        onClick={() => onSelect(key)}
+        className={cn(
+          "flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-label hover:bg-surface",
+          selected === key && "bg-accent-soft text-text",
+          hidden && "text-faint",
+        )}
+      >
+        <span className="text-muted-foreground">{icon}</span>
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        {hint && <span className="truncate text-micro text-faint">{hint}</span>}
+      </button>
+    </li>
+  );
+  const objects = Object.entries(data.objects);
+  const lights = Object.entries(data.lights);
+  return (
+    <nav aria-label="Scene contents" className="flex flex-col gap-3">
+      <Group title="Objects">
+        {objects.length ? (
+          objects.map(([name, o]) =>
+            item(
+              `objects.${name}`,
+              name,
+              o.source ? <Package className="size-3.5" /> : <Box className="size-3.5" />,
+              o.source ? o.source.split("/").pop() : o.build?.primitive,
+              !o.visible,
+            ),
+          )
+        ) : (
+          <li className="px-2 text-micro text-faint">none</li>
+        )}
+      </Group>
+      <Group title="Lights">
+        {lights.length ? lights.map(([name, l]) => item(`lights.${name}`, name, <Lightbulb className="size-3.5" />, l.type)) : <li className="px-2 text-micro text-faint">none</li>}
+      </Group>
+      <Group title="Camera">{item("camera", "camera", <CameraIcon className="size-3.5" />, typeof data.camera.view === "string" ? data.camera.view : "custom")}</Group>
+    </nav>
+  );
+}
+
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div>
+      <h3 className="mb-1 px-2 text-micro font-medium tracking-wide text-muted-foreground uppercase">{title}</h3>
+      <ul className="flex flex-col gap-px">{children}</ul>
+    </div>
+  );
+}
+
+/**
+ * How a length goes back into the file: in the unit it was written in ("10cm"
+ * stays in cm), else as a plain number in the file's `units`.
+ */
+export function lengthWriter(raw: unknown, units: string) {
+  return (path: Path, metres: number): unknown => {
+    const was = getAt(raw, path);
+    const m = typeof was === "string" ? /(mm|cm|m|km|in|ft)\s*$/i.exec(was) : null;
+    if (m) {
+      const unit = m[1].toLowerCase() as keyof typeof LENGTH_UNITS;
+      return `${round(metres / LENGTH_UNITS[unit])}${unit}`;
+    }
+    return round(metres / (isLengthUnit(units) ? LENGTH_UNITS[units] : 1));
+  };
+}
+
+export function PropertiesFor({ data, raw, selected, io }: { data: Scene; raw: unknown; selected?: SelectKey; io: FieldIo }) {
+  if (!selected) return <EmptyNote>Select something to edit it.</EmptyNote>;
+  const length = lengthWriter(raw, data.units);
+  const unit = `${data.units}`;
+
+  if (selected === "camera") {
+    const c = data.camera;
+    return (
+      <>
+        <Section title="Camera" path="camera">
+          <SelectField
+            label="View"
+            path={["camera", "view"]}
+            value={typeof c.view === "string" ? c.view : "custom"}
+            options={["front", "back", "left", "right", "top", "iso", ...(typeof c.view === "string" ? [] : ["custom"])].map((v) => ({ value: v, label: v }))}
+            io={io}
+          />
+          <SliderField label="Fit" path={["camera", "fit"]} value={c.fit} io={io} min={0.1} max={1} />
+          <NumberField label="Field of view" path={["camera", "fov"]} value={c.fov} io={io} step={1} suffix="°" />
+          <ReadOnlyField label="Size" path={["camera", "size"]} value={`${c.size[0]} × ${c.size[1]}`} />
+          <ReadOnlyField label="Background" path={["camera", "background"]} value={c.background} />
+        </Section>
+        <Section title="Look" path="look">
+          <SelectField
+            label="Tone mapping"
+            path={["look", "toneMapping"]}
+            value={data.look.toneMapping}
+            options={[
+              { value: "pbr-neutral", label: "PBR Neutral" },
+              { value: "none", label: "none" },
+            ]}
+            io={io}
+          />
+          <SliderField label="Exposure" path={["look", "exposure"]} value={data.look.exposure} io={io} min={-4} max={4} step={0.1} />
+          <SliderField label="Environment" path={["environment", "intensity"]} value={data.environment.intensity} io={io} min={0} max={4} step={0.05} />
+          <NumberField label="Env. rotate" path={["environment", "rotate"]} value={data.environment.rotate} io={io} step={5} suffix="°" />
+        </Section>
+      </>
+    );
+  }
+
+  const [kind, name] = splitKey(selected);
+  if (kind === "objects") {
+    const o = data.objects[name];
+    if (!o) return <EmptyNote>{name} is no longer in the scene.</EmptyNote>;
+    const base: Path = ["objects", name];
+    const material = o.material ? data.materials[o.material] : undefined;
+    return (
+      <>
+        <Section title={name} path={`objects.${name}`}>
+          <ReadOnlyField label={o.source ? "Source" : "Shape"} path={o.source ? [...base, "source"] : [...base, "build"]} value={o.source ?? o.build?.primitive ?? "—"} />
+          <ToggleField label="Visible" path={[...base, "visible"]} value={o.visible} io={io} />
+        </Section>
+        <Section title="Transform">
+          <Vec3Field label="Position" path={[...base, "at"]} value={o.at} io={io} suffix={unit} toFile={(n, i) => length([...base, "at", i], n)} />
+          <Vec3Field label="Rotation" path={[...base, "rotate"]} value={o.rotate} io={io} step={1} suffix="°" />
+          <Vec3Field label="Scale" path={[...base, "scale"]} value={o.scale} io={io} />
+        </Section>
+        {o.material && material ? (
+          <MaterialSection name={o.material} io={io} data={data} />
+        ) : (
+          <Section title="Material">
+            <EmptyNote>{o.material ? `No material named ${o.material}.` : o.source ? "The GLB's own materials." : "The default clay."}</EmptyNote>
+          </Section>
+        )}
+      </>
+    );
+  }
+  if (kind === "lights") {
+    const l = data.lights[name];
+    if (!l) return <EmptyNote>{name} is no longer in the scene.</EmptyNote>;
+    const base: Path = ["lights", name];
+    return (
+      <Section title={name} path={`lights.${name}`}>
+        <SelectField
+          label="Type"
+          path={[...base, "type"]}
+          value={l.type}
+          options={["point", "spot", "directional"].map((v) => ({ value: v, label: v }))}
+          io={io}
+        />
+        <ColorField label="Colour" path={[...base, "color"]} value={l.color} io={io} />
+        <NumberField label="Intensity" path={[...base, "intensity"]} value={l.intensity} io={io} step={0.1} min={0} suffix={l.type === "directional" ? "lx" : "cd"} />
+        {l.type === "directional" ? (
+          <Vec3Field label="Direction" path={[...base, "direction"]} value={l.direction} io={io} step={0.1} />
+        ) : (
+          <Vec3Field label="Position" path={[...base, "at"]} value={l.at} io={io} suffix={unit} toFile={(n, i) => length([...base, "at", i], n)} />
+        )}
+        {l.type === "spot" && <NumberField label="Angle" path={[...base, "angle"]} value={l.angle} io={io} step={1} min={1} max={89} suffix="°" />}
+        <ToggleField label="Shadow" path={[...base, "shadow"]} value={l.shadow} io={io} />
+      </Section>
+    );
+  }
+  return <EmptyNote>Select something to edit it.</EmptyNote>;
+}
+
+function MaterialSection({ name, data, io }: { name: string; data: Scene; io: FieldIo }) {
+  const m = data.materials[name];
+  const base: Path = ["materials", name];
+  return (
+    <Section title="Material" path={`materials.${name}`}>
+      <ColorField label="Base colour" path={[...base, "baseColor"]} value={m.baseColor} io={io} />
+      <SliderField label="Roughness" path={[...base, "roughness"]} value={m.roughness} io={io} min={0} max={1} />
+      <SliderField label="Metallic" path={[...base, "metallic"]} value={m.metallic} io={io} min={0} max={1} />
+      <ColorField label="Emissive" path={[...base, "emissive"]} value={m.emissive} io={io} />
+      <NumberField label="Emission" path={[...base, "emissiveStrength"]} value={m.emissiveStrength} io={io} step={0.1} min={0} />
+      <SliderField label="Opacity" path={[...base, "opacity"]} value={m.opacity} io={io} min={0} max={1} />
+    </Section>
+  );
+}
+
+/** "objects.key light" → ["objects", "key light"]: names may hold dots, so split once. */
+export function splitKey(key: SelectKey): [string, string] {
+  const i = key.indexOf(".");
+  return i < 0 ? [key, ""] : [key.slice(0, i), key.slice(i + 1)];
+}
+
+/** The bottom strip: newest change first, in words. */
+export function LogList({ entries }: { entries: LogEntry[] }) {
+  if (!entries.length) return <EmptyNote>Changes from you and the agent will show here.</EmptyNote>;
+  return (
+    <ol aria-label="Changes" className="flex flex-col gap-0.5 font-mono text-micro">
+      {[...entries].reverse().map((e, i) => (
+        <li key={`${e.at}-${e.path}-${i}`} className="flex gap-3">
+          <time dateTime={e.at} className="text-faint tabular">
+            {new Date(e.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+          </time>
+          <span className={cn("w-10 flex-shrink-0", e.who === "julia" ? "text-accent" : "text-muted-foreground")}>{whoName(e.who)}</span>
+          <span className="min-w-0 truncate text-text">{describeChange(e)}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** Over the viewport when the file doesn't read: the scene below is the last one that did. */
+export function SceneErrors({ errors, kept }: { errors: string[]; kept: boolean }) {
+  if (!errors.length) return null;
+  return (
+    <div role="alert" className="absolute inset-x-2 top-2 z-10 rounded-md border border-red/50 bg-bg/95 px-3 py-2 text-label shadow-sm">
+      <p className="mb-1 font-medium text-red">{kept ? "The scene file has a problem; showing the last version that read." : "The scene file has a problem."}</p>
+      <ul className="flex flex-col gap-0.5 font-mono text-micro text-text">
+        {errors.map((e) => (
+          <li key={e}>{e}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}

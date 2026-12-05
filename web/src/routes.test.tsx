@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { project, renderApp } from "@/test/render-app";
+import { project, renderApp, scenePush } from "@/test/render-app";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -75,21 +75,83 @@ describe("the rail", () => {
   });
 });
 
+const LOGO = `// the logo on a shelf
+{
+  "geumul": 1,
+  "units": "cm",
+  "objects": {
+    "cube": { "build": { "primitive": "box", "size": 20 }, "at": [0, "10cm", 0], "material": "clay" }
+  },
+  "materials": { "clay": { "baseColor": "#d9d9d9", "roughness": 0.6 } },
+  "lights": { "key": { "type": "directional", "intensity": 3 } }
+}
+`;
+const scenes = { "shelf/logo": scenePush("shelf", "logo", LOGO) };
+const studio = (path = "/studio/shelf/logo") => renderApp(path, { scenes });
+
 describe("the studio", () => {
-  it("shows the scene in the crumb, the mode switch and every panel's empty state", async () => {
-    renderApp("/studio/shelf/logo");
-    expect(await screen.findByText("No scene loaded yet.")).toBeInTheDocument();
+  it("shows the scene in the crumb, the mode switch, and what's in it", async () => {
+    const { server } = studio();
+    const outliner = within(await screen.findByRole("navigation", { name: "Scene contents" }));
+    expect(outliner.getByRole("button", { name: /cube/ })).toBeInTheDocument();
+    expect(outliner.getByRole("button", { name: /key/ })).toBeInTheDocument();
+    expect(server.sent).toContainEqual({ type: "watch", project: "shelf", scene: "logo" });
     expect(banner().getByText("logo")).toBeInTheDocument();
     expect(banner().getByRole("link", { name: /edit/i })).toHaveAttribute("aria-current", "page");
     expect(screen.getByText("Select something to edit it.")).toBeInTheDocument();
     expect(screen.getByText("Changes from you and the agent will show here.")).toBeInTheDocument();
-    expect(screen.getByText("renderer —")).toBeInTheDocument();
     expect(document.title).toBe("logo · geumul");
   });
 
+  it("edits the selected object's values, keeping the file's units", async () => {
+    const { server } = studio();
+    await userEvent.click(await screen.findByRole("button", { name: /cube/ }));
+    const y = screen.getByRole("spinbutton", { name: "objects.cube.at.1" });
+    expect(y).toHaveValue(0.1);
+    await userEvent.clear(y);
+    // Clearing leaves the field focused; a second click would land on jsdom's idea of what's on top.
+    await userEvent.type(y, "0.25{Enter}", { skipClick: true });
+    await waitFor(() => expect(server.writes).toHaveLength(1));
+    expect(server.writes[0]).toEqual({ url: "/api/projects/shelf/scenes/logo/set", body: { edits: [{ path: "objects.cube.at.1", value: "25cm" }] } });
+    // The material's fields carry their path in the file.
+    expect(screen.getByRole("slider", { name: "materials.clay.roughness" })).toHaveValue("0.6");
+    expect(screen.getByRole("slider", { name: "materials.clay.roughness" }).closest("label")).toHaveAttribute("title", "materials.clay.roughness");
+  });
+
+  it("follows the agent's changes, and lists them in words", async () => {
+    const { server } = studio();
+    await userEvent.click(await screen.findByRole("button", { name: /key/ }));
+    expect(screen.getByRole("spinbutton", { name: "lights.key.intensity" })).toHaveValue(3);
+    server.push(
+      scenePush("shelf", "logo", LOGO.replace('"intensity": 3', '"intensity": 5'), {
+        version: 2,
+        changed: ["lights.key.intensity"],
+        log: [{ who: "agent", path: "lights.key.intensity", from: 3, to: 5, at: "2026-12-05T14:03:00Z" }],
+      }),
+    );
+    await waitFor(() => expect(screen.getByRole("spinbutton", { name: "lights.key.intensity" })).toHaveValue(5));
+    const log = within(screen.getByRole("list", { name: "Changes" }));
+    expect(log.getByText("agent")).toBeInTheDocument();
+    expect(log.getByText("lights.key.intensity 3 → 5")).toBeInTheDocument();
+  });
+
+  it("keeps the last good scene, and says what's wrong, when the file breaks", async () => {
+    const { server } = studio();
+    await screen.findByRole("button", { name: /cube/ });
+    server.push({ ...scenes["shelf/logo"], version: 2, errors: ["scenes/logo.scene.json: line 8, column 66: expected a value"] });
+    expect(await screen.findByRole("alert")).toHaveTextContent("showing the last version that read");
+    expect(screen.getByRole("alert")).toHaveTextContent("line 8, column 66: expected a value");
+    expect(screen.getByRole("button", { name: /cube/ })).toBeInTheDocument();
+  });
+
+  it("is not found when the scene isn't there", async () => {
+    renderApp("/studio/shelf/nope", { scenes });
+    expect(await screen.findByText(/Nothing at/)).toBeInTheDocument();
+  });
+
   it("gives the tab back to geumul on leaving", async () => {
-    const { router } = renderApp("/studio/shelf/logo");
-    await screen.findByText("No scene loaded yet.");
+    const { router } = studio();
+    await screen.findByRole("navigation", { name: "Scene contents" });
     await router.navigate("/library");
     await screen.findByText("Library comes in v1");
     expect(document.title).toBe("geumul");
@@ -98,13 +160,13 @@ describe("the studio", () => {
   it("says so when the browser can't draw 3D", async () => {
     // jsdom has no WebGL, which is the case this covers.
     vi.spyOn(console, "error").mockImplementation(() => {});
-    renderApp("/studio/shelf/logo");
+    studio();
     expect(await screen.findByText(/can't show 3D here/)).toBeInTheDocument();
   });
 
   it("switches mode with the number keys", async () => {
-    const { router } = renderApp("/studio/shelf/logo");
-    await screen.findByText("No scene loaded yet.");
+    const { router } = studio();
+    await screen.findByRole("navigation", { name: "Scene contents" });
     await userEvent.keyboard("2");
     await waitFor(() => expect(router.state.location.pathname).toBe("/studio/shelf/logo/pick"));
     expect(await screen.findByText(/No variants yet/)).toBeInTheDocument();
@@ -113,14 +175,14 @@ describe("the studio", () => {
   });
 
   it("hides a dock from its toggle", async () => {
-    renderApp("/studio/shelf/logo/review");
+    studio("/studio/shelf/logo/review");
     await screen.findAllByText("Nothing to review yet.");
     await userEvent.click(screen.getByRole("button", { name: "Hide the log" }));
     expect(screen.queryByText("Changes from you and the agent will show here.")).not.toBeInTheDocument();
   });
 
   it("is not found under a mode that doesn't exist", async () => {
-    renderApp("/studio/shelf/logo/sculpt");
+    studio("/studio/shelf/logo/sculpt");
     expect(await screen.findByText(/Nothing at/)).toBeInTheDocument();
   });
 });

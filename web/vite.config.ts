@@ -12,7 +12,7 @@ const GEUMUL = "http://127.0.0.1:5180";
 export default defineConfig({
   root: here,
   plugins: [react(), tailwindcss()],
-  resolve: { alias: { "@": path.join(here, "src") } },
+  resolve: { alias: { "@": path.join(here, "src"), "@scene": path.join(here, "..", "src", "scene") } },
   build: {
     outDir: path.join(here, "..", "dist", "web"),
     emptyOutDir: true,

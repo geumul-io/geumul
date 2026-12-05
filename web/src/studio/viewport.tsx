@@ -1,15 +1,19 @@
 // The studio's 3D viewport: a live three.js canvas with orbit controls, the
-// floor grid (10 cm minor, 1 m major, fading with distance) and an axis triad
-// in the bottom-left corner. No scene is loaded yet.
+// floor grid (10 cm minor, 1 m major, fading with distance), an axis triad in
+// the bottom-left corner, and the scene, built by SceneView.
 //
-// It renders on demand (when the camera moves, the panel resizes or the theme
-// changes), not every frame, so an idle studio costs nothing.
+// It renders on demand (when the camera moves, the scene changes, the panel
+// resizes or the theme changes), not every frame, so an idle studio costs
+// nothing. The camera is Julia's: the scene's own camera frames the first
+// view, and after that a reload never moves it.
 
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import type { Camera, Scene } from "@scene/types.ts";
 import { EmptyNote } from "@/components/empty-state";
 import { AxisTriad, type AxisTriadHandle } from "@/studio/axis-triad";
+import { SceneView, type FileUrls, type SelectKey } from "@/studio/scene-view";
 import { readViewportColors, watchTheme, type Rgba, type ViewportColors } from "@/studio/viewport-colors";
 
 /** Metres. How far the grid reaches from the origin. */
@@ -23,11 +27,38 @@ const MINOR_FADE = [1, 2] as const;
 const MAJOR_FADE = [1.5, 4] as const;
 /** Metres. Grid lines are drawn as pieces this long. */
 const PIECE = 1;
+/** A press that moves less than this many pixels is a click, not an orbit. */
+const CLICK_SLOP = 4;
 
-export function Viewport() {
+export interface ViewportProps {
+  data?: Scene;
+  files?: FileUrls;
+  selected?: SelectKey;
+  onSelect?: (key: SelectKey | undefined) => void;
+  /** Bumped to frame the scene again from its own camera ("look through"). */
+  frameRequest?: number;
+}
+
+interface Stage {
+  view: SceneView;
+  camera: THREE.PerspectiveCamera;
+  controls: OrbitControls;
+  outline: THREE.BoxHelper;
+  request: () => void;
+  framed: boolean;
+}
+
+export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 0 }: ViewportProps) {
   const host = useRef<HTMLDivElement>(null);
   const triad = useRef<AxisTriadHandle>(null);
+  const stage = useRef<Stage | null>(null);
+  const onSelectRef = useRef(onSelect);
   const [failed, setFailed] = useState(false);
+  const [drawn, setDrawn] = useState(0);
+
+  useEffect(() => {
+    onSelectRef.current = onSelect;
+  }, [onSelect]);
 
   useEffect(() => {
     const el = host.current;
@@ -61,25 +92,42 @@ export function Viewport() {
     const major = gridLines(1, () => true, GRID_EXTENT);
     scene.add(minor, major);
 
+    const outline = new THREE.BoxHelper(new THREE.Object3D());
+    outline.visible = false;
+    (outline.material as THREE.LineBasicMaterial).depthTest = false;
+    outline.renderOrder = 10;
+    scene.add(outline);
+
     let frame = 0;
+    let drawnCount = 0;
     const render = () => {
       frame = 0;
       const focus = camera.position.distanceTo(controls.target);
       setFade(minor, focus, MINOR_FADE);
       setFade(major, focus, MAJOR_FADE);
+      if (outline.visible) outline.update();
       renderer.render(scene, camera);
       triad.current?.update(camera);
+      // Say what's on screen, for tests and timing: the draw count, once nothing is loading.
+      if (!view.pending) el.dataset.drawn = String(++drawnCount);
     };
     const request = () => {
       if (!frame) frame = requestAnimationFrame(render);
     };
     controls.addEventListener("change", request);
 
+    const view = new SceneView(scene, renderer, () => {
+      request();
+      setDrawn((n) => n + 1);
+    });
+    stage.current = { view, camera, controls, outline, request, framed: false };
+
     const applyColors = () => {
       const c: ViewportColors = readViewportColors(el);
       renderer.setClearColor(rgb(c["viewport-bg"]), 1);
       setLineColor(minor, c["grid-minor"]);
       setLineColor(major, c["grid-major"]);
+      (outline.material as THREE.LineBasicMaterial).color.copy(rgb(c.selection));
       request();
     };
     applyColors();
@@ -95,19 +143,78 @@ export function Viewport() {
     });
     resize.observe(el);
 
+    // A click (not a drag) picks what's under it; a click on nothing clears.
+    let down: { x: number; y: number } | null = null;
+    const onDown = (e: PointerEvent) => {
+      down = { x: e.clientX, y: e.clientY };
+    };
+    const onUp = (e: PointerEvent) => {
+      if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > CLICK_SLOP) return;
+      down = null;
+      const rect = renderer.domElement.getBoundingClientRect();
+      const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(ndc, camera);
+      onSelectRef.current?.(view.pick(ray));
+    };
+    renderer.domElement.addEventListener("pointerdown", onDown);
+    renderer.domElement.addEventListener("pointerup", onUp);
+
     return () => {
       cancelAnimationFrame(frame);
       unwatch();
       resize.disconnect();
+      renderer.domElement.removeEventListener("pointerdown", onDown);
+      renderer.domElement.removeEventListener("pointerup", onUp);
       controls.dispose();
+      view.dispose();
+      outline.geometry.dispose();
+      (outline.material as THREE.Material).dispose();
       for (const lines of [minor, major]) {
         lines.geometry.dispose();
         lines.material.dispose();
       }
       renderer.dispose();
       renderer.domElement.remove();
+      stage.current = null;
     };
   }, []);
+
+  // The scene: applied on every push; framed from its camera the first time.
+  useEffect(() => {
+    const s = stage.current;
+    if (!s || !data) return;
+    s.view.apply(data, files);
+    if (!s.framed) {
+      s.framed = frameCamera(s, data.camera);
+    }
+  }, [data, files]);
+
+  // A scene of GLBs has nothing to frame until they load: try again as they do.
+  useEffect(() => {
+    const s = stage.current;
+    if (s && data && !s.framed) s.framed = frameCamera(s, data.camera);
+    // `data` is read, not watched: this runs when something new is drawn.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drawn]);
+
+  useEffect(() => {
+    const s = stage.current;
+    if (!s || !data || !frameRequest) return;
+    frameCamera(s, data.camera);
+    // Only on request: data changing must not move Julia's camera.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [frameRequest]);
+
+  // The selection's outline follows the object, including once a GLB arrives.
+  useEffect(() => {
+    const s = stage.current;
+    if (!s) return;
+    const target = selected ? s.view.objectFor(selected) : undefined;
+    if (target) s.outline.setFromObject(target);
+    s.outline.visible = !!target;
+    s.request();
+  }, [selected, data, drawn]);
 
   if (failed) {
     return (
@@ -118,10 +225,43 @@ export function Viewport() {
   }
   return (
     <div className="relative size-full overflow-hidden bg-viewport-bg">
-      <div ref={host} className="absolute inset-0" />
+      <div ref={host} className="absolute inset-0" data-viewport="host" />
       <AxisTriad ref={triad} className="pointer-events-none absolute bottom-2 left-2" />
     </div>
   );
+}
+
+const VIEWS: Record<Exclude<Camera["view"], [number, number]>, [number, number]> = {
+  front: [0, 0],
+  back: [180, 0],
+  left: [-90, 0],
+  right: [90, 0],
+  top: [0, 89],
+  iso: [45, 30],
+};
+
+/** Puts the camera where the scene's own camera says, fitted to what's there. False if there's nothing to frame yet. */
+function frameCamera(s: Stage, cam: Camera): boolean {
+  const box = s.view.bounds();
+  if (box.isEmpty()) return false;
+  const sphere = box.getBoundingSphere(new THREE.Sphere());
+  const [az, el] = typeof cam.view === "string" ? VIEWS[cam.view] : cam.view;
+  const dir = new THREE.Vector3(
+    Math.sin(az * (Math.PI / 180)) * Math.cos(el * (Math.PI / 180)),
+    Math.sin(el * (Math.PI / 180)),
+    Math.cos(az * (Math.PI / 180)) * Math.cos(el * (Math.PI / 180)),
+  );
+  s.camera.fov = cam.fov;
+  const halfFov = (Math.min(cam.fov, cam.fov * s.camera.aspect) / 2) * (Math.PI / 180);
+  const distance = Math.max(sphere.radius, 0.01) / Math.sin(halfFov) / cam.fit;
+  s.camera.position.copy(sphere.center).addScaledVector(dir, distance);
+  s.camera.near = distance / 100;
+  s.camera.far = distance * 100;
+  s.camera.updateProjectionMatrix();
+  s.controls.target.copy(sphere.center);
+  s.controls.update();
+  s.request();
+  return true;
 }
 
 const rgb = (c: Rgba) => new THREE.Color().setRGB(c.r / 255, c.g / 255, c.b / 255, THREE.SRGBColorSpace);
