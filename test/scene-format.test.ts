@@ -188,6 +188,27 @@ describe("writing a scene", () => {
     expect(applySceneEdits(empty, [{ path: ["look", "exposure"], value: 1 }])).toBe('{ "geumul": 1, "look": { "exposure": 1 } }');
   });
 
+  it("adds a key to an object over many lines on a line of its own, moving nothing else", () => {
+    const file = `{
+  "materials": {
+    "paper": { "baseColor": "#f2efe8", "roughness": 0.9 } // the floor
+  }
+}
+`;
+    const out = applySceneEdits(file, [{ path: ["materials", "wire.red"], value: { baseColor: "#f2b600", roughness: 0.35 } }]);
+    expect(out).toBe(`{
+  "materials": {
+    "paper": { "baseColor": "#f2efe8", "roughness": 0.9 }, // the floor
+    "wire.red": { "baseColor": "#f2b600", "roughness": 0.35 }
+  }
+}
+`);
+    const crlf = file.replaceAll("\n", "\r\n");
+    expect(applySceneEdits(crlf, [{ path: ["materials", "clay"], value: { roughness: 1 } }])).toBe(
+      crlf.replace("// the floor\r\n", '// the floor\r\n    "clay": { "roughness": 1 }\r\n').replace("0.9 } //", "0.9 }, //"),
+    );
+  });
+
   it("refuses an index into a list that isn't there", () => {
     expect(() => applySceneEdits(FILE, [{ path: ["objects", "net", "rotate", 0], value: 5 }])).toThrow(/no objects.net.rotate/);
   });

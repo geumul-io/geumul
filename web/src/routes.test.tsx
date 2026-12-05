@@ -107,12 +107,19 @@ describe("the studio", () => {
     const { server } = studio();
     await userEvent.click(await screen.findByRole("button", { name: /cube/ }));
     const y = screen.getByRole("spinbutton", { name: "objects.cube.at.1" });
-    expect(y).toHaveValue(0.1);
+    // In the file's units (cm), whatever the value was written in.
+    expect(y).toHaveValue(10);
     await userEvent.clear(y);
     // Clearing leaves the field focused; a second click would land on jsdom's idea of what's on top.
-    await userEvent.type(y, "0.25{Enter}", { skipClick: true });
+    await userEvent.type(y, "25{Enter}", { skipClick: true });
     await waitFor(() => expect(server.writes).toHaveLength(1));
     expect(server.writes[0]).toEqual({ url: "/api/projects/shelf/scenes/logo/set", body: { edits: [{ path: "objects.cube.at.1", value: "25cm" }] } });
+    // A plain number stays a plain number in the file's units.
+    const x = screen.getByRole("spinbutton", { name: "objects.cube.at.0" });
+    await userEvent.clear(x);
+    await userEvent.type(x, "-3{Enter}", { skipClick: true });
+    await waitFor(() => expect(server.writes).toHaveLength(2));
+    expect(server.writes[1].body).toEqual({ edits: [{ path: "objects.cube.at.0", value: -3 }] });
     // The material's fields carry their path in the file.
     expect(screen.getByRole("slider", { name: "materials.clay.roughness" })).toHaveValue("0.6");
     expect(screen.getByRole("slider", { name: "materials.clay.roughness" }).closest("label")).toHaveAttribute("title", "materials.clay.roughness");

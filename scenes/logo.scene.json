@@ -1,0 +1,26 @@
+// geumul's own logo, from assets/logo (built in Blender by build.py): 그 as
+// cloth, 물 as a wireframe net. The GLB's materials are used as they are; a
+// material here with the same name as one in the GLB ("wire.red") replaces it.
+{
+  "geumul": 1,
+  "units": "cm",
+
+  "objects": {
+    // The GLB stands in the XY plane, 22 cm wide from x = 0: centre it.
+    "net": { "source": "assets/logo/geumul-logo.glb", "at": [-11, 1, 0] },
+    "floor": { "build": { "primitive": "plane", "size": [80, 80] }, "material": "paper", "visible": false }
+  },
+
+  "materials": {
+    "paper": { "baseColor": "#f2efe8", "roughness": 0.9 }
+  },
+
+  "lights": {
+    "key": { "type": "directional", "intensity": 2.5, "direction": [-0.4, -0.7, -1], "shadow": true },
+    "fill": { "type": "point", "color": "#ffe6c7", "intensity": 1.5, "at": [40, 20, 40] }
+  },
+
+  "environment": { "hdri": "studio", "intensity": 0.8 },
+  "look": { "toneMapping": "pbr-neutral", "exposure": 0 },
+  "camera": { "view": [20, 12], "fit": 0.85, "fov": 30, "size": [1600, 1200] }
+}

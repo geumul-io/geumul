@@ -87,7 +87,10 @@ export function lengthWriter(raw: unknown, units: string) {
 export function PropertiesFor({ data, raw, selected, io }: { data: Scene; raw: unknown; selected?: SelectKey; io: FieldIo }) {
   if (!selected) return <EmptyNote>Select something to edit it.</EmptyNote>;
   const length = lengthWriter(raw, data.units);
-  const unit = `${data.units}`;
+  // The scene is in metres; fields show the file's own units.
+  const unit = data.units;
+  const perUnit = isLengthUnit(unit) ? LENGTH_UNITS[unit] : 1;
+  const inUnits = (v: [number, number, number]) => v.map((m) => m / perUnit) as [number, number, number];
 
   if (selected === "camera") {
     const c = data.camera;
@@ -138,7 +141,7 @@ export function PropertiesFor({ data, raw, selected, io }: { data: Scene; raw: u
           <ToggleField label="Visible" path={[...base, "visible"]} value={o.visible} io={io} />
         </Section>
         <Section title="Transform">
-          <Vec3Field label="Position" path={[...base, "at"]} value={o.at} io={io} suffix={unit} toFile={(n, i) => length([...base, "at", i], n)} />
+          <Vec3Field label="Position" path={[...base, "at"]} value={inUnits(o.at)} io={io} suffix={unit} toFile={(n, i) => length([...base, "at", i], n * perUnit)} />
           <Vec3Field label="Rotation" path={[...base, "rotate"]} value={o.rotate} io={io} step={1} suffix="°" />
           <Vec3Field label="Scale" path={[...base, "scale"]} value={o.scale} io={io} />
         </Section>
@@ -170,7 +173,7 @@ export function PropertiesFor({ data, raw, selected, io }: { data: Scene; raw: u
         {l.type === "directional" ? (
           <Vec3Field label="Direction" path={[...base, "direction"]} value={l.direction} io={io} step={0.1} />
         ) : (
-          <Vec3Field label="Position" path={[...base, "at"]} value={l.at} io={io} suffix={unit} toFile={(n, i) => length([...base, "at", i], n)} />
+          <Vec3Field label="Position" path={[...base, "at"]} value={inUnits(l.at)} io={io} suffix={unit} toFile={(n, i) => length([...base, "at", i], n * perUnit)} />
         )}
         {l.type === "spot" && <NumberField label="Angle" path={[...base, "angle"]} value={l.angle} io={io} step={1} min={1} max={89} suffix="°" />}
         <ToggleField label="Shadow" path={[...base, "shadow"]} value={l.shadow} io={io} />
