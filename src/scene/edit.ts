@@ -25,6 +25,23 @@ function applyOne(text: string, { path, value }: Edit): string {
   if (node && isInline(value)) {
     return text.slice(0, node.offset) + inline(value) + text.slice(node.offset + node.length);
   }
+  // A new key in an object written on one line goes on that line. modify()
+  // would re-flow the whole object over many lines.
+  const parent = path.length > 1 ? findNodeAtLocation(root, path.slice(0, -1)) : undefined;
+  const key = path[path.length - 1];
+  if (!node && parent?.type === "object" && typeof key === "string" && isInline(value)) {
+    const own = text.slice(parent.offset, parent.offset + parent.length);
+    if (!own.includes("\n")) {
+      const close = parent.offset + parent.length - 1; // the "}"
+      const member = `${JSON.stringify(key)}: ${inline(value)}`;
+      if (parent.children?.length) {
+        const last = parent.children[parent.children.length - 1];
+        const end = last.offset + last.length;
+        return text.slice(0, end) + `, ${member}` + text.slice(end);
+      }
+      return text.slice(0, parent.offset) + `{ ${member} }` + text.slice(close + 1);
+    }
+  }
   // modify() makes missing objects on the way, but it can't make a list: an
   // index into something that isn't there is a mistake, not a request.
   for (let i = 1; i < path.length; i++) {

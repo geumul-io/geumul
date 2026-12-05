@@ -181,6 +181,13 @@ describe("writing a scene", () => {
     expect(readScene(out).scene!.look.exposure).toBe(1);
   });
 
+  it("adds a key to an object written on one line, on that line", () => {
+    const out = applySceneEdits(FILE, [{ path: ["lights", "key", "color"], value: "#fff4e8" }]);
+    expect(out).toBe(FILE.replace('"intensity": 900 /* candela */ }', '"intensity": 900, "color": "#fff4e8" /* candela */ }'));
+    const empty = '{ "geumul": 1, "look": {} }';
+    expect(applySceneEdits(empty, [{ path: ["look", "exposure"], value: 1 }])).toBe('{ "geumul": 1, "look": { "exposure": 1 } }');
+  });
+
   it("refuses an index into a list that isn't there", () => {
     expect(() => applySceneEdits(FILE, [{ path: ["objects", "net", "rotate", 0], value: 5 }])).toThrow(/no objects.net.rotate/);
   });

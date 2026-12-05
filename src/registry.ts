@@ -8,6 +8,7 @@
 
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
+import { findScenes } from "./scene/files.ts";
 import path from "node:path";
 
 export interface ProjectEntry {
@@ -118,7 +119,10 @@ export function forgetProject(slug: string): boolean {
 }
 
 export function listProjects(): Project[] {
-  return readRegistry().map((p) => ({ ...p, missing: !isDir(p.path), scenes: [] }));
+  return readRegistry().map((p) => {
+    const missing = !isDir(p.path);
+    return { ...p, missing, scenes: missing ? [] : findScenes(p.path).map((s) => s.name) };
+  });
 }
 
 function isDir(p: string): boolean {

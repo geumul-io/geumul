@@ -12,6 +12,7 @@ import {
   type AppServer,
 } from "../server/app-server.ts";
 import { registerProject } from "../registry.ts";
+import { changes, newScene, ScenesProblems, setScene } from "./scene-commands.ts";
 
 export const VERSION: string = JSON.parse(
   readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
@@ -22,6 +23,14 @@ const USAGE = `geumul ${VERSION}: a 3D pipeline for coding agents
 usage:
   geumul app [--port <n>] [--json]   serve the geumul web app on 127.0.0.1 and print its URL
   geumul doctor [--json]             check this machine has what geumul needs
+
+  geumul new <name> [--from model.glb]          start scenes/<name>.scene.json; prints its path
+  geumul set <scene> <path>=<value> …           change values in a scene, keeping its comments;
+                                                 e.g. materials.wire.roughness=0.2 lights.key.color=#fff4e8
+  geumul changes <scene> [--since 10m|last]     what changed in a scene, and who changed it
+
+  A <scene> is its name (the file name without .scene.json) or a path to its file.
+  --project <dir> works on another project; --json prints one JSON object.
   geumul --version | --help
 
 One geumul server runs per user, on ${HOST}:${DEFAULT_PORT}. \`geumul app\` starts it and
@@ -47,12 +56,18 @@ export async function main(
 ): Promise<ExitCode> {
   const [command, ...rest] = argv;
   try {
-    if (command === "app" || command === "doctor") register(cwd, io);
+    if (command && !command.startsWith("-") && command !== "help") register(cwd, io);
     switch (command) {
       case "app":
         return await app(rest, io, onServer);
       case "doctor":
         return doctor(rest, io);
+      case "new":
+        return newScene(rest, io, cwd);
+      case "set":
+        return setScene(rest, io, cwd);
+      case "changes":
+        return changes(rest, io, cwd);
       case "--version":
       case "-v":
         io.out(VERSION);
@@ -67,6 +82,10 @@ export async function main(
         throw new UsageError(`unknown command "${command}"; run \`geumul --help\``);
     }
   } catch (e) {
+    if (e instanceof ScenesProblems) {
+      for (const line of e.lines) fail(io, EXIT.usage, line);
+      return EXIT.usage;
+    }
     if (e instanceof UsageError || e instanceof NotBuiltError) return fail(io, EXIT.usage, e.message);
     if (process.env.GEUMUL_DEBUG) io.err(String((e as Error).stack ?? e));
     return fail(io, EXIT.engine, (e as Error).message ?? String(e));
