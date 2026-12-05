@@ -1,12 +1,16 @@
 // The local server behind `geumul app`. One runs per user, on 127.0.0.1:5180.
 // It serves the built web app, a small JSON API, and a WebSocket the page holds
-// open to know the server is there (later, to hear about scene changes).
+// open to know the server is there and to hear about scene changes.
 //
-//   GET  /api/health                 { ok, name: "geumul", version }
-//   GET  /api/projects               { projects: Project[] }
-//   POST /api/projects/:slug/forget  removes a project from the registry
-//   GET  /api/theme                  ~/.mycelium/theme.json, or 204 if there's none
-//   WS   /api/live                   { type: "hello", version } on connect
+//   GET  /api/health                              { ok, name: "geumul", version }
+//   GET  /api/projects                            { projects: Project[] }
+//   POST /api/projects/:slug/forget               removes a project from the registry
+//   GET  /api/projects/:slug/scenes/:scene        the scene as the page gets it (ScenePush)
+//   POST /api/projects/:slug/scenes/:scene/set    { edits: [{ path, value }] }, as Julia
+//   GET  /api/projects/:slug/files/<path>         a GLB, texture or HDRI from the project
+//   GET  /api/theme                               ~/.mycelium/theme.json, or 204 if there's none
+//   WS   /api/live                                { type: "hello", version } on connect; then
+//        send { type: "watch", project, scene } to get ScenePush and LogPush messages
 //
 // Any web page can send requests to 127.0.0.1, so the server checks who is
 // asking: the Host header must name this server (stops DNS rebinding), and a
@@ -18,7 +22,10 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
-import { forgetProject, listProjects } from "../registry.ts";
+import { forgetProject, listProjects, readRegistry } from "../registry.ts";
+import { parsePath } from "../scene/paths.ts";
+import { inside, SceneError } from "../scene/files.ts";
+import { SceneHub, SceneNotFound, type HubMessage } from "./scene-hub.ts";
 
 export const HOST = "127.0.0.1";
 export const DEFAULT_PORT = 5180;
@@ -40,6 +47,10 @@ const TYPES: Record<string, string> = {
   ".json": "application/json; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".bin": "application/octet-stream",
   ".ico": "image/x-icon",
   ".woff2": "font/woff2",
   ".woff": "font/woff",
@@ -48,6 +59,12 @@ const TYPES: Record<string, string> = {
   ".hdr": "image/vnd.radiance",
   ".txt": "text/plain; charset=utf-8",
 };
+
+/** What the page may fetch from a project: what a scene can name, and nothing else. */
+const PROJECT_FILE_TYPES = new Set([".glb", ".gltf", ".bin", ".png", ".jpg", ".jpeg", ".webp", ".hdr"]);
+
+/** The most a request body may be: edits are small. */
+const MAX_BODY = 64 * 1024;
 
 /** How often the server pings each open page, so a dead socket is noticed. */
 const PING_MS = 15_000;
@@ -78,6 +95,7 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
     throw new NotBuiltError(`the web app isn't built (no ${index}); run \`npm run build\` first`);
   }
   const version = opts.version ?? null;
+  const hub = new SceneHub();
 
   let port = 0; // known once listening; the request checks below read it
   const hostOk = (req: IncomingMessage) => {
@@ -122,7 +140,60 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
         ? json(res, 200, { ok: true })
         : json(res, 404, { error: "no such project" });
     }
+    const scene = url.pathname.match(/^\/api\/projects\/([^/]+)\/scenes\/([^/]+)(\/set)?$/);
+    if (scene) {
+      const [slug, name] = [decodeURIComponent(scene[1]), decodeURIComponent(scene[2])];
+      try {
+        if (!scene[3] && req.method === "GET") return json(res, 200, hub.snapshot(slug, name));
+        if (scene[3] && req.method === "POST") {
+          if (!originOk(req)) return json(res, 403, { error: "writes come from the geumul app only" });
+          const edits = parseEdits(await readBody(req));
+          try {
+            return json(res, 200, hub.write(slug, name, edits, "julia"));
+          } catch (e) {
+            if (e instanceof SceneError || e instanceof SceneNotFound) throw e;
+            // The writer couldn't place an edit (an index into a missing list).
+            return json(res, 422, { errors: [(e as Error).message] });
+          }
+        }
+      } catch (e) {
+        if (e instanceof SceneNotFound) return json(res, 404, { error: e.message });
+        if (e instanceof SceneError) return json(res, 422, { errors: e.message.split("\n") });
+        if (e instanceof BadRequest) return json(res, 400, { error: e.message });
+        return json(res, 500, { error: (e as Error).message });
+      }
+    }
+    const file = url.pathname.match(/^\/api\/projects\/([^/]+)\/files\/(.+)$/);
+    if (file && (req.method === "GET" || req.method === "HEAD")) return serveProjectFile(req, res, file[1], file[2]);
     return json(res, 404, { error: `no route ${route}` });
+  }
+
+  async function serveProjectFile(req: IncomingMessage, res: ServerResponse, slugPart: string, relPart: string) {
+    let slug: string, rel: string;
+    try {
+      slug = decodeURIComponent(slugPart);
+      rel = decodeURIComponent(relPart);
+    } catch {
+      return send(res, 400);
+    }
+    const project = readRegistry().find((p) => p.slug === slug);
+    if (!project) return json(res, 404, { error: `no project "${slug}"` });
+    const segments = rel.split("/");
+    // Hidden folders (.git, .env) stay hidden; .geumul is where builds land.
+    if (segments.some((s) => s === "" || s === "." || s === ".." || (s.startsWith(".") && s !== ".geumul"))) return send(res, 403);
+    const target = path.join(project.path, ...segments);
+    if (!PROJECT_FILE_TYPES.has(path.extname(target).toLowerCase()) || !inside(project.path, target)) return send(res, 403);
+    try {
+      const body = await readFile(target);
+      res.writeHead(200, {
+        "content-type": TYPES[path.extname(target).toLowerCase()] ?? "application/octet-stream",
+        // The page asks with ?v=<mtime>, so a changed file is a new URL.
+        "cache-control": "no-cache",
+      });
+      res.end(req.method === "HEAD" ? undefined : body);
+    } catch {
+      send(res, 404, "text", "not found\n");
+    }
   }
 
   async function serveStatic(req: IncomingMessage, res: ServerResponse, url: URL) {
@@ -175,6 +246,32 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
     alive.add(ws);
     ws.on("pong", () => alive.add(ws));
     ws.send(JSON.stringify({ type: "hello", version }));
+    // One scene per page: a new watch replaces the last.
+    let unwatch: (() => void) | undefined;
+    const sendJson = (m: HubMessage | Record<string, unknown>) => {
+      if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m));
+    };
+    ws.on("message", (data) => {
+      let msg: { type?: string; project?: unknown; scene?: unknown };
+      try {
+        msg = JSON.parse(String(data));
+      } catch {
+        return;
+      }
+      if (msg.type === "watch" && typeof msg.project === "string" && typeof msg.scene === "string") {
+        unwatch?.();
+        unwatch = undefined;
+        try {
+          unwatch = hub.subscribe(msg.project, msg.scene, sendJson);
+        } catch (e) {
+          sendJson({ type: "scene-missing", project: msg.project, scene: msg.scene, error: (e as Error).message });
+        }
+      } else if (msg.type === "unwatch") {
+        unwatch?.();
+        unwatch = undefined;
+      }
+    });
+    ws.on("close", () => unwatch?.());
   });
   const pinger = setInterval(() => {
     for (const ws of wss.clients) {
@@ -196,12 +293,54 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
     port,
     close: async () => {
       clearInterval(pinger);
+      hub.close();
       for (const ws of wss.clients) ws.terminate();
       wss.close();
       server.closeAllConnections();
       await new Promise<void>((resolve, reject) => server.close((e) => (e ? reject(e) : resolve())));
     },
   };
+}
+
+class BadRequest extends Error {}
+
+function readBody(req: IncomingMessage): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => {
+      size += c.length;
+      if (size > MAX_BODY) {
+        reject(new BadRequest("the request is too large"));
+        req.destroy();
+      } else chunks.push(c);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", reject);
+  });
+}
+
+/** `{ edits: [{ path: "lights.key.intensity" | [..], value }] }` from the page. */
+function parseEdits(body: string) {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    throw new BadRequest("the body isn't JSON");
+  }
+  const edits = (parsed as { edits?: unknown })?.edits;
+  if (!Array.isArray(edits) || !edits.length) throw new BadRequest("send { edits: [{ path, value }] }");
+  return edits.map((e: { path?: unknown; value?: unknown }) => {
+    if (typeof e?.path === "string") {
+      try {
+        return { path: parsePath(e.path), value: e.value };
+      } catch (err) {
+        throw new BadRequest((err as Error).message);
+      }
+    }
+    if (Array.isArray(e?.path) && e.path.every((x) => typeof x === "string" || typeof x === "number")) return { path: e.path as (string | number)[], value: e.value };
+    throw new BadRequest("each edit needs a path");
+  });
 }
 
 function json(res: ServerResponse, status: number, body: unknown) {
