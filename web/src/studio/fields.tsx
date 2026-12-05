@@ -34,7 +34,9 @@ function Row({ label, path, children }: { label: string; path: Path; children: R
 }
 
 const inputClass =
-  "h-6 min-w-0 flex-1 rounded-md border border-border bg-bg px-1.5 font-mono text-micro tabular text-text outline-none focus:border-accent";
+  "h-6 min-w-0 flex-1 rounded-md border border-border bg-bg px-1.5 font-mono text-micro tabular text-text outline-none focus:border-accent " +
+  // No spinner arrows: three to a row leaves no room for them, and arrow keys still step.
+  "[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
 
 /** A number typed in; written on Enter or leaving the field. */
 export function NumberField({

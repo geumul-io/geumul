@@ -52,7 +52,7 @@ export class SceneView {
     this.root.name = "scene";
     scene.add(this.root);
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     // The floor takes shadows and is otherwise invisible: the grid shows through.
     this.shadowCatcher = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.22 }));
     this.shadowCatcher.receiveShadow = true;
