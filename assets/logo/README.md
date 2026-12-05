@@ -7,12 +7,13 @@ Blender from `build.py` and rendered in Cycles.
 | File | What |
 |---|---|
 | `geumul-logo-3d.png` | 1024 px, transparent background |
-| `geumul-banner-light.png`, `geumul-banner-dark.png` | 1280 × 640, for the README and social cards |
+| `geumul-banner.png` | 2400 × 600, the README header: the mark and the name over a 3D net (`banner_bg.py`) |
 | `geumul-logo-turntable.gif`, `-dark.gif` | 8 frames, swinging 35° either side of the hero angle |
 | `geumul-logo.glb` | the scene's geometry and materials, for the studio |
 
 Rebuild everything (about a minute on a 6-core CPU, no GPU needed). It needs
-Blender and either `uv` or Pillow for `python3`, and says so before rendering
+Blender, `npm ci` (for the banner's IBM Plex Sans), and either `uv` or Pillow,
+fontTools and brotli for `python3`, and says so before rendering
 if neither is there. Renders vary slightly from run to run (sampling noise), so
 a rebuild won't be byte-identical.
 
