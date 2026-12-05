@@ -46,11 +46,13 @@ npm run dev          # the web app with hot reload (API calls need `geumul app` 
 Node 22.22 or newer. The CLI is TypeScript that Node runs as it is, so it has
 no build step; only the web app is built.
 
-## Credits
+## Licence
+
+geumul is MIT licensed; see [LICENSE](LICENSE).
 
 The web app's shell and themes come from
-[Mycelium](https://github.com/mycelium-io/mycelium), under the Apache License
-2.0. [NOTICE](NOTICE) lists the files.
+[Mycelium](https://github.com/mycelium-io/mycelium) and stay under the Apache
+License 2.0, each file with its own SPDX line. [NOTICE](NOTICE) lists them.
 
 ## The name
 
