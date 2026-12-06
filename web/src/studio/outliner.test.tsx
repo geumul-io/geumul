@@ -126,3 +126,40 @@ describe("the outliner's groups", () => {
     expect(within(nav).getByRole("button", { name: "Open Floor 1" })).toBeInTheDocument();
   });
 });
+
+describe("filtering", () => {
+  const filter = () => screen.getByRole("textbox", { name: "Filter the scene's contents" });
+
+  it("narrows the tree to what every word finds, groups open, with a count", async () => {
+    render(<Outliner />);
+    await userEvent.type(filter(), "floor 1 desk");
+    const nav = screen.getByRole("navigation");
+    expect(within(nav).getByText("1 of 5")).toBeInTheDocument();
+    expect(within(nav).getByRole("button", { name: /desk-1/ })).toBeInTheDocument();
+    expect(within(nav).queryByRole("button", { name: /desk-2/ })).toBeNull();
+    expect(within(nav).queryByRole("button", { name: /fridge/ })).toBeNull();
+    // the words found are marked
+    expect(within(nav).getAllByText("desk", { selector: "mark" })).toHaveLength(1);
+  });
+
+  it("Enter selects the first thing found; Escape clears, then lets go", async () => {
+    render(<Outliner />);
+    await userEvent.type(filter(), "fridge{Enter}");
+    expect(screen.getByRole("button", { name: /fridge/, pressed: true })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(filter()).toHaveValue("");
+    expect(screen.getByRole("button", { name: /slab/ })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(filter()).not.toHaveFocus();
+  });
+
+  it("says when nothing matches, and Show only these hides the rest from view", async () => {
+    render(<Eyes />);
+    await userEvent.type(filter(), "sofa");
+    expect(screen.getByText(/Nothing matches/)).toHaveTextContent("Nothing matches “sofa”.");
+    await userEvent.clear(filter());
+    await userEvent.type(filter(), "desk");
+    await userEvent.click(screen.getByRole("button", { name: "Show only these" }));
+    expect([...seen.hidden].sort()).toEqual(["chair-1", "fridge", "slab"]);
+  });
+});
