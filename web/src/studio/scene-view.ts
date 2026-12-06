@@ -40,6 +40,8 @@ export class SceneView {
   private envKey = "";
   private envTexture: THREE.Texture | null = null;
   private shadowCatcher: THREE.Mesh;
+  /** Something moved, loaded or changed since the shadows were last fitted to the scene. */
+  private shadowsStale = true;
   /** Loads in flight; the studio waits on this before it says it's drawn. */
   pending = 0;
   /** Problems the file is fine with but this renderer can't show; the page lists them. */
@@ -48,7 +50,10 @@ export class SceneView {
   constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer, onChange: () => void) {
     this.scene = scene;
     this.renderer = renderer;
-    this.onChange = onChange;
+    this.onChange = () => {
+      this.shadowsStale = true;
+      onChange();
+    };
     this.pmrem = new THREE.PMREMGenerator(renderer);
     this.root.name = "scene";
     scene.add(this.root);
@@ -59,6 +64,12 @@ export class SceneView {
     this.shadowCatcher.receiveShadow = true;
     this.shadowCatcher.renderOrder = -1;
     scene.add(this.shadowCatcher);
+    // Three calls this before it draws the shadow maps, so a frame never shows shadows fitted to the scene before.
+    scene.onBeforeRender = () => {
+      if (!this.shadowsStale) return;
+      this.shadowsStale = false;
+      this.fitShadows();
+    };
   }
 
   apply(data: Scene, files: FileUrls) {
@@ -110,6 +121,30 @@ export class SceneView {
     return box;
   }
 
+  /**
+   * Fits the ground that catches shadows, and every directional light's shadow camera, to the scene, so a shadow is
+   * neither clipped (a 40 m building under a fixed 8 m shadow box) nor blurred (a chair under a 40 m one). The
+   * camera stays on the light's line, so its marker stays put; its box is fitted around the scene and around where
+   * the scene's shadow lands on the ground.
+   */
+  private fitShadows() {
+    const box = this.bounds();
+    const catcher = this.shadowCatcher;
+    if (box.isEmpty()) return;
+    const centre = box.getCenter(new THREE.Vector3());
+    const reach = boxReach(box);
+    // The catcher stays the floor (y = 0) and under the scene, at least as big as it was.
+    const side = Math.max(40, reach * 4);
+    catcher.scale.set(side / 40, 1, side / 40);
+    catcher.position.set(centre.x, 0, centre.z);
+
+    this.root.updateMatrixWorld(true);
+    for (const node of this.nodes.values()) {
+      const light = node.object.userData.light as THREE.Light | undefined;
+      if (light instanceof THREE.DirectionalLight && light.castShadow) fitDirectionalShadow(light, box);
+    }
+  }
+
   dispose() {
     for (const node of this.nodes.values()) disposeTree(node.object);
     for (const m of this.materials.values()) m.dispose();
@@ -120,6 +155,7 @@ export class SceneView {
     this.shadowCatcher.geometry.dispose();
     (this.shadowCatcher.material as THREE.Material).dispose();
     this.scene.remove(this.root, this.shadowCatcher);
+    this.scene.onBeforeRender = () => {};
   }
 
   // ---- materials ----
@@ -275,12 +311,7 @@ export class SceneView {
     light.castShadow = def.shadow;
     holder.visible = true;
     if (light instanceof THREE.DirectionalLight) {
-      const d = new THREE.Vector3(...def.direction).normalize();
-      holder.position.copy(d.multiplyScalar(-6));
-      light.target.position.set(0, 0, 0);
-      light.target.updateMatrixWorld();
-      // Point the marker along the light, and follow it with the target.
-      holder.lookAt(0, 0, 0);
+      aimDirectional(holder, light, def.direction);
     } else {
       holder.position.set(...def.at);
       if (light instanceof THREE.SpotLight) {
@@ -293,16 +324,9 @@ export class SceneView {
       }
     }
     if (light.shadow) {
-      light.shadow.mapSize.set(1024, 1024);
+      // A directional light's map size and shadow box are fitted to the scene before it draws (fitShadows).
+      if (!(light instanceof THREE.DirectionalLight)) light.shadow.mapSize.set(1024, 1024);
       light.shadow.bias = -0.0005;
-      if (light instanceof THREE.DirectionalLight) {
-        const cam = light.shadow.camera;
-        cam.left = cam.bottom = -4;
-        cam.right = cam.top = 4;
-        cam.near = 0.1;
-        cam.far = 20;
-        cam.updateProjectionMatrix();
-      }
     }
   }
 
@@ -386,6 +410,66 @@ function primitiveGeometry(p: Primitive): THREE.BufferGeometry {
 }
 
 /** A light, inside a group that also holds a small marker the viewport can pick. */
+/**
+ * Points a directional light's holder along `direction`, 6 m from the origin, its +z (and its marker) facing the
+ * origin. The light sits on the holder and its target at the origin, so it travels along `direction`. (A
+ * DirectionalLight starts at (0, 1, 0): left there, it travelled along the holder's -y, at right angles to it.)
+ */
+export function aimDirectional(holder: THREE.Object3D, light: THREE.DirectionalLight, direction: readonly [number, number, number]) {
+  holder.position.copy(new THREE.Vector3(...direction).normalize().multiplyScalar(-6));
+  holder.lookAt(0, 0, 0);
+  light.position.set(0, 0, 0);
+  light.target.position.set(0, 0, holder.position.length());
+}
+
+/** The longest side of a box, at least a metre. */
+function boxReach(box: THREE.Box3): number {
+  const size = box.getSize(new THREE.Vector3());
+  return Math.max(size.x, size.y, size.z, 1);
+}
+
+/**
+ * Fits a directional light's shadow camera to `box` (in world space, the light's matrices current): what casts, and
+ * where its shadow lands on the floor (y = 0). The camera stays on the light's line, so its marker stays put: an
+ * orthographic box can sit off its axis, and its near plane behind it. A fixed box clips a big scene's shadow to a
+ * wedge, and blurs a small one's.
+ */
+export function fitDirectionalShadow(light: THREE.DirectionalLight, box: THREE.Box3) {
+  const reach = boxReach(box);
+  const corners: THREE.Vector3[] = [];
+  for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) corners.push(new THREE.Vector3(x, y, z));
+  const from = light.getWorldPosition(new THREE.Vector3());
+  const to = light.target.getWorldPosition(new THREE.Vector3());
+  const travel = to.clone().sub(from).normalize();
+  const points = [...corners];
+  if (travel.y < -1e-3) for (const c of corners) if (c.y > 0) points.push(c.clone().addScaledVector(travel, -c.y / travel.y));
+  // The shadow camera's view, as three sets it: at the light, looking at the target, y up.
+  const cam = light.shadow.camera;
+  cam.position.copy(from);
+  cam.lookAt(to);
+  cam.updateMatrixWorld();
+  const view = cam.matrixWorldInverse;
+  const inView = new THREE.Box3().setFromPoints(points.map((p) => p.clone().applyMatrix4(view)));
+  const margin = reach * 0.02;
+  cam.left = inView.min.x - margin;
+  cam.right = inView.max.x + margin;
+  cam.bottom = inView.min.y - margin;
+  cam.top = inView.max.y + margin;
+  // The camera looks down -z.
+  cam.near = -inView.max.z - margin;
+  cam.far = -inView.min.z + margin;
+  cam.updateProjectionMatrix();
+  // Past a room's size, a bigger map keeps the texels from growing past a few centimetres.
+  const map = reach > 12 ? 2048 : 1024;
+  if (light.shadow.mapSize.x !== map) {
+    light.shadow.mapSize.set(map, map);
+    light.shadow.map?.dispose();
+    light.shadow.map = null;
+  }
+  // A texel spans more of a big scene: push the lookup out along the normal by about one, or a flat floor shadows itself.
+  light.shadow.normalBias = (Math.max(cam.right - cam.left, cam.top - cam.bottom) / map) * 1.5;
+}
+
 function makeLight(type: Light["type"]): THREE.Object3D {
   const holder = new THREE.Group();
   const light = type === "point" ? new THREE.PointLight() : type === "spot" ? new THREE.SpotLight() : new THREE.DirectionalLight();

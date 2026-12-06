@@ -16,7 +16,9 @@
   },
 
   "lights": {
-    "key": { "type": "directional", "intensity": 2.5, "direction": [-0.4, -0.7, -1], "shadow": true },
+    // No shadow: 그's cloth strokes stand at slightly different depths, and one's shadow lands on the next as a
+    // dark patch that reads as a smudge on the mark.
+    "key": { "type": "directional", "intensity": 2.5, "direction": [-0.4, -0.7, -1] },
     "fill": { "type": "point", "color": "#ffe6c7", "intensity": 1.5, "at": [40, 20, 40] }
   },
 
