@@ -80,6 +80,7 @@ function routes(p: Params, writes: boolean): Route[] {
     { path: "/api/projects", method: "get", url: "/api/projects" },
     { path: "/api/projects/{slug}/scenes/{scene}", method: "get", url: `/api/projects/${s}/scenes/${p.scene}` },
     { path: "/api/projects/{slug}/scenes/{scene}", method: "get", url: `/api/projects/${s}/scenes/no-such-scene`, status: 404 },
+    { path: "/api/projects/{slug}/scenes/{scene}/thumb", method: "get", url: `/api/projects/${s}/scenes/no-such-scene/thumb`, status: 404 },
     { path: "/api/projects/{slug}/assets", method: "get", url: `/api/projects/${s}/assets` },
     { path: "/api/projects/{slug}/assets", method: "get", url: `/api/projects/${s}/assets?tag=${p.tag}&animated=0` },
     { path: "/api/projects/{slug}/assets", method: "get", url: `/api/projects/${s}/assets?animated=maybe`, status: 400 },
