@@ -22,7 +22,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { Box, Check, Copy, Download, Search, SearchX, X } from "lucide-react";
-import { AssetPreviewDialog } from "@/components/asset-preview";
+import { AssetPreviewDialog, type Preview } from "@/components/asset-preview";
 import { AssetThumb } from "@/components/asset-thumb";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
@@ -78,7 +78,7 @@ export function AssetGallery({ assets, places, where, loading, empty }: Props) {
   const [filter, setFilterState] = useState<AssetFilter>(NO_FILTER);
   const [count, setCount] = useState(PAGE);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
-  const [preview, setPreview] = useState<Asset | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
   const [copied, setCopied] = useState(false);
   // A new filter starts again from the newest page.
   const setFilter = (next: AssetFilter) => {
@@ -264,7 +264,7 @@ export function AssetGallery({ assets, places, where, loading, empty }: Props) {
                       selected={selected.has(keyOf(a))}
                       selecting={selected.size > 0}
                       onSelect={(on) => toggle(keyOf(a), on)}
-                      onOpen={() => setPreview(a)}
+                      onOpen={(tab) => setPreview({ asset: a, tab })}
                       inProject={where !== "any" && "project" in where}
                     />
                   ))}
@@ -280,7 +280,7 @@ export function AssetGallery({ assets, places, where, loading, empty }: Props) {
         )}
       </ScrollArea>
 
-      <AssetPreviewDialog asset={preview} onClose={() => setPreview(null)} set={shown} onShow={setPreview} />
+      <AssetPreviewDialog preview={preview} onClose={() => setPreview(null)} set={shown} onShow={(asset) => setPreview({ asset })} />
     </div>
   );
 }
@@ -304,8 +304,8 @@ export function AssetCard({
   /** Something is selected, so every card shows its checkbox. */
   selecting?: boolean;
   onSelect?: (on: boolean) => void;
-  /** Open the preview window; without it the picture opens the viewer. */
-  onOpen?: () => void;
+  /** Open the preview window (on its Versions, from the versions line); without it the card links to the viewer's page. */
+  onOpen?: (tab?: "versions") => void;
   /** Drawn in its project's own Library, so it needn't say which. */
   inProject?: boolean;
   as?: "li" | "div";
@@ -346,7 +346,7 @@ export function AssetCard({
       )}
     >
       {onOpen ? (
-        <button type="button" onClick={onOpen} aria-label={`Preview ${a.name}`} className={pictureClass}>
+        <button type="button" onClick={() => onOpen()} aria-label={`Preview ${a.name}`} className={pictureClass}>
           {picture}
         </button>
       ) : (
@@ -377,10 +377,17 @@ export function AssetCard({
             {who} · {time} · {bytes(a.head.bytes)}
           </span>
         </span>
-        <Link to={a.to} title={`Open it in the viewer (${a.project})`} className="truncate text-left text-micro text-accent hover:underline">
-          {versionsLabel(a)}
-          {!inProject && <span className="text-faint"> · {a.project}</span>}
-        </Link>
+        {onOpen ? (
+          <button type="button" onClick={() => onOpen("versions")} title="Its versions" className="truncate text-left text-micro text-accent hover:underline">
+            {versionsLabel(a)}
+            {!inProject && <span className="text-faint"> · {a.project}</span>}
+          </button>
+        ) : (
+          <Link to={a.to} title={`Open it in the viewer (${a.project})`} className="truncate text-left text-micro text-accent hover:underline">
+            {versionsLabel(a)}
+            {!inProject && <span className="text-faint"> · {a.project}</span>}
+          </Link>
+        )}
       </div>
     </Tag>
   );
