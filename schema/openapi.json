@@ -3,7 +3,7 @@
   "info": {
     "title": "geumul's local server",
     "version": "0",
-    "description": "The API `geumul app` serves on 127.0.0.1, for its own page and the CLI. The server is checked against it (test/api-contract.test.ts), and so is the mock the UI is designed on (web/src/mocks). Routes marked x-geumul-status are spec only: the mock answers them, the server doesn't yet. Every request must carry Host 127.0.0.1:<port> or localhost:<port>; writes come from the app's own origin or from the CLI (no Origin), as JSON. /api/live is a WebSocket: components LiveRequest and LiveFrame are its messages."
+    "description": "The API `geumul app` serves on 127.0.0.1, for its own page and the CLI. The server is checked against it (test/api-contract.test.ts), and so is the mock the UI is designed on (web/src/mocks). Routes marked x-geumul-status are spec only: the mock answers them, the server doesn't yet. The Mycelium routes (/api/mycelium/*) refuse another site; a post must come from the app's own page (its Origin), never the CLI. Every request must carry Host 127.0.0.1:<port> or localhost:<port>; writes come from the app's own origin or from the CLI (no Origin), as JSON. /api/live is a WebSocket: components LiveRequest and LiveFrame are its messages."
   },
   "servers": [
     {
@@ -1507,7 +1507,6 @@
     "/api/mycelium/rooms": {
       "get": {
         "operationId": "myceliumRooms",
-        "x-geumul-status": "spec: the mock answers it; the server doesn't yet",
         "responses": {
           "200": {
             "description": "OK",
@@ -1522,15 +1521,34 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "From another site; for a post, not from the geumul app's own page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No Mycelium here: [mycelium] enabled = false, no mycelium command, or no hub it can reach. The rooms window says so.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
-        "description": "The rooms on this machine's Mycelium. 404 or 503: there's no Mycelium here, and the rooms window says so."
+        "description": "The rooms on this machine's Mycelium, asked of the mycelium CLI. 503: there's no Mycelium here, and the rooms window says so."
       }
     },
     "/api/mycelium/threads": {
       "get": {
         "operationId": "myceliumThreads",
-        "x-geumul-status": "spec: the mock answers it; the server doesn't yet",
         "description": "Where the asset is discussed: every room's channel, and each task and board item with a message that mentions it, newest first. geumul never shows the messages; each opens in Mycelium.",
         "parameters": [
           {
@@ -1567,6 +1585,26 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "From another site; for a post, not from the geumul app's own page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No Mycelium here: [mycelium] enabled = false, no mycelium command, or no hub it can reach. The rooms window says so.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -1574,8 +1612,7 @@
     "/api/mycelium/post": {
       "post": {
         "operationId": "myceliumPost",
-        "x-geumul-status": "spec: the mock answers it; the server doesn't yet",
-        "description": "Posts in a room's channel (or one of its threads) as the person, with what they were looking at.",
+        "description": "Posts in a room's channel (or one of its threads) as the person (whoever the mycelium CLI is on this machine), with what they were looking at: a line under the text with the token, camera, selection, clip and point, and the snapshot uploaded to the room.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1607,6 +1644,16 @@
               }
             }
           },
+          "403": {
+            "description": "From another site; for a post, not from the geumul app's own page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No such room, or no such thread in it.",
             "content": {
@@ -1619,6 +1666,26 @@
           },
           "415": {
             "description": "Not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Mycelium couldn't post it, or couldn't upload the snapshot.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No Mycelium here: [mycelium] enabled = false, no mycelium command, or no hub it can reach. The rooms window says so.",
             "content": {
               "application/json": {
                 "schema": {

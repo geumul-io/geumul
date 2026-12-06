@@ -16,9 +16,14 @@
  * `geumul app`) answers against the same file, unknown properties included. A field one side has and the
  * spec lacks fails here, in the PR that added it.
  *
- * Routes marked `x-geumul-status` (the Mycelium relay, for one) are spec only:
- * the mock answers them and the server may not yet, so they are checked only
- * when it does.
+ * Routes marked `x-geumul-status` are spec only: the mock answers them and the
+ * server may not yet, so they are checked only when it does.
+ *
+ * The Mycelium relay is checked against a stand-in mycelium CLI
+ * (geumul-cli/tests/fixtures/fake_mycelium.py), set as `[mycelium] cli` in a
+ * GEUMUL_HOME of the test's own, and asked as the app's own page asks. A
+ * running server (GEUMUL_CONTRACT_URL) has the real one: its reads are checked
+ * if it has a Mycelium, and nothing is ever posted to it.
  *
  * The server is started from bin/geumul (uv runs geumul-cli), on a copy of
  * parity's project. GEUMUL_CONTRACT_URL=http://127.0.0.1:5180 checks a server
@@ -28,7 +33,7 @@
  */
 
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
@@ -58,6 +63,9 @@ interface Params {
   /** A file in the project to add (and later remove), from its top. */
   file: string;
   room: string;
+  /** A thread in that room, and whether posting there is only pretend (the mock, the stand-in CLI). */
+  thread: string;
+  pretendMycelium: boolean;
 }
 
 interface Route {
@@ -95,6 +103,13 @@ function routes(p: Params, writes: boolean): Route[] {
   if (!writes) return reads;
   const a = (op: string) => `/api/projects/{slug}/assets/${op}`;
   const at = (op: string) => `/api/projects/${s}/assets/${op}`;
+  const mycelium: Route[] = p.pretendMycelium
+    ? [
+        { path: "/api/mycelium/post", method: "post", url: "/api/mycelium/post", body: { room: p.room, text: `about ${token}`, context: { token: `${token}@v1`, camera: { position: [0, 1, 3], target: [0, 0.4, 0], fov: 35 }, clip: { name: "Wave", time: 0.5 } } } },
+        { path: "/api/mycelium/post", method: "post", url: "/api/mycelium/post", body: { room: p.room, thread: p.thread, text: "in the chair's task", context: { token } } },
+        { path: "/api/mycelium/post", method: "post", url: "/api/mycelium/post", body: { room: p.room, text: "no context" }, status: 400 },
+      ]
+    : [];
   return [
     ...reads,
     { path: "/api/projects/{slug}/scenes/{scene}/set", method: "post", url: `/api/projects/${s}/scenes/${p.scene}/set`, body: { edits: [{ path: "camera.fov", value: 31 }] } },
@@ -108,21 +123,21 @@ function routes(p: Params, writes: boolean): Route[] {
     { path: a("tag"), method: "post", url: at("tag"), body: {}, status: 400 },
     { path: a("rm"), method: "post", url: at("rm"), body: { asset: p.file } },
     { path: a("gc"), method: "post", url: at("gc"), body: { dryRun: true } },
-    { path: "/api/mycelium/post", method: "post", url: "/api/mycelium/post", body: { room: p.room, text: `about ${token}`, context: { token: `${token}@v1`, camera: { position: [0, 1, 3], target: [0, 0.4, 0], fov: 35 }, clip: { name: "Wave", time: 0.5 } } } },
-    { path: "/api/mycelium/post", method: "post", url: "/api/mycelium/post", body: { room: p.room, thread: "t_chair", text: "in the chair's task", context: { token } } },
-    { path: "/api/mycelium/post", method: "post", url: "/api/mycelium/post", body: { room: p.room, text: "no context" }, status: 400 },
+    ...mycelium,
   ];
 }
 
 const specOnly = (r: Route) => "x-geumul-status" in ((SPEC.paths[r.path] as Record<string, Record<string, unknown>>)[r.method] ?? {});
 
 /** Runs each route and returns its problems: an undocumented status, or a body off the spec. */
-async function check(f: Fetch, list: Route[], opts: { skipSpecOnly: boolean }): Promise<{ checked: string[]; problems: string[] }> {
+async function check(f: Fetch, list: Route[], opts: { skipSpecOnly: boolean; mayLackMycelium?: boolean }): Promise<{ checked: string[]; problems: string[] }> {
   const checked: string[] = [];
   const problems: string[] = [];
   for (const r of list) {
     const res = await f(r.url, r.method === "post" ? json(r.body) : undefined);
     if (specOnly(r) && opts.skipSpecOnly && res.status === 404) continue;
+    // a machine with no Mycelium answers the relay with a 503, as it should
+    if (opts.mayLackMycelium && r.path.startsWith("/api/mycelium/") && res.status === 503) continue;
     const label = `${r.method.toUpperCase()} ${r.url} → ${res.status}`;
     checked.push(label);
     const text = await res.text();
@@ -153,7 +168,7 @@ describe("the mock against the spec", () => {
   // the fixtures name their assets once the mock's world is made
   const mock = (): Params => {
     mockState();
-    return { slug: "furniture-studio", scene: "showroom", id: STUDIO.chair, tag: "hero", root: "/home/julia/work/furniture-studio", file: "models/side-table.glb", room: "furniture-kit" };
+    return { slug: "furniture-studio", scene: "showroom", id: STUDIO.chair, tag: "hero", root: "/home/julia/work/furniture-studio", file: "models/side-table.glb", room: "furniture-kit", thread: "t_chair", pretendMycelium: true };
   };
 
   it("answers every route, reads and writes, in the spec's shapes", async () => {
@@ -192,23 +207,28 @@ describe("the mock against the spec", () => {
 // ---------- the server ----------
 
 const GEUMUL = path.join(ROOT, "bin", "geumul");
+const FAKE_MYCELIUM = path.join(ROOT, "geumul-cli", "tests", "fixtures", "fake_mycelium.py");
 
 /** Runs geumul in a folder, writing locally (no server started for it). */
-function geumul(cwd: string, ...args: string[]): void {
-  const r = spawnSync(GEUMUL, args, { cwd, encoding: "utf8", env: { ...process.env, GEUMUL_WRITER: "local" } });
+function geumul(cwd: string, env: NodeJS.ProcessEnv, ...args: string[]): void {
+  const r = spawnSync(GEUMUL, args, { cwd, encoding: "utf8", env: { ...env, GEUMUL_WRITER: "local" } });
   expect(r.status, `geumul ${args.join(" ")}: ${r.stderr}`).toBe(0);
 }
 
 /** A project made from parity's fixture, its models and the swatch added (the chair twice), and `geumul app` on it. */
 async function pythonServer(): Promise<{ server: ChildProcess; url: string; params: Params }> {
   const root = tempDir("geumul-contract-");
+  // its own GEUMUL_HOME: the project list, and [mycelium] cli set to the stand-in
+  const home = tempDir("geumul-contract-home-");
+  writeFileSync(path.join(home, "config.toml"), `[mycelium]\ncli = ${JSON.stringify(`python3 ${FAKE_MYCELIUM}`)}\n`);
+  const env = { ...process.env, GEUMUL_HOME: home };
   cpSync(path.join(ROOT, "parity", "project"), root, { recursive: true });
   mkdirSync(path.join(root, ".git"));
-  geumul(root, "add", "models/robot-arm.glb", "models/chair.glb", "textures/swatch.png", "--tag", "fixture");
+  geumul(root, env, "add", "models/robot-arm.glb", "models/chair.glb", "textures/swatch.png", "--tag", "fixture");
   cpSync(path.join(ROOT, "parity", "inputs", "chair-v2.glb"), path.join(root, "models", "chair.glb"));
-  geumul(root, "add", "models/chair.glb", "--tag", "fixture");
+  geumul(root, env, "add", "models/chair.glb", "--tag", "fixture");
   cpSync(path.join(root, "models", "ball.glb"), path.join(root, "models", "ball-copy.glb"));
-  const server = spawn(GEUMUL, ["--json", "app", "--port", "0"], { cwd: root, stdio: ["ignore", "pipe", "inherit"] });
+  const server = spawn(GEUMUL, ["--json", "app", "--port", "0"], { cwd: root, env, stdio: ["ignore", "pipe", "inherit"] });
   // --json's first line is { url, port, reused, ms }
   const first = await new Promise<string>((resolve, reject) => {
     let got = "";
@@ -223,7 +243,7 @@ async function pythonServer(): Promise<{ server: ChildProcess; url: string; para
   const slug = projects.find((p) => p.path === root)!.slug;
   const res = await fetch(new URL(`/api/projects/${slug}/assets?q=chair.glb`, url));
   const id = ((await res.json()) as { assets: { id: string }[] }).assets[0].id;
-  return { server, url, params: { slug, scene: "lineup", id, tag: "fixture", root, file: "models/ball-copy.glb", room: "geumul" } };
+  return { server, url, params: { slug, scene: "lineup", id, tag: "fixture", root, file: "models/ball-copy.glb", room: "geumul", thread: "t_chair", pretendMycelium: true } };
 }
 
 /** The first project of a running server with a scene that reads clean and an asset (of two versions or more, if any). */
@@ -249,7 +269,7 @@ async function discover(f: Fetch): Promise<Params> {
     // as `mv` moves the asset itself first: an rm by the asset's path would find nothing there.
     const file = a.path.replace(/(\.[^./]+)?$/, (ext) => `-contract-${Date.now().toString(36)}${ext}`);
     if (WRITES && existsSync(path.join(p.path, a.path))) cpSync(path.join(p.path, a.path), path.join(p.path, file));
-    return { slug: p.slug, scene, id: a.id, tag: a.tags[0] ?? "none", root: p.path, file, room: "geumul" };
+    return { slug: p.slug, scene, id: a.id, tag: a.tags[0] ?? "none", root: p.path, file, room: "geumul", thread: "", pretendMycelium: false };
   }
   throw new Error("no project with a scene and an asset on that server");
 }
@@ -261,7 +281,12 @@ describe(EXTERNAL ? `the server at ${EXTERNAL} against the spec` : "the server a
   let server: ChildProcess | undefined;
   let base = EXTERNAL ?? "";
   let params: Params;
-  const f: Fetch = (url, init) => fetch(new URL(url, base), init);
+  // the relay answers the app's own page only: ask as it does
+  const f: Fetch = (url, init) => {
+    if (!url.startsWith("/api/mycelium/")) return fetch(new URL(url, base), init);
+    const page = { origin: new URL(base).origin, "sec-fetch-site": "same-origin" };
+    return fetch(new URL(url, base), { ...init, headers: { ...(init?.headers as Record<string, string>), ...page } });
+  };
 
   beforeAll(async () => {
     if (EXTERNAL) params = await discover(f);
@@ -281,8 +306,19 @@ describe(EXTERNAL ? `the server at ${EXTERNAL} against the spec` : "the server a
 
   it("answers its routes in the spec's shapes", async () => {
     const writes = !EXTERNAL || WRITES;
-    const { checked, problems } = await check(f, routes(params, writes), { skipSpecOnly: true });
+    const { checked, problems } = await check(f, routes(params, writes), { skipSpecOnly: true, mayLackMycelium: !!EXTERNAL });
     expect(problems).toEqual([]);
+    // the relay is the server's own now: asked of the stand-in CLI, it answers every case
+    if (!EXTERNAL) {
+      expect(checked.filter((c) => c.includes("/api/mycelium/"))).toEqual([
+        "GET /api/mycelium/rooms → 200",
+        `GET /api/mycelium/threads?ref=geumul:${params.id.slice(2)} → 200`,
+        "GET /api/mycelium/threads → 400",
+        "POST /api/mycelium/post → 200",
+        "POST /api/mycelium/post → 200",
+        "POST /api/mycelium/post → 400",
+      ]);
+    }
     // the spec-only routes are the ones a server may not answer yet
     expect(checked.length).toBeGreaterThanOrEqual(routes(params, writes).filter((r) => !specOnly(r)).length);
   }, 30_000);
