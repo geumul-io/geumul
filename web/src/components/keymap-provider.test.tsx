@@ -133,7 +133,7 @@ describe("<KeymapProvider />", () => {
     const sheet = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
     expect(sheet).toHaveTextContent("Frame the selection, or the model");
     expect(sheet).toHaveTextContent("Move: forward, left, back, right");
-    expect(sheet).not.toHaveTextContent("X-ray");
+    expect(sheet).not.toHaveTextContent("Move tool");
     expect(sheet).not.toHaveTextContent("Next asset");
     // a viewer key nothing here answers
     expect(sheet).not.toHaveTextContent("Measure");

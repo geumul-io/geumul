@@ -18,8 +18,11 @@ html body {
  * read CSS variables, so the viewport resolves these with getComputedStyle at
  * mount and whenever the theme class on <html> changes (lib/viewport-colors).
  * Tone mapping and lighting are not here: they belong to the scene, so a
- * material never changes colour when the theme does. */
-:root {
+ * material never changes colour when the theme does. A viewport whose
+ * background is set (viewer/backdrop.ts) works them out again under its own
+ * light or dark class, so they follow it rather than the app's theme. */
+:root,
+[data-backdrop] {
   --viewport-bg: var(--surface);
   --grid-minor: color-mix(in srgb, var(--text) 7%, transparent);
   --grid-major: color-mix(in srgb, var(--text) 16%, transparent);
@@ -32,9 +35,11 @@ html body {
   --pin-fg: var(--accent-fg);
 }
 
-@theme inline {
-  --color-viewport-bg: var(--viewport-bg);
-  --color-axis-x: var(--axis-x);
-  --color-axis-y: var(--axis-y);
-  --color-axis-z: var(--axis-z);
+/* A plain rule, not an `@theme` token: this file is imported beside
+ * globals.css rather than through it, so Tailwind never read an `@theme` here
+ * and `bg-viewport-bg` drew nothing, leaving the viewer's canvas over whatever
+ * was behind it. Resolved where it's used, so a viewport's background (B)
+ * takes. */
+.bg-viewport-bg {
+  background-color: var(--viewport-bg);
 }

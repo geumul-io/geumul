@@ -21,6 +21,8 @@ import { SceneView, type FileUrls, type SelectKey } from "@/studio/scene-view";
 import { readViewportColors, watchTheme, type ViewportColors } from "@/studio/viewport-colors";
 import { useHeldKeys, useKeyAction } from "@/components/keymap-provider";
 import { CameraRig, OPPOSITE_ANGLES, VIEW_ANGLES } from "@/viewer/camera-rig";
+import { backdropProps, useBackdrop } from "@/viewer/backdrop";
+import { setXray } from "@/viewer/xray";
 
 /** A press that moves less than this many pixels is a click, not an orbit. */
 const CLICK_SLOP = 4;
@@ -49,6 +51,7 @@ interface Stage {
   framed: boolean;
   reportCamera: () => void;
   measure: () => void;
+  applyColors: () => void;
 }
 
 export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 0, onCamera }: ViewportProps) {
@@ -68,6 +71,21 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
     selectedRef.current = selected;
   });
   useStudioCameraKeys(stage, dataRef, selectedRef, !failed);
+
+  // X sees through the scene; B sets the background (viewer/xray.ts, viewer/backdrop.ts)
+  const [xray, setXrayOn] = useState(false);
+  const xrayRef = useRef(xray);
+  const [backdrop, cycleBackdrop] = useBackdrop();
+  useKeyAction("look.xray", () => setXrayOn((on) => !on), { enabled: !failed });
+  useKeyAction("look.background", cycleBackdrop, { enabled: !failed });
+  useEffect(() => {
+    xrayRef.current = xray;
+    const s = stage.current;
+    if (!s) return;
+    setXray(s.view.root, xray);
+    s.request();
+  }, [xray]);
+  useEffect(() => stage.current?.applyColors(), [backdrop]);
 
   useEffect(() => {
     onSelectRef.current = onSelect;
@@ -148,12 +166,14 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
     controls.addEventListener("end", reportCamera);
 
     const view = new SceneView(scene, renderer, () => {
+      // something new arrived (a GLB): it goes into x-ray with the rest
+      if (xrayRef.current) setXray(view.root, true);
       measure();
       request();
       setDrawn((n) => n + 1);
     });
     rig.onSettle = reportCamera;
-    stage.current = { view, camera, controls, rig, canvas: renderer.domElement, outline, outlined: [], request, framed: false, reportCamera, measure };
+    stage.current = { view, camera, controls, rig, canvas: renderer.domElement, outline, outlined: [], request, framed: false, reportCamera, measure, applyColors: () => applyColors() };
 
     // The keys' camera runs on frames only while it moves; an idle studio still draws nothing.
     let last = performance.now();
@@ -246,6 +266,8 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
     const s = stage.current;
     if (!s || !data) return;
     s.view.apply(data, files);
+    // the scene puts each object's own material back as it applies: x-ray goes on again over it
+    if (xrayRef.current) setXray(s.view.root, true);
     s.measure();
     if (!s.framed) {
       s.framed = frameCamera(s, data.camera);
@@ -290,7 +312,7 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
     );
   }
   return (
-    <div className="relative size-full overflow-hidden bg-viewport-bg">
+    <div {...backdropProps(backdrop)} className={`relative size-full overflow-hidden bg-viewport-bg ${backdropProps(backdrop).className}`}>
       <div ref={host} className="absolute inset-0" data-viewport="host" />
       <AxisTriad ref={triad} className="pointer-events-none absolute bottom-2 left-2" />
     </div>

@@ -93,8 +93,9 @@ describe("keymap", () => {
 
   it("reserves a planned key, but never fires it or lists it", () => {
     const planned = KEYMAP.filter((b) => b.planned).map((b) => b.id);
-    expect(planned).toEqual(["look.xray", "look.background", "tool.move", "tool.rotate", "tool.scale"]);
-    expect(matchBinding("x", ["global", "viewer"])).toBeUndefined();
+    expect(planned).toEqual(["tool.move", "tool.rotate", "tool.scale"]);
+    expect(matchBinding("x", ["global", "viewer"])?.id).toBe("look.xray");
+    expect(matchBinding("b", ["global", "studio"])?.id).toBe("look.background");
     expect(matchBinding("t", ["global", "studio"])).toBeUndefined();
     expect(bindingsInScope(["global", "viewer", "studio", "preview"]).some((b) => b.planned)).toBe(false);
   });

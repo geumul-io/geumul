@@ -10,6 +10,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { rgb } from "@/studio/grid";
 import { readViewportColors, watchTheme } from "@/studio/viewport-colors";
 import { CameraRig } from "@/viewer/camera-rig";
+import { setXray } from "@/viewer/xray";
 
 /** Where Home (and a first load) looks from: three-quarters above, as the turntables do. */
 const HOME_DIRECTION = new THREE.Vector3(0.9, 0.55, 1.2).normalize();
@@ -278,6 +279,8 @@ export class ModelView {
 
   setStyle(style: ViewStyle) {
     this.style = style;
+    // x-ray goes on top of whichever style: off while the style changes, back on after
+    if (this.model) setXray(this.model, false);
     this.model?.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
       if (!this.originals.has(o)) this.originals.set(o, o.material);
@@ -289,6 +292,19 @@ export class ModelView {
         : style === "normals" ? new THREE.MeshNormalMaterial()
         : o.geometry.attributes.uv ? new THREE.MeshBasicMaterial({ map: this.checker }) : new THREE.MeshBasicMaterial({ color: 0xff3df0 });
     });
+    if (this.model && this.xray) setXray(this.model, true);
+  }
+
+  /** X: see through the model's surfaces. */
+  xray = false;
+  setXray(on: boolean) {
+    this.xray = on;
+    if (this.model) setXray(this.model, on);
+  }
+
+  /** The 3D colours again, after the viewport's background changes (B). */
+  refreshColors() {
+    this.applyTheme();
   }
 
   setMeasuring(on: boolean) {
