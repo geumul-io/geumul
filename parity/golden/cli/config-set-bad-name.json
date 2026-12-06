@@ -1,0 +1,7 @@
+{
+  "exit": 2,
+  "stdout": null,
+  "stderr": [
+    "[geumul] error: user.name is a short name: lower-case letters, digits, . _ -"
+  ]
+}

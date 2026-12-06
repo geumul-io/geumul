@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-units.scene.json",
+    "errors": [
+      "invalid-units.scene.json units: must be one of mm, cm, m, km, in, ft"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-units.scene.json",
+    "[geumul] error: invalid-units.scene.json units: must be one of mm, cm, m, km, in, ft"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-variant-number.scene.json",
+    "errors": [
+      "invalid-variant-number.scene.json variants.a: must be an object of overrides"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-variant-number.scene.json",
+    "[geumul] error: invalid-variant-number.scene.json variants.a: must be an object of overrides"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-camera-string.scene.json",
+    "errors": [
+      "invalid-camera-string.scene.json camera: must be an object"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-camera-string.scene.json",
+    "[geumul] error: invalid-camera-string.scene.json camera: must be an object"
+  ]
+}

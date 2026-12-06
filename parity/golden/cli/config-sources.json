@@ -1,0 +1,38 @@
+{
+  "exit": 0,
+  "stdout": {
+    "settings": {
+      "user.name": {
+        "value": "parity",
+        "source": "user <home>/config.toml"
+      },
+      "server.public_url": {
+        "value": "https://geumul.example",
+        "source": "project <project>/.geumul/config.toml"
+      },
+      "mycelium.enabled": {
+        "value": false,
+        "source": "default"
+      },
+      "mycelium.cli": {
+        "value": "mycelium",
+        "source": "default"
+      },
+      "mycelium.room": {
+        "source": "default"
+      },
+      "mycelium.backlinks": {
+        "value": false,
+        "source": "default"
+      }
+    },
+    "writesAs": {
+      "value": "agent:tester",
+      "source": "env GEUMUL_AGENT"
+    },
+    "problems": []
+  },
+  "stderr": [
+    "[geumul] config · <n>ms · project <project>"
+  ]
+}

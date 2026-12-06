@@ -1,0 +1,11 @@
+{
+  "exit": 0,
+  "stdout": {
+    "token": "geumul:<3>",
+    "id": "a_<3>",
+    "path": "models/chair.glb"
+  },
+  "stderr": [
+    "[geumul] ref · <n>ms · models/chair.glb"
+  ]
+}

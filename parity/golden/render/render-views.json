@@ -1,0 +1,24 @@
+{
+  "exit": 0,
+  "stdout": {
+    "paths": [
+      "<project>/.geumul/renders/example.front.png",
+      "<project>/.geumul/renders/example.top.png",
+      "<project>/.geumul/renders/example.az30el20.png"
+    ],
+    "cold": "<volatile>",
+    "startMs": "<volatile>",
+    "size": [
+      320,
+      240
+    ],
+    "what": "front, top, 30,20",
+    "warnings": [],
+    "ms": "<volatile>",
+    "browser": "<volatile>",
+    "serverStarted": "<volatile>"
+  },
+  "stderr": [
+    "[geumul] render · <n>ms · warm · preview · 320x240 · front, top, 30,20 · example"
+  ]
+}

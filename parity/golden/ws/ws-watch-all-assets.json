@@ -1,0 +1,20 @@
+{
+  "messages": [
+    [
+      {
+        "type": "hello",
+        "version": "<version>"
+      }
+    ],
+    [
+      {
+        "type": "assets",
+        "project": "parity-project",
+        "ids": [
+          "a_<2>"
+        ]
+      }
+    ]
+  ],
+  "open": true
+}

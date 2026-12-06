@@ -32,6 +32,17 @@ export const RENDER_USAGE = `geumul render <scene|model.glb> [options]
   --unique                 a timestamp in the file name, so nothing is overwritten
   --json`;
 
+/**
+ * render's flags. A variant list never starts with "-", so `--variants --clean`
+ * leaves --clean a flag rather than reading it as the list.
+ */
+export const RENDER_FLAGS = {
+  valued: ["view", "fit", "camera", "size", "background", "theme", "variant", "swing", "port", "project"],
+  bare: ["json", "gif", "clean", "unique"],
+  optional: { sheet: /^(light|dark)(\+(light|dark))?$/, variants: /^\w[\w-]*(,\w[\w-]*)*$/, turntable: /^\d+$/ },
+  repeat: ["view"],
+};
+
 export interface RenderReply {
   paths: string[];
   cold: boolean;
@@ -115,12 +126,7 @@ export function renderOptions(flags: Map<string, string | true>, lists: Map<stri
 
 export async function render(argv: string[], io: Io, cwd: string): Promise<ExitCode> {
   const t0 = performance.now();
-  const { args, flags, lists } = parseArgs(argv, {
-    valued: ["view", "fit", "camera", "size", "background", "theme", "variant", "swing", "port", "project"],
-    bare: ["json", "gif", "clean", "unique"],
-    optional: { sheet: /^(light|dark)(\+(light|dark))?$/, variants: /^[\w-]+(,[\w-]+)*$/, turntable: /^\d+$/ },
-    repeat: ["view"],
-  });
+  const { args, flags, lists } = parseArgs(argv, RENDER_FLAGS);
   const [target, extra] = args;
   if (!target) throw new UsageError(`render needs a scene or a model.\n${RENDER_USAGE}`);
   if (extra) throw new UsageError(`render takes one scene or model, got "${extra}" as well`);

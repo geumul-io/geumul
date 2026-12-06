@@ -1,0 +1,97 @@
+{
+  "exit": 0,
+  "stdout": {
+    "kind": "scene",
+    "file": "valid-unknown-fields.scene.json",
+    "units": "m",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "triangles": 12,
+    "warnings": [
+      "extra: isn't a scene field; geumul ignores it",
+      "objects.a.colour: isn't a field here; expected one of source, build, at, rotate, scale, material, visible",
+      "camera.zoom: isn't a field here; expected one of view, fit, fov, size, background"
+    ],
+    "objects": [
+      {
+        "name": "a",
+        "build": {
+          "primitive": "box",
+          "size": [
+            1,
+            1,
+            1
+          ]
+        },
+        "triangles": 12,
+        "size": [
+          1,
+          1,
+          1
+        ],
+        "at": [
+          0,
+          0,
+          0
+        ],
+        "rotate": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "visible": true
+      }
+    ],
+    "materials": {},
+    "lights": {
+      "key": {
+        "type": "directional",
+        "color": "#ffffff",
+        "intensity": 3,
+        "at": [
+          0,
+          2,
+          0
+        ],
+        "direction": [
+          -0.4,
+          -1,
+          -0.3
+        ],
+        "angle": 30,
+        "shadow": false
+      }
+    },
+    "camera": {
+      "view": "iso",
+      "fit": 0.8,
+      "fov": 35,
+      "size": [
+        1600,
+        1200
+      ],
+      "background": "transparent"
+    },
+    "look": {
+      "toneMapping": "pbr-neutral",
+      "exposure": 0
+    },
+    "environment": {
+      "hdri": "studio",
+      "intensity": 1,
+      "rotate": 0
+    },
+    "variants": []
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · valid-unknown-fields.scene.json"
+  ]
+}

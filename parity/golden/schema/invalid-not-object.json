@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-not-object.scene.json",
+    "errors": [
+      "invalid-not-object.scene.json: the scene must be a JSON object"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-not-object.scene.json",
+    "[geumul] error: invalid-not-object.scene.json: the scene must be a JSON object"
+  ]
+}

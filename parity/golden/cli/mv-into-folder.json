@@ -1,0 +1,12 @@
+{
+  "exit": 0,
+  "stdout": {
+    "id": "a_<3>",
+    "from": "models/chair.glb",
+    "path": "models/furniture/chair.glb",
+    "op": "move"
+  },
+  "stderr": [
+    "[geumul] mv · <n>ms · models/chair.glb → models/furniture/chair.glb"
+  ]
+}

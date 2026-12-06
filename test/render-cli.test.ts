@@ -9,20 +9,14 @@ import http from "node:http";
 import { describe, expect, it } from "vitest";
 import { parseArgs } from "../src/cli/args.ts";
 import { main } from "../src/cli/main.ts";
-import { renderOptions } from "../src/cli/render-command.ts";
+import { RENDER_FLAGS, renderOptions } from "../src/cli/render-command.ts";
 import { parseView } from "../src/render/jobs.ts";
 import { readGltf } from "../src/scene/gltf.ts";
 
 const LOGO_GLB = fileURLToPath(new URL("../assets/logo/geumul-logo.glb", import.meta.url));
 
-const KNOWN = {
-  valued: ["view", "fit", "camera", "size", "background", "theme", "variant", "swing"],
-  bare: ["gif", "clean", "unique"],
-  optional: { sheet: /^(light|dark)(\+(light|dark))?$/, variants: /^[\w-]+(,[\w-]+)*$/, turntable: /^\d+$/ },
-  repeat: ["view"],
-};
 const opts = (...argv: string[]) => {
-  const { flags, lists } = parseArgs(argv, KNOWN);
+  const { flags, lists } = parseArgs(argv, RENDER_FLAGS);
   return renderOptions(flags, lists);
 };
 
@@ -47,7 +41,7 @@ describe("render's flags", () => {
   });
 
   it("reads a flag's optional value only when it looks like one", () => {
-    const sheet = parseArgs(["--sheet", "logo"], KNOWN);
+    const sheet = parseArgs(["--sheet", "logo"], RENDER_FLAGS);
     expect(sheet.flags.get("sheet")).toBe(true);
     expect(sheet.args).toEqual(["logo"]);
     expect(opts("--sheet").sheet).toEqual(["light", "dark"]);
@@ -57,6 +51,10 @@ describe("render's flags", () => {
     expect(opts("--turntable", "8", "--swing", "35", "--gif").turntable).toEqual({ frames: 8, swing: 35, gif: true });
     expect(opts("--variants").variants).toEqual([]);
     expect(opts("--variants", "A,C").variants).toEqual(["A", "C"]);
+    // A flag after --variants stays a flag.
+    expect(opts("--variants", "--size", "320x180").variants).toEqual([]);
+    expect(opts("--variants", "--size", "320x180").size).toEqual([320, 180]);
+    expect(opts("--variants", "--clean").clean).toBe(true);
   });
 
   it("checks sizes, fit, backgrounds and themes", () => {
@@ -203,6 +201,14 @@ describe("inspect, on a scene", () => {
     expect(text).toMatch(/^ {2}wire\.red +baseColor #f2b600 .*replaces the GLB's$/m);
     expect(text).toMatch(/^ {2}key +directional +3 lx +direction \(0, -1, -1\) +shadow$/m);
     expect(text).toMatch(/^camera {5}iso · fov 35° · fit 0\.8/m);
+  });
+
+  it("lists an object built by a script as left out, rather than failing", async () => {
+    const root = project(`{ "geumul": 1, "objects": { "a": { "build": { "script": "make.py" } }, "b": { "build": { "primitive": "box" } } } }`);
+    const c = capture();
+    expect(await main(["inspect", "shelf"], { io: c.io, cwd: root })).toBe(0);
+    expect(c.out.join("\n")).toMatch(/^ {2}a +script, left out +0 tris/m);
+    expect(c.out.join("\n")).toMatch(/^warn .*Blender/m);
   });
 
   it("says why a scene doesn't read, and exits 2", async () => {

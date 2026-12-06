@@ -1,0 +1,7 @@
+{
+  "exit": 2,
+  "stdout": null,
+  "stderr": [
+    "[geumul] error: config takes get or set, not \"unset\"; `geumul config` lists the settings"
+  ]
+}

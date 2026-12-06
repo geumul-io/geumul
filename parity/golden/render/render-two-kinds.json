@@ -1,0 +1,7 @@
+{
+  "exit": 2,
+  "stdout": null,
+  "stderr": [
+    "[geumul] error: --sheet and --turntable make different pictures; ask for one at a time"
+  ]
+}

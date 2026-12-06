@@ -1,0 +1,11 @@
+{
+  "exit": 0,
+  "stdout": {
+    "key": "user.name",
+    "value": "parity",
+    "source": "user <home>/config.toml"
+  },
+  "stderr": [
+    "[geumul] config get · <n>ms · user.name · user <home>/config.toml"
+  ]
+}

@@ -1,0 +1,1 @@
+Notes beside the models. Not an asset: a folder add skips it.

@@ -1,0 +1,11 @@
+{
+  "exit": 0,
+  "stdout": {
+    "removed": [],
+    "bytes": 0,
+    "parts": 0
+  },
+  "stderr": [
+    "[geumul] gc · <n>ms · removed 0 objects (0 B)"
+  ]
+}

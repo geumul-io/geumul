@@ -1,0 +1,19 @@
+{
+  "exit": 0,
+  "stdout": {
+    "assets": [
+      {
+        "id": "a_<3>",
+        "path": "models/chair.glb",
+        "v": 2,
+        "hash": "a7a989f68defc5bf7b96736a154a854501c620360dc4372faecf3f07d9e108e8",
+        "size": 28616,
+        "result": "version",
+        "tagged": []
+      }
+    ]
+  },
+  "stderr": [
+    "[geumul] add · <n>ms · 1 new version"
+  ]
+}

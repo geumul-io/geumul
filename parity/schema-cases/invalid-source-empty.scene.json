@@ -1,0 +1,13 @@
+{
+  "geumul": 1,
+  "lights": {
+    "key": {
+      "type": "directional"
+    }
+  },
+  "objects": {
+    "a": {
+      "source": ""
+    }
+  }
+}

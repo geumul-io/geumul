@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-variants-array.scene.json",
+    "errors": [
+      "invalid-variants-array.scene.json variants: must be an object keyed by variant name"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-variants-array.scene.json",
+    "[geumul] error: invalid-variants-array.scene.json variants: must be an object keyed by variant name"
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "exit": 2,
+  "stdout": null,
+  "stderr": [
+    "[geumul] error: unknown setting no.such (known: user.name, server.public_url, mycelium.enabled, mycelium.cli, mycelium.room, mycelium.backlinks)"
+  ]
+}

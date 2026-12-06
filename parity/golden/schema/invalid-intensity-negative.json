@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-intensity-negative.scene.json",
+    "errors": [
+      "invalid-intensity-negative.scene.json lights.l.intensity: must be at least 0"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-intensity-negative.scene.json",
+    "[geumul] error: invalid-intensity-negative.scene.json lights.l.intensity: must be at least 0"
+  ]
+}

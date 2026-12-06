@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-background.scene.json",
+    "errors": [
+      "invalid-background.scene.json camera.background: must be a hex colour such as \"#d9d9d9\""
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-background.scene.json",
+    "[geumul] error: invalid-background.scene.json camera.background: must be a hex colour such as \"#d9d9d9\""
+  ]
+}

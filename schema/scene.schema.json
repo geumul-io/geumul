@@ -1,0 +1,266 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://geumul-io.github.io/schema/scene.schema.json",
+  "title": "geumul scene",
+  "description": "A *.scene.json file as written: lengths in the file's units or with their own (\"44cm\"), angles in degrees, every field but geumul optional. The file is JSONC (comments and trailing commas), so parse it with a JSONC reader before validating. A file this schema accepts can still fail geumul's own check; see schema/README.md for what a schema can't say (names that must exist, files that must exist, variants laid over the base). Unknown fields are allowed here because geumul only warns about them.",
+  "type": "object",
+  "required": ["geumul"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "geumul": { "const": 1, "description": "The format version; the first line of every scene." },
+    "units": { "enum": ["mm", "cm", "m", "km", "in", "ft"], "default": "m", "description": "What a bare number means where a length goes." },
+    "up": { "const": "+y", "description": "glTF's convention; geumul converts imports to it." },
+    "objects": {
+      "type": "object",
+      "description": "Keyed by name.",
+      "additionalProperties": { "$ref": "#/$defs/object" }
+    },
+    "materials": {
+      "type": "object",
+      "description": "Keyed by name. A material named like one in a GLB replaces it.",
+      "additionalProperties": { "$ref": "#/$defs/material" }
+    },
+    "lights": {
+      "type": "object",
+      "description": "Keyed by name.",
+      "additionalProperties": { "$ref": "#/$defs/light" }
+    },
+    "environment": { "$ref": "#/$defs/environment" },
+    "look": { "$ref": "#/$defs/look" },
+    "camera": { "$ref": "#/$defs/camera" },
+    "variants": {
+      "type": "object",
+      "description": "Keyed by variant name: each names only what differs from the base, as a partial scene. It can change what the base has, not add to it, and it can't hold variants.",
+      "additionalProperties": { "$ref": "#/$defs/variant" }
+    },
+    "checks": { "type": "object", "description": "Kept as written; not checked yet." }
+  },
+
+  "$defs": {
+    "length": {
+      "description": "A number in the file's units, or a string with its unit, such as \"44cm\" or \"1.2m\".",
+      "oneOf": [
+        { "type": "number" },
+        { "type": "string", "pattern": "^\\s*-?(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?\\s*(?:[mM][mM]|[cC][mM]|[mM]|[kK][mM]|[iI][nN]|[fF][tT])\\s*$" }
+      ]
+    },
+    "positiveLength": {
+      "description": "A length more than 0. A string is checked for a minus sign and a mantissa that isn't all zeros; see schema/README.md.",
+      "oneOf": [
+        { "type": "number", "exclusiveMinimum": 0 },
+        { "type": "string", "pattern": "^\\s*(?:[0-9]*[1-9][0-9]*\\.?[0-9]*|[0-9]*\\.[0-9]*[1-9][0-9]*)(?:[eE][+-]?[0-9]+)?\\s*(?:[mM][mM]|[cC][mM]|[mM]|[kK][mM]|[iI][nN]|[fF][tT])\\s*$" }
+      ]
+    },
+    "vec3Length": {
+      "type": "array",
+      "description": "[x, y, z].",
+      "items": { "$ref": "#/$defs/length" },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "vec3Number": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "color": {
+      "type": "string",
+      "pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$",
+      "description": "A hex colour, #rgb or #rrggbb."
+    },
+    "projectFile": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?![A-Za-z]+:)",
+      "description": "A path inside the project (from its top, or from the scene file with ./ or ../): not absolute, not a URL. geumul also checks that it exists."
+    },
+
+    "object": {
+      "type": "object",
+      "description": "A GLB (source) or a primitive (build), placed.",
+      "properties": {
+        "source": {
+          "allOf": [{ "$ref": "#/$defs/projectFile" }, { "pattern": "\\.(?:[gG][lL][bB]|[gG][lL][tT][fF])$" }],
+          "description": "A .glb or .gltf file."
+        },
+        "build": { "$ref": "#/$defs/build" },
+        "at": { "$ref": "#/$defs/vec3Length", "default": [0, 0, 0] },
+        "rotate": { "$ref": "#/$defs/vec3Number", "description": "Degrees, applied X then Y then Z.", "default": [0, 0, 0] },
+        "scale": {
+          "oneOf": [
+            { "type": "number", "exclusiveMinimum": 0 },
+            { "type": "array", "items": { "type": "number", "exclusiveMinimum": 0 }, "minItems": 3, "maxItems": 3 }
+          ],
+          "default": 1
+        },
+        "material": { "type": "string", "description": "A name in materials." },
+        "visible": { "type": "boolean", "default": true }
+      },
+      "oneOf": [
+        { "required": ["source"], "not": { "required": ["build"] } },
+        { "required": ["build"], "not": { "required": ["source"] } }
+      ]
+    },
+
+    "build": {
+      "type": "object",
+      "description": "A primitive. A build with a script (made in Blender) is accepted and left out until geumul drives Blender.",
+      "if": { "required": ["script"] },
+      "then": true,
+      "else": {
+        "required": ["primitive"],
+        "properties": { "primitive": { "enum": ["box", "sphere", "cylinder", "cone", "torus", "plane"] } },
+        "allOf": [
+          {
+            "if": { "properties": { "primitive": { "const": "box" } } },
+            "then": {
+              "properties": {
+                "size": {
+                  "description": "One length for a cube, or [x, y, z].",
+                  "oneOf": [
+                    { "$ref": "#/$defs/positiveLength" },
+                    { "type": "array", "items": { "$ref": "#/$defs/positiveLength" }, "minItems": 3, "maxItems": 3 }
+                  ],
+                  "default": 1
+                }
+              }
+            }
+          },
+          {
+            "if": { "properties": { "primitive": { "const": "sphere" } } },
+            "then": { "properties": { "radius": { "$ref": "#/$defs/positiveLength", "default": 0.5 } } }
+          },
+          {
+            "if": { "properties": { "primitive": { "enum": ["cylinder", "cone"] } } },
+            "then": {
+              "properties": {
+                "radius": { "$ref": "#/$defs/positiveLength", "default": 0.5 },
+                "height": { "$ref": "#/$defs/positiveLength", "default": 1 }
+              }
+            }
+          },
+          {
+            "if": { "properties": { "primitive": { "const": "torus" } } },
+            "then": {
+              "properties": {
+                "radius": { "$ref": "#/$defs/positiveLength", "default": 0.5 },
+                "tube": { "$ref": "#/$defs/positiveLength", "default": 0.15 }
+              }
+            }
+          },
+          {
+            "if": { "properties": { "primitive": { "const": "plane" } } },
+            "then": {
+              "properties": {
+                "size": {
+                  "description": "[width, depth].",
+                  "type": "array",
+                  "items": { "$ref": "#/$defs/positiveLength" },
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "default": [1, 1]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+
+    "material": {
+      "type": "object",
+      "properties": {
+        "baseColor": { "$ref": "#/$defs/color", "default": "#cccccc" },
+        "roughness": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.5 },
+        "metallic": { "type": "number", "minimum": 0, "maximum": 1, "default": 0, "description": "Metal (1) or not (0); geumul warns between 0.1 and 0.9." },
+        "emissive": { "$ref": "#/$defs/color", "default": "#000000" },
+        "emissiveStrength": { "type": "number", "minimum": 0, "default": 1 },
+        "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
+        "baseColorTexture": {
+          "allOf": [{ "$ref": "#/$defs/projectFile" }, { "pattern": "\\.(?:[pP][nN][gG]|[jJ][pP][gG]|[jJ][pP][eE][gG]|[wW][eE][bB][pP])$" }],
+          "description": "A .png, .jpg, .jpeg or .webp file."
+        }
+      }
+    },
+
+    "light": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": { "enum": ["point", "spot", "directional"], "description": "glTF's light types." },
+        "color": { "$ref": "#/$defs/color", "default": "#ffffff" },
+        "intensity": { "type": "number", "minimum": 0, "description": "glTF units: candela for point and spot, lux for directional. Default 100, or 3 for directional." },
+        "at": { "$ref": "#/$defs/vec3Length", "default": [0, 2, 0], "description": "Not for directional lights (geumul warns)." },
+        "direction": {
+          "allOf": [{ "$ref": "#/$defs/vec3Number" }, { "not": { "const": [0, 0, 0] } }],
+          "default": [-0.4, -1, -0.3],
+          "description": "For directional lights: which way the light travels."
+        },
+        "target": {
+          "description": "For spot lights: an object's name, or a point.",
+          "oneOf": [{ "type": "string" }, { "$ref": "#/$defs/vec3Length" }]
+        },
+        "angle": { "type": "number", "minimum": 0.1, "maximum": 90, "default": 30, "description": "Spot cone half-angle, degrees." },
+        "shadow": { "type": "boolean", "default": false }
+      }
+    },
+
+    "environment": {
+      "type": "object",
+      "properties": {
+        "hdri": {
+          "description": "studio (built in), none, or a .hdr file.",
+          "default": "studio",
+          "anyOf": [
+            { "enum": ["studio", "none"] },
+            { "allOf": [{ "$ref": "#/$defs/projectFile" }, { "pattern": "\\.[hH][dD][rR]$" }] }
+          ]
+        },
+        "intensity": { "type": "number", "minimum": 0, "default": 1 },
+        "rotate": { "type": "number", "default": 0, "description": "Degrees." }
+      }
+    },
+
+    "look": {
+      "type": "object",
+      "properties": {
+        "toneMapping": { "enum": ["pbr-neutral", "none"], "default": "pbr-neutral", "description": "Khronos PBR Neutral, on both renderers, or none." },
+        "exposure": { "type": "number", "minimum": -10, "maximum": 10, "default": 0 }
+      }
+    },
+
+    "camera": {
+      "type": "object",
+      "properties": {
+        "view": {
+          "default": "iso",
+          "oneOf": [
+            { "enum": ["front", "back", "left", "right", "top", "iso"] },
+            { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2, "description": "[azimuth, elevation] in degrees." }
+          ]
+        },
+        "fit": { "type": "number", "minimum": 0.05, "maximum": 1, "default": 0.8, "description": "How much of the frame the scene fills." },
+        "fov": { "type": "number", "minimum": 1, "maximum": 170, "default": 35, "description": "Vertical, degrees." },
+        "size": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 1, "maximum": 8192 },
+          "minItems": 2,
+          "maxItems": 2,
+          "default": [1600, 1200],
+          "description": "[width, height] in pixels."
+        },
+        "background": {
+          "default": "transparent",
+          "anyOf": [{ "const": "transparent" }, { "$ref": "#/$defs/color" }]
+        }
+      }
+    },
+
+    "variant": {
+      "type": "object",
+      "description": "Overrides of the base scene. Only the shape is checked here: geumul lays them over the base and checks the result as a scene.",
+      "properties": { "variants": { "type": "object", "maxProperties": 0 } }
+    }
+  }
+}

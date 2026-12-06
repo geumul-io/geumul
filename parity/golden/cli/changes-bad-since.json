@@ -1,0 +1,7 @@
+{
+  "exit": 2,
+  "stdout": null,
+  "stderr": [
+    "[geumul] error: --since takes 10m, 2h, 1d, a time such as 2026-12-05T14:00, or last; got \"yesterday\""
+  ]
+}

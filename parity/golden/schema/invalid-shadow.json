@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-shadow.scene.json",
+    "errors": [
+      "invalid-shadow.scene.json lights.l.shadow: must be true or false"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-shadow.scene.json",
+    "[geumul] error: invalid-shadow.scene.json lights.l.shadow: must be true or false"
+  ]
+}

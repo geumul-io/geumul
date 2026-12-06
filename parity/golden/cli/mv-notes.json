@@ -1,0 +1,12 @@
+{
+  "exit": 0,
+  "stdout": {
+    "id": "a_<6>",
+    "from": "notes.txt",
+    "path": "docs/notes.txt",
+    "op": "move"
+  },
+  "stderr": [
+    "[geumul] mv · <n>ms · notes.txt → docs/notes.txt"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "exit": 0,
+  "stdout": {
+    "token": "geumul:<3>@v1",
+    "id": "a_<3>",
+    "path": "models/chair.glb",
+    "v": 1,
+    "url": "https://geumul.example/api/projects/parity-project/assets/a_<3>/v/1"
+  },
+  "stderr": [
+    "[geumul] ref · <n>ms · models/chair.glb"
+  ]
+}

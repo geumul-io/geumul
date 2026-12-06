@@ -1,0 +1,7 @@
+{
+  "exit": 2,
+  "stdout": null,
+  "stderr": [
+    "[geumul] error: models/chair.glb has no v9 (it has v1–v2)"
+  ]
+}

@@ -1,0 +1,6 @@
+// comments and trailing commas are part of the format
+{
+  "geumul": 1, /* a block comment */
+  "objects": { "a": { "build": { "primitive": "box" }, }, },
+  "lights": { "key": { "type": "directional" } },
+}

@@ -1,0 +1,7 @@
+{
+  "exit": 2,
+  "stdout": null,
+  "stderr": [
+    "[geumul] error: \"lights.key.intensity\" should be path=value, such as materials.wire.roughness=0.2"
+  ]
+}

@@ -1,0 +1,197 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store"
+  },
+  "body": {
+    "assets": [
+      {
+        "id": "a_<1>",
+        "path": "assets/logo/geumul-logo.glb",
+        "head": {
+          "v": 1,
+          "hash": "aeb7d82f684cebc980112c0679dcba65591457f3eaf2ed58acb9e111580a49ca",
+          "size": 191308,
+          "at": "<time>",
+          "by": "agent:tester"
+        },
+        "versions": 1,
+        "tags": [],
+        "removed": false,
+        "createdAt": "<time>",
+        "updatedAt": "<time>",
+        "updatedBy": "agent:tester",
+        "name": "geumul-logo.glb",
+        "format": "glb",
+        "disk": "ok",
+        "stats": {
+          "triangles": 19196,
+          "vertices": 12736,
+          "size": [
+            0.22375,
+            0.161,
+            0.0194
+          ],
+          "materials": 8,
+          "textures": 0,
+          "clips": []
+        },
+        "url": "/api/projects/parity-project/assets/a_<1>/v/1",
+        "strip": null,
+        "thumb": "/api/projects/parity-project/thumbs/aeb7d82f684cebc980112c0679dcba65591457f3eaf2ed58acb9e111580a49ca.webp?r=2"
+      },
+      {
+        "id": "a_<2>",
+        "path": "models/ball.glb",
+        "head": {
+          "v": 1,
+          "hash": "4b9ca1e67beaecc498063d9ed44f6803b17e98ce48150a406357922df5dbb5d4",
+          "size": 29424,
+          "at": "<time>",
+          "by": "agent:tester"
+        },
+        "versions": 1,
+        "tags": [],
+        "removed": false,
+        "createdAt": "<time>",
+        "updatedAt": "<time>",
+        "updatedBy": "agent:tester",
+        "name": "ball.glb",
+        "format": "glb",
+        "disk": "ok",
+        "stats": {
+          "triangles": 960,
+          "vertices": 559,
+          "size": [
+            0.24,
+            0.24,
+            0.24
+          ],
+          "materials": 1,
+          "textures": 0,
+          "clips": [
+            {
+              "name": "Bounce",
+              "duration": 1.292,
+              "channels": 2
+            },
+            {
+              "name": "Squash",
+              "duration": 1.042,
+              "channels": 1
+            },
+            {
+              "name": "Roll",
+              "duration": 2.042,
+              "channels": 2
+            }
+          ]
+        },
+        "url": "/api/projects/parity-project/assets/a_<2>/v/1",
+        "strip": {
+          "src": "/api/projects/parity-project/thumbs/4b9ca1e67beaecc498063d9ed44f6803b17e98ce48150a406357922df5dbb5d4.strip.webp",
+          "frames": 24,
+          "clip": "Bounce",
+          "duration": 1.292
+        },
+        "thumb": "/api/projects/parity-project/thumbs/4b9ca1e67beaecc498063d9ed44f6803b17e98ce48150a406357922df5dbb5d4.webp?r=2"
+      },
+      {
+        "id": "a_<3>",
+        "path": "models/furniture/chair.glb",
+        "head": {
+          "v": 3,
+          "hash": "689543445c56b21ee9676230215ef8206d8e80c7f2f6f827ee9f0cb33681ef73",
+          "size": 14896,
+          "at": "<time>",
+          "by": "agent:tester",
+          "from": "v1"
+        },
+        "versions": 3,
+        "tags": [
+          "hero"
+        ],
+        "removed": false,
+        "createdAt": "<time>",
+        "updatedAt": "<time>",
+        "updatedBy": "agent:tester",
+        "name": "chair.glb",
+        "format": "glb",
+        "disk": "ok",
+        "stats": {
+          "triangles": 188,
+          "vertices": 312,
+          "size": [
+            0.48,
+            0.505,
+            0.48
+          ],
+          "materials": 2,
+          "textures": 0,
+          "clips": []
+        },
+        "url": "/api/projects/parity-project/assets/a_<3>/v/3",
+        "strip": null,
+        "thumb": "/api/projects/parity-project/thumbs/689543445c56b21ee9676230215ef8206d8e80c7f2f6f827ee9f0cb33681ef73.webp?r=2"
+      },
+      {
+        "id": "a_<4>",
+        "path": "models/robot-arm.glb",
+        "head": {
+          "v": 1,
+          "hash": "2b4903da0c5e6f069507d6032bc564c0a09a62ce0bc10288c060f44865faf5dd",
+          "size": 93288,
+          "at": "<time>",
+          "by": "agent:tester"
+        },
+        "versions": 1,
+        "tags": [],
+        "removed": false,
+        "createdAt": "<time>",
+        "updatedAt": "<time>",
+        "updatedBy": "agent:tester",
+        "name": "robot-arm.glb",
+        "format": "glb",
+        "disk": "ok",
+        "stats": {
+          "triangles": 900,
+          "vertices": 1664,
+          "size": [
+            0.32,
+            0.68,
+            0.74
+          ],
+          "materials": 4,
+          "textures": 0,
+          "clips": [
+            {
+              "name": "Idle",
+              "duration": 4.042,
+              "channels": 18
+            },
+            {
+              "name": "Wave",
+              "duration": 2.042,
+              "channels": 18
+            },
+            {
+              "name": "Pick",
+              "duration": 4.708,
+              "channels": 18
+            }
+          ]
+        },
+        "url": "/api/projects/parity-project/assets/a_<4>/v/1",
+        "strip": {
+          "src": "/api/projects/parity-project/thumbs/2b4903da0c5e6f069507d6032bc564c0a09a62ce0bc10288c060f44865faf5dd.strip.webp",
+          "frames": 24,
+          "clip": "Wave",
+          "duration": 2.042
+        },
+        "thumb": "/api/projects/parity-project/thumbs/2b4903da0c5e6f069507d6032bc564c0a09a62ce0bc10288c060f44865faf5dd.webp?r=2"
+      }
+    ],
+    "offset": 2550
+  }
+}

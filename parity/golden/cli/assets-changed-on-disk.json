@@ -1,0 +1,42 @@
+{
+  "exit": 0,
+  "stdout": {
+    "assets": [
+      {
+        "id": "a_<3>",
+        "path": "models/chair.glb",
+        "head": {
+          "v": 1,
+          "hash": "689543445c56b21ee9676230215ef8206d8e80c7f2f6f827ee9f0cb33681ef73",
+          "size": 14896,
+          "at": "<time>",
+          "by": "agent:tester"
+        },
+        "versions": 1,
+        "tags": [],
+        "removed": false,
+        "createdAt": "<time>",
+        "updatedAt": "<time>",
+        "updatedBy": "agent:tester",
+        "name": "chair.glb",
+        "format": "glb",
+        "disk": "changed",
+        "stats": {
+          "triangles": 188,
+          "vertices": 312,
+          "size": [
+            0.48,
+            0.505,
+            0.48
+          ],
+          "materials": 2,
+          "textures": 0,
+          "clips": []
+        }
+      }
+    ]
+  },
+  "stderr": [
+    "[geumul] assets · <n>ms · 1 asset · 1 changed on disk"
+  ]
+}

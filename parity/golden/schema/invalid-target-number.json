@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-target-number.scene.json",
+    "errors": [
+      "invalid-target-number.scene.json lights.l.target: must be a list of three: [x, y, z]"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-target-number.scene.json",
+    "[geumul] error: invalid-target-number.scene.json lights.l.target: must be a list of three: [x, y, z]"
+  ]
+}

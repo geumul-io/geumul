@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-build-no-primitive.scene.json",
+    "errors": [
+      "invalid-build-no-primitive.scene.json objects.a.build.primitive: must be one of box, sphere, cylinder, cone, torus, plane"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-build-no-primitive.scene.json",
+    "[geumul] error: invalid-build-no-primitive.scene.json objects.a.build.primitive: must be one of box, sphere, cylinder, cone, torus, plane"
+  ]
+}
