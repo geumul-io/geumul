@@ -20,7 +20,8 @@ way: one line in, a file out, ready to read back.
 ## Status
 
 Early. The app runs, and opens scene files live: an agent edits the file, and
-the studio shows the change. An agent can render a scene and read it as text.
+the studio shows the change. An agent can render a scene, read it as text, and
+ask Julia to pick between variants.
 geumul doesn't talk to Blender yet.
 
 ```bash
@@ -68,7 +69,7 @@ words in the studio's log.
 An agent sees what it built without Julia, one line in and a path out:
 
 ```bash
-npx geumul render logo                       # .geumul/renders/logo.iso.png
+npx geumul render logo                       # from the scene's own camera: .geumul/renders/logo.az20el12.png
 npx geumul render logo --sheet               # front, right, top and iso, light and dark, one scale
 npx geumul render logo --view front --view 30,20 --clean --background transparent --size 1024
 npx geumul render logo --variants            # every variant side by side, then one PNG each
@@ -92,6 +93,31 @@ after tone mapping, so it comes out exactly as given.
 `geumul doctor` checks for the browser. Without one:
 `npx playwright install chromium-headless-shell`, or point `GEUMUL_CHROMIUM` at
 a Chromium.
+
+### Asking Julia: pick, inbox, feedback
+
+An agent puts variants in front of Julia and waits for her choice, with no URL
+pasted into chat:
+
+```bash
+npx geumul studio logo --ask "Four angles for the logo: pick one"   # puts it in her inbox; prints the URL
+npx geumul feedback logo --wait                                     # returns when she answers
+# logo · round 1 · PICKED WITH CHANGES C · Julia · 2026-12-06 15:02
+# "C, but a touch lower, like D"
+# not picked: A, B, D
+npx geumul inbox                                                    # what's still waiting, across projects
+npx geumul inbox --withdraw logo                                    # take an ask back
+```
+
+The ask is a file in the project, `.geumul/inbox/<id>.json`. A scene holds one
+waiting ask at a time, so asking again replaces it. Julia sees it on Home with
+the scene's thumbnail, and a dot marks the scene in the rail. **Open ▸** goes
+to Pick mode, which shows each variant at 512 px and 64 px on light and dark,
+with its `note`, all drawn by the same renderer as `geumul render`. She picks
+one, picks one with changes (a note), or rejects them all (a note). She can
+also open a variant in Edit, where her changes go into that variant.
+`feedback` exits 0 with her answer, and 1 while there's none yet.
+`scenes/logo.scene.json` has four variants to try it on.
 
 ### Working on it
 

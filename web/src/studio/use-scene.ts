@@ -2,20 +2,26 @@
 // flight. While she drags a slider the value is previewed here, by running the
 // same reader the CLI uses over the file with her value in it; when she lets
 // go it's written to the file, and the server's next push takes over.
+//
+// With a variant, the studio shows that variant (its overrides laid over the
+// base) and Julia's edits land in it: a change to materials.wire.baseColor is
+// written to variants.B.materials.wire.baseColor.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { LogEntry } from "@scene/changes.ts";
 import type { ScenePush } from "@scene/live.ts";
 import { formatPath, setAt, type Path } from "@scene/paths.ts";
-import { checkScene } from "@scene/validate.ts";
+import { checkScene, variantScene } from "@scene/validate.ts";
 import type { Scene } from "@scene/types.ts";
 import { setSceneValues } from "@/lib/api";
 import { useLive } from "@/lib/live";
 
 export interface SceneState {
   push?: ScenePush;
-  /** The scene to draw: the last push, with any edit in flight applied. */
+  /** The scene to draw: the last push, with any edit in flight applied (and the variant laid over it). */
   data?: Scene;
+  /** The file as JSON, as `data` reads it: with a variant, the variant merged over the base. */
+  raw?: unknown;
   /** Set when the server says there's no such scene. */
   missing?: string;
   log: LogEntry[];
@@ -31,7 +37,7 @@ export interface SceneState {
 
 const LOG_KEEP = 200;
 
-export function useScene(project: string, scene: string): SceneState {
+export function useScene(project: string, scene: string, variant?: string): SceneState {
   const { status, send, subscribe } = useLive();
   const [push, setPush] = useState<ScenePush>();
   const [missing, setMissing] = useState<string>();
@@ -69,12 +75,20 @@ export function useScene(project: string, scene: string): SceneState {
     return () => void send({ type: "unwatch" });
   }, [status, send, project, scene]);
 
-  const preview = useCallback((path: Path, value: unknown) => {
-    setOverlay((o) => ({ ...o, [formatPath(path)]: { path, value, since: Date.now() } }));
-  }, []);
+  // Where an edit goes in the file: the base, or the variant on show.
+  const inFile = useCallback((path: Path): Path => (variant ? ["variants", variant, ...path] : path), [variant]);
+
+  const preview = useCallback(
+    (shown: Path, value: unknown) => {
+      const path = inFile(shown);
+      setOverlay((o) => ({ ...o, [formatPath(path)]: { path, value, since: Date.now() } }));
+    },
+    [inFile],
+  );
 
   const commit = useCallback(
-    async (path: Path, value: unknown) => {
+    async (shown: Path, value: unknown) => {
+      const path = inFile(shown);
       setOverlay((o) => ({ ...o, [formatPath(path)]: { path, value, since: Date.now() } }));
       setWriteError(undefined);
       try {
@@ -88,21 +102,26 @@ export function useScene(project: string, scene: string): SceneState {
         });
       }
     },
-    [project, scene],
+    [project, scene, inFile],
   );
 
-  const data = useMemo(() => {
-    const edits = Object.values(overlay);
-    if (!push?.data || !edits.length) return push?.data;
+  const { data, raw } = useMemo(() => {
+    if (!push?.data) return { data: undefined, raw: push?.raw };
     let raw = push.raw;
-    for (const e of edits) raw = setAt(raw, e.path, e.value);
-    // A value the reader refuses isn't shown; the field says why.
-    return checkScene(raw).scene ?? push.data;
-  }, [push, overlay]);
+    for (const e of Object.values(overlay)) raw = setAt(raw, e.path, e.value);
+    if (variant) {
+      // A value the reader refuses isn't shown; the field says why.
+      const read = variantScene(raw, variant) ?? variantScene(push.raw, variant);
+      return read?.scene ? { data: read.scene, raw: read.raw } : { data: push.data, raw: push.raw };
+    }
+    if (raw === push.raw) return { data: push.data, raw };
+    const scene = checkScene(raw).scene;
+    return scene ? { data: scene, raw } : { data: push.data, raw: push.raw };
+  }, [push, overlay, variant]);
 
   const reportCamera = useCallback<SceneState["reportCamera"]>((camera) => void send({ type: "camera", project, scene, ...camera }), [send, project, scene]);
 
-  return { push, data, missing, log, writeError, preview, commit, reportCamera };
+  return { push, data, raw, missing, log, writeError, preview, commit, reportCamera };
 }
 
 function valueAt(root: unknown, path: Path): unknown {

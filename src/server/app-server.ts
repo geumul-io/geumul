@@ -9,10 +9,15 @@
 //   POST /api/projects/:slug/scenes/:scene/set    { edits: [{ path, value }] }, as Julia
 //   GET  /api/projects/:slug/files/<path>         a GLB, texture or HDRI from the project
 //   GET  /api/theme                               ~/.mycelium/theme.json, or 204 if there's none
+//   GET  /api/projects/:slug/scenes/:scene/tile   ?variant=&theme=light|dark&size=64|256|512: a clean PNG
+//                                                 of the scene or a variant, from the render engine (cached)
+//   GET  /api/inbox                               { items: InboxItem[] } across projects (see inbox.ts)
+//   POST /api/inbox/:slug/:id/answer              { verdict, variant?, note? }: Julia's answer
 //   POST /api/render                              `geumul render`'s work (see render/jobs.ts)
 //   WS   /api/live                                { type: "hello", version } on connect; then
 //        send { type: "watch", project, scene } to get ScenePush and LogPush messages, and
-//        { type: "camera", project, scene, position, target, fov } as Julia's camera moves
+//        { type: "camera", project, scene, position, target, fov } as Julia's camera moves.
+//        The server sends { type: "inbox" } whenever an inbox item is added or changes.
 //
 // Any web page can send requests to 127.0.0.1, so the server checks who is
 // asking: the Host header must name this server (stops DNS rebinding), and a
@@ -32,7 +37,10 @@ import { SceneHub, SceneNotFound, type HubMessage } from "./scene-hub.ts";
 import { sourceStamp } from "./stamp.ts";
 import { NoBrowserError } from "../render/browser.ts";
 import { RenderEngine } from "../render/engine.ts";
-import { render as runRender, RenderInputError, type RenderOptions, type RenderTarget } from "../render/jobs.ts";
+import { render as runRender, renderTile, RenderInputError, type RenderOptions, type RenderTarget } from "../render/jobs.ts";
+import { allItems, answer as answerItem, InboxError } from "../inbox.ts";
+import { loadScene } from "../scene/files.ts";
+import { createHash } from "node:crypto";
 import { registerProject } from "../registry.ts";
 import { resolveScene as findScene } from "../scene/files.ts";
 import type { StudioCamera } from "../scene/render-types.ts";
@@ -91,6 +99,8 @@ export interface AppServerOptions {
   version?: string;
   /** For tests: how often to ping each page. */
   pingMs?: number;
+  /** For tests: how often to look for inbox changes while a page is open. */
+  inboxPollMs?: number;
   /**
    * Calls `onIdle` once no page has been open and no request has come for this
    * long. A server `geumul render` started in the background uses it to go away.
@@ -186,6 +196,25 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
       if (!String(req.headers["content-type"]).startsWith("application/json")) return json(res, 415, { error: "send JSON" });
       return renderRoute(req, res);
     }
+    if (route === "GET /api/inbox") return json(res, 200, { items: inboxItems() });
+    const answerRoute = url.pathname.match(/^\/api\/inbox\/([^/]+)\/([0-9a-f]{8})\/answer$/);
+    if (answerRoute && req.method === "POST") {
+      if (!originOk(req)) return json(res, 403, { error: "answers come from the geumul app only" });
+      const project = readRegistry().find((p) => p.slug === decodeURIComponent(answerRoute[1]));
+      if (!project) return json(res, 404, { error: "no such project" });
+      try {
+        const item = answerItem(project.path, answerRoute[2], JSON.parse(await readBody(req)) as Record<string, unknown>);
+        inboxChanged();
+        return json(res, 200, { item });
+      } catch (e) {
+        if (e instanceof InboxError) return json(res, 422, { error: e.message });
+        if (e instanceof SyntaxError) return json(res, 400, { error: "the body isn't JSON" });
+        if (e instanceof BadRequest) return json(res, 400, { error: e.message });
+        return json(res, 500, { error: (e as Error).message });
+      }
+    }
+    const tile = url.pathname.match(/^\/api\/projects\/([^/]+)\/scenes\/([^/]+)\/tile$/);
+    if (tile && req.method === "GET") return tileRoute(req, res, decodeURIComponent(tile[1]), decodeURIComponent(tile[2]), url.searchParams);
     const scene = url.pathname.match(/^\/api\/projects\/([^/]+)\/scenes\/([^/]+)(\/set)?$/);
     if (scene) {
       const [slug, name] = [decodeURIComponent(scene[1]), decodeURIComponent(scene[2])];
@@ -251,6 +280,50 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
     } catch (e) {
       if (e instanceof SceneError) return json(res, 422, { errors: e.message.split("\n") });
       if (e instanceof RenderInputError) return json(res, 422, { error: e.message });
+      if (e instanceof NoBrowserError) return json(res, 503, { error: e.message });
+      return json(res, 500, { error: `the renderer failed: ${(e as Error).message.split("\n")[0]}` });
+    }
+  }
+
+  /** Rendered tiles, by scene, variant, theme, size and what the scene was when drawn. */
+  const tiles = new Map<string, Promise<Buffer>>();
+  const TILE_SIZES = new Set([64, 256, 512]);
+
+  async function tileRoute(req: IncomingMessage, res: ServerResponse, slug: string, name: string, q: URLSearchParams) {
+    // An <img> on another site may point here; it may not make us render.
+    const site = req.headers["sec-fetch-site"];
+    if (site !== undefined && site !== "same-origin" && site !== "none") return send(res, 403);
+    const size = Number(q.get("size") ?? 256);
+    const theme = q.get("theme") ?? "dark";
+    const variant = q.get("variant") || undefined;
+    if (!TILE_SIZES.has(size) || (theme !== "light" && theme !== "dark")) return json(res, 400, { error: "size is 64, 256 or 512; theme is light or dark" });
+    const project = readRegistry().find((p) => p.slug === slug);
+    const ref = project && findScene(project.path, name);
+    if (!project || !ref) return json(res, 404, { error: `no scene "${name}" in ${slug}` });
+    // What the picture depends on: the file's contents and the files it names.
+    let loaded;
+    try {
+      loaded = loadScene(project.path, ref);
+    } catch {
+      return json(res, 404, { error: `no scene "${name}" in ${slug}` });
+    }
+    const print = createHash("sha1").update(JSON.stringify(loaded.raw)).update(loaded.files.map((f) => `${f.file}:${f.mtime}`).join()).digest("hex");
+    const key = [slug, name, variant ?? "", theme, size, print].join("|");
+    let png = tiles.get(key);
+    if (!png) {
+      engine ??= new RenderEngine(`http://${HOST}:${port}/`);
+      png = renderTile(engine, { kind: "scene", root: project.path, slug, ref }, { variant, theme, size });
+      tiles.set(key, png);
+      png.catch(() => tiles.delete(key));
+      // Keep the newest few hundred.
+      if (tiles.size > 300) tiles.delete(tiles.keys().next().value!);
+    }
+    try {
+      const body = await png;
+      res.writeHead(200, { "content-type": TYPES[".png"], "cache-control": "no-cache" });
+      res.end(body);
+    } catch (e) {
+      if (e instanceof SceneError || e instanceof RenderInputError) return json(res, 422, { error: e.message.split("\n")[0] });
       if (e instanceof NoBrowserError) return json(res, 503, { error: e.message });
       return json(res, 500, { error: `the renderer failed: ${(e as Error).message.split("\n")[0]}` });
     }
@@ -365,6 +438,27 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
     });
     ws.on("close", () => unwatch?.());
   });
+  // The inbox: items are files any geumul command may write, so look for
+  // changes while a page is open, and tell every page at once.
+  let inboxPrint = "";
+  const inboxItems = () => allItems().map(({ root: _root, ...item }) => item);
+  const inboxChanged = () => {
+    const items = inboxItems();
+    const print = JSON.stringify(items.map((i) => [i.project, i.id, i.state, i.ask]));
+    if (print === inboxPrint) return;
+    inboxPrint = print;
+    for (const ws of wss.clients) if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: "inbox" }));
+  };
+  const inboxWatch = setInterval(() => {
+    if (!wss.clients.size) return;
+    try {
+      inboxChanged();
+    } catch {
+      // a project folder mid-move; next time
+    }
+  }, opts.inboxPollMs ?? 1000);
+  inboxWatch.unref();
+
   const pinger = setInterval(() => {
     for (const ws of wss.clients) {
       if (!alive.has(ws)) {
@@ -386,6 +480,7 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
     port,
     close: async () => {
       clearInterval(pinger);
+      clearInterval(inboxWatch);
       clearTimeout(idleTimer);
       hub.close();
       await engine?.close();

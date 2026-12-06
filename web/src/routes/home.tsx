@@ -1,12 +1,13 @@
-// Home: what waits for Julia, then the projects and their scenes. No inbox
-// data yet, so the inbox is always empty.
+// Home: what waits for Julia (the inbox), then the projects and their scenes.
 
 import { Box } from "lucide-react";
 import { Link } from "react-router";
 import { EmptyNote, EmptyState } from "@/components/empty-state";
-import { studioPath } from "@/components/nav-rail";
+import { studioPath, WaitingDot } from "@/components/nav-rail";
+import { useInbox } from "@/lib/inbox";
 import { Crumb } from "@/components/title-bar";
 import { ShellSlot } from "@/components/shell-slots";
+import { InboxList } from "@/components/inbox-list";
 import { CopyField } from "@/components/ui/copy-field";
 import { RoomAvatar } from "@/components/ui/room-avatar";
 import { sceneCount, useProjects } from "@/lib/projects";
@@ -16,6 +17,7 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 export function HomePage() {
   const { projects } = useProjects();
+  const { waiting, waitingFor } = useInbox();
   return (
     <>
       <ShellSlot name="crumb">
@@ -24,6 +26,7 @@ export function HomePage() {
       {projects && (
         <ShellSlot name="statusRight">
           <span className="tabular">
+            {waiting.length > 0 && `${waiting.length} waiting · `}
             {plural(projects.length, "project")} · {plural(sceneCount(projects), "scene")}
           </span>
         </ShellSlot>
@@ -34,7 +37,7 @@ export function HomePage() {
             <h2 id="waiting" className="mb-2 text-ui font-medium text-text">
               Waiting for you
             </h2>
-            <EmptyNote>Nothing waiting for you.</EmptyNote>
+            <InboxList />
           </section>
 
           <section aria-labelledby="projects">
@@ -71,8 +74,9 @@ export function HomePage() {
                       ) : (
                         <div className="mt-1 flex flex-wrap gap-2">
                           {p.scenes.map((s) => (
-                            <Link key={s} to={studioPath(p.slug, s)} className="text-label text-accent hover:underline">
+                            <Link key={s} to={studioPath(p.slug, s)} className="flex items-center gap-1 text-label text-accent hover:underline">
                               {s}
+                              {waitingFor(p.slug, s) && <WaitingDot />}
                             </Link>
                           ))}
                         </div>

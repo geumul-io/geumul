@@ -219,18 +219,19 @@ export async function render(engine: RenderEngine, target: RenderTarget, opts: R
       if (!names.length) throw new RenderInputError(`${base.file} declares no variants`);
       const variants = names.map((v) => withVariant(base, target, v));
       const themes = opts.sheet ?? [opts.theme];
-      const view = opts.views[0] ?? "iso";
+      // Each variant from its own camera (a variant may be a camera angle), unless --view says.
+      const viewOf = (v: Loaded): ViewSpec => opts.views[0] ?? v.data.camera.view;
       // One scale for the whole lineup: the farthest any variant needs.
-      const distance = await sharedDistance(page, variants.map((v) => job(v, camView(view), themes[0])));
+      const distance = await sharedDistance(page, variants.map((v) => job(v, camView(viewOf(v)), themes[0])));
       const tiles: string[] = [];
       const singles: string[] = [];
       for (const theme of themes) {
         for (const [i, v] of variants.entries()) {
-          const r = await page.render(job(v, camView(view), theme, { distance, label: names[i], caption: undefined }));
+          const r = await page.render(job(v, camView(viewOf(v)), theme, { distance, label: names[i], caption: undefined }));
           note(r);
           tiles.push(r.png);
           if (theme === themes[0]) {
-            const one = await page.render(job(v, camView(view), theme, { size: opts.size ?? base.data.camera.size }));
+            const one = await page.render(job(v, camView(viewOf(v)), theme, { size: opts.size ?? base.data.camera.size }));
             note(one);
             singles.push(write(`${out(`${base.name}.${names[i]}`)}.png`, one.png));
           }
@@ -257,7 +258,8 @@ export async function render(engine: RenderEngine, target: RenderTarget, opts: R
       return { paths: [write(`${out(`${name}.sheet`)}.png`, sheet)], what: `sheet ${opts.sheet.join("+")}` };
     }
 
-    const views = opts.camera === "studio" ? ["studio" as const] : opts.views.length ? opts.views : (["iso"] as ViewSpec[]);
+    // With no --view, the scene's own camera.
+    const views = opts.camera === "studio" ? ["studio" as const] : opts.views.length ? opts.views : [scene.data.camera.view];
     const paths: string[] = [];
     for (const v of views) {
       const r = await page.render(job(scene, v === "studio" ? studioCamera! : v, opts.theme));
@@ -319,4 +321,34 @@ async function turntable(
   }
   const width = String(frames - 1).length;
   return { paths: pngs.map((p, i) => write(`${stem}.${String(i).padStart(width, "0")}.png`, p)), what };
+}
+
+/**
+ * One clean picture of a scene, or of one of its variants, from its own camera
+ * on the theme's viewport colour: Home's thumbnails and Pick mode's tiles.
+ */
+export async function renderTile(
+  engine: RenderEngine,
+  target: Extract<RenderTarget, { kind: "scene" }>,
+  { variant, theme, size }: { variant?: string; theme: Theme; size: number },
+): Promise<Buffer> {
+  const base = load(target);
+  const scene = variant ? withVariant(base, target, variant) : base;
+  const { value } = await engine.run((page) =>
+    page.render({
+      key: scene.key,
+      data: scene.data,
+      files: scene.files,
+      theme,
+      size: [size, size],
+      view: angles(scene.data.camera.view),
+      fit: scene.data.camera.fit,
+      fov: scene.data.camera.fov,
+      clean: true,
+      background: "theme",
+      viewName: viewLabel(scene.data.camera.view),
+      units: scene.data.units,
+    }),
+  );
+  return Buffer.from(value.png, "base64");
 }

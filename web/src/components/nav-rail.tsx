@@ -10,6 +10,7 @@ import { IconButton, iconButtonClass } from "@/components/ui/icon-button";
 import { RoomAvatar } from "@/components/ui/room-avatar";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { Project } from "@/lib/api";
+import { useInbox } from "@/lib/inbox";
 import { useProjects } from "@/lib/projects";
 import { useStoredState } from "@/lib/stored-state";
 import { cn } from "@/lib/utils";
@@ -33,8 +34,14 @@ interface Props {
   collapsed?: boolean;
 }
 
+/** The dot that marks something waiting for Julia. */
+export function WaitingDot({ className }: { className?: string }) {
+  return <span aria-hidden className={cn("size-1.5 flex-shrink-0 rounded-full bg-accent", className)} />;
+}
+
 export function NavRail({ collapsed = false, onCollapsedChange }: Props) {
   const { projects } = useProjects();
+  const { waiting } = useInbox();
   if (collapsed) return <RailStrip projects={projects ?? []} onExpand={() => onCollapsedChange(false)} />;
 
   return (
@@ -45,6 +52,11 @@ export function NavRail({ collapsed = false, onCollapsedChange }: Props) {
             <Icon className="size-3.5 flex-shrink-0" />
             <span className="truncate">{label}</span>
             {v1 && <span className="ml-auto text-micro text-faint">v1</span>}
+            {to === "/" && waiting.length > 0 && (
+              <span className="ml-auto text-micro font-medium text-accent tabular" aria-label={`${waiting.length} waiting`}>
+                {waiting.length}
+              </span>
+            )}
           </NavLink>
         ))}
       </nav>
@@ -70,6 +82,7 @@ function ProjectRows({ project }: { project: Project }) {
   const toggle = () =>
     setFolded((f) => (open ? [...f, project.slug] : f.filter((s) => s !== project.slug)));
   const { pathname } = useLocation();
+  const { waitingFor } = useInbox();
 
   if (project.missing) return <MissingProject project={project} />;
   const Chevron = open ? ChevronDown : ChevronRight;
@@ -88,6 +101,12 @@ function ProjectRows({ project }: { project: Project }) {
               <li key={scene}>
                 <Link to={to} aria-current={active ? "page" : undefined} className={cn(ROW, "pl-7", rowState(active))}>
                   <span className="truncate">{scene}</span>
+                  {waitingFor(project.slug, scene) && (
+                    <span className="ml-auto flex items-center" title="Waiting for you">
+                      <WaitingDot />
+                      <span className="sr-only">waiting for you</span>
+                    </span>
+                  )}
                 </Link>
               </li>
             );
@@ -170,6 +189,7 @@ function Menu({ onClose, children }: { onClose: () => void; children: ReactNode 
 
 /** The folded rail: page icons, then a monogram per project. */
 function RailStrip({ projects, onExpand }: { projects: Project[]; onExpand: () => void }) {
+  const { waiting } = useInbox();
   return (
     <aside aria-label="Navigation" className="flex w-full flex-col items-center gap-1 overflow-y-auto bg-surface/50 py-2">
       <IconButton label="Open the rail" keys="[" onClick={onExpand}>
@@ -190,8 +210,9 @@ function RailStrip({ projects, onExpand }: { projects: Project[]; onExpand: () =
       {projects.length > 0 && <div className="my-1 h-px w-6 bg-border" />}
       {projects.map((p) => (
         <Tooltip key={p.slug} content={p.missing ? `${p.name} (missing)` : p.name} side="right">
-          <button type="button" aria-label={p.name} onClick={onExpand} className={cn("rounded-md", p.missing && "opacity-40")}>
+          <button type="button" aria-label={p.name} onClick={onExpand} className={cn("relative rounded-md", p.missing && "opacity-40")}>
             <RoomAvatar name={p.name} className="size-7 rounded-md" />
+            {waiting.some((i) => i.project === p.slug) && <WaitingDot className="absolute -top-0.5 -right-0.5 size-2 ring-2 ring-surface" />}
           </button>
         </Tooltip>
       ))}

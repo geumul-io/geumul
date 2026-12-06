@@ -61,8 +61,14 @@ export function variantScene(raw: unknown, name: string, opts: ReadOptions = {})
   const overrides = isObj(raw) && isObj(raw.variants) ? raw.variants[name] : undefined;
   if (!isObj(overrides)) return undefined;
   let merged: unknown = raw;
-  for (const [p, value] of leaves(overrides)) merged = setAt(merged, p, value);
+  for (const [p, value] of leaves(overrides)) if (p[0] !== "note") merged = setAt(merged, p, value);
   return checkScene({ ...(merged as Obj), variants: undefined }, opts);
+}
+
+/** A variant's note: one line saying what it tries ("torus net, thicker wire"). */
+export function variantNote(raw: unknown, name: string): string | undefined {
+  const v = isObj(raw) && isObj(raw.variants) ? raw.variants[name] : undefined;
+  return isObj(v) && typeof v.note === "string" ? v.note : undefined;
 }
 
 function position(text: string, offset: number): string {
@@ -392,7 +398,10 @@ class Checker {
         continue;
       }
       let merged: unknown = raw;
+      // "note" says what the variant tries; it isn't an override.
+      if (overrides.note !== undefined && typeof overrides.note !== "string") this.error([...path, "note"], "must be a line of text");
       for (const [p, value] of leaves(overrides)) {
+        if (p[0] === "note") continue;
         if (p[0] === "variants") {
           this.error([...path, ...p], "a variant can't hold variants");
           continue;

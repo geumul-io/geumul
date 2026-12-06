@@ -176,7 +176,7 @@ describe("the studio", () => {
     await screen.findByRole("navigation", { name: "Scene contents" });
     await userEvent.keyboard("2");
     await waitFor(() => expect(router.state.location.pathname).toBe("/studio/shelf/logo/pick"));
-    expect(await screen.findByText(/No variants yet/)).toBeInTheDocument();
+    expect(await screen.findByText(/This scene has no variants yet/)).toBeInTheDocument();
     await userEvent.keyboard("3");
     expect(await screen.findAllByText("Nothing to review yet.")).toHaveLength(2);
   });

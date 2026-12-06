@@ -22,5 +22,13 @@
 
   "environment": { "hdri": "studio", "intensity": 0.8 },
   "look": { "toneMapping": "pbr-neutral", "exposure": 0 },
-  "camera": { "view": [20, 12], "fit": 0.85, "fov": 30, "size": [1600, 1200] }
+  "camera": { "view": [20, 12], "fit": 0.85, "fov": 30, "size": [1600, 1200] },
+
+  // Four ways to show it, for Pick mode: `geumul studio logo --mode pick`.
+  "variants": {
+    "A": { "note": "the hero angle: a little right of front, a little above" },
+    "B": { "note": "straight on, flat as a printed mark", "camera": { "view": "front", "fit": 0.9 } },
+    "C": { "note": "from up and to the left, so the wire's depth reads", "camera": { "view": [-35, 30] } },
+    "D": { "note": "low and nearly level, the net standing tall", "camera": { "view": [40, 3], "fit": 0.8 } }
+  }
 }

@@ -8,7 +8,7 @@ import { vi } from "vitest";
 import { Providers } from "@/app";
 import type { ScenePush } from "@scene/live.ts";
 import { readScene } from "@scene/validate.ts";
-import type { Project } from "@/lib/api";
+import type { InboxItem, Project } from "@/lib/api";
 import { routes } from "@/routes";
 
 export function project(slug: string, extra: Partial<Project> = {}): Project {
@@ -42,6 +42,26 @@ export interface FakeServer {
   push: (message: unknown) => void;
   /** Every scene write the page posted: the URL and the body. */
   writes: { url: string; body: unknown }[];
+  /** Every inbox answer the page posted: the URL and the body. */
+  answers: { url: string; body: unknown }[];
+}
+
+/** An ask as the server lists it. */
+export function inboxItem(project: string, scene: string, extra: Partial<InboxItem> = {}): InboxItem {
+  return {
+    id: "7f3c2a1b",
+    project,
+    scene,
+    file: `scenes/${scene}.scene.json`,
+    mode: "pick",
+    ask: "4 variants, waiting for your pick",
+    who: "coder",
+    askedAt: new Date(Date.now() - 4 * 60_000).toISOString(),
+    round: 1,
+    variants: ["A", "B", "C", "D"],
+    state: "waiting",
+    ...extra,
+  };
 }
 
 function fakeSocket(online: boolean, scenes: Record<string, ScenePush>, server: FakeServer) {
@@ -78,13 +98,18 @@ const noCustomTheme = async () => null;
 
 export function renderApp(
   path: string,
-  { projects = [] as Project[], online = true, scenes = {} as Record<string, ScenePush> } = {},
+  { projects = [] as Project[], online = true, scenes = {} as Record<string, ScenePush>, inbox = [] as InboxItem[] } = {},
 ) {
-  const server: FakeServer = { sent: [], push: () => {}, writes: [] };
+  const server: FakeServer = { sent: [], push: () => {}, writes: [], answers: [] };
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       if (String(url) === "/api/projects") return new Response(JSON.stringify({ projects }), { headers: { "content-type": "application/json" } });
+      if (String(url) === "/api/inbox") return new Response(JSON.stringify({ items: inbox }), { headers: { "content-type": "application/json" } });
+      if (String(url).endsWith("/answer") && init?.method === "POST") {
+        server.answers.push({ url: String(url), body: JSON.parse(String(init.body)) });
+        return new Response(JSON.stringify({ item: {} }), { headers: { "content-type": "application/json" } });
+      }
       if (String(url).endsWith("/set") && init?.method === "POST") {
         server.writes.push({ url: String(url), body: JSON.parse(String(init.body)) });
         return new Response(JSON.stringify({ changes: [], warnings: [] }), { headers: { "content-type": "application/json" } });

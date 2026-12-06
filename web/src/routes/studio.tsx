@@ -13,7 +13,7 @@
 // "camera") shared by the viewport, the outliner and properties.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { ListTree, ScrollText, SlidersHorizontal } from "lucide-react";
 import { useDefaultLayout } from "react-resizable-panels";
 import { DockToggle } from "@/components/app-shell";
@@ -42,7 +42,8 @@ import {
 import { useStoredState } from "@/lib/stored-state";
 import { NotFoundPage } from "@/routes/not-found";
 import { ModeSwitch } from "@/studio/mode-switch";
-import { modeFromSegment, type Mode } from "@/studio/modes";
+import { modeFromSegment, modePath, type Mode } from "@/studio/modes";
+import { PickArea } from "@/studio/pick";
 import { LogList, OutlinerList, PropertiesFor, SceneErrors } from "@/studio/panels";
 import type { SelectKey } from "@/studio/scene-view";
 import { useScene, type SceneState } from "@/studio/use-scene";
@@ -81,7 +82,11 @@ function Studio({ project, scene, mode }: { project: string; scene: string; mode
     return () => observer.disconnect();
   }, []);
 
-  const live = useScene(project, scene);
+  // Edit mode may show one variant (?variant=B, from Pick mode); her edits then land in it.
+  const [search] = useSearchParams();
+  const asked = mode === "edit" ? (search.get("variant") ?? undefined) : undefined;
+  const live = useScene(project, scene, asked);
+  const variant = asked && live.push?.data && Object.hasOwn(live.push.data.variants, asked) ? asked : undefined;
   const [selected, setSelected] = useState<SelectKey>();
   // A selection whose thing is gone (renamed or removed in the file) clears.
   const shownSelection = selected && live.data && (selected === "camera" || exists(live.data, selected)) ? selected : undefined;
@@ -103,7 +108,7 @@ function Studio({ project, scene, mode }: { project: string; scene: string; mode
         </p>
       )}
       {live.data ? (
-        <PropertiesFor data={live.data} raw={live.push?.raw} selected={shownSelection} io={io} />
+        <PropertiesFor data={live.data} raw={live.raw} selected={shownSelection} io={io} />
       ) : (
         <div className="px-3 py-2">
           <EmptyNote>Loading the scene…</EmptyNote>
@@ -111,7 +116,18 @@ function Studio({ project, scene, mode }: { project: string; scene: string; mode
       )}
     </Panel>
   );
-  const centre = <Centre mode={mode} log={docks.log} live={live} selected={shownSelection} onSelect={setSelected} />;
+  const centre = (
+    <Centre
+      project={project}
+      scene={scene}
+      mode={mode}
+      variant={variant}
+      log={docks.log}
+      live={live}
+      selected={shownSelection}
+      onSelect={setSelected}
+    />
+  );
 
   return (
     <>
@@ -221,13 +237,19 @@ function WideLayout({ docks, outliner, properties, centre }: { docks: Docks; out
 
 /** The viewport area over the log. Pick and Review swap only the viewport area. */
 function Centre({
+  project,
+  scene,
   mode,
+  variant,
   log,
   live,
   selected,
   onSelect,
 }: {
+  project: string;
+  scene: string;
   mode: Mode;
+  variant?: string;
   log: boolean;
   live: SceneState;
   selected?: SelectKey;
@@ -250,10 +272,11 @@ function Centre({
         {mode === "edit" && (
           <div className="relative min-h-0 flex-1">
             <SceneErrors errors={live.push?.errors ?? []} kept={!!live.push?.data} />
+            {variant && <VariantChip project={project} scene={scene} variant={variant} />}
             <Viewport data={live.data} files={live.push?.files} selected={selected} onSelect={onSelect} onCamera={live.reportCamera} />
           </div>
         )}
-        {mode === "pick" && <PickArea />}
+        {mode === "pick" && <PickArea project={project} scene={scene} live={live} />}
         {mode === "review" && <ReviewArea />}
       </ResizablePanel>
       {log && (
@@ -295,12 +318,20 @@ function exists(data: NonNullable<SceneState["data"]>, key: SelectKey): boolean 
   return kind === "objects" ? name in data.objects : kind === "lights" ? name in data.lights : false;
 }
 
-function PickArea() {
+/** Says which variant Edit is showing, and that her edits go into it. */
+function VariantChip({ project, scene, variant }: { project: string; scene: string; variant: string }) {
   return (
-    <div className="flex size-full items-center justify-center bg-viewport-bg p-6" data-studio-area="pick">
-      <EmptyNote className="max-w-sm text-center">
-        No variants yet. An agent adds them with <code className="font-mono text-micro">geumul render --variants</code>.
-      </EmptyNote>
+    <div className="absolute top-2 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-md border border-border bg-elevated/95 px-2.5 py-1 text-label whitespace-nowrap shadow-sm">
+      <span className="text-text">
+        Variant <span className="font-medium">{variant}</span>
+      </span>
+      <span className="text-faint">your edits go into variants.{variant}</span>
+      <Link to={modePath(project, scene, "edit")} className="text-accent hover:underline">
+        Base
+      </Link>
+      <Link to={modePath(project, scene, "pick")} className="text-accent hover:underline">
+        Back to Pick
+      </Link>
     </div>
   );
 }

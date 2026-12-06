@@ -32,12 +32,14 @@ import {
   WORKSPACE_PANEL,
   layoutStorage,
 } from "@/lib/panel-layout";
+import { useInbox } from "@/lib/inbox";
 import { useStoredState } from "@/lib/stored-state";
 import { useCollapsibleRail } from "@/lib/use-collapsible-rail";
 import { useSheetLayout } from "@/lib/use-viewport";
 
-/** Inbox: what waits on Julia. Goes Home, where the inbox is. No data yet, so no chip. */
-function InboxButton({ waiting = 0 }: { waiting?: number }) {
+/** Inbox: what waits on Julia, with a count. Goes Home, where the inbox is. */
+function InboxButton() {
+  const waiting = useInbox().waiting.length;
   return (
     <Tooltip content={waiting ? `${waiting} waiting for you` : "Nothing waiting for you"} side="bottom">
       <Link to="/" className={buttonVariants({ variant: "ghost", size: "sm", className: "gap-1.5" })}>

@@ -51,7 +51,11 @@ const SCENE = `// a shelf
   "lights": { "key": { "type": "directional", "intensity": 3, "direction": [-0.4, -1, -0.6], "shadow": true } },
   "environment": { "hdri": "studio", "intensity": 0.8 },
   "camera": { "view": "iso", "fit": 0.85, "fov": 30, "size": [400, 300] },
-  "variants": { "gold": { "materials": { "stone": { "baseColor": "#d6a64f", "metallic": 1 } } }, "dark": { "look": { "exposure": -1 } } }
+  "variants": {
+    "gold": { "note": "in gold", "materials": { "stone": { "baseColor": "#d6a64f", "metallic": 1 } } },
+    "dark": { "look": { "exposure": -1 } },
+    "top": { "note": "from above", "camera": { "view": "top" } }
+  }
 }
 `;
 
@@ -116,12 +120,15 @@ describe.skipIf(!(built && browser))("geumul render", () => {
     const views = await render("shelf", { views: ["front", [30, 20]], size: [120, 90] });
     expect(views.body.paths.map((p) => path.basename(p))).toEqual(["shelf.front.png", "shelf.az30el20.png"]);
     const lineup = await render("shelf", { variants: [], size: [120, 90] });
-    expect(lineup.body.paths.map((p) => path.basename(p))).toEqual(["shelf.variants.png", "shelf.gold.png", "shelf.dark.png"]);
-    expect(png(lineup.body.paths[0]).width).toBe(2 * 120 + 2);
+    expect(lineup.body.paths.map((p) => path.basename(p))).toEqual(["shelf.variants.png", "shelf.gold.png", "shelf.dark.png", "shelf.top.png"]);
+    expect(png(lineup.body.paths[0]).width).toBe(3 * 120 + 2 * 2);
     const one = await render("shelf", { variant: "gold", size: [120, 90] });
     expect(one.body.paths.map((p) => path.basename(p))).toEqual(["shelf.gold.iso.png"]);
     const missing = await render("shelf", { variant: "silver" });
-    expect(missing).toEqual({ status: 422, body: { error: "shelf.scene.json has no variant \"silver\"; it has gold, dark" } });
+    expect(missing).toEqual({ status: 422, body: { error: "shelf.scene.json has no variant \"silver\"; it has gold, dark, top" } });
+    // With no --view, a variant renders from its own camera.
+    const top = await render("shelf", { variant: "top", size: [120, 90] });
+    expect(top.body.paths.map((p) => path.basename(p))).toEqual(["shelf.top.top.png"]);
   }, 60_000);
 
   it("makes a turntable GIF, swinging either side of the view", async () => {
@@ -194,4 +201,25 @@ describe.skipIf(!(built && browser))("geumul render", () => {
       if (privatePort) await fetch(`http://${HOST}:${privatePort}/api/stop`, { method: "POST" }).catch(() => {});
     }
   }, 90_000);
+
+  it("draws Pick mode's tiles and Home's thumbnails: square, per variant and theme, and cached", async () => {
+    const tile = async (q: string) => {
+      const t0 = performance.now();
+      const res = await fetch(new URL(`/api/projects/${slug}/scenes/shelf/tile?${q}`, server.url), { headers: { "sec-fetch-site": "same-origin" } });
+      return { status: res.status, type: res.headers.get("content-type"), body: Buffer.from(await res.arrayBuffer()), ms: performance.now() - t0 };
+    };
+    const gold = await tile("variant=gold&theme=dark&size=64");
+    expect([gold.status, gold.type]).toEqual([200, "image/png"]);
+    const file = path.join(root, ".geumul", "tile.png");
+    writeFileSync(file, gold.body);
+    expect([png(file).width, png(file).height]).toEqual([64, 64]);
+    const again = await tile("variant=gold&theme=dark&size=64");
+    expect(again.body.equals(gold.body)).toBe(true);
+    expect(again.ms).toBeLessThan(gold.ms + 50);
+    const top = await tile("variant=top&theme=dark&size=64");
+    expect(top.body.equals(gold.body)).toBe(false);
+    const light = await tile("theme=light&size=256");
+    expect(light.status).toBe(200);
+    expect((await tile("variant=silver&theme=dark&size=64")).status).toBe(422);
+  }, 60_000);
 });

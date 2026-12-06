@@ -14,6 +14,7 @@ import {
 import { registerProject } from "../registry.ts";
 import { changes, newScene, ScenesProblems, setScene } from "./scene-commands.ts";
 import { inspect } from "./inspect-command.ts";
+import { feedback, inbox, studio } from "./inbox-commands.ts";
 import { render, RENDER_USAGE } from "./render-command.ts";
 import { candidates, launchChromium } from "../render/browser.ts";
 
@@ -36,6 +37,12 @@ usage:
                                                  a PNG of it, from the studio's own renderer; prints its path
                                                  (\`geumul render --help\` lists every option)
   geumul inspect <scene|model.glb>              the scene or model as text: warnings, tree, sizes, materials
+
+  geumul studio [scene] [--mode pick|edit] [--ask "…"]   open it in the studio; prints the URL. Pick
+                                                 (the default with variants) puts an ask in Julia's inbox
+  geumul feedback <scene> [--wait [--timeout 30m]]       Julia's answer: picked, picked with changes, or
+                                                 rejected, with her note; exits 1 while there's none yet
+  geumul inbox [--withdraw <id|scene>] [--all]  what's waiting for Julia, across projects
 
   A <scene> is its name (the file name without .scene.json) or a path to its file.
   --project <dir> works on another project; --json prints one JSON object.
@@ -84,6 +91,12 @@ export async function main(
         return await render(rest, io, cwd);
       case "inspect":
         return inspect(rest, io, cwd);
+      case "studio":
+        return await studio(rest, io, cwd);
+      case "inbox":
+        return inbox(rest, io, cwd);
+      case "feedback":
+        return await feedback(rest, io, cwd);
       case "--version":
       case "-v":
         io.out(VERSION);
