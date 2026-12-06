@@ -24,6 +24,8 @@ export interface Version {
   bytes: number;
   /** Known for the head (from the stats), not for older versions. */
   triangles?: number;
+  /** This version's own still, when it has one; else the asset's stands in. */
+  thumb?: string | null;
 }
 
 export type Clip = ApiClip;

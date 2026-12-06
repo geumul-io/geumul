@@ -1,33 +1,34 @@
-// A project's page: the views under its row in the rail. Its Library (the
-// gallery, in this project), its Scenes, its Shots, and its History (every
-// version of every asset, newest first). A project is a folder; the Library
-// at /library is the same gallery across all of them.
+// A project's page: the views under its row in the rail. Its Home (what's
+// been going on in it: every change, as a feed), its Library (the gallery, in
+// this project), its Scenes and its Shots. A project is a folder; the Library
+// at /library is the same gallery across all of them, and /activity the same
+// feed.
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Link, useParams } from "react-router";
-import { Clapperboard, Film, History as HistoryIcon, Play } from "lucide-react";
+import { Clapperboard, Film, Play } from "lucide-react";
+import { ActivityFeed } from "@/components/activity-feed";
 import { AssetGallery, NoAssets } from "@/components/asset-gallery";
 import { VIEW_LABELS } from "@/components/projects-sidebar";
 import { EmptyState } from "@/components/empty-state";
 import { ShellSlot } from "@/components/shell-slots";
 import { Crumb } from "@/components/title-bar";
-import { Button } from "@/components/ui/button";
-import { RoomAvatar } from "@/components/ui/room-avatar";
-import { ago, useAssets, type Asset, type Version } from "@/lib/asset-model";
-import { dayLabel, localDay } from "@/lib/asset-files";
+import { useActivity } from "@/lib/activity";
+import { useAssets, type Asset } from "@/lib/asset-model";
 import { PROJECT_VIEWS, projectPath, studioPath, type ProjectView } from "@/lib/paths";
 import { usePlaces, type Place } from "@/lib/places";
-import { cn } from "@/lib/utils";
 import { hasShots, SHOT } from "@/motion/data";
 import { NotFoundPage } from "@/routes/not-found";
 
 export function ProjectPage() {
   const { place: slug = "", view: rawView } = useParams();
-  const view = (rawView ?? "library") as ProjectView;
+  const view = (rawView ?? "home") as ProjectView;
   const { places, assets } = usePlaces();
   const { loading, errors } = useAssets();
   const place = places.find((p) => p.place === slug);
   const own = useMemo(() => assets.filter((a) => a.place === slug), [assets, slug]);
+  const projects = useMemo(() => [slug], [slug]);
+  const activity = useActivity(projects, headsOf(own));
 
   if (!PROJECT_VIEWS.includes(view)) return <NotFoundPage />;
   if (!place) return loading ? null : <NotFoundPage />;
@@ -53,7 +54,17 @@ export function ProjectPage() {
       )}
       {view === "scenes" && <Scenes place={place} />}
       {view === "shots" && <Shots place={place} />}
-      {view === "history" && <HistoryList assets={own} where={place.name} />}
+      {view === "home" &&
+        (activity.events === undefined ? null : (
+          <ActivityFeed
+            events={activity.events}
+            assets={own}
+            where={place.name}
+            older={activity.more}
+            loadingOlder={activity.loadingMore}
+            empty={loading ? null : <NoAssets errors={[...errors, ...(activity.error ? [activity.error] : [])]} where={place.name} />}
+          />
+        ))}
     </>
   );
 }
@@ -122,84 +133,22 @@ function Shots({ place }: { place: Place }) {
   );
 }
 
-/** History across every project. */
-export function HistoryPage() {
-  const { assets } = usePlaces();
+/** Changes when a version comes in, so the feed asks again. */
+function headsOf(assets: Asset[]): string {
+  return assets.map((a) => `${a.place}/${a.id}@${a.head.v}`).join(" ");
+}
+
+/** Everything that's happened, across every project. */
+export function ActivityPage() {
+  const { places, assets } = usePlaces();
+  const projects = useMemo(() => places.map((p) => p.place), [places]);
+  const activity = useActivity(projects, headsOf(assets));
   return (
     <>
       <ShellSlot name="crumb">
-        <Crumb>History</Crumb>
+        <Crumb>Activity</Crumb>
       </ShellSlot>
-      <HistoryList assets={assets} />
+      {activity.events && <ActivityFeed events={activity.events} assets={assets} older={activity.more} loadingOlder={activity.loadingMore} />}
     </>
   );
 }
-
-const HISTORY_PAGE = 150;
-
-/**
- * Every version of these assets, newest first, by day: who made it, of what,
- * with its note, each a link to the viewer at that version. A real asset's
- * older versions are fetched when its viewer opens, so only its newest is
- * listed here.
- */
-export function HistoryList({ assets, where }: { assets: Asset[]; where?: string }) {
-  const [count, setCount] = useState(HISTORY_PAGE);
-  const rows = useMemo(
-    () => assets.flatMap((a) => (a.versions ?? [a.head]).map((v) => ({ a, v }))).sort((x, y) => y.v.at - x.v.at),
-    [assets],
-  );
-  const partial = assets.some((a) => !a.versions && a.count > 1);
-  const days = useMemo(() => {
-    const out: { label: string; rows: { a: Asset; v: Version }[] }[] = [];
-    for (const r of rows.slice(0, count)) {
-      const label = dayLabel(localDay(new Date(r.v.at)));
-      const last = out[out.length - 1];
-      if (last?.label === label) last.rows.push(r);
-      else out.push({ label, rows: [r] });
-    }
-    return out;
-  }, [rows, count]);
-
-  if (rows.length === 0)
-    return <EmptyState icon={HistoryIcon} className="h-full" title={where ? `Nothing has changed in ${where} yet` : "Nothing has changed yet"} description="Each version of each asset shows here as it's added." />;
-  return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
-      <div className="mx-auto flex max-w-3xl flex-col gap-5">
-        {days.map((d) => (
-          <section key={d.label} aria-label={d.label}>
-            <h3 className="mb-1.5 text-micro font-medium text-muted-foreground">{d.label}</h3>
-            <ol className="overflow-hidden rounded-lg border border-border bg-surface">
-              {d.rows.map(({ a, v }) => (
-                <li key={`${a.slug}/${a.id}@${v.v}`} className="border-b border-border last:border-b-0">
-                  <Link
-                    to={`${a.to}${a.to.includes("?") ? "&" : "?"}v=${v.v}`}
-                    className="flex items-center gap-2.5 px-3 py-1.5 transition-colors hover:bg-hairline"
-                  >
-                    <RoomAvatar name={v.by || "?"} className="size-5 rounded-full text-[8px]" />
-                    <span className="min-w-0 flex-1 truncate text-label">
-                      <span className="text-muted-foreground">{v.agent ? `@${v.by}` : v.by}</span>{" "}
-                      <span className="text-text">
-                        {a.name} <span className={cn("font-mono text-micro", v.v === a.head.v ? "text-accent" : "text-faint")}>v{v.v}</span>
-                      </span>
-                      {v.note && <span className="text-muted-foreground"> · {v.note}</span>}
-                    </span>
-                    {!where && <span className="hidden truncate text-micro text-faint sm:inline">{a.project}</span>}
-                    <span className="flex-shrink-0 tabular text-micro text-faint">{ago(v.at)}</span>
-                  </Link>
-                </li>
-              ))}
-            </ol>
-          </section>
-        ))}
-        {count < rows.length && (
-          <Button variant="outline" size="xs" className="self-center" onClick={() => setCount((n) => n + HISTORY_PAGE)}>
-            Show {Math.min(HISTORY_PAGE, rows.length - count)} more of {(rows.length - count).toLocaleString()}
-          </Button>
-        )}
-        {partial && <p className="text-center text-micro text-faint">A real asset&apos;s older versions are listed in its viewer.</p>}
-      </div>
-    </div>
-  );
-}
-

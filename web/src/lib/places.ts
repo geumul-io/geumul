@@ -39,10 +39,11 @@ export function usePlaces(): { places: Place[]; active: string | null; assets: A
           place: p.slug, name: p.name, project: p,
           recency: newest || Date.parse(p.addedAt) || 0,
           counts: {
+            // Home counts what's happened: every version of every asset
+            home: own.reduce((n, a) => n + a.count, 0),
             library: own.length,
             scenes: p.scenes.length,
             shots: p.scenes.filter(hasShots).length,
-            history: own.reduce((n, a) => n + a.count, 0),
           },
         };
       })

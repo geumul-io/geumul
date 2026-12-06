@@ -2,7 +2,6 @@ import type { ApiAsset } from "@/lib/assets";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { STUDIO } from "@/mocks/fixtures";
 import { project, renderApp, scenePush } from "@/test/render-app";
 
 afterEach(() => {
@@ -87,10 +86,12 @@ describe("the rail", () => {
     const views = await screen.findByRole("navigation", { name: "shelf views" });
     const row = (name: string) => within(views).getByRole("link", { name: new RegExp(`^${name}`) });
     await waitFor(() => expect(row("Library")).toHaveTextContent("2"));
-    expect(row("Library")).toHaveAttribute("aria-current", "page");
+    // a project opens on its Home, which counts what's happened: every version
+    expect(row("Home")).toHaveAttribute("aria-current", "page");
+    expect(row("Home")).toHaveTextContent("5");
     expect(row("Scenes")).toHaveTextContent("2");
     expect(row("Shots")).toHaveTextContent("1");
-    expect(row("History")).toHaveTextContent("5");
+    expect(within(views).queryByRole("link", { name: /^History/ })).toBeNull();
     expect(screen.queryByRole("navigation", { name: "older views" })).toBeNull();
     await userEvent.click(row("Scenes"));
     expect(await within(screen.getByRole("main")).findByRole("link", { name: /^logo/ })).toHaveAttribute("href", "/studio/shelf/logo");
@@ -113,8 +114,10 @@ describe("the rail", () => {
     await within(nav).findByRole("link", { name: /older/ });
     await userEvent.keyboard("{Alt>}2{/Alt}");
     expect(router.state.location.pathname).toBe("/p/older");
-    await userEvent.keyboard("{Alt>}y{/Alt}");
-    expect(router.state.location.pathname).toBe("/p/older/history");
+    await userEvent.keyboard("{Alt>}l{/Alt}");
+    expect(router.state.location.pathname).toBe("/p/older/library");
+    await userEvent.keyboard("{Alt>}h{/Alt}");
+    expect(router.state.location.pathname).toBe("/p/older");
     await userEvent.keyboard("{Alt>}[[{/Alt}"); // "[[" types one "["
     expect(router.state.location.pathname).toBe("/p/shelf");
   });
@@ -234,8 +237,8 @@ describe("the studio", () => {
   it("gives the tab back to geumul on leaving", async () => {
     const { router } = studio();
     await screen.findByRole("navigation", { name: "Scene contents" });
-    await router.navigate("/history");
-    await screen.findByText("Nothing has changed yet");
+    await router.navigate("/activity");
+    await screen.findByText("Nothing has happened yet");
     expect(document.title).toBe("geumul");
   });
 
@@ -267,12 +270,28 @@ describe("the studio", () => {
 });
 
 describe("other pages", () => {
-  it("/p/:project/history lists its versions, newest first, by day, each a link to the viewer at it (dev:mock's furniture studio)", async () => {
-    renderApp("/p/furniture-studio/history", { mock: true });
+  it("a project's Home is every change as a feed of cards by day; a version opens the window comparing it with the one before (dev:mock's furniture studio)", async () => {
+    renderApp("/p/furniture-studio", { mock: true });
     // the rail fetches every project's assets too: on a loaded runner that's more than findBy's 1s
-    const row = await screen.findByRole("link", { name: /chair\.glb v3.*one wide rail/ }, { timeout: 5000 });
-    expect(row).toHaveAttribute("href", `/view/furniture-studio?asset=${STUDIO.chair}&v=3`);
-    expect(screen.getByRole("region", { name: "Today" })).toBeInTheDocument();
+    const today = await screen.findByRole("region", { name: "Today" }, { timeout: 5000 });
+    // @design's v3 of the chair is its own card, with its note
+    const card = await waitFor(() => {
+      const found = within(today).getAllByRole("article").find((a) => /@design\s*made v3 of\s*chair\.glb/.test(a.textContent ?? ""));
+      expect(found).toBeDefined();
+      return found!;
+    });
+    await userEvent.click(within(card).getByRole("button", { name: /one wide rail.*Compare v2 with v3$/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByRole("button", { name: /End compare/ })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    // a scene's edits are a card with the change list
+    const scene = screen.getAllByRole("article").find((x) => /julia\s*changed\s*showroom/.test(x.textContent ?? ""))!;
+    expect(within(scene).getByText("objects.chair.rotate")).toBeInTheDocument();
+    // the filters narrow it: only renames, moves, removals and tags
+    await userEvent.selectOptions(screen.getByLabelText("What changed"), "line");
+    const lines = screen.getAllByRole("article").map((x) => x.textContent ?? "");
+    expect(lines.some((t) => /julia\s*tagged\s*chair\.glb/.test(t))).toBe(true);
+    expect(lines.some((t) => /changed\s*showroom/.test(t))).toBe(false);
   });
 
   it("/library shows the busy machine's ~2,400 assets newest first, by day, a page at a time, with a search (dev:mock)", async () => {
@@ -379,8 +398,8 @@ describe("other pages", () => {
     expect(writeText).toHaveBeenCalledWith("geumul:00000001@v3\ngeumul:00000002@v1");
   });
 
-  it("a project's page is its Library: its assets only, and where says so", async () => {
-    renderApp("/p/shelf", { projects: [project("shelf"), project("other")], assets: {
+  it("a project's Library is its assets only, and where says so", async () => {
+    renderApp("/p/shelf/library", { projects: [project("shelf"), project("other")], assets: {
       shelf: [apiAsset("a_00000001", "models/chair.glb")],
       other: [apiAsset("a_00000002", "models/lamp.glb")],
     } });
