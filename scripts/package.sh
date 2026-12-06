@@ -38,7 +38,10 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CLI="$ROOT/geumul-cli"
 OUT_DIR="${OUT_DIR:-$ROOT/dist/release}"
 WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
+# The package's copies of the web app and the skill go when this ends, however
+# it ends: left in geumul-cli/src/geumul, they'd be what a checkout's geumul
+# serves (setup/layout.py prefers them), shadowing every later `npm run build`.
+trap 'rm -rf "$WORK" "$CLI/src/geumul/web" "$CLI/src/geumul/skills"' EXIT
 say() { echo "[package] $*" >&2; }
 
 # ── Package data: the built web app and the skill ─────────────────────────────
