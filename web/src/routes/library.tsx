@@ -118,9 +118,11 @@ export function LibraryPage() {
     <>
       <ShellSlot name="crumb"><Crumb>Library</Crumb></ShellSlot>
       <ShellSlot name="headerRight">
-        <span className="rounded border border-yellow/40 bg-yellow/10 px-1.5 py-0.5 font-mono text-micro text-yellow">
-          {sample ? "prototype · sample data" : mycelium ? "prototype · threads are mock" : "prototype"}
-        </span>
+        {sample && (
+          <span className="rounded border border-yellow/40 bg-yellow/10 px-1.5 py-0.5 font-mono text-micro text-yellow">
+            prototype · sample data
+          </span>
+        )}
         <button type="button" aria-pressed={sample} onClick={() => setSample(!sample)}
           className={cn("h-6 rounded border px-1.5 text-micro", sample ? "border-accent bg-accent-soft text-text" : "border-border text-muted-foreground hover:text-text")}>
           Sample data
@@ -355,7 +357,7 @@ export function AssetCard({ a, selected, selecting, onSelect, mycelium, compact 
           <span className="font-mono text-[10.5px] text-faint">.{a.format}</span>
         </div>
         <div className="truncate text-micro text-muted-foreground">{a.project}</div>
-        {!compact && <div className="font-mono text-[10.5px] text-faint tabular-nums">{l.triangles === undefined ? "—" : l.triangles.toLocaleString()} tris · {bytes(l.bytes)}</div>}
+        {!compact && <div className="font-mono text-[10.5px] text-faint tabular-nums">{l.triangles !== undefined && `${l.triangles.toLocaleString()} tris · `}{bytes(l.bytes)}</div>}
       </div>
     </div>
   );

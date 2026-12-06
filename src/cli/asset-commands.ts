@@ -18,8 +18,10 @@ import { cliWho } from "../identity.ts";
 import { loadConfig } from "../config.ts";
 import { registerProject } from "../registry.ts";
 
-export const ASSET_USAGE = `  geumul add <files|folders|globs> [--note "…"] [--tag t]…
-                                                 record files as assets, or new versions of them; prints one line each
+export const ASSET_USAGE = `  geumul add <files|folders|globs> [--note "…"] [--tag t]… [--all]
+                                                 record files as assets, or new versions of them; prints one line each.
+                                                 From a folder or glob, only asset files (models, images, textures,
+                                                 video); --all takes everything. A file named outright is always added.
   geumul assets [query] [--tag t]… [--format glb] [--animated|--static]
                                                  the assets: id, version, path, size, clips, tags, "changed on disk";
                                                  the query matches paths and clip names
@@ -29,7 +31,8 @@ export const ASSET_USAGE = `  geumul add <files|folders|globs> [--note "…"] [-
   geumul restore <asset> [v] [--force]          put v (or the token's version) back as the working file, recorded as a new version
   geumul tag <asset> <tag>… · geumul untag <asset> <tag>…
   geumul mv <asset> <path|folder>               rename or move it; its history goes with it
-  geumul rm <asset> [--keep] [--force]          stop tracking it (and delete the file, unless --keep)
+  geumul rm <asset> [--delete [--force]]        stop tracking it; the file stays. --delete removes the file too
+                                                 (its history is kept either way; --force deletes changes no version holds)
   geumul gc [--dry-run]                         delete stored bytes no version names
   An <asset> is its path, its id (a_7k2p9qxm) or its token (geumul:7k2p9qxm, geumul:7k2p9qxm@v3).`;
 
@@ -70,15 +73,29 @@ const assetArg = (arg: string | undefined, cwd: string, command: string) => {
   return parseRef(arg) ? arg : path.resolve(cwd, arg);
 };
 
-/** Files, folders (everything in them, but hidden things and node_modules) and globs, as absolute file paths. */
-export function expandFiles(args: string[], cwd: string): string[] {
+/**
+ * What a folder or a glob adds by default: models, images and textures,
+ * video. Build scripts, notes and the like next to them are skipped (--all
+ * takes them); a file named outright is always added. `.bin` is here because
+ * a .gltf's buffers live in one.
+ */
+export const ASSET_FILE = /\.(glb|gltf|bin|obj|mtl|fbx|stl|usdz|usd|usda|usdc|blend|png|jpe?g|webp|avif|gif|exr|hdr|tga|tiff?|ktx2|dds|mp4|mov|webm|m4v)$/i;
+
+/**
+ * Files, folders (everything in them, but hidden things and node_modules) and
+ * globs, as absolute file paths. From folders and globs, only asset files
+ * unless `all`; the rest are counted in `skipped`.
+ */
+export function expandFiles(args: string[], cwd: string, { all = false } = {}): { files: string[]; skipped: string[] } {
   const out: string[] = [];
+  const skipped: string[] = [];
+  const found = (p: string) => (all || ASSET_FILE.test(p) ? out : skipped).push(p);
   const walk = (dir: string) => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       if (e.name.startsWith(".") || e.name === "node_modules") continue;
       const p = path.join(dir, e.name);
       if (e.isDirectory()) walk(p);
-      else if (e.isFile()) out.push(p);
+      else if (e.isFile()) found(p);
     }
   };
   for (const a of args) {
@@ -87,7 +104,7 @@ export function expandFiles(args: string[], cwd: string): string[] {
       if (!hits.length) throw new UsageError(`nothing matches ${a}`);
       for (const h of hits) {
         if (statSync(h).isDirectory()) walk(h);
-        else out.push(h);
+        else found(h);
       }
       continue;
     }
@@ -95,9 +112,10 @@ export function expandFiles(args: string[], cwd: string): string[] {
     const st = statSync(p, { throwIfNoEntry: false });
     if (!st) throw new UsageError(`no such file ${a}`);
     if (st.isDirectory()) walk(p);
-    else out.push(p);
+    else out.push(p); // named outright: always
   }
-  return [...new Set(out)];
+  const files = [...new Set(out)];
+  return { files, skipped: [...new Set(skipped)].filter((s) => !files.includes(s)) };
 }
 
 const bytes = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : n >= 1e3 ? `${Math.round(n / 1e3)} KB` : `${n} B`);
@@ -105,11 +123,12 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
 
 export async function add(argv: string[], io: Io, cwd: string): Promise<ExitCode> {
   const t0 = performance.now();
-  const { args, flags, lists } = parseArgs(argv, { valued: [...COMMON.valued, "note", "tag"], bare: COMMON.bare, repeat: ["tag"] });
+  const { args, flags, lists } = parseArgs(argv, { valued: [...COMMON.valued, "note", "tag"], bare: [...COMMON.bare, "all"], repeat: ["tag"] });
   if (!args.length) throw new UsageError("add needs files, folders or globs, such as `geumul add models/`");
   const root = projectFor(cwd, flags.get("project") as string | undefined);
-  const files = expandFiles(args, cwd);
-  if (!files.length) throw new UsageError(`no files in ${args.join(" ")}`);
+  const { files, skipped } = expandFiles(args, cwd, { all: flags.has("all") });
+  if (skipped.length) io.err(`[geumul] skipped ${count(skipped.length, "non-asset file")}; --all to include`);
+  if (!files.length) throw new UsageError(skipped.length ? `no asset files in ${args.join(" ")}; --all adds the others` : `no files in ${args.join(" ")}`);
   const { result, note } = await write("add", { files, note: flags.get("note"), tags: lists.get("tag") ?? [] }, root, flags, io);
   const assets = (result as { assets: Added[] }).assets;
   if (flags.has("json")) io.out(JSON.stringify({ assets }));
@@ -248,10 +267,12 @@ export async function move(argv: string[], io: Io, cwd: string): Promise<ExitCod
 
 export async function remove(argv: string[], io: Io, cwd: string): Promise<ExitCode> {
   const t0 = performance.now();
-  const { args, flags } = parseArgs(argv, { valued: COMMON.valued, bare: [...COMMON.bare, "keep", "force"] });
+  // --keep is the default now, still accepted so older scripts keep working
+  const { args, flags } = parseArgs(argv, { valued: COMMON.valued, bare: [...COMMON.bare, "delete", "keep", "force"] });
   if (args.length > 1) throw new UsageError("rm takes one asset at a time");
+  if (flags.has("delete") && flags.has("keep")) throw new UsageError("rm takes --delete or --keep, not both");
   const root = projectFor(cwd, flags.get("project") as string | undefined);
-  const { result, note } = await write("rm", { asset: assetArg(args[0], cwd, "rm"), keep: flags.has("keep"), force: flags.has("force") }, root, flags, io);
+  const { result, note } = await write("rm", { asset: assetArg(args[0], cwd, "rm"), delete: flags.has("delete"), force: flags.has("force") }, root, flags, io);
   const out = result as { id: string; path: string; deleted: boolean };
   io.out(flags.has("json") ? JSON.stringify(out) : out.id);
   timing(io, "rm", performance.now() - t0, out.path, out.deleted ? "file deleted" : "file kept", "history kept");

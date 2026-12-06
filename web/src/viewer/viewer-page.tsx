@@ -20,7 +20,7 @@ import { Crumb } from "@/components/title-bar";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { ago, bytes, findAsset, latest, useAssets, useVersions, type Asset, type Version } from "@/lib/asset-model";
+import { ago, bytes, findAsset, isImage, latest, useAssets, useVersions, type Asset, type Version } from "@/lib/asset-model";
 import { threadsFor, useMycelium } from "@/mock/catalog";
 import { ModelView, type Measure, type ModelStats, type ViewStyle } from "@/viewer/model-view";
 
@@ -36,13 +36,14 @@ export function ViewerPage() {
   const [search] = useSearchParams();
   const file = search.get("file") ?? undefined;
   // /view/mock is the sample data; any other project is its real assets
-  const { assets, loading } = useAssets({ sample: project === "mock", watch: project === "mock" ? undefined : project });
+  const { assets, loading } = useAssets({ sample: project === "mock" });
   const asset = findAsset(assets, project, file, search.get("asset") ?? undefined);
   // a file in the project that no asset names: one version, itself, read from the folder
   const bare: Asset | undefined = !asset && file && !loading
     ? (() => {
         const head: Version = { v: 1, hash: "", by: "", agent: false, note: "on disk, not added", at: 0, src: `/api/projects/${encodeURIComponent(project)}/files/${file}`, bytes: 0 };
-        return { id: file, name: file.split("/").pop()!, path: file, project, slug: project, format: "glb", tags: [], threads: 0, to: "", head, count: 1, versions: [head], source: "api" };
+        const format = file.split(".").pop()?.toLowerCase() ?? "";
+        return { id: file, name: file.split("/").pop()!, path: file, project, slug: project, format, tags: [], threads: 0, to: "", head, count: 1, versions: [head], source: "api" };
       })()
     : undefined;
   const a = asset ?? bare;
@@ -60,6 +61,9 @@ function Viewer({ asset, start }: { asset: Asset; start: number }) {
   const [style, setStyle] = useState<ViewStyle>("shaded");
   const [measuring, setMeasuring] = useState(false);
   const [stats, setStats] = useState<ModelStats>();
+  const image = isImage(asset);
+  // an image's pixel size, as its <img> reports it, by version
+  const [dims, setDims] = useState<Record<number, [number, number]>>({});
   const [note, setNote] = useState<string>();
   const [tab, setTab] = useState<"inspect" | "versions">("inspect");
   const mycelium = useMycelium();
@@ -107,18 +111,26 @@ function Viewer({ asset, start }: { asset: Asset; start: number }) {
         </Crumb>
       </ShellSlot>
       <ShellSlot name="statusLeft">
-        <span>three.js</span>
+        <span>{image ? "image" : "three.js"}</span>
         <span className="font-mono">{asset.path}</span>
         {version.hash && <span className="font-mono text-faint" title={version.hash}>objects/{version.hash.slice(0, 12)}</span>}
       </ShellSlot>
       <ShellSlot name="statusRight">
-        {stats && <span className="tabular-nums">{stats.triangles.toLocaleString()} triangles · {bytes(stats.bytes)}</span>}
+        {image
+          ? <span className="tabular-nums">{dims[v] && `${dims[v][0]} × ${dims[v][1]} px · `}{bytes(version.bytes)}</span>
+          : stats && <span className="tabular-nums">{stats.triangles.toLocaleString()} triangles · {bytes(stats.bytes)}</span>}
       </ShellSlot>
 
       <ResizablePanelGroup className="min-h-0 flex-1">
         <ResizablePanel id="viewer-stage" minSize="40%" className="flex min-w-0 flex-col">
           <div className="relative flex min-h-0 flex-1">
-            {other ? (
+            {image ? (
+              <>
+                {other && <ImageStage key={`c${other.v}`} ver={other} label={<VersionLabel ver={other} />} onSize={(s) => setDims((d) => ({ ...d, [other.v]: s }))} />}
+                {other && <div className="w-px bg-border" />}
+                <ImageStage key={`m${v}`} ver={version} label={other && <VersionLabel ver={version} />} onSize={(s) => setDims((d) => ({ ...d, [v]: s }))} />
+              </>
+            ) : other ? (
               <>
                 <Stage key={`c${other.v}`} src={other.src} style={style} label={<VersionLabel ver={other} />} follow={getLeader} />
                 <div className="w-px bg-border" />
@@ -128,21 +140,21 @@ function Viewer({ asset, start }: { asset: Asset; start: number }) {
               <Stage key={`m${v}`} src={version.src} style={style} measuring={measuring} onStats={setStats} onView={setLeader} />
             )}
             {/* view styles */}
-            <div className="absolute top-3 left-3 flex h-8 items-center rounded-md border border-border bg-bg/90 p-0.5 shadow-sm backdrop-blur">
+            {!image && <div className="absolute top-3 left-3 flex h-8 items-center rounded-md border border-border bg-bg/90 p-0.5 shadow-sm backdrop-blur">
               {STYLES.map((s) => (
                 <button key={s.id} type="button" onClick={() => setStyle(s.id)} aria-pressed={style === s.id}
                   className={cn("flex h-full items-center rounded px-2.5 text-label transition-colors", style === s.id ? "bg-surface font-medium text-text shadow-sm" : "text-muted-foreground hover:text-text")}>
                   {s.label}
                 </button>
               ))}
-            </div>
+            </div>}
             <div className="absolute top-3 right-3 flex gap-1.5">
               {other && (
                 <button type="button" onClick={() => setCompare(undefined)} className="flex h-8 items-center gap-1.5 rounded-md border border-accent bg-bg/90 px-2.5 text-label shadow-sm backdrop-blur">
                   <X className="size-3.5" />End compare
                 </button>
               )}
-              {!other && (
+              {!other && !image && (
                 <Tooltip content="Measure: click two points" side="bottom">
                   <button type="button" aria-pressed={measuring} aria-label="Measure" onClick={() => setMeasuring((m) => !m)}
                     className={cn("flex size-8 items-center justify-center rounded-md border shadow-sm backdrop-blur", measuring ? "border-red/60 bg-red/10 text-red" : "border-border bg-bg/90 text-muted-foreground hover:text-text")}>
@@ -150,12 +162,14 @@ function Viewer({ asset, start }: { asset: Asset; start: number }) {
                   </button>
                 </Tooltip>
               )}
-              <Tooltip content="Frame the model" side="bottom">
-                <button type="button" aria-label="Frame the model" onClick={() => leader.current?.frameAll()}
-                  className="flex size-8 items-center justify-center rounded-md border border-border bg-bg/90 text-muted-foreground shadow-sm backdrop-blur hover:text-text">
-                  <Focus className="size-4" />
-                </button>
-              </Tooltip>
+              {!image && (
+                <Tooltip content="Frame the model" side="bottom">
+                  <button type="button" aria-label="Frame the model" onClick={() => leader.current?.frameAll()}
+                    className="flex size-8 items-center justify-center rounded-md border border-border bg-bg/90 text-muted-foreground shadow-sm backdrop-blur hover:text-text">
+                    <Focus className="size-4" />
+                  </button>
+                </Tooltip>
+              )}
             </div>
             {note && <div role="status" className="absolute bottom-3 left-3 max-w-md rounded-md border border-border bg-bg px-3 py-2 text-label shadow-md">{note}</div>}
           </div>
@@ -176,16 +190,22 @@ function Viewer({ asset, start }: { asset: Asset; start: number }) {
               <Versions asset={asset} versions={versions} loading={!history.versions && !history.error} v={v} setV={setV} compare={compare} setCompare={(c) => { setMeasuring(false); setCompare(c); }} mycelium={mycelium} />
             ) : (
             <div className="min-h-0 flex-1 overflow-y-auto">
-              {stats?.animation && <AnimationSection a={stats.animation} />}
-              {stats ? <Inspect stats={stats} /> : <p className="px-3 py-2 text-label text-faint">Loading…</p>}
+              {image ? (
+                <ImageInspect ver={version} format={asset.format} dims={dims[v]} />
+              ) : (
+                <>
+                  {stats?.animation && <AnimationSection a={stats.animation} />}
+                  {stats ? <Inspect stats={stats} /> : <p className="px-3 py-2 text-label text-faint">Loading…</p>}
+                </>
+              )}
               {/* only when Mycelium is on this machine; otherwise there's no section at all */}
               {mycelium && asset.threads > 0 && <Threads asset={asset} current={v} onPick={setV} />}
               <Section title="Actions">
                 <div className="flex flex-col gap-1 px-2 pb-3">
-                  <Action icon={<Images className="size-3.5" />} label="Render a sheet" hint="6 angles, light and dark" onClick={() => act(`Prototype: geumul render ${asset.path} --sheet, saved as a new file next to it.`)} />
-                  <Action icon={<Download className="size-3.5" />} label="Export…" hint="GLB, USDZ, STL" onClick={() => act("Prototype: export this version to GLB, USDZ or STL, with a scale and up-axis.")} />
-                  <Action icon={<Columns2 className="size-3.5" />} label="Compare versions" hint="side by side, cameras linked" onClick={() => { startCompare(); setTab("versions"); }} />
-                  <Action icon={<Clapperboard className="size-3.5" />} label="Make a scene from it" hint="lights, camera, shots" onClick={() => act(`Prototype: geumul new with ${asset.name} as its first object, opened in the studio.`)} />
+                  {!image && <Action icon={<Images className="size-3.5" />} label="Render a sheet" hint="6 angles, light and dark" onClick={() => act(`Prototype: geumul render ${asset.path} --sheet, saved as a new file next to it.`)} />}
+                  {!image && <Action icon={<Download className="size-3.5" />} label="Export…" hint="GLB, USDZ, STL" onClick={() => act("Prototype: export this version to GLB, USDZ or STL, with a scale and up-axis.")} />}
+                  <Action icon={<Columns2 className="size-3.5" />} label="Compare versions" hint={image ? "side by side" : "side by side, cameras linked"} onClick={() => { startCompare(); setTab("versions"); }} />
+                  {!image && <Action icon={<Clapperboard className="size-3.5" />} label="Make a scene from it" hint="lights, camera, shots" onClick={() => act(`Prototype: geumul new with ${asset.name} as its first object, opened in the studio.`)} />}
                 </div>
               </Section>
             </div>
@@ -247,6 +267,33 @@ function Stage({ src, style, measuring = false, label, onStats, onView, follow }
       {error && <p role="alert" className="absolute inset-x-0 top-1/2 text-center text-label text-red">Couldn't load it: {error}</p>}
       {!src && <p className="absolute inset-x-0 top-1/2 text-center text-label text-muted-foreground">This version's bytes aren't on this machine.</p>}
     </div>
+  );
+}
+
+/** An image, a texture or a GIF, as itself: fitted, on a checkerboard so transparency shows. */
+function ImageStage({ ver, label, onSize }: { ver: Version; label?: ReactNode; onSize: (s: [number, number]) => void }) {
+  const [error, setError] = useState(false);
+  return (
+    <div className="relative flex min-w-0 flex-1 items-center justify-center bg-viewport-bg p-6"
+      style={{ backgroundImage: "conic-gradient(var(--color-muted) 25%, transparent 0 50%, var(--color-muted) 0 75%, transparent 0)", backgroundSize: "20px 20px" }}>
+      {ver.src && !error && (
+        <img src={ver.src} alt={`v${ver.v}`} data-viewer-image className="max-h-full max-w-full object-contain shadow-sm [image-rendering:auto]"
+          onLoad={(e) => onSize([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])} onError={() => setError(true)} />
+      )}
+      {label && <div className="pointer-events-none absolute bottom-3 left-3">{label}</div>}
+      {error && <p role="alert" className="absolute inset-x-0 top-1/2 text-center text-label text-red">Couldn't load it.</p>}
+      {!ver.src && <p className="absolute inset-x-0 top-1/2 text-center text-label text-muted-foreground">This version's bytes aren't on this machine.</p>}
+    </div>
+  );
+}
+
+function ImageInspect({ ver, format, dims }: { ver: Version; format: string; dims?: [number, number] }) {
+  return (
+    <Section title="Image">
+      <Row k="Dimensions">{dims ? `${dims[0]} × ${dims[1]} px` : "…"}</Row>
+      <Row k="File">{bytes(ver.bytes)}</Row>
+      <Row k="Format">.{format}</Row>
+    </Section>
   );
 }
 
@@ -414,7 +461,7 @@ function Threads({ asset, current, onPick }: { asset: Asset; current: number; on
   const threads = threadsFor(asset);
   const newest = latest(asset).v;
   return (
-    <Section title={`Threads · ${threads.length}${asset.source === "api" ? " · mock" : ""}`}>
+    <Section title={`Threads · ${threads.length}`}>
       <ul className="flex flex-col gap-1 px-2">
         {threads.map((t, i) => (
           <li key={i} className="rounded-md border border-border px-2.5 py-2">

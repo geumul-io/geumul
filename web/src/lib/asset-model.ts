@@ -12,7 +12,7 @@ import type { Project } from "@/lib/api";
 import { fetchVersions, useProjectAssets, type ApiAsset, type ApiClip, type ApiVersion, type ApiVersionRow } from "@/lib/assets";
 import { useProjects } from "@/lib/projects";
 import { useStoredState } from "@/lib/stored-state";
-import { mockThreadCount, sampleAssets } from "@/mock/catalog";
+import { sampleAssets } from "@/mock/catalog";
 
 export interface Version {
   v: number;
@@ -50,7 +50,7 @@ export interface Asset {
   versions?: Version[];
   /** A thumbnail URL; null when there's no preview for this format; undefined while it renders. */
   thumb?: string | null;
-  /** Mycelium threads that mention it. Mock for now. */
+  /** Mycelium threads that mention it: sample data only, until backlinks exist. */
   threads: number;
   to: string;
   clips?: Clip[];
@@ -62,6 +62,10 @@ export interface Asset {
 }
 
 export const latest = (a: Asset) => a.head;
+
+/** Formats a browser draws as an image, so they preview as themselves. */
+export const IMAGE_FORMATS = new Set(["png", "jpg", "jpeg", "webp", "gif", "avif"]);
+export const isImage = (a: Pick<Asset, "format">) => IMAGE_FORMATS.has(a.format);
 
 const agentOf = (by: string) => (by.startsWith("agent:") ? by.slice(6) : undefined);
 
@@ -79,7 +83,7 @@ export function fromApi(r: ApiAsset, p: Project): Asset {
     head: { ...fromApiVersion(r.head, r.stats?.triangles), src: r.url },
     count: r.versions,
     thumb: r.thumb,
-    threads: mockThreadCount(r.id),
+    threads: 0,
     to: `/view/${encodeURIComponent(p.slug)}?asset=${encodeURIComponent(r.id)}`,
     clips: r.stats?.clips.length ? r.stats.clips : undefined,
     disk: r.disk,
@@ -89,16 +93,15 @@ export function fromApi(r: ApiAsset, p: Project): Asset {
 
 /**
  * Every asset, newest first: the real ones from every project, or the sample
- * data when that's switched on (here, or by ?sample=1). `watch` names the one
- * project whose changes the server should push.
+ * data when that's switched on (here, or by ?sample=1).
  */
-export function useAssets(opts: { watch?: string; sample?: boolean } = {}) {
+export function useAssets(opts: { sample?: boolean } = {}) {
   const { projects } = useProjects();
   const [stored, setSample] = useStoredState("geumul:sample-assets", false);
   const { search } = useLocation();
   const sample = opts.sample ?? (stored || new URLSearchParams(search).get("sample") === "1");
   const live = useMemo(() => (projects ?? []).filter((p) => !p.missing), [projects]);
-  const { bySlug, loading, errors } = useProjectAssets(sample ? [] : live.map((p) => p.slug), sample ? undefined : opts.watch);
+  const { bySlug, loading, errors } = useProjectAssets(sample ? [] : live.map((p) => p.slug));
   const assets = useMemo(
     () =>
       sample
