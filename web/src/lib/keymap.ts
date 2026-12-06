@@ -144,6 +144,9 @@ export const KEYMAP: Binding[] = [
   { id: "tool.rotate", keys: ["r"], label: "Rotate tool", group: "Studio", scope: "studio", planned: true },
   { id: "tool.scale", keys: ["y"], label: "Scale tool", group: "Studio", scope: "studio", planned: true },
   { id: "selection.clear", keys: ["Escape"], label: "Select nothing", group: "Studio", scope: "studio", palette: false },
+  // lead (1cd36e60): every value written in the studio is a step; the eyes aren't (they're the view's)
+  { id: "edit.undo", keys: ["mod+z"], label: "Undo the last change you made", group: "Studio", scope: "studio" },
+  { id: "edit.redo", keys: ["mod+shift+z", "mod+y"], label: "Redo", group: "Studio", scope: "studio" },
   // Julia (165d8485): hide a floor or a room to look inside; the view only, never the file
   { id: "view.hide", keys: ["h"], label: "Hide the selection from view (again: show it)", group: "Studio", scope: "studio" },
 
@@ -187,6 +190,8 @@ export function eventToChord(e: KeyboardEvent, mac: boolean): string {
   if (mac ? e.metaKey : e.ctrlKey) parts.push("mod");
   if (mac ? e.ctrlKey : e.metaKey) parts.push("foreign");
   if (e.altKey) parts.push("alt");
+  // With ⌘/Ctrl or ⌥, Shift is part of the chord: ⇧⌘Z (redo) isn't ⌘Z.
+  if (parts.length > 0 && e.shiftKey) parts.push("shift");
   if (parts.length > 0) parts.push(physicalKey(e.code, e.key));
   // Shift with a digit types !, @, # or something else by layout: the digit is what's meant.
   else if (e.shiftKey && /^Digit[0-9]$/.test(e.code)) parts.push("shift", e.code.slice(5));

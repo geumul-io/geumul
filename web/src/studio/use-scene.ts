@@ -1,9 +1,10 @@
 // The studio's scene: what the server pushes for it, plus Julia's edits in
 // flight. While she drags a slider the value is previewed here, by running the
 // same reader the CLI uses over the file with her value in it; when she lets
-// go it's written to the file, and the server's next push takes over.
+// go it's written to the file, and the server's next push takes over. Each
+// write is a step Julia can undo and redo (undo.ts).
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LogEntry } from "@/scene/changes.ts";
 import type { ScenePush } from "@/scene/live.ts";
 import { formatPath, setAt, type Path } from "@/scene/paths.ts";
@@ -11,6 +12,7 @@ import { checkScene } from "@/scene/validate.ts";
 import type { Scene } from "@/scene/types.ts";
 import { setSceneValues } from "@/lib/api";
 import { useLive } from "@/lib/live";
+import { History, slotAt, type WriteEdit } from "@/studio/undo";
 
 export interface SceneState {
   push?: ScenePush;
@@ -25,6 +27,14 @@ export interface SceneState {
   preview: (path: Path, value: unknown) => void;
   /** Writes a value to the scene file, as Julia's. */
   commit: (path: Path, value: unknown) => Promise<void>;
+  /** Puts back the last value Julia wrote, or says why it can't. */
+  undo: () => void;
+  /** Writes again the value the last undo took back. */
+  redo: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
+  /** What the last undo or redo did, or why it didn't, until the next write. */
+  undoNote?: string;
   /** Tells the server where Julia's camera is, for `geumul render --camera studio`. */
   reportCamera: (camera: { position: [number, number, number]; target: [number, number, number]; fov: number }) => void;
 }
@@ -36,8 +46,21 @@ export function useScene(project: string, scene: string): SceneState {
   const [push, setPush] = useState<ScenePush>();
   const [missing, setMissing] = useState<string>();
   const [log, setLog] = useState<LogEntry[]>([]);
-  const [overlay, setOverlay] = useState<Record<string, { path: Path; value: unknown; since: number }>>({});
+  const [overlay, setOverlay] = useState<Record<string, { path: Path; value: unknown; since: number; committed?: boolean }>>({});
   const [writeError, setWriteError] = useState<string>();
+  const [undoNote, setUndoNote] = useState<string>();
+  // Each scene keeps its own history while the page is open.
+  const [histories] = useState(() => new Map<string, History>());
+  const history = useMemo(() => {
+    const key = `${project}/${scene}`;
+    if (!histories.has(key)) histories.set(key, new History());
+    return histories.get(key)!;
+  }, [histories, project, scene]);
+  /** Bumped when a history changes, so canUndo and canRedo are read again. */
+  const [, setHistoryTick] = useState(0);
+  const touched = useCallback(() => setHistoryTick((n) => n + 1), []);
+  /** The file as it will be once the writes on their way land: the last push, with committed values over it. */
+  const written = useRef<unknown>(undefined);
 
   useEffect(
     () =>
@@ -69,27 +92,75 @@ export function useScene(project: string, scene: string): SceneState {
     return () => void send({ type: "unwatch" });
   }, [status, send, project, scene]);
 
+  useEffect(() => {
+    let raw = push?.raw;
+    for (const e of Object.values(overlay)) if (e.committed) raw = setAt(raw, e.path, e.value);
+    written.current = raw;
+  }, [push, overlay]);
+
+  /** Sends edits; on failure says why, drops their overlay and returns false. */
+  const send_ = useCallback(
+    async (edits: WriteEdit[], paths: Path[]) => {
+      try {
+        await setSceneValues(project, scene, edits);
+        return true;
+      } catch (e) {
+        setWriteError((e as Error).message);
+        setOverlay((o) => {
+          const next = { ...o };
+          for (const p of paths) delete next[formatPath(p)];
+          return next;
+        });
+        return false;
+      }
+    },
+    [project, scene],
+  );
+
   const preview = useCallback((path: Path, value: unknown) => {
     setOverlay((o) => ({ ...o, [formatPath(path)]: { path, value, since: Date.now() } }));
   }, []);
 
   const commit = useCallback(
     async (path: Path, value: unknown) => {
-      setOverlay((o) => ({ ...o, [formatPath(path)]: { path, value, since: Date.now() } }));
+      const step = history.record({ path, before: slotAt(written.current, path), after: { has: true, value } });
+      touched();
+      // At once, so a second write before the push comes back starts from this one.
+      written.current = setAt(written.current, path, value);
+      setOverlay((o) => ({ ...o, [formatPath(path)]: { path, value, since: Date.now(), committed: true } }));
       setWriteError(undefined);
-      try {
-        await setSceneValues(project, scene, [{ path: formatPath(path), value }]);
-      } catch (e) {
-        setWriteError((e as Error).message);
-        setOverlay((o) => {
-          const next = { ...o };
-          delete next[formatPath(path)];
-          return next;
-        });
+      setUndoNote(undefined);
+      if (!(await send_([{ path: formatPath(path), value }], [path])) && step) {
+        history.forget(step);
+        touched();
       }
     },
-    [project, scene],
+    [history, send_, touched],
   );
+
+  const replay = useCallback(
+    async (direction: "undo" | "redo") => {
+      const r = direction === "undo" ? history.undo(written.current) : history.redo(written.current);
+      touched();
+      if (!r) return;
+      setWriteError(undefined);
+      if ("refused" in r) {
+        setUndoNote(r.refused);
+        return;
+      }
+      const { edit, step } = r;
+      setUndoNote(`${direction === "undo" ? "Undid" : "Redid"} ${edit.path}.`);
+      // A value shows at once; a key taken out shows when the file comes back.
+      if (!edit.remove) setOverlay((o) => ({ ...o, [edit.path]: { path: step.path, value: edit.value, since: Date.now(), committed: true } }));
+      if (!(await send_([edit], [step.path]))) {
+        history.unreplay(step, direction);
+        touched();
+      }
+    },
+    [history, send_, touched],
+  );
+  const undo = useCallback(() => void replay("undo"), [replay]);
+  const redo = useCallback(() => void replay("redo"), [replay]);
 
   const data = useMemo(() => {
     const edits = Object.values(overlay);
@@ -102,7 +173,21 @@ export function useScene(project: string, scene: string): SceneState {
 
   const reportCamera = useCallback<SceneState["reportCamera"]>((camera) => void send({ type: "camera", project, scene, ...camera }), [send, project, scene]);
 
-  return { push, data, missing, log, writeError, preview, commit, reportCamera };
+  return {
+    push,
+    data,
+    missing,
+    log,
+    writeError,
+    preview,
+    commit,
+    undo,
+    redo,
+    canUndo: history.canUndo,
+    canRedo: history.canRedo,
+    undoNote,
+    reportCamera,
+  };
 }
 
 function valueAt(root: unknown, path: Path): unknown {

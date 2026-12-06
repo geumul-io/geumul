@@ -95,3 +95,52 @@ def test_reads_path_equals_value_the_way_a_shell_passes_it() -> None:
     assert parse_assignment("objects.net.visible=false").value is False
     with pytest.raises(EditError, match="path=value"):
         parse_assignment("roughness")
+
+
+# ── Taking a key out (the studio's undo of a value the file didn't have) ─────
+# The same cases as web/src/scene/scene.test.ts's "takes a key out".
+
+REMOVE = """{
+  "geumul": 1,
+  "look": {
+    "exposure": 1, // brighter
+    "toneMapping": "pbr-neutral",
+    "background": "#000"
+  },
+  "lights": { "key": { "type": "spot", "intensity": 900 } }
+}
+"""
+
+
+def remove(text: str, path: list) -> str:
+    return apply_scene_edits(text, [Edit(path, None, remove=True)])
+
+
+def test_takes_a_key_out_with_the_comma_before_it() -> None:
+    assert remove(REMOVE, ["look", "background"]) == REMOVE.replace(
+        ',\n    "background": "#000"', ""
+    )
+    assert remove(REMOVE, ["lights", "key", "intensity"]) == REMOVE.replace(
+        ', "intensity": 900', ""
+    )
+
+
+def test_takes_the_first_key_out_up_to_the_next() -> None:
+    assert remove(REMOVE, ["look", "exposure"]) == REMOVE.replace(
+        '"exposure": 1, // brighter\n    ', ""
+    )
+
+
+def test_leaves_an_object_it_empties_as_braces() -> None:
+    text = '{ "geumul": 1, "look": { "exposure": 1 } }'
+    assert remove(text, ["look", "exposure"]) == '{ "geumul": 1, "look": {} }'
+
+
+def test_a_key_that_isnt_there_leaves_the_text_alone() -> None:
+    assert remove(REMOVE, ["look", "nope"]) == REMOVE
+    assert remove(REMOVE, ["nothing", "here"]) == REMOVE
+
+
+def test_refuses_to_take_out_a_list_item() -> None:
+    with pytest.raises(EditError, match="isn't a key of an object"):
+        remove('{ "a": [1, 2] }', ["a", 0])

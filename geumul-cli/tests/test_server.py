@@ -373,3 +373,26 @@ def test_a_scenes_picture_is_drawn_once_per_state_of_its_files(
         assert r.status == 404
 
     run(t)
+
+
+def test_an_edit_can_take_a_key_out_and_the_log_says_so(served: dict[str, Any]) -> None:
+    """The studio's undo of a value the file didn't have: ``{ path, remove: true }``."""
+    slug, root = served["slug"], served["root"]
+
+    async def t(server: AppServer, s: aiohttp.ClientSession) -> None:
+        set_url = f"{server.url}api/projects/{slug}/scenes/demo/set"
+        own = {"Origin": f"http://127.0.0.1:{server.port}", "Sec-Fetch-Site": "same-origin"}
+        r = await s.post(
+            set_url, json={"edits": [{"path": "look.exposure", "value": 1}]}, headers=own
+        )
+        assert r.status == 200
+        assert '"exposure": 1' in (root / "scenes/demo.scene.json").read_text()
+        r = await s.post(
+            set_url, json={"edits": [{"path": "look.exposure", "remove": True}]}, headers=own
+        )
+        assert r.status == 200
+        assert '"exposure"' not in (root / "scenes/demo.scene.json").read_text()
+        changes = (await r.json())["changes"]
+        assert [(c["path"], c["from"]) for c in changes] == [("look.exposure", 1)]
+
+    run(t)

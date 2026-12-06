@@ -2028,11 +2028,15 @@
                 },
                 "value": {
                   "description": "Any JSON value."
+                },
+                "remove": {
+                  "type": "boolean",
+                  "const": true,
+                  "description": "Take the key out of the file instead of writing a value (the studio's undo of a value the file didn't have). An edit has a value or this."
                 }
               },
               "required": [
-                "path",
-                "value"
+                "path"
               ],
               "additionalProperties": false
             }

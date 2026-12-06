@@ -23,6 +23,8 @@ from geumul.scene.paths import Path, format_path, get_at, parse_path
 class Edit:
     path: Path
     value: Any
+    #: Take the key out of the file instead (the studio's undo of a value that wasn't written before).
+    remove: bool = False
 
 
 class EditError(ValueError):
@@ -45,6 +47,8 @@ def _apply_one(text: str, edit: Edit) -> str:
     if root is None:
         raise EditError("the scene file isn't JSON")
     node = jsonc.find_node(root, path)
+    if edit.remove:
+        return _remove_key(text, node, path)
     if node is not None and _is_inline(value):
         return text[: node.offset] + _inline(value) + text[node.offset + node.length :]
     # A new key goes in by hand, so nothing else in the object moves.
@@ -85,6 +89,32 @@ def _apply_one(text: str, edit: Edit) -> str:
                 f"there's no {format_path(path[:i])} in the file to put {format_path(path)} in"
             )
     return jsonc.apply_edits(text, jsonc.modify(text, path, value, _formatting(text)))
+
+
+def _remove_key(text: str, node: jsonc.Node | None, path: Path) -> str:
+    """The text without the key ``path`` names, cut out by hand so nothing else
+    moves: with the comma and space before it, or, for the first key, up to the
+    next one; an object left empty is ``{}``. Not there already: the text as it is."""
+    if node is None:
+        return text
+    prop = node.parent
+    obj = prop.parent if prop is not None else None
+    if (
+        prop is None
+        or prop.type != "property"
+        or obj is None
+        or obj.type != "object"
+        or not obj.children
+    ):
+        raise EditError(f"{format_path(path)} isn't a key of an object, so it can't be taken out")
+    kids = obj.children
+    i = next(n for n, k in enumerate(kids) if k is prop)
+    if i > 0:
+        prev = kids[i - 1]
+        return text[: prev.offset + prev.length] + text[prop.offset + prop.length :]
+    if len(kids) > 1:
+        return text[: prop.offset] + text[kids[1].offset :]
+    return text[: obj.offset] + "{}" + text[obj.offset + obj.length :]
 
 
 def _is_inline(value: Any) -> bool:

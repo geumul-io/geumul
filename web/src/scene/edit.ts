@@ -10,6 +10,8 @@ import { formatPath, getAt, parsePath, type Path } from "./paths.ts";
 export interface Edit {
   path: Path;
   value: unknown;
+  /** Take the key out of the file instead (the studio's undo of a value that wasn't written before). */
+  remove?: boolean;
 }
 
 /** The text with every edit applied, in order. Throws if the text isn't JSON. */
@@ -19,10 +21,11 @@ export function applySceneEdits(text: string, edits: Edit[]): string {
   return out;
 }
 
-function applyOne(text: string, { path, value }: Edit): string {
+function applyOne(text: string, { path, value, remove }: Edit): string {
   const root = parseTree(text);
   if (!root) throw new Error("the scene file isn't JSON");
   const node = findNodeAtLocation(root, path);
+  if (remove) return removeKey(text, node, path);
   if (node && isInline(value)) {
     return text.slice(0, node.offset) + inline(value) + text.slice(node.offset + node.length);
   }
@@ -126,3 +129,25 @@ export function parseAssignment(arg: string): Edit {
 
 /** What `path` holds in a parsed file, for "from" in the change log. */
 export const valueAt = getAt;
+
+/**
+ * The text without the key `path` names, cut out by hand so nothing else moves:
+ * with the comma and space before it, or, for the first key, up to the next
+ * one; an object left empty is `{}`. Not there already: the text as it is.
+ */
+function removeKey(text: string, node: ReturnType<typeof findNodeAtLocation>, path: Path): string {
+  if (!node) return text;
+  const property = node.parent;
+  const object = property?.parent;
+  if (property?.type !== "property" || object?.type !== "object" || !object.children) {
+    throw new Error(`${formatPath(path)} isn't a key of an object, so it can't be taken out`);
+  }
+  const kids = object.children;
+  const i = kids.indexOf(property);
+  if (i > 0) {
+    const prev = kids[i - 1];
+    return text.slice(0, prev.offset + prev.length) + text.slice(property.offset + property.length);
+  }
+  if (kids.length > 1) return text.slice(0, property.offset) + text.slice(kids[1].offset);
+  return text.slice(0, object.offset) + "{}" + text.slice(object.offset + object.length);
+}

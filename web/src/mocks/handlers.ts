@@ -141,14 +141,14 @@ export function writeScene(p: MockProject, s: MockScene, edits: Edit[], who: "ag
 function parseEdits(raw: unknown): Edit[] | string {
   if (!Array.isArray(raw) || !raw.length) return "send { edits: [{ path, value }] }";
   const out: Edit[] = [];
-  for (const e of raw as { path?: unknown; value?: unknown }[]) {
+  for (const e of raw as { path?: unknown; value?: unknown; remove?: unknown }[]) {
     if (typeof e?.path === "string") {
       try {
-        out.push({ path: parsePath(e.path), value: e.value });
+        out.push({ path: parsePath(e.path), value: e.value, ...(e.remove === true ? { remove: true } : {}) });
       } catch (err) {
         return (err as Error).message;
       }
-    } else if (Array.isArray(e?.path) && e.path.every((x) => typeof x === "string" || typeof x === "number")) out.push({ path: e.path, value: e.value });
+    } else if (Array.isArray(e?.path) && e.path.every((x) => typeof x === "string" || typeof x === "number")) out.push({ path: e.path, value: e.value, ...(e.remove === true ? { remove: true } : {}) });
     else return "each edit needs a path";
   }
   return out;

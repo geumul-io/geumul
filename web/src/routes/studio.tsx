@@ -64,6 +64,12 @@ interface Docks {
 
 const NO_HIDDEN: ReadonlySet<string> = new Set();
 
+/** A field that types text, whose own undo ⌘Z is (not a checkbox, a slider or a colour). */
+function typesText(el: Element | null): boolean {
+  if (el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && el.isContentEditable)) return true;
+  return el instanceof HTMLInputElement && ["text", "number", "search", "email", "url", "tel", "password", ""].includes(el.type);
+}
+
 export function StudioPage() {
   const { project = "", scene = "" } = useParams();
   return <Studio project={project} scene={scene} />;
@@ -108,6 +114,9 @@ function Studio({ project, scene }: { project: string; scene: string }) {
     [hiddenIn, scene, live.data],
   );
   const setLookHidden = useCallback((names: ReadonlySet<string>) => setHiddenIn({ scene, names }), [scene]);
+  // ⌘Z / ⇧⌘Z: the file's values, step by step. In a text field they're the field's own.
+  useKeyAction("edit.undo", () => (typesText(document.activeElement) ? false : live.undo()), { enabled: live.canUndo });
+  useKeyAction("edit.redo", () => (typesText(document.activeElement) ? false : live.redo()), { enabled: live.canRedo });
   // H hides the selection from view; on a hidden one, it shows it again.
   const hideable = !!(shownSelection && live.data && objectsOf(live.data, shownSelection).length);
   useKeyAction("view.hide", () => live.data && shownSelection && setLookHidden(toggleHidden(live.data, lookHidden, shownSelection)), { enabled: hideable && !shotOpen });
@@ -141,6 +150,11 @@ function Studio({ project, scene }: { project: string; scene: string }) {
       {live.writeError && (
         <p role="alert" className="mx-3 mt-2 rounded-md border border-red/50 px-2 py-1 font-mono text-micro whitespace-pre-wrap text-red">
           {live.writeError}
+        </p>
+      )}
+      {live.undoNote && (
+        <p role="status" className={cn("mx-3 mt-2 rounded-md px-2 py-1 text-micro", live.undoNote.startsWith("Can't") ? "border border-yellow/50 text-text" : "text-muted-foreground")}>
+          {live.undoNote}
         </p>
       )}
       {live.data ? (
