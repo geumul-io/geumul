@@ -19,7 +19,6 @@ import { ShellSlot } from "@/components/shell-slots";
 import { Crumb } from "@/components/title-bar";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Tooltip } from "@/components/ui/tooltip";
-import { useTheme } from "@/components/theme-provider";
 import { cn } from "@/lib/utils";
 import { ago, bytes, findAsset, latest, threadsFor, useAssets, useMycelium, type Asset, type Version } from "@/mock/catalog";
 import { ModelView, type Measure, type ModelStats, type ViewStyle } from "@/viewer/model-view";
@@ -60,7 +59,19 @@ function Viewer({ asset, start }: { asset: Asset; start: number }) {
   const [measuring, setMeasuring] = useState(false);
   const [stats, setStats] = useState<ModelStats>();
   const [note, setNote] = useState<string>();
+  const [tab, setTab] = useState<"inspect" | "versions">("inspect");
   const mycelium = useMycelium();
+  const count = asset.versions.length;
+  // [ and ] step through versions, as a page flips
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest("input, textarea, [contenteditable]")) return;
+      if (e.key === "[") setV((x) => Math.max(1, x - 1));
+      if (e.key === "]") setV((x) => Math.min(count, x + 1));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [count]);
   const leader = useRef<ModelView>(null);
   const setLeader = useCallback((m: ModelView) => {
     leader.current = m;
@@ -85,7 +96,9 @@ function Viewer({ asset, start }: { asset: Asset; start: number }) {
           <span className="truncate text-muted-foreground">{asset.project}</span>
           <span aria-hidden className="text-faint">›</span>
           <span className="truncate font-medium">{asset.name}</span>
-          <span className="ml-1 rounded bg-muted px-1 font-mono text-micro text-muted-foreground">v{v}</span>
+          <button type="button" onClick={() => setTab("versions")} className="ml-1 rounded bg-muted px-1 font-mono text-micro text-muted-foreground hover:text-text">
+            v{v}{count > 1 && <span className="text-faint"> of {count}</span>}
+          </button>
         </Crumb>
       </ShellSlot>
       <ShellSlot name="statusLeft">
@@ -119,6 +132,11 @@ function Viewer({ asset, start }: { asset: Asset; start: number }) {
               ))}
             </div>
             <div className="absolute top-3 right-3 flex gap-1.5">
+              {other && (
+                <button type="button" onClick={() => setCompare(undefined)} className="flex h-8 items-center gap-1.5 rounded-md border border-accent bg-bg/90 px-2.5 text-label shadow-sm backdrop-blur">
+                  <X className="size-3.5" />End compare
+                </button>
+              )}
               {!other && (
                 <Tooltip content="Measure: click two points" side="bottom">
                   <button type="button" aria-pressed={measuring} aria-label="Measure" onClick={() => setMeasuring((m) => !m)}
@@ -136,12 +154,21 @@ function Viewer({ asset, start }: { asset: Asset; start: number }) {
             </div>
             {note && <div role="status" className="absolute bottom-3 left-3 max-w-md rounded-md border border-border bg-bg px-3 py-2 text-label shadow-md">{note}</div>}
           </div>
-          <VersionStrip asset={asset} v={v} setV={setV} compare={compare} setCompare={setCompare} onCompare={startCompare} />
         </ResizablePanel>
         <ResizableHandle withHandle />
         <ResizablePanel id="viewer-inspect" defaultSize="290px" minSize="240px" maxSize="420px" groupResizeBehavior="preserve-pixel-size" className="flex flex-col">
           <section aria-label="Inspect" className="flex min-h-0 flex-1 flex-col bg-bg">
-            <header className="flex h-8 flex-shrink-0 items-center border-b border-border bg-surface px-3 text-label text-muted-foreground">Inspect</header>
+            <header role="tablist" className="flex h-8 flex-shrink-0 items-stretch gap-3 border-b border-border bg-surface px-3 text-label">
+              {(["inspect", "versions"] as const).map((id) => (
+                <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
+                  className={cn("-mb-px flex items-center gap-1.5 border-b-2", tab === id ? "border-accent text-text" : "border-transparent text-muted-foreground hover:text-text")}>
+                  {id === "inspect" ? "Inspect" : <>Versions<span className="rounded bg-muted px-1 font-mono text-[11px] text-muted-foreground">{count}</span></>}
+                </button>
+              ))}
+            </header>
+            {tab === "versions" ? (
+              <Versions asset={asset} v={v} setV={setV} compare={compare} setCompare={(c) => { setMeasuring(false); setCompare(c); }} mycelium={mycelium} />
+            ) : (
             <div className="min-h-0 flex-1 overflow-y-auto">
               {stats ? <Inspect stats={stats} /> : <p className="px-3 py-2 text-label text-faint">Loading…</p>}
               {/* only when Mycelium is on this machine; otherwise there's no section at all */}
@@ -150,11 +177,12 @@ function Viewer({ asset, start }: { asset: Asset; start: number }) {
                 <div className="flex flex-col gap-1 px-2 pb-3">
                   <Action icon={<Images className="size-3.5" />} label="Render a sheet" hint="6 angles, light and dark" onClick={() => act(`Prototype: geumul render ${asset.path} --sheet, saved as a new file next to it.`)} />
                   <Action icon={<Download className="size-3.5" />} label="Export…" hint="GLB, USDZ, STL" onClick={() => act("Prototype: export this version to GLB, USDZ or STL, with a scale and up-axis.")} />
-                  <Action icon={<Columns2 className="size-3.5" />} label="Compare versions" hint="side by side, cameras linked" onClick={startCompare} />
+                  <Action icon={<Columns2 className="size-3.5" />} label="Compare versions" hint="side by side, cameras linked" onClick={() => { startCompare(); setTab("versions"); }} />
                   <Action icon={<Clapperboard className="size-3.5" />} label="Make a scene from it" hint="lights, camera, shots" onClick={() => act(`Prototype: geumul new with ${asset.name} as its first object, opened in the studio.`)} />
                 </div>
               </Section>
             </div>
+            )}
           </section>
         </ResizablePanel>
       </ResizablePanelGroup>
@@ -172,21 +200,20 @@ function Stage({ src, style, measuring = false, label, onStats, onView, follow }
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string>();
   const [measure, setMeasure] = useState<Measure>({ points: 0 });
-  const dark = useTheme().mode === "dark";
   const statsCb = useRef(onStats);
   useEffect(() => {
     statsCb.current = onStats;
   });
 
   useEffect(() => {
-    const v = new ModelView(canvas.current!, dark);
+    const v = new ModelView(canvas.current!);
     view.current = v;
     onView?.(v);
     v.onMeasure = setMeasure;
     v.load(src).then((s) => { setLoaded(true); statsCb.current?.(s); }, (e: Error) => setError(e.message));
     (window as unknown as { __viewer?: ModelView }).__viewer = v;
     return () => v.dispose();
-  }, [src, dark, onView]);
+  }, [src, onView]);
   useEffect(() => {
     if (follow) view.current?.follow(follow());
   });
@@ -224,46 +251,56 @@ function VersionLabel({ ver }: { ver: Version }) {
 
 // ---------- versions ----------
 
-function VersionStrip({ asset, v, setV, compare, setCompare, onCompare }: {
-  asset: Asset; v: number; setV: (v: number) => void; compare?: number; setCompare: (v?: number) => void; onCompare: () => void;
+/** Every version, newest first, on a rail: click one to view it, or compare it with the one you're on. */
+function Versions({ asset, v, setV, compare, setCompare, mycelium }: {
+  asset: Asset; v: number; setV: (v: number) => void; compare?: number; setCompare: (v?: number) => void; mycelium: boolean;
 }) {
-  const many = asset.versions.length > 1;
+  const threads = mycelium ? threadsFor(asset) : [];
+  const list = [...asset.versions].reverse();
   return (
-    <div className="flex flex-shrink-0 items-stretch gap-2 border-t border-border bg-surface px-3 py-2">
-      <div className="flex flex-col justify-center pr-1">
-        <span className="text-micro font-medium tracking-wide text-muted-foreground uppercase">Versions</span>
-        <span className="text-micro text-faint">{asset.versions.length} · newest right</span>
-      </div>
-      <ol className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto">
-        {asset.versions.map((ver) => {
+    <div className="min-h-0 flex-1 overflow-y-auto py-2">
+      <p className="px-3 pb-2 text-micro text-faint">
+        {compare ? <>Comparing <b className="font-mono text-muted-foreground">v{compare}</b> with <b className="font-mono text-muted-foreground">v{v}</b>. Pick another to compare against.</> : <>Newest first. <kbd className="font-mono">[</kbd> <kbd className="font-mono">]</kbd> step through them.</>}
+      </p>
+      <ol>
+        {list.map((ver, i) => {
           const isMain = ver.v === v, isOther = ver.v === compare;
+          const about = threads.filter((t) => t.v === ver.v).length;
           return (
-            <li key={ver.v}>
-              <button type="button" aria-pressed={isMain}
+            <li key={ver.v} className="group relative">
+              {/* the rail */}
+              {i < list.length - 1 && <span aria-hidden className="absolute top-5 bottom-0 left-[19px] w-px bg-border" />}
+              <div role="button" tabIndex={0} aria-current={isMain || undefined}
                 onClick={() => (compare !== undefined && !isMain ? setCompare(ver.v) : setV(ver.v))}
-                className={cn("flex h-full w-[210px] flex-col rounded-md border px-2.5 py-1.5 text-left transition-colors",
-                  isMain ? "border-accent bg-bg shadow-sm" : isOther ? "border-border2 border-dashed bg-bg" : "border-border hover:bg-bg")}>
-                <span className="flex items-center gap-1.5 text-label">
-                  <span className="font-mono font-semibold">v{ver.v}</span>
-                  {ver.agent ? <Bot className="size-3 text-muted-foreground" /> : <User className="size-3 text-muted-foreground" />}
-                  <span className="text-muted-foreground">{ver.agent ? `@${ver.by}` : "you"}</span>
-                  <span className="ml-auto text-micro text-faint">{ago(ver.at)}</span>
+                onKeyDown={(e) => e.key === "Enter" && setV(ver.v)}
+                className={cn("relative mx-1 flex cursor-pointer gap-2.5 rounded-md py-1.5 pr-2 pl-2.5", isMain ? "bg-accent-soft" : isOther ? "bg-muted" : "hover:bg-hairline")}>
+                <span className={cn("relative mt-1 size-2.5 flex-shrink-0 rounded-full border-2", isMain ? "border-accent bg-accent" : isOther ? "border-text bg-bg" : "border-border2 bg-bg")} />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1.5 text-label">
+                    <span className="font-mono font-semibold">v{ver.v}</span>
+                    {ver.agent ? <Bot className="size-3 text-muted-foreground" /> : <User className="size-3 text-muted-foreground" />}
+                    <span className="truncate text-muted-foreground">{ver.agent ? `@${ver.by}` : "you"}</span>
+                    {isOther && <span className="rounded bg-bg px-1 text-[11px] text-muted-foreground">left</span>}
+                    {isMain && compare !== undefined && <span className="rounded bg-bg px-1 text-[11px] text-muted-foreground">right</span>}
+                    <span className="ml-auto flex-shrink-0 text-micro text-faint">{ago(ver.at)}</span>
+                  </span>
+                  <span className="block text-micro text-muted-foreground">{ver.note}</span>
+                  <span className="mt-0.5 flex items-center gap-2 text-[11px] text-faint">
+                    <span className="font-mono">{ver.hash.slice(0, 7)}</span>
+                    {about > 0 && <span className="flex items-center gap-0.5"><MessageSquare className="size-3" />{about}</span>}
+                    {!isMain && !isOther && (
+                      <button type="button" onClick={(e) => { e.stopPropagation(); setCompare(ver.v); }}
+                        className="ml-auto hidden items-center gap-1 rounded px-1 text-muted-foreground group-hover:flex hover:text-text">
+                        <Columns2 className="size-3" />Compare
+                      </button>
+                    )}
+                  </span>
                 </span>
-                <span className="truncate text-micro text-muted-foreground">{ver.note}</span>
-              </button>
+              </div>
             </li>
           );
         })}
       </ol>
-      {many && (compare === undefined ? (
-        <button type="button" onClick={onCompare} className="flex items-center gap-1.5 self-center rounded-md border border-border bg-bg px-2.5 py-1.5 text-label hover:bg-hairline">
-          <Columns2 className="size-3.5" />Compare
-        </button>
-      ) : (
-        <button type="button" onClick={() => setCompare(undefined)} className="flex items-center gap-1.5 self-center rounded-md border border-accent bg-accent-soft px-2.5 py-1.5 text-label">
-          <X className="size-3.5" />End compare
-        </button>
-      ))}
     </div>
   );
 }

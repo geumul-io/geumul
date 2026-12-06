@@ -7,6 +7,8 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { rgb } from "@/studio/grid";
+import { readViewportColors, watchTheme } from "@/studio/viewport-colors";
 
 export type ViewStyle = "shaded" | "wireframe" | "normals" | "uv";
 
@@ -52,7 +54,9 @@ export class ModelView {
   measuring = false;
   onMeasure?: (m: Measure) => void;
 
-  constructor(private canvas: HTMLCanvasElement, dark: boolean) {
+  private unwatch: () => void;
+
+  constructor(private canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
     this.renderer.toneMapping = THREE.NeutralToneMapping;
@@ -61,8 +65,12 @@ export class ModelView {
     const key = new THREE.DirectionalLight(0xffffff, 1.4);
     key.position.set(3, 5, 4);
     this.scene.add(key, this.measureGroup);
-    this.grid = new THREE.GridHelper(4, 40, dark ? 0x3a4048 : 0xc9cdd3, dark ? 0x22262c : 0xe3e6ea);
+    // the background is the canvas's CSS (bg-viewport-bg, transparent here);
+    // the grid takes the theme's grid tokens, and follows a theme switch live
+    this.grid = new THREE.GridHelper(4, 40);
     this.scene.add(this.grid);
+    this.applyTheme();
+    this.unwatch = watchTheme(() => this.applyTheme());
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
     this.ro = new ResizeObserver(() => this.resize());
@@ -144,7 +152,24 @@ export class ModelView {
     this.onMeasure?.({ points: 0 });
   }
 
+  private applyTheme() {
+    const c = readViewportColors(this.canvas.parentElement ?? this.canvas);
+    // the tokens carry alpha, which vertex colours ignore: blend them into the background
+    const bg = rgb(c["viewport-bg"]);
+    const blend = (k: "grid-major" | "grid-minor") => bg.clone().lerp(rgb(c[k]), c[k].a);
+    const major = blend("grid-major"), minor = blend("grid-minor");
+    const colors = this.grid.geometry.getAttribute("color");
+    // GridHelper colours its centre lines with the first colour, the rest with the second
+    for (let i = 0; i < colors.count; i++) {
+      const line = Math.floor(i / 4), centre = line === 20;
+      const col = centre ? major : line % 5 === 0 ? major : minor;
+      colors.setXYZ(i, col.r, col.g, col.b);
+    }
+    colors.needsUpdate = true;
+  }
+
   dispose() {
+    this.unwatch();
     cancelAnimationFrame(this.frame);
     this.ro.disconnect();
     this.canvas.removeEventListener("pointerdown", this.onDown);
