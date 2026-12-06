@@ -280,10 +280,16 @@ describe("other pages", () => {
     await userEvent.click(within(card).getByRole("button", { name: /one wide rail.*Compare v2 with v3$/ }));
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByRole("button", { name: /End compare/ })).toBeInTheDocument();
-    // the filters narrow it: only renames, moves and removals, of which the sample has none
+    // a scene's edits are one card with its change list; a rename is a line
     await userEvent.keyboard("{Escape}");
+    const scene = screen.getAllByRole("article").find((x) => /@coder\s*changed\s*kitchen\s*· 5 edits/.test(x.textContent ?? ""))!;
+    expect(within(scene).getByText("camera.fov")).toBeInTheDocument();
+    expect(within(scene).getByRole("button", { name: "+2 more" })).toBeInTheDocument();
+    // the filters narrow it: only renames, moves, removals and tags
     await userEvent.selectOptions(screen.getByLabelText("What changed"), "line");
-    expect(screen.getByText("No changes match.")).toBeInTheDocument();
+    const lines = screen.getAllByRole("article").map((x) => x.textContent ?? "");
+    expect(lines.some((t) => /julia\s*renamed\s*desk-lamp-old\.glb\s*to\s*lamp\.glb/.test(t))).toBe(true);
+    expect(lines.some((t) => /changed\s*kitchen/.test(t))).toBe(false);
   });
 
   it("/library shows the sample's 100 assets newest first, by day, a page at a time, with a search", async () => {

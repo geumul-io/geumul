@@ -26,7 +26,7 @@ const WHAT: { kind: CardKind | "all"; label: string }[] = [
   { kind: "versions", label: "Versions" },
   { kind: "added", label: "New assets" },
   { kind: "scene", label: "Scenes" },
-  { kind: "line", label: "Renames, moves, removals" },
+  { kind: "line", label: "Other changes" },
 ];
 
 const PAGE = 40;

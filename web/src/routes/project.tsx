@@ -14,8 +14,9 @@ import { EmptyState } from "@/components/empty-state";
 import { ShellSlot } from "@/components/shell-slots";
 import { Crumb } from "@/components/title-bar";
 import { Button } from "@/components/ui/button";
-import { eventsFromAssets } from "@/lib/activity";
+import { eventsFromAssets, type ActivityEvent } from "@/lib/activity";
 import { useAssets } from "@/lib/asset-model";
+import { sampleActivity } from "@/mock/catalog";
 import { PROJECT_VIEWS, projectPath, studioPath, type ProjectView } from "@/lib/paths";
 import { usePlaces, type Place } from "@/lib/places";
 import { cn } from "@/lib/utils";
@@ -43,7 +44,7 @@ export function ProjectPage() {
   const { loading, errors, sample, setSample } = useAssets();
   const place = places.find((p) => p.place === slug);
   const own = useMemo(() => assets.filter((a) => a.place === slug), [assets, slug]);
-  const events = useMemo(() => eventsFromAssets(own), [own]);
+  const events = useMemo(() => withSample(eventsFromAssets(own), sample, slug), [own, sample, slug]);
 
   if (!PROJECT_VIEWS.includes(view)) return <NotFoundPage />;
   if (!place) return loading ? null : <NotFoundPage />;
@@ -148,10 +149,16 @@ function Shots({ place }: { place: Place }) {
   );
 }
 
+/** With the sample on, its hand-written events (scene edits, renames…) join the ones its assets tell. */
+function withSample(events: ActivityEvent[], sample: boolean, place?: string): ActivityEvent[] {
+  if (!sample) return events;
+  return [...events, ...sampleActivity().filter((e) => !place || e.project === place)];
+}
+
 /** Everything that's happened, across every project. */
 export function ActivityPage() {
-  const { assets } = usePlaces();
-  const events = useMemo(() => eventsFromAssets(assets), [assets]);
+  const { assets, sample } = usePlaces();
+  const events = useMemo(() => withSample(eventsFromAssets(assets), sample), [assets, sample]);
   return (
     <>
       <ShellSlot name="crumb">

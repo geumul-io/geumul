@@ -10,6 +10,7 @@
 //
 // Mycelium threads are here only: real assets show none until backlinks exist.
 
+import type { ActivityEvent } from "@/lib/activity";
 import type { Project } from "@/lib/api";
 import type { Asset, Clip, Version } from "@/lib/asset-model";
 
@@ -279,4 +280,28 @@ export function threadsFor(a: Asset): Thread[] {
     { room: a.project, author: "research", snippet: `${a.head.triangles?.toLocaleString() ?? "its"} triangles at v${n}, fine for the web`, at: t - 5 * MIN, v: n },
   ];
   return all.slice(0, Math.min(all.length, Math.max(3, a.threads))).sort((x, y) => y.at - x.at);
+}
+
+// ---------- activity: what the sample's assets can't tell ----------
+
+/**
+ * Hand-written events in the shape of GET /api/projects/:p/activity, for the
+ * changes the sample's versions don't show: a scene's edits, a rename, a
+ * move, a tag, a removal. The mock's activity route replaces them.
+ */
+export function sampleActivity(): ActivityEvent[] {
+  const at = (minutes: number) => NOW - minutes * 60000;
+  const p = "furniture-kit";
+  const edit = (minutes: number, path: string, from: unknown, to: unknown): ActivityEvent => ({ kind: "scene", project: p, scene: "kitchen", at: at(minutes), by: "coder", agent: true, path, from, to });
+  return [
+    edit(52, "lights.key.intensity", 2, 4),
+    edit(50, "objects.chair.at", [0, 0, 0], [40, 0, -10]),
+    edit(47, "objects.lamp.material", "brass", "matte-black"),
+    edit(44, "camera.fov", 35, 28),
+    edit(41, "objects.vase", undefined, { source: "models/vase.glb", at: [12, 74, 0] }),
+    { kind: "asset", op: "tag", project: p, id: "chair", path: "models/chair.glb", tag: "hero", at: at(9), by: "julia", agent: false },
+    { kind: "asset", op: "rename", project: p, id: "lamp", path: "models/lamp.glb", was: "models/desk-lamp-old.glb", at: at(64), by: "julia", agent: false },
+    { kind: "asset", op: "move", project: p, id: "chair-render", path: "renders/chair-render.png", was: "wip/chair-render.png", at: at(230), by: "research", agent: true },
+    { kind: "asset", op: "remove", project: p, id: "stool-draft", path: "models/stool-draft.glb", at: at(250), by: "design", agent: true },
+  ];
 }
