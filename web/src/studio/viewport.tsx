@@ -16,6 +16,7 @@ import { fitPoints, placeCamera, viewAngles, viewDirection, worldPoints } from "
 import { FloorGrid, rgb } from "@/studio/grid";
 import { EmptyNote } from "@/components/empty-state";
 import { AxisTriad, type AxisTriadHandle } from "@/studio/axis-triad";
+import { isGroupKey, membersOf } from "@/studio/groups";
 import { SceneView, type FileUrls, type SelectKey } from "@/studio/scene-view";
 import { readViewportColors, watchTheme, type ViewportColors } from "@/studio/viewport-colors";
 import { useHeldKeys, useKeyAction } from "@/components/keymap-provider";
@@ -41,7 +42,9 @@ interface Stage {
   controls: OrbitControls;
   rig: CameraRig;
   canvas: HTMLCanvasElement;
-  outline: THREE.BoxHelper;
+  /** The selection's box, round every object selected (a group selects many). */
+  outline: THREE.Box3Helper;
+  outlined: THREE.Object3D[];
   request: () => void;
   framed: boolean;
   reportCamera: () => void;
@@ -111,7 +114,7 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
     const grid = new FloorGrid();
     grid.addTo(scene);
 
-    const outline = new THREE.BoxHelper(new THREE.Object3D());
+    const outline = new THREE.Box3Helper(new THREE.Box3());
     outline.visible = false;
     (outline.material as THREE.LineBasicMaterial).depthTest = false;
     outline.renderOrder = 10;
@@ -123,7 +126,10 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
       frame = 0;
       const focus = camera.position.distanceTo(controls.target);
       grid.fade(focus);
-      if (outline.visible) outline.update();
+      if (outline.visible) {
+        outline.box.makeEmpty();
+        for (const o of stage.current?.outlined ?? []) outline.box.expandByObject(o);
+      }
       renderer.render(scene, camera);
       triad.current?.update(camera);
       // Say what's on screen, for tests and timing: the draw count, once nothing is loading.
@@ -147,7 +153,7 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
       setDrawn((n) => n + 1);
     });
     rig.onSettle = reportCamera;
-    stage.current = { view, camera, controls, rig, canvas: renderer.domElement, outline, request, framed: false, reportCamera, measure };
+    stage.current = { view, camera, controls, rig, canvas: renderer.domElement, outline, outlined: [], request, framed: false, reportCamera, measure };
 
     // The keys' camera runs on frames only while it moves; an idle studio still draws nothing.
     let last = performance.now();
@@ -270,9 +276,9 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
   useEffect(() => {
     const s = stage.current;
     if (!s) return;
-    const target = selected ? s.view.objectFor(selected) : undefined;
-    if (target) s.outline.setFromObject(target);
-    s.outline.visible = !!target;
+    const keys = !selected ? [] : isGroupKey(selected) && data ? membersOf(data, selected).map((n) => `objects.${n}`) : [selected];
+    s.outlined = keys.map((k) => s.view.objectFor(k)).filter((o): o is THREE.Object3D => !!o && o.visible);
+    s.outline.visible = s.outlined.length > 0;
     s.request();
   }, [selected, data, drawn]);
 
