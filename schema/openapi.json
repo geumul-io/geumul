@@ -4264,6 +4264,26 @@
         ],
         "additionalProperties": false
       },
+      "LiveProjects": {
+        "type": "object",
+        "description": "The project list, sent to every page whenever it changes: a geumul command run in a folder adds it while the app is open.",
+        "properties": {
+          "type": {
+            "const": "projects"
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Project"
+            }
+          }
+        },
+        "required": [
+          "type",
+          "projects"
+        ],
+        "additionalProperties": false
+      },
       "LiveFrame": {
         "oneOf": [
           {
@@ -4280,6 +4300,9 @@
           },
           {
             "$ref": "#/components/schemas/LiveAssets"
+          },
+          {
+            "$ref": "#/components/schemas/LiveProjects"
           }
         ],
         "description": "Anything the server sends on /api/live."

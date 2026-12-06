@@ -20,7 +20,8 @@ to hear about scene and asset changes.
   GET  /api/theme                             ~/.mycelium/theme.json, or 204
   GET  /api/projects/:slug/activity           the project's record, newest first (see activity.py)
   POST /api/render                            `geumul render`'s work
-  WS   /api/live                              hello; watch / camera / unwatch / watch-assets / unwatch-assets
+  WS   /api/live                              hello; watch / camera / unwatch / watch-assets / unwatch-assets;
+                                              projects, to every page, when the list changes (see projects.py)
   GET  /api/mycelium/rooms, /threads?ref=     the rooms window's, asked of the mycelium CLI (see mycelium.py)
   POST /api/mycelium/post                     posts as the person: from the app's own page only
   GET  /api/share                             { open, url, projects, keys }: the shared door (see door.py)
@@ -100,6 +101,7 @@ from geumul.server.http import (
 )
 from geumul.server.hub import SceneHub, SceneNotFound
 from geumul.server.mycelium import MAX_SNAPSHOT, Relay, RelayError
+from geumul.server.projects import ProjectList
 from geumul.setup.browser import NoBrowserError
 from geumul.setup.layout import web_dir
 from geumul.share import ShareFileError, is_private, read_keys, url_of
@@ -227,6 +229,7 @@ async def start_app_server(
     stamp = source_stamp(root)
     background = on_idle is not None
     hub = SceneHub()
+    project_list = ProjectList()
     cameras: dict[str, dict[str, Any]] = {}
     sockets: set[web.WebSocketResponse] = set()
     bound = {"port": 0}  # known once listening; the request checks read it
@@ -771,8 +774,10 @@ async def start_app_server(
             if off:
                 off()
 
+        send_json({"type": "hello", "version": version})
+        # Every page hears when the project list changes: a command run anywhere adds to it.
+        unlist = project_list.watch(send_json)
         try:
-            send_json({"type": "hello", "version": version})
             async for msg in ws:
                 if msg.type != WSMsgType.TEXT:
                     continue
@@ -825,6 +830,7 @@ async def start_app_server(
                 elif kind == "unwatch-assets":
                     drop(1)
         finally:
+            unlist()
             drop(0)
             drop(1)
             sockets.discard(ws)
@@ -841,6 +847,7 @@ async def start_app_server(
     await site.start()
     bound["port"] = runner.addresses[0][1]
     assets.start()
+    project_list.start()
     touch()
 
     async def close_sockets() -> None:
@@ -860,6 +867,7 @@ async def start_app_server(
             idle["timer"].cancel()
         hub.close()
         assets.close()
+        project_list.close()
 
     return AppServer(
         f"http://{HOST}:{bound['port']}/",
