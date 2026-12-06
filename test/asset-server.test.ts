@@ -1,7 +1,7 @@
 // The asset routes: the server writes for the CLI, lists and serves versions,
 // and pushes a change to a watching page, its own or one appended from outside.
 
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -174,4 +174,55 @@ describe("reading", () => {
     expect((await api(`/api/projects/${slug}/assets/a_00000000/versions`)).status).toBe(404);
     expect((await api(`/api/projects/nope/assets`)).status).toBe(404);
   });
+});
+
+describe("the stats warm-up", () => {
+  it("reads every model's stats in the background after the fold, and each new version's", async () => {
+    const { root, slug } = project();
+    const { AssetStore } = await import("../src/assets/store.ts");
+    const { statsPath } = await import("../src/assets/derived.ts");
+    const logo = readFileSync(new URL("../assets/logo/geumul-logo.glb", import.meta.url));
+    for (const n of ["a", "b", "c"]) writeFileSync(path.join(root, "models", `${n}.glb`), logo);
+    writeFileSync(path.join(root, "models", "notes.txt"), "not a model");
+    const added = await new AssetStore(root).add(["a", "b", "c"].map((n) => path.join(root, "models", `${n}.glb`)).concat(path.join(root, "models", "notes.txt")), { by: "agent:tester" });
+    const hash = added[0].hash; // the three models are the same bytes
+    expect(existsSync(statsPath(root, hash))).toBe(false);
+    await serve(); // folds the registered project's log
+    const until = Date.now() + 5000;
+    while (!existsSync(statsPath(root, hash)) && Date.now() < until) await new Promise((r) => setTimeout(r, 20));
+    expect(existsSync(statsPath(root, hash))).toBe(true);
+    expect(existsSync(statsPath(root, added[3].hash))).toBe(false); // not a model
+
+    // A new version through the server is warmed too.
+    const other = Buffer.from(logo);
+    other.write("x", other.length - 1); // different bytes, still readable
+    writeFileSync(path.join(root, "models", "a.glb"), other);
+    const io = capture();
+    expect(await main(["add", "models/a.glb", "--port", String(server!.port)], { io, cwd: root })).toBe(0);
+    const v2 = JSON.parse(readFileSync(logPath(root), "utf8").trim().split("\n").at(-1)!).hash;
+    const until2 = Date.now() + 5000;
+    while (!existsSync(statsPath(root, v2)) && Date.now() < until2) await new Promise((r) => setTimeout(r, 20));
+    expect(existsSync(statsPath(root, v2))).toBe(true);
+    expect(slug).toBeTruthy();
+  });
+});
+
+it("an asset's versions each carry their own stats, clips included", async () => {
+  const { root, slug } = project();
+  await serve();
+  const walker = path.join(root, "models", "walker.gltf");
+  const gltf = (clips: string[]) =>
+    JSON.stringify({
+      asset: { version: "2.0" },
+      nodes: [{ name: "n" }],
+      accessors: [{ count: 2, type: "SCALAR", componentType: 5126, min: [0], max: [2] }],
+      animations: clips.map((name) => ({ name, samplers: [{ input: 0, output: 0 }], channels: [{ sampler: 0, target: { node: 0, path: "translation" } }] })),
+    });
+  writeFileSync(walker, gltf(["walk"]));
+  await main(["add", "models/walker.gltf", "--port", String(server!.port)], { io: capture(), cwd: root });
+  writeFileSync(walker, gltf(["walk", "run"]));
+  await main(["add", "models/walker.gltf", "--port", String(server!.port)], { io: capture(), cwd: root });
+  const { assets } = (await (await api(`/api/projects/${slug}/assets`)).json()) as Listed;
+  const v = (await (await api(`/api/projects/${slug}/assets/${assets[0].id}/versions`)).json()) as { versions: { v: number; stats: { clips: { name: string; duration: number }[] } }[] };
+  expect(v.versions.map((x) => x.stats.clips.map((c) => `${c.name} ${c.duration}`))).toEqual([["walk 2"], ["walk 2", "run 2"]]);
 });

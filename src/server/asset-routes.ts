@@ -4,7 +4,7 @@
 //   GET  /api/projects/:slug/assets?q=&tag=&format=&animated=1|0
 //                                                     { assets: Row[] }, each with disk status, stats (clips too) and a thumb URL;
 //                                                     q matches the path or a clip's name
-//   GET  /api/projects/:slug/assets/:id/versions      { asset, versions: [{ v, hash, size, at, by, from?, note?, present }] }
+//   GET  /api/projects/:slug/assets/:id/versions      { asset, versions: [{ v, hash, size, at, by, from?, note?, present, url, stats }] }
 //   GET  /api/projects/:slug/assets/:id/v/:v          that version's bytes (byte ranges too)
 //   GET  /api/projects/:slug/objects/:hash            an object's bytes, if a version names it (the render page reads these)
 //   GET  /api/projects/:slug/thumbs/:hash.webp        a model version's thumbnail, rendered the first time it's asked for
@@ -22,8 +22,8 @@ import path from "node:path";
 import { WHO, person } from "../identity.ts";
 import { LockedError } from "../lock.ts";
 import { readRegistry } from "../registry.ts";
-import { MODEL, thumbPath, writeDerived } from "../assets/derived.ts";
-import { logPath } from "../assets/log.ts";
+import { hasStats, MODEL, modelStats, thumbPath, writeDerived } from "../assets/derived.ts";
+import { logPath, type Asset } from "../assets/log.ts";
 import { ID_SOURCE } from "../assets/ref.ts";
 import { HASH, hasObject, objectPath } from "../assets/objects.ts";
 import { BadOp, perform } from "../assets/ops.ts";
@@ -37,6 +37,8 @@ import { BadRequest, isJson, json, readBody, send, sendFile, TYPES } from "./htt
 const MAX_BODY = 8 * 1024 * 1024;
 const POLL_MS = Number(process.env.GEUMUL_ASSETS_POLL_MS ?? 1000);
 const THUMB_PX = 256;
+/** The pause between two files the stats warm-up reads: it yields to requests. */
+const WARM_STEP_MS = 10;
 
 export interface AssetPush {
   type: "assets";
@@ -71,6 +73,7 @@ export function assetRoutes(opts: AssetRoutesOptions) {
     if (!store || store.root !== root) {
       store = new AssetStore(root); // folds the whole log
       stores.set(slug, store);
+      warm(store, store.log.list());
     }
     return store;
   }
@@ -79,6 +82,32 @@ export function assetRoutes(opts: AssetRoutesOptions) {
     for (const fn of watchers.get(slug) ?? []) fn({ type: "assets", project: slug, ids });
   };
 
+  // Stats warm-up: after a fold, and for each new version, every model's stats
+  // are read in the background, one file per tick, so the first Library list
+  // isn't the one that reads them all. A request wanting stats reads its own
+  // at once; this only gets there first, when it can.
+  const warmQueue: { store: AssetStore; hash: string; path: string }[] = [];
+  let warmTimer: ReturnType<typeof setTimeout> | undefined;
+  let closed = false;
+  function warm(store: AssetStore, assets: Asset[]) {
+    for (const a of assets) if (MODEL.test(a.path) && !hasStats(store.root, a.head.hash)) warmQueue.push({ store, hash: a.head.hash, path: a.path });
+    if (warmQueue.length && !warmTimer && !closed) pump();
+  }
+  function pump() {
+    warmTimer = setTimeout(() => {
+      warmTimer = undefined;
+      const next = warmQueue.shift();
+      if (!next) return;
+      try {
+        modelStats(next.store.root, next.hash, next.path);
+      } catch {
+        // a cache: a file that won't read is tried again when a list asks
+      }
+      if (warmQueue.length && !closed) pump();
+    }, WARM_STEP_MS);
+    warmTimer.unref?.();
+  }
+
   // Fold every project that has a log, now, rather than on the first request.
   for (const p of readRegistry()) if (existsSync(logPath(p.path))) storeFor(p.slug);
 
@@ -86,7 +115,11 @@ export function assetRoutes(opts: AssetRoutesOptions) {
   const poll = setInterval(() => {
     for (const [slug, store] of stores) {
       try {
-        if (store.log.refresh()) push(slug, store.log.touched ? [...store.log.touched] : null);
+        if (store.log.refresh()) {
+          const touched = store.log.touched;
+          push(slug, touched ? [...touched] : null);
+          warm(store, touched ? [...touched].map((id) => store.log.get(id)!).filter((a) => !a.removed) : store.log.list());
+        }
       } catch {
         // a log being replaced (a checkout): read it afresh next time
       }
@@ -114,7 +147,10 @@ export function assetRoutes(opts: AssetRoutesOptions) {
     }
     try {
       const { result, ids } = await perform(store, op, b, whoOf(req, b.by, store.root));
-      if (ids.length) push(slug, ids);
+      if (ids.length) {
+        push(slug, ids);
+        warm(store, ids.map((id) => store.log.get(id)!).filter((a) => a && !a.removed));
+      }
       return json(res, 200, result);
     } catch (e) {
       if (e instanceof BadOp) return json(res, e.message.startsWith("no asset operation") ? 404 : 400, { error: e.message });
@@ -192,7 +228,15 @@ export function assetRoutes(opts: AssetRoutesOptions) {
       const versions = rest.match(new RegExp(`^(${ID_SOURCE})/versions$`));
       if (m[2] === "assets" && versions) {
         const { asset, versions: list } = store.versions(versions[1]);
-        json(res, 200, { asset, versions: list.map((v) => ({ ...v, url: v.present ? `${base}/assets/${asset.id}/v/${v.v}` : null })) });
+        // Each version's own stats (its clips, size, triangles), from the same cache by hash.
+        json(res, 200, {
+          asset,
+          versions: list.map((v) => ({
+            ...v,
+            url: v.present ? `${base}/assets/${asset.id}/v/${v.v}` : null,
+            stats: v.present && MODEL.test(asset.path) ? modelStats(store.root, v.hash, asset.path) : null,
+          })),
+        });
         return true;
       }
       const bytes = rest.match(new RegExp(`^(${ID_SOURCE})/v/(\\d+)$`));
@@ -259,6 +303,8 @@ export function assetRoutes(opts: AssetRoutesOptions) {
     },
     close() {
       clearInterval(poll);
+      closed = true;
+      clearTimeout(warmTimer);
     },
   };
 }
