@@ -62,7 +62,15 @@ from geumul.assets.derived import (
     thumb_path,
     write_derived,
 )
-from geumul.home import forget_project, list_projects, read_registry, register_project
+from geumul.home import (
+    FolderRefused,
+    add_example,
+    add_folder,
+    forget_project,
+    list_projects,
+    read_registry,
+    register_project,
+)
 from geumul.js import js_round, stringify
 from geumul.render.engine import RenderEngine
 from geumul.render.jobs import (
@@ -100,8 +108,9 @@ from geumul.server.http import (
 )
 from geumul.server.hub import SceneHub, SceneNotFound
 from geumul.server.mycelium import MAX_SNAPSHOT, Relay, RelayError
+from geumul.server.picker import NoPicker, Picker, PickerBusy
 from geumul.setup.browser import NoBrowserError
-from geumul.setup.layout import web_dir
+from geumul.setup.layout import package_dir, web_dir
 from geumul.share import ShareFileError, is_private, read_keys, url_of
 
 #: A post may carry a snapshot: a PNG as a data URL, a third bigger than the PNG.
@@ -219,6 +228,8 @@ async def start_app_server(
     on_idle: Callable[[], Any] | None = None,
     idle_s: float | None = None,
     ping_s: float = PING_S,
+    picker: Picker | None = None,
+    example: Path | None = None,
 ) -> AppServer:
     root = Path(os.path.abspath(web_root or web_dir()))
     index = root / "index.html"
@@ -227,6 +238,8 @@ async def start_app_server(
     stamp = source_stamp(root)
     background = on_idle is not None
     hub = SceneHub()
+    picker = picker or Picker()
+    example = example or package_dir("example")
     cameras: dict[str, dict[str, Any]] = {}
     sockets: set[web.WebSocketResponse] = set()
     bound = {"port": 0}  # known once listening; the request checks read it
@@ -342,6 +355,36 @@ async def start_app_server(
             )
         return await r.send(req) if isinstance(r, Reply) else r
 
+    async def add_route(req: web.BaseRequest, route: str) -> Reply:
+        """The app's first launch: add a folder by path, by the machine's own
+        folder picker, or as a copy of the example. Held to the same rules as set."""
+        if not local_ok(req):
+            return json_reply(403, {"error": "projects are added from the geumul app or CLI only"})
+        # pick and example take no body (the page sends a bare POST); any body sent is JSON.
+        bare = route != "POST /api/projects" and not req.content_length and not req.body_exists
+        if not bare and not is_json(req):
+            return json_reply(415, {"error": "send JSON"})
+        try:
+            body = json_parse(await read_body(req) or "{}")
+        except ValueError:
+            return json_reply(400, {"error": "the body isn't JSON"})
+        try:
+            if route == "POST /api/projects":
+                return json_reply(
+                    200, add_folder(body.get("path") if isinstance(body, dict) else None)
+                )
+            if route == "POST /api/projects/example":
+                return json_reply(200, add_example(example))
+            try:
+                chosen = await picker.pick()
+            except PickerBusy:
+                return json_reply(409, {"error": "A folder picker is already open."})
+            except NoPicker as e:
+                return json_reply(501, {"error": str(e)})
+            return json_reply(200, {"project": None if chosen is None else add_folder(chosen)})
+        except FolderRefused as e:
+            return json_reply(400, {"error": str(e)})
+
     async def api(req: web.BaseRequest, pathname: str, search: str) -> web.StreamResponse | Reply:
         route = f"{req.method} {pathname}"
         if route == "GET /api/health":
@@ -377,6 +420,8 @@ async def start_app_server(
                 )
             except (OSError, ValueError):
                 return send(204)
+        if route in ("POST /api/projects", "POST /api/projects/pick", "POST /api/projects/example"):
+            return await add_route(req, route)
         if (m := _FORGET.match(pathname)) and req.method == "POST":
             if not origin_ok(req):
                 return json_reply(403, {"error": "writes come from the geumul app only"})
