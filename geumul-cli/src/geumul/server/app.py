@@ -34,6 +34,7 @@ import json
 import math
 import os
 import re
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -42,8 +43,19 @@ from typing import Any
 from aiohttp import WSMsgType, web
 
 from geumul import __version__
+from geumul.assets.derived import (
+    MODEL,
+    model_stats,
+    strip_clip,
+    strip_path,
+    thumb_path,
+    write_derived,
+)
 from geumul.home import forget_project, list_projects, read_registry, register_project
-from geumul.js import stringify
+from geumul.js import js_round, stringify
+from geumul.render.engine import RenderEngine
+from geumul.render.jobs import RenderInputError, Target, render_strip, render_thumb
+from geumul.render.jobs import render as render_jobs
 from geumul.scene.edit import Edit, json_parse
 from geumul.scene.files import SceneError, inside, resolve_scene
 from geumul.scene.paths import parse_path
@@ -54,6 +66,7 @@ from geumul.server.base import (
     HOST,
     URIError,
     decode_uri_component,
+    encode_uri_component,
     mycelium_theme_path,
     source_stamp,
 )
@@ -68,6 +81,7 @@ from geumul.server.http import (
     url_parts,
 )
 from geumul.server.hub import SceneHub, SceneNotFound
+from geumul.setup.browser import NoBrowserError
 from geumul.setup.layout import web_dir
 
 #: What the page may fetch from a project: what a scene can name, and nothing else.
@@ -86,6 +100,10 @@ PROJECT_FILE_TYPES = {
 }
 #: How often the server pings each open page, so a dead socket is noticed.
 PING_S = 15.0
+THUMB_PX = 256
+#: A strip's frames: square, smaller than the still (a card is ~200 px), 24 across one loop of the clip.
+STRIP_PX = 192
+STRIP_FRAMES = 24
 
 _FORGET = re.compile(r"^/api/projects/([^/]+)/forget$")
 _SCENE = re.compile(r"^/api/projects/([^/]+)/scenes/([^/]+)(/set)?$")
@@ -208,6 +226,47 @@ async def start_app_server(
         return cli_ok(req) or origin_ok(req)
 
     assets = AssetRoutes(cli_ok, local_ok)
+    held: dict[str, RenderEngine] = {}
+
+    def engine() -> RenderEngine:
+        """The render engine, started when a picture is first wanted."""
+        if "engine" not in held:
+            held["engine"] = RenderEngine(f"http://{HOST}:{bound['port']}/")
+        return held["engine"]
+
+    async def make_derived(slug: str, store: Any, h: str, rel: str, strip: bool) -> bool:
+        """A model version's thumbnail or hover strip, rendered and kept by hash."""
+        url = f"http://{HOST}:{bound['port']}/api/projects/{encode_uri_component(slug)}/objects/{h}"
+        clip = (
+            strip_clip((model_stats(store.root, h, rel) or {}).get("clips") or [])
+            if rel and MODEL.search(rel)
+            else None
+        )
+        if strip:
+            if not clip:
+                return False
+            _v, webp = await render_strip(
+                engine(), hash=h, url=url, size=STRIP_PX, clip=clip["name"], frames=STRIP_FRAMES
+            )
+            write_derived(strip_path(store.root, h), webp)
+            return True
+        # An animated model's still is its strip's first frame, framed for every pose, so hovering doesn't jump in scale.
+        if clip:
+            _v, webp = await render_strip(
+                engine(),
+                hash=h,
+                url=url,
+                size=THUMB_PX,
+                clip=clip["name"],
+                frames=STRIP_FRAMES,
+                still=True,
+            )
+        else:
+            webp = await render_thumb(engine(), hash=h, url=url, size=THUMB_PX)
+        write_derived(thumb_path(store.root, h), webp)
+        return True
+
+    assets.renderer = make_derived
 
     # Idle: no page connected and no request for idle_s.
     idle: dict[str, asyncio.TimerHandle | None] = {"timer": None}
@@ -381,10 +440,33 @@ async def start_app_server(
                 )
             if not file.exists():
                 return json_reply(422, {"error": f"no such file {target}"})
-        elif not resolve_scene(proot, target, Path(cwd)):
-            return json_reply(422, {"error": f'no scene "{target}" in {project["slug"]}'})
-        # The renderer itself arrives with the render step of the port.
-        return json_reply(503, {"error": "this geumul server can't render yet"})
+            what = Target("model", proot, project["slug"], file=file)
+        else:
+            ref = resolve_scene(proot, target, Path(cwd))
+            if not ref:
+                return json_reply(422, {"error": f'no scene "{target}" in {project["slug"]}'})
+            what = Target("scene", proot, project["slug"], ref=ref)
+        t0 = time.perf_counter()
+        try:
+            studio = cameras.get(f"{project['slug']}/{what.ref.name}") if what.ref else None
+            done = await render_jobs(
+                engine(), what, options if isinstance(options, dict) else {}, studio
+            )
+        except SceneError as e:
+            return json_reply(422, {"errors": str(e).split("\n")})
+        except RenderInputError as e:
+            return json_reply(422, {"error": str(e)})
+        except NoBrowserError as e:
+            return json_reply(503, {"error": str(e)})
+        except Exception as e:  # noqa: BLE001
+            return json_reply(
+                500,
+                {
+                    "error": f"the renderer failed: {str(e).splitlines()[0] if str(e) else type(e).__name__}"
+                },
+            )
+        ms = js_round((time.perf_counter() - t0) * 1000)
+        return json_reply(200, {**done, "ms": ms, "browser": engine().which})
 
     async def serve_project_file(
         req: web.BaseRequest, slug_part: str, rel_part: str
@@ -527,6 +609,10 @@ async def start_app_server(
         for ws in list(sockets):
             with contextlib.suppress(Exception):
                 await ws.close()
+
+    async def close_engine() -> None:
+        if "engine" in held:
+            await held["engine"].close()
 
     def stop_timers() -> None:
         if idle["timer"]:

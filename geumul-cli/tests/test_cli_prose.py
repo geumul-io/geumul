@@ -55,7 +55,6 @@ def test_the_repository_writes_only_commands_the_cli_takes() -> None:
         ("geumul doctor --fix", "geumul doctor takes no --fix"),
         ("geumul config unset user.name", "geumul config has no command 'unset'"),
         ("geumul plan tasks", "geumul has no command 'plan'"),
-        ("geumul render logo.glb --size 320x240", None),  # the TypeScript CLI's, for now
         ("geumul --json doctor", None),
     ],
 )
@@ -106,13 +105,13 @@ def test_not_ported_must_be_empty_once_the_typescript_cli_is_gone(tmp_path) -> N
     """At the cut-over (phase 4) src/cli/main.ts goes; a command still listed
     then is one nothing answers, so the check fails until the list is empty."""
     cli = tree()
-    [gone] = unported_now(cli, tmp_path, {"render": "phase 3 (render)"})
+    [gone] = unported_now(cli, tmp_path, {"teleport": "phase 9 (teleport)"})
     assert gone.problem == (
-        "listed in NOT_PORTED (phase 3 (render)), but src/cli/main.ts is gone: port it, or drop it and what names it"
+        "listed in NOT_PORTED (phase 9 (teleport)), but src/cli/main.ts is gone: port it, or drop it and what names it"
     )
     assert unported_now(cli, tmp_path, {}) == []
     assert (
-        unported_now(cli, repo_root(), {"render": "phase 3 (render)"}) == []
+        unported_now(cli, repo_root(), {"teleport": "phase 9 (teleport)"}) == []
     )  # the TypeScript CLI is still here
     assert unported_now(cli, repo_root(), {"config": "ported"})[0].problem.endswith(
         "but the CLI has it now"

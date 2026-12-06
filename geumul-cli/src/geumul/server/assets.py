@@ -61,6 +61,7 @@ from geumul.server.http import (
     send,
     send_file,
 )
+from geumul.setup.browser import NoBrowserError
 
 #: Asset writes carry file lists: bigger than a scene edit.
 MAX_BODY = 8 * 1024 * 1024
@@ -289,7 +290,7 @@ class AssetRoutes:
             return await self._read(req, store, slug, kind, rest, base, pathname, search)
         except AssetError as e:
             return json_reply(404, {"error": str(e)})
-        except NoRenderer as e:
+        except (NoRenderer, NoBrowserError) as e:
             return json_reply(503, {"error": str(e)})
         except Exception as e:  # noqa: BLE001
             return json_reply(500, {"error": str(e).split("\n")[0]})

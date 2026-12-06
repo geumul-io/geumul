@@ -91,6 +91,11 @@ jobs:
       - run: npx playwright-core install --with-deps chromium-headless-shell
       - run: npm run build
       - run: uv run parity/run.py --keep
+      # The same suite against the Python geumul (phase 3 of the port): it must
+      # match the goldens too, before phase 4 makes it the default.
+      - run: uv sync --frozen --project geumul-cli --python 3.12
+      - name: parity, against the Python geumul
+        run: uv run parity/run.py --keep --geumul "$PWD/geumul-cli/.venv/bin/geumul"
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

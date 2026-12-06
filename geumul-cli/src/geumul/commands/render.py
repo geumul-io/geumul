@@ -1,0 +1,298 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Julia Valenti
+
+"""`geumul render`: one line in, a PNG path out, as src/cli/render-command.ts.
+
+The picture is made by the geumul server, which holds a headless browser on
+the studio's own scene code, so an agent's PNG and the person's viewport come
+from the same code. If no server is running, this starts one in the
+background; it goes away after 15 quiet minutes. If the server there runs
+other code and isn't one of those background servers (someone's `geumul app`
+from another worktree), renders go to a private background server on a free
+port instead. The first render pays for the browser to start ("cold")."""
+
+from __future__ import annotations
+
+import os
+import re
+import time
+from pathlib import Path
+from typing import Any
+
+import typer
+
+from geumul import cli_options
+from geumul.cli_options import emits_json, in_project
+from geumul.commands.scenes import ScenesProblems
+from geumul.exceptions import GeumulError, UsageError
+from geumul.output import OK, note, out, out_json, timing, warn
+from geumul.render.jobs import parse_view
+from geumul.server.client import call, choose_server, port_from
+
+RENDER_USAGE = """geumul render <scene|model.glb> [options]
+  --view front|back|left|right|top|iso|3/4|<az>,<el>   repeatable; default iso
+  --fit 0.85               how much of the frame the scene fills
+  --camera scene|studio    studio: the camera Julia has open in the studio
+  --size 1600x1200         or one number for a square
+  --background transparent|#hex   laid under the picture after tone mapping
+  --theme dark|light       the working render's colours
+  --sheet [light+dark|light|dark]   front, right, top and iso on one image
+  --variant <name>         render one variant;  --variants [A,C]  a lineup of them
+  --turntable [24] [--swing 35] [--gif]
+  --clean                  no grid, triad, scale bar or caption
+  --unique                 a timestamp in the file name, so nothing is overwritten
+  --json"""
+
+#: The optional values: a word after the flag is its value only if it reads as one,
+#: so `--sheet logo` still reads logo as the scene and `--variants --clean` leaves --clean a flag.
+OPTIONAL = {
+    "--sheet": r"(light|dark)(\+(light|dark))?",
+    "--variants": r"\w[\w-]*(,\w[\w-]*)*",
+    "--turntable": r"\d+",
+}
+
+
+def _js_number(text: str) -> float:
+    """Number(text): NaN for what isn't one."""
+    t = text.strip()
+    if t == "":
+        return 0.0
+    try:
+        return (
+            float(t)
+            if re.fullmatch(r"[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?|[+-]?Infinity", t, re.I)
+            else float("nan")
+        )
+    except ValueError:
+        return float("nan")
+
+
+def render_options(flags: dict[str, Any], views_given: list[str]) -> dict[str, Any]:
+    """The options the server's render route takes, checked here first (renderOptions in TS)."""
+    views: list[Any] = []
+    for v in views_given:
+        try:
+            views.append(parse_view(v))
+        except ValueError as e:
+            raise UsageError(f"--view {e}") from None
+
+    fit = None
+    if flags.get("fit") is not None:
+        fit = _js_number(flags["fit"])
+        if not (0 < fit <= 1):
+            raise UsageError(f'--fit must be more than 0 and at most 1, not "{flags["fit"]}"')
+        fit = int(fit) if fit.is_integer() else fit
+
+    size = None
+    if flags.get("size") is not None:
+        m = re.fullmatch(r"(\d+)(?:x(\d+))?", flags["size"], re.I)
+        w, h = (int(m.group(1)), int(m.group(2) or m.group(1))) if m else (0, 0)
+        if not m or w < 16 or h < 16 or w > 8192 or h > 8192:
+            raise UsageError(
+                f'--size must be WxH or one number, 16 to 8192 pixels, not "{flags["size"]}"'
+            )
+        size = [w, h]
+
+    background = flags.get("background") or "theme"
+    if not re.fullmatch(
+        r"theme|transparent|#[0-9a-f]{3}|#[0-9a-f]{6}|#[0-9a-f]{8}", background, re.I
+    ):
+        raise UsageError(
+            f'--background must be transparent or a colour such as #ffffff, not "{background}"'
+        )
+
+    theme = flags.get("theme") or "dark"
+    if theme not in ("dark", "light"):
+        raise UsageError(f'--theme must be dark or light, not "{theme}"')
+
+    camera = flags.get("camera") or "scene"
+    if camera not in ("scene", "studio"):
+        raise UsageError(f'--camera must be scene or studio, not "{camera}"')
+
+    sheet = None
+    if flags.get("sheet") is not None:
+        value = "light+dark" if flags["sheet"] is True else flags["sheet"]
+        themes = value.split("+")
+        if not all(t in ("light", "dark") for t in themes):
+            raise UsageError(f'--sheet takes light, dark or light+dark, not "{value}"')
+        sheet = themes
+
+    variants = None
+    if flags.get("variants") is not None:
+        variants = (
+            [] if flags["variants"] is True else [v for v in flags["variants"].split(",") if v]
+        )
+    variant = flags.get("variant")
+    if variant and variants is not None:
+        raise UsageError("--variant renders one variant and --variants a lineup; give one of them")
+
+    turntable = None
+    if flags.get("turntable") is not None:
+        given = flags["turntable"]
+        frames = 24.0 if given is True else _js_number(given)
+        if not frames.is_integer() or frames < 2 or frames > 360:
+            raise UsageError(
+                f'--turntable takes 2 to 360 frames, not "{"true" if given is True else given}"'
+            )
+        swing = None
+        if flags.get("swing") is not None:
+            swing = _js_number(flags["swing"])
+            if not (0 < swing <= 180):
+                raise UsageError(
+                    f'--swing must be more than 0 and at most 180 degrees, not "{flags["swing"]}"'
+                )
+            swing = int(swing) if swing.is_integer() else swing
+        turntable = {
+            "frames": int(frames),
+            **({"swing": swing} if swing is not None else {}),
+            "gif": bool(flags.get("gif")),
+        }
+    elif flags.get("swing") is not None or flags.get("gif"):
+        raise UsageError(
+            f"--{'swing' if flags.get('swing') is not None else 'gif'} goes with --turntable"
+        )
+
+    kinds = [
+        k
+        for k, on in (
+            ("--sheet", sheet and variants is None),
+            ("--variants", variants is not None),
+            ("--turntable", turntable),
+        )
+        if on
+    ]
+    if len(kinds) > 1:
+        raise UsageError(f"{' and '.join(kinds)} make different pictures; ask for one at a time")
+    if camera == "studio" and kinds:
+        raise UsageError(f"--camera studio renders one view, not {kinds[0]}")
+    if camera == "studio" and views:
+        raise UsageError("--camera studio and --view both say where the camera is; give one")
+
+    # As JSON.stringify sends it: the unset ones left out.
+    opts: dict[str, Any] = {"views": views}
+    for k, v in (
+        ("variant", variant),
+        ("variants", variants),
+        ("sheet", sheet),
+        ("turntable", turntable),
+    ):
+        if v is not None:
+            opts[k] = v
+    opts["camera"] = camera
+    if fit is not None:
+        opts["fit"] = fit
+    if size is not None:
+        opts["size"] = size
+    opts |= {
+        "background": background,
+        "theme": theme,
+        "clean": bool(flags.get("clean")),
+        "unique": bool(flags.get("unique")),
+    }
+    return opts
+
+
+@in_project(folder=True)
+@emits_json()
+def render(
+    ctx: typer.Context,
+    args: list[str] | None = typer.Argument(
+        None, help="The scene (its name or file) or a model (.glb, .gltf)."
+    ),
+    view: list[str] | None = typer.Option(
+        None, "--view", help="front|back|left|right|top|iso|3/4|<az>,<el>; repeatable."
+    ),
+    fit: str | None = typer.Option(
+        None, "--fit", help="How much of the frame the scene fills (0.85)."
+    ),
+    camera: str | None = typer.Option(
+        None, "--camera", help="scene, or studio: the camera open in the studio."
+    ),
+    size: str | None = typer.Option(None, "--size", help="WxH, or one number for a square."),
+    background: str | None = typer.Option(None, "--background", help="transparent or #hex."),
+    theme: str | None = typer.Option(None, "--theme", help="dark or light."),
+    sheet: bool = typer.Option(
+        False, "--sheet", help="Front, right, top and iso on one image [light+dark|light|dark]."
+    ),
+    variant: str | None = typer.Option(None, "--variant", help="Render one variant."),
+    variants: bool = typer.Option(False, "--variants", help="A lineup of the variants [A,C]."),
+    turntable: bool = typer.Option(False, "--turntable", help="Frames around the scene [24]."),
+    swing: str | None = typer.Option(
+        None, "--swing", help="With --turntable: swing this many degrees either side."
+    ),
+    gif: bool = typer.Option(False, "--gif", help="With --turntable: one GIF."),
+    clean: bool = typer.Option(False, "--clean", help="No grid, triad, scale bar or caption."),
+    unique: bool = typer.Option(
+        False, "--unique", help="A timestamp in the file name, so nothing is overwritten."
+    ),
+    port: str | None = typer.Option(None, "--port", hidden=True, help="The geumul server's port."),
+    project: Path | None = None,
+) -> None:
+    """A PNG of a scene or model, from the studio's own renderer; prints its path."""
+    started = time.perf_counter()
+    positional = list(args or [])
+    flags: dict[str, Any] = {
+        "fit": fit, "camera": camera, "size": size, "background": background, "theme": theme,
+        "variant": variant, "swing": swing, "gif": gif, "clean": clean, "unique": unique,
+    }  # fmt: skip
+    for flag, on in (("--sheet", sheet), ("--variants", variants), ("--turntable", turntable)):
+        if not on:
+            continue
+        value = cli_options.optional_value(flag, OPTIONAL[flag])
+        if value is not None and value in positional:
+            positional.remove(value)
+        flags[flag[2:]] = value if value is not None else True
+    if not positional:
+        raise UsageError(f"render needs a scene or a model.\n{RENDER_USAGE}")
+    if len(positional) > 1:
+        raise UsageError(f'render takes one scene or model, got "{positional[1]}" as well')
+    target = positional[0]
+    options = render_options(flags, view or [])
+    assert project is not None
+
+    server = choose_server(port_from(port), studio=options["camera"] == "studio")
+    try:
+        status, body = call(
+            server.port,
+            "/api/render",
+            {"root": str(project), "target": target, "cwd": os.getcwd(), "options": options},
+        )
+    except OSError as e:
+        if server.note:
+            note(server.note)
+        raise GeumulError(
+            f"the geumul server on port {server.port} stopped answering: {e}"
+        ) from None
+    if status != 200:
+        if server.note:
+            note(server.note)
+        if status == 404:
+            raise GeumulError(
+                f"the geumul server on port {server.port} is older than `geumul render`; stop it and run this again"
+            )
+        lines = body.get("errors") or [body.get("error") or f"the server answered {status}"]
+        if status >= 500:
+            raise GeumulError("\n".join(lines))
+        raise ScenesProblems(lines)
+    cold = server.started or bool(body.get("cold"))
+    if ctx.obj.get("json"):
+        ms = round((time.perf_counter() - started) * 1000)
+        out_json({**body, "cold": cold, "serverStarted": server.started, "ms": ms})
+    else:
+        for p in body["paths"]:
+            out(p)
+    w, h = body["size"]
+    timing(
+        "render",
+        started,
+        "cold" if cold else "warm",
+        "preview",
+        f"{w}x{h}",
+        body["what"],
+        os.path.basename(target),
+    )
+    if server.note:
+        note(server.note)
+    for line in body.get("warnings") or []:
+        warn(line)
+    raise typer.Exit(OK)

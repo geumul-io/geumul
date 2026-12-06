@@ -306,22 +306,6 @@ def versions(
     _done()
 
 
-def _optional_value(flag: str, pattern: str) -> str | None:
-    """The word after ``flag`` on the command line when it matches ``pattern``, as
-    the TypeScript's parseArgs takes an optional value (``--version`` or
-    ``--version 3``). Typer has no such option, so the flag is a bool and its
-    value, which arrives as an argument, is taken back here."""
-    argv = cli_options.RAW_ARGV
-    for i, a in enumerate(argv):
-        if a == "--":
-            break
-        if a.startswith(flag + "="):
-            return a.split("=", 1)[1]
-        if a == flag and i + 1 < len(argv) and re.fullmatch(pattern, argv[i + 1]):
-            return argv[i + 1]
-    return None
-
-
 @in_project(folder=True)
 @emits_json()
 def ref(
@@ -338,7 +322,7 @@ def ref(
 ) -> None:
     """Its token for a Mycelium message: geumul:7k2p9qxm, or …@v3."""
     started = time.perf_counter()
-    given = _optional_value("--version", r"v?\d+") if version else None
+    given = cli_options.optional_value("--version", r"v?\d+") if version else None
     args = list(asset or [])
     if given is not None and given in args:
         args.remove(given)
