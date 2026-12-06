@@ -9,7 +9,8 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
-export function sourceStamp(webDir = path.join(ROOT, "dist", "web")): string {
+/** `webDir` is the web app the server serves: GEUMUL_WEB_DIR, else the build in dist/web. */
+export function sourceStamp(webDir = process.env.GEUMUL_WEB_DIR ?? path.join(ROOT, "dist", "web")): string {
   let newest = 0;
   const walk = (dir: string) => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
