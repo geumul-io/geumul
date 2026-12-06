@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, writeFileSync, copyFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import http from "node:http";
 import { describe, expect, it } from "vitest";
 import { parseArgs } from "../src/cli/args.ts";
 import { main } from "../src/cli/main.ts";
@@ -74,6 +75,22 @@ describe("render's flags", () => {
     expect(() => opts("--camera", "studio", "--view", "top")).toThrow(/give one/);
     expect(() => opts("--variant", "A", "--variants")).toThrow(/give one of them/);
     expect(() => opts("--gif")).toThrow(/goes with --turntable/);
+  });
+
+  it("won't take the studio's camera from a server too old to give it, and says why", async () => {
+    // A `geumul app` from before render: a health check with no stamp.
+    const old = http.createServer((_q, r) => r.end(JSON.stringify({ ok: true, name: "geumul", version: "0.0.1" }))).listen(0, "127.0.0.1");
+    await new Promise((r) => old.once("listening", r));
+    const port = (old.address() as { port: number }).port;
+    try {
+      const c = capture();
+      expect(await main(["render", "logo", "--camera", "studio", "--port", String(port)], { io: c.io, cwd: tmpdir() })).toBe(2);
+      expect(c.err).toEqual([
+        `[geumul] error: --camera studio renders from the studio open on port ${port}, and that server is older than \`geumul render\`, so it can't; restart \`geumul app\` there, or render without --camera studio`,
+      ]);
+    } finally {
+      old.close();
+    }
   });
 
   it("is a usage error, exit 2, from the command line", async () => {

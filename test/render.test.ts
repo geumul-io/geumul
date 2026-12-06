@@ -3,6 +3,7 @@
 // these skip here, and fail in CI, where both must be present.
 
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,7 +12,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { launchChromium } from "../src/render/browser.ts";
 import type { RenderOptions } from "../src/render/jobs.ts";
-import { registerProject } from "../src/registry.ts";
+import { main } from "../src/cli/main.ts";
+import { geumulHome, registerProject } from "../src/registry.ts";
 import { defaultWebDir, HOST, startAppServer, type AppServer } from "../src/server/app-server.ts";
 
 const LOGO_GLB = fileURLToPath(new URL("../assets/logo/geumul-logo.glb", import.meta.url));
@@ -156,4 +158,40 @@ describe.skipIf(!(built && browser))("geumul render", () => {
     // Only a background server stops on request.
     expect((await fetch(new URL("/api/stop", server.url), { method: "POST" })).status).toBe(403);
   }, 60_000);
+
+  it("renders with a private server when the one on the port runs other code, and leaves that one alone", async () => {
+    // Julia's `geumul app` from another worktree, older than render: it must not be stopped.
+    let stopAsked = false;
+    const theirs = http
+      .createServer((q, r) => {
+        if (q.url === "/api/stop") stopAsked = true;
+        r.end(JSON.stringify({ ok: true, name: "geumul", version: "0.0.1" }));
+      })
+      .listen(0, HOST);
+    await new Promise((r) => theirs.once("listening", r));
+    const port = (theirs.address() as { port: number }).port;
+    const out: string[] = [];
+    const err: string[] = [];
+    const io = { out: (l: string) => out.push(l), err: (l: string) => err.push(l) };
+    let privatePort = 0;
+    try {
+      expect(await main(["render", "shelf", "--size", "64x48", "--port", String(port)], { io, cwd: root })).toBe(0);
+      expect(out).toEqual([path.join(root, ".geumul", "renders", "shelf.iso.png")]);
+      privatePort = (JSON.parse(readFileSync(path.join(geumulHome(), "render-server.json"), "utf8")) as { port: number }).port;
+      expect(privatePort).not.toBe(port);
+      expect(err[0]).toMatch(/^\[geumul\] render · \d+ms · cold · /);
+      expect(err[1]).toBe(
+        `[geumul] note: the geumul server on port ${port} runs other code (another worktree or an older build); started a private server for renders on port ${privatePort}`,
+      );
+      // The next render finds the private server warm.
+      err.length = 0;
+      expect(await main(["render", "shelf", "--size", "64x48", "--port", String(port)], { io, cwd: root })).toBe(0);
+      expect(err[0]).toMatch(/ · warm · /);
+      expect(err[1]).toMatch(new RegExp(`rendered with a private server on port ${privatePort}$`));
+      expect(stopAsked).toBe(false);
+    } finally {
+      theirs.close();
+      if (privatePort) await fetch(`http://${HOST}:${privatePort}/api/stop`, { method: "POST" }).catch(() => {});
+    }
+  }, 90_000);
 });

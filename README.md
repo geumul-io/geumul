@@ -81,7 +81,9 @@ npx geumul inspect parts/chair.glb           # a model, the same way
 A render comes from the studio's own scene code, run in a headless Chromium
 that the geumul server keeps open. The agent's PNG and Julia's viewport
 are drawn by the same code. If no server is running, `render` starts one in
-the background, and it stops after 15 quiet minutes. The first render pays for
+the background, and it stops after 15 quiet minutes. If the server on the port
+runs other code (Julia's `geumul app` from another worktree, say), `render`
+leaves it alone and uses a private server on a free port, and says so. The first render pays for
 the browser to start; the timing line says `cold` or `warm`. A working
 render carries the floor grid, an axis triad, a scale bar and a caption;
 `--clean` leaves them out. A background colour is laid under the picture
