@@ -67,7 +67,7 @@ def describe_change(c: dict[str, Any]) -> str:
 
 
 def who_name(who: str) -> str:
-    """julia, agent, or a shared door's key: ``agent:lead`` is lead."""
+    """julia, agent, or an agent by name: ``agent:lead`` is lead."""
     if who == "julia":
         return "Julia"
     return who[6:] if who.startswith("agent:") and who[6:] else "agent"

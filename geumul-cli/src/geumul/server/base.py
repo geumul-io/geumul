@@ -83,7 +83,9 @@ def _base36(n: int) -> str:
 
 
 def find_running_server(port: int, timeout_s: float = 0.8) -> dict[str, Any] | None:
-    """Whether a geumul server answers on ``port``: its health reply, or None."""
+    """Whether this machine's geumul server answers on ``port``: its health reply,
+    or None. Another machine's geumul there (an SSH forward brings someone's geumul
+    to 127.0.0.1) is None too: it's reached with ``--remote``, never by mistake."""
     try:
         c = http.client.HTTPConnection(HOST, port, timeout=timeout_s)
         c.request("GET", "/api/health")
@@ -93,6 +95,10 @@ def find_running_server(port: int, timeout_s: float = 0.8) -> dict[str, Any] | N
     except (OSError, ValueError):
         return None
     if r.status != 200 or not isinstance(body, dict) or body.get("name") != "geumul":
+        return None
+    from geumul.home import home_id
+
+    if isinstance(body.get("home"), str) and body["home"] != home_id():
         return None
     return {
         "version": body.get("version"),

@@ -146,6 +146,7 @@ class SceneHub:
                 "raw": result.raw,
                 "changes": result.changes,
                 "warnings": result.warnings,
+                "file": entry.ref.rel,
             }
         finally:
             if not entry.listeners:

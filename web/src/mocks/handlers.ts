@@ -43,8 +43,6 @@ interface State {
   mycelium: MyceliumState;
   /** A folder picker is open (POST /api/projects/pick). */
   picking?: boolean;
-  /** `geumul share`'s door: GEUMUL_UI_MOCK_SHARE=on starts with it open, with two keys. */
-  share?: { open: boolean; keys: string[] };
 }
 
 const g = globalThis as typeof globalThis & { __geumulMock?: State };
@@ -228,21 +226,9 @@ export async function handleMock(req: Request): Promise<Response | null> {
   const { world, mycelium } = mockState();
 
   // ── the server ──────────────────────────────────────────────────────────────
-  if (rest.join("/") === "health" && get) return json({ ok: true, name: "geumul", version: MOCK_VERSION, stamp: "mock", background: false });
+  if (rest.join("/") === "health" && get) return json({ ok: true, name: "geumul", version: MOCK_VERSION, stamp: "mock", background: false, home: "6d6f636b6d6f636b6d6f636b6d6f636b" });
   if (rest.join("/") === "stop" && method === "POST") return json({ error: "only a background server stops on request" }, 403);
   if (rest.join("/") === "theme" && get) return empty(204);
-  if (rest[0] === "share" && rest.length <= 2) {
-    const state = mockState();
-    state.share ??= process.env.GEUMUL_UI_MOCK_SHARE === "on" ? { open: true, keys: ["lead", "coder"] } : { open: false, keys: [] };
-    const shown = () => ({ open: state.share!.open, url: state.share!.open ? "http://10.8.0.5:5180" : null, projects: state.share!.open ? [[...world.projects.keys()][0] ?? "geumul"] : [], keys: state.share!.keys });
-    if (rest.length === 1 && get) return json(shown());
-    if (rest[1] === "stop" && method === "POST") {
-      state.share.open = false;
-      return json(shown());
-    }
-    // opening it is the CLI's: the page never can
-    if (rest.length === 1 && method === "POST") return json({ error: "`geumul share` opens the door, from this machine" }, 403);
-  }
   if (rest.join("/") === "projects" && get) return json({ projects: projectList(world) });
   if (rest[0] === "projects" && rest.length === 2 && method === "POST" && ["pick", "example"].includes(rest[1])) {
     const state = mockState();

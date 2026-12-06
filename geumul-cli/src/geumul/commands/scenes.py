@@ -24,7 +24,7 @@ import typer
 from geumul import remote
 from geumul.cli_options import emits_json, in_project
 from geumul.exceptions import GeumulError, UsageError
-from geumul.home import register_project
+from geumul.home import agent_name, register_project
 from geumul.lock import LockedError
 from geumul.output import OK, note, out, out_json, timing, warn
 from geumul.scene.changes import describe_change, who_name
@@ -112,7 +112,7 @@ def create_scene(
 ) -> Path:
     """Starts scenes/<name>.scene.json in ``project``, from ``model`` (an absolute
     .glb or .gltf path inside the project, said as ``given``) or a cube. Raises
-    UsageError, in words the CLI and the shared door both say."""
+    UsageError, in words the CLI and the agent routes both say."""
     if not NAME.fullmatch(name):
         raise UsageError(f'"{name}" isn\'t a scene name; use letters, digits, - and _')
     file = project / "scenes" / f"{name}{SCENE_SUFFIX}"
@@ -231,7 +231,7 @@ def set(  # noqa: A001 - the command's name
         changes, warnings = answer.get("changes", []), answer.get("warnings", [])
     else:
         try:
-            result = write_scene(project, ref, edits, "agent")
+            result = write_scene(project, ref, edits, signed())
         except SceneError as e:
             raise ScenesProblems([problem_line(ref, p) for p in e.problems]) from None
         except LockedError:
@@ -284,10 +284,18 @@ def _set_through_server(
     return chosen.note, answer
 
 
+def signed() -> str:
+    """Who this agent's changes are signed as: ``agent:<name>`` (GEUMUL_AGENT, or
+    its Mycelium handle), else ``agent``."""
+    name = agent_name()
+    return f"agent:{name}" if name else "agent"
+
+
 def since_time(value: str, log: list[dict[str, Any]], now_ms: float) -> float:
     """``--since 10m``, ``2h``, ``1d``, an ISO time, or ``last`` (since the agent's own last change)."""
     if value == "last":
-        mine = next((e for e in reversed(log) if e.get("who") == "agent"), None)
+        me = {"agent", signed()}
+        mine = next((e for e in reversed(log) if e.get("who") in me), None)
         return parse_time_ms(mine.get("at")) if mine else 0
     rel = re.fullmatch(r"(\d+)(s|m|h|d)", value)
     if rel:

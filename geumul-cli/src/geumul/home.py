@@ -26,6 +26,58 @@ def registry_path() -> Path:
     return geumul_home() / "projects.json"
 
 
+#: Who an agent is: GEUMUL_AGENT, else its Mycelium handle. Its changes are signed
+#: ``agent:<name>``, on this machine or on someone else's geumul over a link.
+AGENT_NAME = re.compile(r"[a-z0-9-]{1,32}")
+#: The header the CLI says it with.
+AGENT_HEADER = "X-Geumul-Agent"
+
+
+def agent_name() -> str | None:
+    """This agent's name, if it has one that can sign a change."""
+    for env in ("GEUMUL_AGENT", "MYCELIUM_AGENT_HANDLE"):
+        name = (os.environ.get(env) or "").strip().lower()
+        if name:
+            return name if AGENT_NAME.fullmatch(name) else None
+    return None
+
+
+def home_id() -> str:
+    """This geumul home's own id, made once. A server says it in /api/health, so a
+    command never takes a geumul that came down a link (an SSH forward that puts
+    someone else's geumul on this machine's 127.0.0.1) for its own."""
+    file = geumul_home() / "id"
+    try:
+        got = file.read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        got = None
+    except OSError:
+        got = ""
+    if got and re.fullmatch(r"[0-9a-f]{32}", got):
+        return got
+    import secrets
+
+    made = secrets.token_hex(16)
+    file.parent.mkdir(parents=True, exist_ok=True)
+    tmp = file.with_name(f"id.{os.getpid()}.tmp")
+    tmp.write_text(made + "\n", encoding="utf-8")
+    if got is None:
+        try:
+            # Two first runs at once: the one that lands first is the id.
+            os.link(tmp, file)
+            tmp.unlink(missing_ok=True)
+            return made
+        except FileExistsError:
+            tmp.unlink(missing_ok=True)
+            again = file.read_text(encoding="utf-8").strip()
+            if re.fullmatch(r"[0-9a-f]{32}", again):
+                return again
+        except OSError:
+            pass
+    tmp.replace(file)
+    return made
+
+
 def project_root(start: Path | str) -> Path | None:
     """A project's top folder, for ``start`` in it: the git top level, else the
     nearest folder with a ``.geumul/`` in it (one added from the app, which has no
