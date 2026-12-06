@@ -31,13 +31,13 @@ import { existsSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import { forgetProject, listProjects, readRegistry } from "../registry.ts";
 import { parsePath } from "../scene/paths.ts";
 import { inside, SceneError } from "../scene/files.ts";
 import { SceneHub, SceneNotFound, type HubMessage } from "./scene-hub.ts";
 import { sourceStamp } from "./stamp.ts";
+import { WEB_DIR } from "../paths.ts";
 import { NoBrowserError } from "../render/browser.ts";
 import { RenderEngine } from "../render/engine.ts";
 import { render as runRender, RenderInputError, type RenderOptions, type RenderTarget } from "../render/jobs.ts";
@@ -54,7 +54,7 @@ export const DEFAULT_PORT = 5180;
 
 /** Where `npm run build` puts the web app. GEUMUL_WEB_DIR overrides it. */
 export function defaultWebDir(): string {
-  return process.env.GEUMUL_WEB_DIR ?? fileURLToPath(new URL("../../dist/web/", import.meta.url));
+  return process.env.GEUMUL_WEB_DIR ?? WEB_DIR;
 }
 
 /** Mycelium's theme file, which geumul follows so the two apps match. */

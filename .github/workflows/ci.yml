@@ -25,3 +25,20 @@ jobs:
       - run: npm test
       # The install story: the bin package.json names, on PATH.
       - run: npm link && geumul --version
+
+  # The release tarball, built and tried as release.yml does: it must run on
+  # its own Node, print its version, and render (scripts/package.sh).
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.14.0
+          cache: npm
+      - run: npm ci
+      - run: npx playwright-core install --with-deps chromium-headless-shell
+      - name: Package linux-x64 and try it
+        env:
+          SKIP_NPM_CI: '1'
+        run: scripts/package.sh linux-x64 0.0.0-ci

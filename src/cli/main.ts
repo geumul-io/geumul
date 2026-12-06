@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { parseArgs, parsePort } from "./args.ts";
 import { EXIT, fail, processIo, timing, UsageError, warn, type ExitCode, type Io } from "./output.ts";
@@ -19,9 +19,8 @@ import { add, ASSET_USAGE, gc, listAssets, move, ref, remove, restore, tag, vers
 import { render, RENDER_USAGE } from "./render-command.ts";
 import { candidates, launchChromium } from "../render/browser.ts";
 
-export const VERSION: string = JSON.parse(
-  readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
-).version;
+export { VERSION } from "../paths.ts";
+import { VERSION } from "../paths.ts";
 
 const USAGE = `geumul ${VERSION}: a 3D pipeline for coding agents
 
