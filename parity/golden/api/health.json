@@ -9,6 +9,7 @@
     "name": "geumul",
     "version": "<version>",
     "stamp": "<volatile>",
-    "background": false
+    "background": false,
+    "home": "<volatile>"
   }
 }

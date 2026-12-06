@@ -29,9 +29,9 @@ from geumul.commands import (
     render,
     scenes,
     serve,
-    share,
     update,
 )
+from geumul.commands import remote as remote_command
 from geumul.error_handler import exit_code, format_error
 from geumul.exceptions import GeumulError, UsageError
 from geumul.output import err
@@ -86,7 +86,7 @@ def main(
     remote_name: str | None = typer.Option(
         None,
         "--remote",
-        help="Run the command on a shared geumul (`geumul remote ls`); GEUMUL_REMOTE too.",
+        help="Run the command on someone else's geumul, over a link (`geumul remote ls`); GEUMUL_REMOTE too.",
     ),
 ) -> None:
     from geumul import remote
@@ -95,16 +95,14 @@ def main(
     ctx.obj["verbose"] = verbose
     ctx.obj["json"] = json_output
     remote.ACTIVE = (
-        remote.choose(remote_name)
-        if ctx.invoked_subcommand not in (None, "remote", "share")
-        else None
+        remote.choose(remote_name) if ctx.invoked_subcommand not in (None, "remote") else None
     )
     if remote.ACTIVE and ctx.invoked_subcommand not in remote.REMOTE_COMMANDS:
         raise UsageError(
             f"`geumul {ctx.invoked_subcommand}` doesn't run on a remote; "
             f"these do: {', '.join(remote.REMOTE_COMMANDS)}"
         )
-    if remote_name and ctx.invoked_subcommand in ("remote", "share"):
+    if remote_name and ctx.invoked_subcommand == "remote":
         raise UsageError(f"`geumul {ctx.invoked_subcommand}` doesn't run on a remote")
     if ctx.invoked_subcommand and ctx.invoked_subcommand != "help" and not remote.ACTIVE:
         _register_here()
@@ -134,8 +132,7 @@ app.command(name="app")(serve.app)
 app.command(name="render")(render.render)
 for _name in ("new", "set", "changes"):
     app.command(name=_name)(getattr(scenes, _name))
-app.command(name="share")(share.share)
-app.add_typer(share.app, name="remote")
+app.add_typer(remote_command.app, name="remote")
 
 
 def run(argv: list[str] | None = None) -> int:

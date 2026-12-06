@@ -448,7 +448,16 @@ CASES = [
     http("theme-none", "GET", "/api/theme"),
     http("no-route", "GET", "/api/nope"),
     http("wrong-host", "GET", "/api/health", host="evil.example"),
-    http("wrong-host-port", "GET", "/api/health", host="127.0.0.1:1"),
+    # a page's request at another port: refused. The CLI's is let in, since an SSH
+    # forward brings a geumul to an agent's machine at another port.
+    http(
+        "wrong-host-port",
+        "GET",
+        "/api/health",
+        host="127.0.0.1:1",
+        headers={"Sec-Fetch-Site": "same-origin"},
+    ),
+    http("forwarded-port-cli", "GET", "/api/health", host="127.0.0.1:1"),
     http("localhost-host", "GET", "/api/health", host="localhost:{port}"),
     http("stop-not-background", "POST", "/api/stop", body={}),
     http("forget-from-cli", "POST", "/api/projects/{slug}/forget", body={}),

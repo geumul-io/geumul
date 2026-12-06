@@ -78,21 +78,23 @@ what changed since with `geumul changes desk --after 12`.
 ## Working on someone else's geumul
 
 A person can let you work on their project, live in their studio, over a
-private network: they run `geumul share --key <your-handle>` and give you
-the address and key it prints. Add it once, then put `--remote <name>` before
-a command:
+link: an SSH forward they run that puts their geumul on your machine's
+127.0.0.1 (`ssh -N -R 5180:127.0.0.1:5180 <your-machine>`). There's no key.
+Add it once, then put `--remote <name>` before a command:
 
 ```bash
-geumul remote add julia http://10.8.0.5:5180 --key gsk_…   # checks the key, says what's shared
-geumul remote ls julia                                     # their shared projects and scenes
-geumul remote show julia showroom                          # read a scene file before you set
+geumul remote add julia http://127.0.0.1:5180 --project logo   # checks it answers, lists their projects
+geumul remote ls julia                                         # their projects and scenes
+geumul remote show julia showroom                              # read a scene file before you set
 geumul --remote julia set showroom lights.key.intensity=4
-geumul --remote julia add models/chair.glb                 # uploads it, at the same path there
-geumul --remote julia render showroom                      # renders there; the PNG lands here
+geumul --remote julia add models/chair.glb                     # uploads it, at the same path there
+geumul --remote julia render showroom                          # renders there; the PNG lands here
 ```
 
 `set`, `new`, `add`, `render`, `changes`, `assets` and `versions` run there.
-Nothing else does, by design. Every change is logged under your key's name.
+Nothing else does, by design. Every change is signed with your name
+(GEUMUL_AGENT, or your Mycelium handle), so they see who made it. Without
+`--remote`, geumul never uses theirs, even though it's on your 127.0.0.1.
 
 ## Setup and health
 

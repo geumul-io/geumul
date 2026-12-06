@@ -141,6 +141,7 @@ VOLATILE_KEYS = {
     "serverStarted",
     "browser",
     "stamp",
+    "home",
     "reused",
     "mtime",
     "addedAt",

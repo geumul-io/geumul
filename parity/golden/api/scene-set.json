@@ -148,6 +148,7 @@
         "to": 55
       }
     ],
-    "warnings": []
+    "warnings": [],
+    "file": "scenes/example.scene.json"
   }
 }

@@ -88,6 +88,12 @@ async def _serve(port: int, background: bool, report: Callable[[str, bool], None
         raise UsageError(str(e)) from None
     except OSError as e:
         if e.errno == errno.EADDRINUSE:
+            if find_running_server(port, any_home=True):
+                # Another machine's geumul, brought here by a link (someone's ssh -R): never ours to open.
+                raise UsageError(
+                    f"port {port} has another machine's geumul on it (a link, such as someone's ssh -R), "
+                    "not yours; pass --port <n> for your own, or `geumul --remote <name>` to work on theirs"
+                ) from None
             raise UsageError(
                 f"port {port} is in use by something other than geumul; pass --port <n>, or --port 0 for any free port"
             ) from None

@@ -66,7 +66,7 @@ describe("fromApi", () => {
     expect(s).toMatchObject({ kind: "scene", scene: "showroom", by: "julia", agent: false, path: "objects.chair.rotate" });
   });
 
-  it("names an agent through a shared door by its key, as `geumul share --key lead` made it", () => {
+  it("names an agent by the name it signs with (`agent:lead` is lead)", () => {
     const e = { kind: "scene", scene: "showroom", file: "scenes/showroom.scene.json", at: "2026-12-06T10:00:00Z", path: "lights.key.intensity", from: 3, to: 5 } as const;
     expect(fromApi({ ...e, who: "agent:lead" }, "studio")).toMatchObject({ by: "lead", agent: true });
     expect(fromApi({ ...e, who: "agent" }, "studio")).toMatchObject({ by: "agent", agent: true });

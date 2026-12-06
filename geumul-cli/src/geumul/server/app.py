@@ -24,9 +24,8 @@ to hear about scene and asset changes.
                                               projects, to every page, when the list changes (see projects.py)
   GET  /api/mycelium/rooms, /threads?ref=     the rooms window's, asked of the mycelium CLI (see mycelium.py)
   POST /api/mycelium/post                     posts as the person: from the app's own page only
-  GET  /api/share                             { open, url, projects, keys }: the shared door (see door.py)
-  POST /api/share                             { projects, address, port? }: opens it (the CLI's `geumul share`)
-  POST /api/share/stop                        shuts it (the CLI, or the studio's Stop)
+  GET  /api/hello, and a scene's file and changes, a new scene, an upload and a
+       project's render: the CLI's, for an agent here or over a link (agent_routes.py)
 
 Any web page can send requests to 127.0.0.1, so the server checks who is
 asking: the Host header must name this server (stops DNS rebinding), a
@@ -68,6 +67,7 @@ from geumul.home import (
     add_example,
     add_folder,
     forget_project,
+    home_id,
     list_projects,
     read_registry,
     register_project,
@@ -86,6 +86,7 @@ from geumul.scene.edit import Edit, json_parse
 from geumul.scene.files import SceneError, inside, load_scene, resolve_scene
 from geumul.scene.paths import parse_path
 from geumul.server.activity import activity
+from geumul.server.agent_routes import AgentRoutes, signed_by
 from geumul.server.assets import AssetRoutes
 from geumul.server.base import (
     DEFAULT_PORT,
@@ -96,7 +97,6 @@ from geumul.server.base import (
     mycelium_theme_path,
     source_stamp,
 )
-from geumul.server.door import Door
 from geumul.server.http import (
     BadRequest,
     Reply,
@@ -113,7 +113,6 @@ from geumul.server.picker import NoPicker, Picker, PickerBusy
 from geumul.server.projects import ProjectList
 from geumul.setup.browser import NoBrowserError
 from geumul.setup.layout import package_dir, web_dir
-from geumul.share import ShareFileError, is_private, read_keys, url_of
 
 #: A post may carry a snapshot: a PNG as a data URL, a third bigger than the PNG.
 POST_LIMIT = MAX_SNAPSHOT * 4 // 3 + 64 * 1024
@@ -248,8 +247,16 @@ async def start_app_server(
     bound = {"port": 0}  # known once listening; the request checks read it
 
     def host_ok(req: web.BaseRequest) -> bool:
+        """This machine's loopback, by name. The port is ours, except for the CLI: an
+        SSH forward (ssh -R 5181:127.0.0.1:5180) brings this geumul to an agent's
+        machine at another port, and its requests say that one. A page can't use
+        that: a browser's Host is the address it went to, and a rebinding page's is
+        its own name, never 127.0.0.1 or localhost."""
         host = req.headers.get("host", "")
-        return host in (f"{HOST}:{bound['port']}", f"localhost:{bound['port']}")
+        if host in (f"{HOST}:{bound['port']}", f"localhost:{bound['port']}"):
+            return True
+        name, _, port_ = host.rpartition(":")
+        return name in (HOST, "localhost") and port_.isdigit() and cli_ok(req)
 
     def origin_ok(req: web.BaseRequest) -> bool:
         """The app's own page: its exact origin, and when the browser says, from the same origin."""
@@ -334,7 +341,7 @@ async def start_app_server(
             idle["timer"].cancel()
 
         def fire() -> None:
-            if sockets or opened["runner"]:
+            if sockets:
                 touch()
             else:
                 on_idle()
@@ -399,6 +406,7 @@ async def start_app_server(
                     "version": version,
                     "stamp": stamp,
                     "background": background,
+                    "home": home_id(),
                 },
             )
         if route == "POST /api/stop":
@@ -439,8 +447,8 @@ async def start_app_server(
             )
         if pathname.startswith("/api/mycelium/"):
             return await mycelium_route(req, route, search)
-        if pathname in ("/api/share", "/api/share/stop"):
-            return await share_route(req, route)
+        if cli_ok(req) and (r0 := await agents.route(req, pathname, search)) is not None:
+            return r0
         if route == "POST /api/render":
             if not local_ok(req):
                 return json_reply(403, {"error": "renders are asked for by the geumul CLI only"})
@@ -464,113 +472,11 @@ async def start_app_server(
             return await serve_project_file(req, m.group(1), m.group(2))
         return json_reply(404, {"error": f"no route {route}"})
 
-    door = Door(
-        hub=hub,
+    agents = AgentRoutes(
         assets=assets,
         render=lambda project, target, cwd, options: run_render(project, target, cwd, options),
-        serve_file=lambda req, slug, rel: serve_project_file(req, slug, rel),
-        activity=lambda req, slug, search: project_activity(req, slug, search),
         version=version,
-        touch=lambda: touch(),
     )
-    opened: dict[str, web.ServerRunner | None] = {"runner": None}
-
-    def share_state() -> dict[str, Any]:
-        try:
-            keys = [k["name"] for k in read_keys()]
-            problem = None
-        except ShareFileError as e:
-            keys, problem = [], str(e)
-        on = opened["runner"] is not None
-        return {
-            "open": on,
-            "url": url_of(door.address, door.port) if on else None,
-            "projects": door.projects if on else [],
-            "keys": keys,
-            **({"problem": problem} if problem else {}),
-        }
-
-    async def close_door() -> None:
-        runner, opened["runner"] = opened["runner"], None
-        door.projects = []
-        if runner:
-            await runner.cleanup()
-
-    async def open_door(address: str, door_port: int, projects: list[str] | str) -> None:
-        if opened["runner"] and (door.address, door.port) == (address, door_port):
-            door.projects = projects  # the same door, for other projects
-            return
-        await close_door()
-        runner = web.ServerRunner(
-            web.Server(door.handle, handler_cancellation=True), handle_signals=False
-        )
-        await runner.setup()
-        try:
-            await web.TCPSite(
-                runner, address, door_port, reuse_address=True, reuse_port=False
-            ).start()
-        except OSError:
-            await runner.cleanup()
-            raise
-        door.address, door.port = address, runner.addresses[0][1]
-        door.projects = projects
-        opened["runner"] = runner
-
-    async def share_route(req: web.BaseRequest, route: str) -> Reply:
-        """The door's switch: opened by the CLI only (a page can't open it), shut by the CLI or the studio."""
-        if route == "GET /api/share":
-            # The studio's own GET carries Sec-Fetch-Site: same-origin and no Origin.
-            if not (local_ok(req) or page_ok(req)):
-                return json_reply(
-                    403, {"error": "the shared door is managed from this machine only"}
-                )
-            return json_reply(200, share_state())
-        if route == "POST /api/share/stop":
-            if not local_ok(req):
-                return json_reply(
-                    403, {"error": "the shared door is managed from this machine only"}
-                )
-            await close_door()
-            return json_reply(200, share_state())
-        if route != "POST /api/share":
-            return json_reply(404, {"error": f"no route {route}"})
-        if not cli_ok(req):
-            return json_reply(403, {"error": "`geumul share` opens the door, from this machine"})
-        if not is_json(req):
-            return json_reply(415, {"error": "send JSON"})
-        try:
-            body = json.loads(await read_body(req))
-        except (BadRequest, ValueError):
-            return json_reply(400, {"error": "the body isn't JSON"})
-        b = body if isinstance(body, dict) else {}
-        address, projects, door_port = b.get("address"), b.get("projects"), b.get("port", port)
-        if not isinstance(address, str) or not is_private(address):
-            return json_reply(400, {"error": "the door opens on a private address only"})
-        if not (
-            projects == "*"
-            or (
-                isinstance(projects, list)
-                and projects
-                and all(isinstance(p, str) for p in projects)
-            )
-        ):
-            return json_reply(400, {"error": 'send { projects: [slugs] | "*", address }'})
-        if (
-            not isinstance(door_port, int)
-            or isinstance(door_port, bool)
-            or not 0 <= door_port <= 65535
-        ):
-            return json_reply(400, {"error": "port must be a number from 0 to 65535"})
-        known = {p["slug"] for p in read_registry()}
-        if projects != "*" and (missing := [p for p in projects if p not in known]):
-            return json_reply(404, {"error": f'no project "{missing[0]}"'})
-        try:
-            await open_door(address, door_port, projects)
-        except OSError as e:
-            return json_reply(
-                409, {"error": f"can't listen on {url_of(address, door_port)}: {e.strerror or e}"}
-            )
-        return json_reply(200, share_state())
 
     async def project_activity(_req: web.BaseRequest, slug: str, search: str) -> Reply:
         store = assets.store_for(slug)
@@ -625,7 +531,8 @@ async def start_app_server(
                 edits = parse_edits(await read_body(req))
                 try:
                     return json_reply(
-                        200, hub.write(slug, name, edits, "agent" if cli_ok(req) else "julia")
+                        200,
+                        hub.write(slug, name, edits, signed_by(req) if cli_ok(req) else "julia"),
                     )
                 except (SceneError, SceneNotFound):
                     raise
@@ -713,7 +620,7 @@ async def start_app_server(
         return await run_render(project, target, cwd, options)
 
     async def run_render(project: dict[str, Any], target: str, cwd: str, options: Any) -> Reply:
-        """Renders ``target`` (a scene's name or file, or a model) in ``project``, for `geumul render` or the shared door."""
+        """Renders ``target`` (a scene's name or file, or a model) in ``project``, for `geumul render`, here or over a link."""
         proot = Path(project["path"])
         if re.search(r"\.(glb|gltf)$", target, re.I):
             file = Path(os.path.abspath(os.path.join(cwd, target)))
@@ -900,9 +807,6 @@ async def start_app_server(
             with contextlib.suppress(Exception):
                 await ws.close()
 
-    async def close_shared() -> None:
-        await close_door()
-
     async def close_engine() -> None:
         if "engine" in held:
             await held["engine"].close()
@@ -918,5 +822,5 @@ async def start_app_server(
         f"http://{HOST}:{bound['port']}/",
         bound["port"],
         runner,
-        [stop_timers, close_sockets, close_shared],
+        [stop_timers, close_sockets],
     )
