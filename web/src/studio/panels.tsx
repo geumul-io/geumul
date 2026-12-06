@@ -85,7 +85,7 @@ export function lengthWriter(raw: unknown, units: string) {
 }
 
 export function PropertiesFor({ data, raw, selected, io }: { data: Scene; raw: unknown; selected?: SelectKey; io: FieldIo }) {
-  if (!selected) return <EmptyNote>Select something to edit it.</EmptyNote>;
+  if (!selected) return <PanelNote>Select something to edit it.</PanelNote>;
   const length = lengthWriter(raw, data.units);
   // The scene is in metres; fields show the file's own units.
   const unit = data.units;
@@ -131,7 +131,7 @@ export function PropertiesFor({ data, raw, selected, io }: { data: Scene; raw: u
   const [kind, name] = splitKey(selected);
   if (kind === "objects") {
     const o = data.objects[name];
-    if (!o) return <EmptyNote>{name} is no longer in the scene.</EmptyNote>;
+    if (!o) return <PanelNote>{name} is no longer in the scene.</PanelNote>;
     const base: Path = ["objects", name];
     const material = o.material ? data.materials[o.material] : undefined;
     return (
@@ -157,7 +157,7 @@ export function PropertiesFor({ data, raw, selected, io }: { data: Scene; raw: u
   }
   if (kind === "lights") {
     const l = data.lights[name];
-    if (!l) return <EmptyNote>{name} is no longer in the scene.</EmptyNote>;
+    if (!l) return <PanelNote>{name} is no longer in the scene.</PanelNote>;
     const base: Path = ["lights", name];
     return (
       <Section title={name} path={`lights.${name}`}>
@@ -180,7 +180,7 @@ export function PropertiesFor({ data, raw, selected, io }: { data: Scene; raw: u
       </Section>
     );
   }
-  return <EmptyNote>Select something to edit it.</EmptyNote>;
+  return <PanelNote>Select something to edit it.</PanelNote>;
 }
 
 function MaterialSection({ name, data, io }: { name: string; data: Scene; io: FieldIo }) {
@@ -233,6 +233,15 @@ export function SceneErrors({ errors, kept }: { errors: string[]; kept: boolean 
           <li key={e}>{e}</li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/** An empty state in the properties panel, which has no padding of its own (its sections run edge to edge). */
+function PanelNote({ children }: { children: ReactNode }) {
+  return (
+    <div className="px-3 py-2">
+      <EmptyNote>{children}</EmptyNote>
     </div>
   );
 }
