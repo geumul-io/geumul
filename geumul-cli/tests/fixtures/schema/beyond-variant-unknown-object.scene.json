@@ -1,0 +1,24 @@
+{
+  "geumul": 1,
+  "lights": {
+    "key": {
+      "type": "directional"
+    }
+  },
+  "objects": {
+    "a": {
+      "build": {
+        "primitive": "box"
+      }
+    }
+  },
+  "variants": {
+    "v": {
+      "objects": {
+        "nope": {
+          "visible": false
+        }
+      }
+    }
+  }
+}

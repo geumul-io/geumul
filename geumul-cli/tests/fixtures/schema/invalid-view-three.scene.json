@@ -1,0 +1,15 @@
+{
+  "geumul": 1,
+  "lights": {
+    "key": {
+      "type": "directional"
+    }
+  },
+  "camera": {
+    "view": [
+      1,
+      2,
+      3
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "geumul": 1,
+  "lights": {
+    "key": {
+      "type": "directional"
+    }
+  },
+  "units": "ft",
+  "objects": {
+    "a": {
+      "build": {
+        "primitive": "box"
+      },
+      "at": [
+        1,
+        0,
+        0
+      ]
+    }
+  }
+}

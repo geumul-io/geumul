@@ -1,0 +1,587 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Julia Valenti
+
+"""Reads a scene file's text into a Scene, with one Problem per thing wrong.
+A port of src/scene/validate.ts: the same messages, in the same order, and the
+same Scene, as plain dicts and lists with the keys in the TypeScript's order.
+File checks (does ``parts/seat.glb`` exist?) come in as a callback.
+
+Where the TypeScript tells undefined (no such key) from null, so does this:
+a missing key is ``MISSING`` here, and JSON's null is None. A key the
+TypeScript sets to undefined (an object's ``source`` when it's wrong) is left
+out, as JSON.stringify leaves it out.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any, TypeGuard
+
+from geumul.js import js_str
+from geumul.scene.jsonc import ParseError, parse, print_parse_error_code
+from geumul.scene.paths import MISSING, Path, format_path, js_keys, set_at
+from geumul.scene.units import is_finite, is_length_unit, is_number, to_metres
+
+Exists = Callable[[str], bool]
+Problem = dict[str, str]  # {"path", "message", "level"}; level is "error" or "warn"
+Scene = dict[str, Any]
+
+
+@dataclass
+class ReadResult:
+    #: The file as JSON, before defaults and units; None if it doesn't parse.
+    raw: Any
+    #: None when there is any error.
+    scene: Scene | None = None
+    problems: list[Problem] = field(default_factory=list)
+
+
+_HEX = re.compile(r"#(?:[0-9a-f]{3}|[0-9a-f]{6})", re.I | re.ASCII)
+_URL = re.compile(r"[a-z]+:", re.I | re.ASCII)
+VIEWS = ("front", "back", "left", "right", "top", "iso")
+PRIMITIVES = ("box", "sphere", "cylinder", "cone", "torus", "plane")
+TOP_LEVEL = frozenset({"geumul", "units", "up", "objects", "materials", "lights", "environment", "look", "camera", "variants", "checks", "$schema"})  # fmt: skip
+#: Number.MIN_VALUE, the least number above 0.
+MIN_VALUE = 5e-324
+#: Object.prototype's properties: ``record[name]`` finds them on any object.
+_PROTO = frozenset({"constructor", "__defineGetter__", "__defineSetter__", "hasOwnProperty", "__lookupGetter__", "__lookupSetter__", "isPrototypeOf", "propertyIsEnumerable", "toString", "valueOf", "__proto__", "toLocaleString"})  # fmt: skip
+
+DEFAULT_MATERIAL: dict[str, Any] = {
+    "baseColor": "#cccccc",
+    "roughness": 0.5,
+    "metallic": 0,
+    "emissive": "#000000",
+    "emissiveStrength": 1,
+    "opacity": 1,
+}
+
+_PLAIN_MESSAGES = {
+    "ValueExpected": "expected a value",
+    "ColonExpected": "expected a colon",
+    "PropertyNameExpected": "expected a property name in quotes",
+    "CommaExpected": "expected a comma",
+    "CloseBraceExpected": "expected a }",
+    "CloseBracketExpected": "expected a ]",
+    "EndOfFileExpected": "expected the end of the file",
+    "UnexpectedEndOfComment": "a comment isn't closed",
+    "UnexpectedEndOfString": "a string isn't closed",
+    "InvalidSymbol": "unexpected character",
+}
+
+
+def read_scene(text: str, exists: Exists | None = None) -> ReadResult:
+    errors: list[ParseError] = []
+    raw = parse(text, errors, allow_trailing_comma=True)
+    if errors:
+        return ReadResult(
+            raw=None,
+            problems=[
+                # In this order, as validate.ts builds these.
+                {
+                    "path": "",
+                    "level": "error",
+                    "message": f"{_position(text, e.offset)}: {_parse_message(e)}",
+                }  # fmt: skip
+                for e in errors
+            ],
+        )
+    return check_scene(raw, exists)
+
+
+def check_scene(raw: Any, exists: Exists | None = None) -> ReadResult:
+    """Checks parsed JSON; used on its own for a variant merged over its base."""
+    c = _Checker(exists)
+    scene = c.scene(raw)
+    has_error = any(p["level"] == "error" for p in c.problems)
+    return ReadResult(raw=raw, scene=None if has_error else scene, problems=c.problems)
+
+
+def variant_scene(raw: Any, name: str, exists: Exists | None = None) -> ReadResult | None:
+    """A variant as a scene of its own: its overrides laid over the base file, and
+    read like any scene. None when the base has no such variant."""
+    variants = raw.get("variants") if _is_obj(raw) else None
+    overrides = variants.get(name) if _is_obj(variants) else None
+    if not _is_obj(overrides):
+        return None
+    merged: Any = raw
+    for p, value in _leaves(overrides):
+        merged = set_at(merged, p, value)
+    return check_scene(_without_variants(merged), exists)
+
+
+def _without_variants(o: dict[str, Any]) -> dict[str, Any]:
+    """``{ ...o, variants: undefined }``: as JSON sees it, and as the checker does."""
+    return {k: v for k, v in o.items() if k != "variants"}
+
+
+def _position(text: str, offset: int) -> str:
+    before = text[:offset].split("\n")
+    # JavaScript counts a column in UTF-16 units.
+    column = len(before[-1].encode("utf-16-le")) // 2
+    return f"line {len(before)}, column {column + 1}"
+
+
+def _parse_message(e: ParseError) -> str:
+    code = print_parse_error_code(e.error)
+    return _PLAIN_MESSAGES.get(code, code)
+
+
+def _is_obj(v: Any) -> TypeGuard[dict[str, Any]]:
+    return isinstance(v, dict)
+
+
+def _get(o: dict[str, Any], key: str) -> Any:
+    """``o[key]``, with MISSING for undefined."""
+    return o.get(key, MISSING)
+
+
+def _has(record: dict[str, Any], name: str) -> bool:
+    """``!!record[name]`` on a record of checked values (all truthy objects)."""
+    return name in record or name in _PROTO
+
+
+class _Checker:
+    def __init__(self, exists: Exists | None) -> None:
+        self.problems: list[Problem] = []
+        self.units = "m"
+        self.exists = exists
+
+    def error(self, path: Path, message: str) -> None:
+        self.problems.append({"path": format_path(path), "message": message, "level": "error"})
+
+    def warn(self, path: Path, message: str) -> None:
+        self.problems.append({"path": format_path(path), "message": message, "level": "warn"})
+
+    def scene(self, raw: Any) -> Scene | None:
+        if not _is_obj(raw):
+            self.error([], "the scene must be a JSON object")
+            return None
+        geumul = _get(raw, "geumul")
+        if not (is_number(geumul) and geumul == 1):
+            self.error(
+                ["geumul"],
+                'missing; the first line should be "geumul": 1'
+                if geumul is MISSING
+                else "must be 1, the only version so far",
+            )
+        units = _get(raw, "units")
+        if units is not MISSING:
+            if is_length_unit(units):
+                self.units = units
+            else:
+                self.error(["units"], "must be one of mm, cm, m, km, in, ft")
+        up = _get(raw, "up")
+        if up is not MISSING and up != "+y":
+            self.error(["up"], 'must be "+y", glTF\'s convention; geumul converts imports to it')
+        for key in js_keys(raw):
+            if key not in TOP_LEVEL:
+                self.warn([key], "isn't a scene field; geumul ignores it")
+
+        materials = self._record(raw, "materials", self._material)
+        objects = self._record(raw, "objects", self._object)
+        lights = self._record(raw, "lights", self._light)
+
+        for name, o in objects.items():
+            if o.get("material") and not _has(materials, o["material"]):
+                self.error(["objects", name, "material"], f'no material named "{o["material"]}" in materials')  # fmt: skip
+        for name, light in lights.items():
+            target = light.get("target")
+            if isinstance(target, str) and not _has(objects, target):
+                self.error(["lights", name, "target"], f'no object named "{target}"')
+        environment = _get(raw, "environment")
+        if not lights and environment is MISSING:
+            self.warn(["lights"], "the scene has no lights and no environment, so it will render dark")  # fmt: skip
+
+        checks = _get(raw, "checks")
+        scene: Scene = {
+            "geumul": 1,
+            "units": self.units,
+            "up": "+y",
+            "objects": objects,
+            "materials": materials,
+            "lights": lights,
+            "environment": self._environment(environment, ["environment"]),
+            "look": self._look(_get(raw, "look"), ["look"]),
+            "camera": self._camera(_get(raw, "camera"), ["camera"]),
+            "variants": {},
+            "checks": checks if _is_obj(checks) else {},
+        }
+        if checks is not MISSING and not _is_obj(checks):
+            self.error(["checks"], "must be an object")
+        scene["variants"] = self._variants(raw, scene)
+        return scene
+
+    def _record(
+        self, raw: dict[str, Any], key: str, read: Callable[[Any, Path], Any]
+    ) -> dict[str, Any]:
+        out: dict[str, Any] = {}
+        value = _get(raw, key)
+        if value is MISSING:
+            return out
+        if not _is_obj(value):
+            self.error([key], "must be an object keyed by name")
+            return out
+        for name in js_keys(value):
+            read1 = read(value[name], [key, name])
+            if read1 is not None:
+                out[name] = read1
+        return out
+
+    def _fields(self, v: Any, path: Path, known: list[str]) -> bool:
+        if not _is_obj(v):
+            self.error(path, "must be an object")
+            return False
+        for key in js_keys(v):
+            if key not in known:
+                self.warn([*path, key], f"isn't a field here; expected one of {', '.join(known)}")
+        return True
+
+    def _length(self, v: Any, path: Path, positive: bool = False) -> float | None:
+        m = to_metres(v, self.units)
+        if isinstance(m, str):
+            self.error(path, m)
+            return None
+        if positive and m <= 0:
+            self.error(path, "must be more than 0")
+            return None
+        return m
+
+    def _positive_length(self, v: Any, path: Path) -> float | None:
+        return self._length(v, path, positive=True)
+
+    def _number(
+        self, v: Any, path: Path, lo: float = -math.inf, hi: float = math.inf
+    ) -> float | None:
+        if not is_finite(v):
+            self.error(path, "must be a number")
+            return None
+        if v < lo or v > hi:
+            self.error(
+                path,
+                f"must be at least {js_str(lo)}"
+                if hi == math.inf
+                else f"must be between {js_str(lo)} and {js_str(hi)}",
+            )
+            return None
+        return v
+
+    def _vec3(self, v: Any, path: Path, each: Callable[[Any, Path], Any]) -> list[Any] | None:
+        if not isinstance(v, list) or len(v) != 3:
+            self.error(path, "must be a list of three: [x, y, z]")
+            return None
+        out = [each(x, [*path, i]) for i, x in enumerate(v)]
+        return out if all(x is not None for x in out) else None
+
+    def _color(self, v: Any, path: Path) -> str | None:
+        if not isinstance(v, str) or not _HEX.fullmatch(v):
+            self.error(path, 'must be a hex colour such as "#d9d9d9"')
+            return None
+        return (f"#{v[1]}{v[1]}{v[2]}{v[2]}{v[3]}{v[3]}" if len(v) == 4 else v).lower()
+
+    def _file(self, v: Any, path: Path, kinds: list[str]) -> str | None:
+        if not isinstance(v, str) or not v:
+            self.error(path, "must be a file path")
+            return None
+        if v.startswith("/") or _URL.match(v):
+            self.error(path, "must be a path inside the project, not an absolute path or URL")
+            return None
+        if not any(v.lower().endswith(k) for k in kinds):
+            self.error(path, f"must be a {' or '.join(kinds)} file")
+            return None
+        if self.exists and not self.exists(v):
+            self.error(path, f"no such file {v}")
+            return None
+        return v
+
+    def _object(self, v: Any, path: Path) -> dict[str, Any] | None:
+        if not self._fields(v, path, ["source", "build", "at", "rotate", "scale", "material", "visible"]):  # fmt: skip
+            return None
+        o: dict[str, Any] = {"at": [0, 0, 0], "rotate": [0, 0, 0], "scale": [1, 1, 1], "visible": True}  # fmt: skip
+        source, build = _get(v, "source"), _get(v, "build")
+        if source is not MISSING and build is not MISSING:
+            self.error(path, "has both source and build; give it one")
+        elif source is MISSING and build is MISSING:
+            self.error(path, 'needs a source (a .glb file) or a build (such as { "primitive": "box" })')  # fmt: skip
+        if source is not MISSING:
+            _put(o, "source", self._file(source, [*path, "source"], [".glb", ".gltf"]))
+        if build is not MISSING:
+            _put(o, "build", self._build(build, [*path, "build"]))
+        if (at := _get(v, "at")) is not MISSING:
+            o["at"] = self._vec3(at, [*path, "at"], self._length) or o["at"]
+        if (rotate := _get(v, "rotate")) is not MISSING:
+            o["rotate"] = self._vec3(rotate, [*path, "rotate"], self._number) or o["rotate"]
+        if (scale := _get(v, "scale")) is not MISSING:
+            if is_number(scale):
+                ok = self._number(scale, [*path, "scale"], MIN_VALUE) is not None
+                o["scale"] = [scale, scale, scale] if ok else o["scale"]
+            else:
+                o["scale"] = self._vec3(scale, [*path, "scale"], lambda x, p: self._number(x, p, MIN_VALUE)) or o["scale"]  # fmt: skip
+        if (material := _get(v, "material")) is not MISSING:
+            if isinstance(material, str):
+                o["material"] = material
+            else:
+                self.error([*path, "material"], "must be the name of a material")
+        if (visible := _get(v, "visible")) is not MISSING:
+            if isinstance(visible, bool):
+                o["visible"] = visible
+            else:
+                self.error([*path, "visible"], "must be true or false")
+        return o
+
+    def _build(self, v: Any, path: Path) -> dict[str, Any] | None:
+        if not _is_obj(v):
+            self.error(path, "must be an object")
+            return None
+        if "script" in v:
+            self.warn([*path, "script"], "scripts run in Blender, which v0 doesn't drive yet; this object is left out")  # fmt: skip
+            return None
+        p = _get(v, "primitive")
+        if not (isinstance(p, str) and p in PRIMITIVES):
+            self.error([*path, "primitive"], f"must be one of {', '.join(PRIMITIVES)}")
+            return None
+
+        def length(key: str, dflt: float) -> float | None:
+            return dflt if key not in v else self._positive_length(v[key], [*path, key])
+
+        known = {
+            "box": ["size"],
+            "sphere": ["radius"],
+            "cylinder": ["radius", "height"],
+            "cone": ["radius", "height"],
+            "torus": ["radius", "tube"],
+            "plane": ["size"],
+        }
+        for key in js_keys(v):
+            if key != "primitive" and key not in known[p]:
+                self.warn([*path, key], f"isn't a {p} field; expected {', '.join(known[p])}")
+        if p == "box":
+            size: Any
+            if "size" not in v:
+                size = [1, 1, 1]
+            elif (
+                not isinstance(v["size"], dict | list) and v["size"] is not None
+            ):  # typeof !== "object"
+                size = length("size", 1)
+            else:
+                size = self._vec3(v["size"], [*path, "size"], self._positive_length)
+            if size is None:
+                return None
+            return {"primitive": "box", "size": size if isinstance(size, list) else [size, size, size]}  # fmt: skip
+        if p == "sphere":
+            radius = length("radius", 0.5)
+            return None if radius is None else {"primitive": "sphere", "radius": radius}
+        if p in ("cylinder", "cone"):
+            radius = length("radius", 0.5)
+            height = length("height", 1)
+            if radius is None or height is None:
+                return None
+            return {"primitive": p, "radius": radius, "height": height}
+        if p == "torus":
+            radius = length("radius", 0.5)
+            tube = length("tube", 0.15)
+            if radius is None or tube is None:
+                return None
+            return {"primitive": "torus", "radius": radius, "tube": tube}
+        # plane
+        if "size" not in v:
+            return {"primitive": "plane", "size": [1, 1]}
+        if not isinstance(v["size"], list) or len(v["size"]) != 2:
+            self.error([*path, "size"], "must be [width, depth]")
+            return None
+        w = self._positive_length(v["size"][0], [*path, "size", 0])
+        d = self._positive_length(v["size"][1], [*path, "size", 1])
+        return None if w is None or d is None else {"primitive": "plane", "size": [w, d]}
+
+    def _material(self, v: Any, path: Path) -> dict[str, Any] | None:
+        if not self._fields(v, path, ["baseColor", "roughness", "metallic", "emissive", "emissiveStrength", "opacity", "baseColorTexture"]):  # fmt: skip
+            return None
+        m = dict(DEFAULT_MATERIAL)
+        if "baseColor" in v:
+            m["baseColor"] = _or(self._color(v["baseColor"], [*path, "baseColor"]), m["baseColor"])
+        if "roughness" in v:
+            m["roughness"] = _or(self._number(v["roughness"], [*path, "roughness"], 0, 1), m["roughness"])  # fmt: skip
+        if "metallic" in v:
+            m["metallic"] = _or(self._number(v["metallic"], [*path, "metallic"], 0, 1), m["metallic"])  # fmt: skip
+            if 0.1 < m["metallic"] < 0.9:
+                self.warn([*path, "metallic"], "is between 0.1 and 0.9; real materials are metal (1) or not (0)")  # fmt: skip
+        if "emissive" in v:
+            m["emissive"] = _or(self._color(v["emissive"], [*path, "emissive"]), m["emissive"])
+        if "emissiveStrength" in v:
+            m["emissiveStrength"] = _or(self._number(v["emissiveStrength"], [*path, "emissiveStrength"], 0), m["emissiveStrength"])  # fmt: skip
+        if "opacity" in v:
+            m["opacity"] = _or(self._number(v["opacity"], [*path, "opacity"], 0, 1), m["opacity"])
+        if "baseColorTexture" in v:
+            _put(m, "baseColorTexture", self._file(v["baseColorTexture"], [*path, "baseColorTexture"], [".png", ".jpg", ".jpeg", ".webp"]))  # fmt: skip
+        return m
+
+    def _light(self, v: Any, path: Path) -> dict[str, Any] | None:
+        if not self._fields(v, path, ["type", "color", "intensity", "at", "direction", "target", "angle", "shadow"]):  # fmt: skip
+            return None
+        kind = _get(v, "type")
+        if not isinstance(kind, str) or kind not in ("point", "spot", "directional"):
+            self.error([*path, "type"], 'must be "point", "spot" or "directional" (glTF\'s light types)')  # fmt: skip
+            return None
+        light: dict[str, Any] = {
+            "type": kind,
+            "color": "#ffffff",
+            "intensity": 3 if kind == "directional" else 100,
+            "at": [0, 2, 0],
+            "direction": [-0.4, -1, -0.3],
+            "angle": 30,
+            "shadow": False,
+        }
+        if "color" in v:
+            light["color"] = _or(self._color(v["color"], [*path, "color"]), light["color"])
+        if "intensity" in v:
+            light["intensity"] = _or(self._number(v["intensity"], [*path, "intensity"], 0), light["intensity"])  # fmt: skip
+        if "at" in v:
+            if kind == "directional":
+                self.warn([*path, "at"], "a directional light has no position; use direction")
+            light["at"] = self._vec3(v["at"], [*path, "at"], self._length) or light["at"]
+        if "direction" in v:
+            if kind != "directional":
+                self.warn([*path, "direction"], "only directional lights take a direction; aim a spot light with target")  # fmt: skip
+            d = self._vec3(v["direction"], [*path, "direction"], self._number)
+            if d and all(x == 0 for x in d):
+                self.error([*path, "direction"], "can't be [0, 0, 0]")
+            elif d:
+                light["direction"] = d
+        if "target" in v:
+            if isinstance(v["target"], str):
+                light["target"] = v["target"]
+            else:
+                _put(light, "target", self._vec3(v["target"], [*path, "target"], self._length))
+        if "angle" in v:
+            light["angle"] = _or(self._number(v["angle"], [*path, "angle"], 0.1, 90), light["angle"])  # fmt: skip
+        if "shadow" in v:
+            if isinstance(v["shadow"], bool):
+                light["shadow"] = v["shadow"]
+            else:
+                self.error([*path, "shadow"], "must be true or false")
+        return light
+
+    def _environment(self, v: Any, path: Path) -> dict[str, Any]:
+        env: dict[str, Any] = {"hdri": "studio", "intensity": 1, "rotate": 0}
+        if v is MISSING:
+            return env
+        if not self._fields(v, path, ["hdri", "intensity", "rotate"]):
+            return env
+        if "hdri" in v:
+            if v["hdri"] in ("studio", "none") and isinstance(v["hdri"], str):
+                env["hdri"] = v["hdri"]
+            else:
+                env["hdri"] = _or(self._file(v["hdri"], [*path, "hdri"], [".hdr"]), env["hdri"])
+        if "intensity" in v:
+            env["intensity"] = _or(self._number(v["intensity"], [*path, "intensity"], 0), env["intensity"])  # fmt: skip
+        if "rotate" in v:
+            env["rotate"] = _or(self._number(v["rotate"], [*path, "rotate"]), env["rotate"])
+        return env
+
+    def _look(self, v: Any, path: Path) -> dict[str, Any]:
+        look: dict[str, Any] = {"toneMapping": "pbr-neutral", "exposure": 0}
+        if v is MISSING:
+            return look
+        if not self._fields(v, path, ["toneMapping", "exposure"]):
+            return look
+        if "toneMapping" in v:
+            if isinstance(v["toneMapping"], str) and v["toneMapping"] in ("pbr-neutral", "none"):
+                look["toneMapping"] = v["toneMapping"]
+            else:
+                self.error([*path, "toneMapping"], 'must be "pbr-neutral" (Khronos PBR Neutral, on both renderers) or "none"')  # fmt: skip
+        if "exposure" in v:
+            look["exposure"] = _or(self._number(v["exposure"], [*path, "exposure"], -10, 10), look["exposure"])  # fmt: skip
+        return look
+
+    def _camera(self, v: Any, path: Path) -> dict[str, Any]:
+        cam: dict[str, Any] = {"view": "iso", "fit": 0.8, "fov": 35, "size": [1600, 1200], "background": "transparent"}  # fmt: skip
+        if v is MISSING:
+            return cam
+        if not self._fields(v, path, ["view", "fit", "fov", "size", "background"]):
+            return cam
+        if "view" in v:
+            view = v["view"]
+            named = isinstance(view, str) and view in VIEWS
+            if named or (isinstance(view, list) and len(view) == 2 and all(map(is_number, view))):
+                cam["view"] = view
+            else:
+                self.error([*path, "view"], f"must be one of {', '.join(VIEWS)}, or [azimuth, elevation] in degrees")  # fmt: skip
+        if "fit" in v:
+            cam["fit"] = _or(self._number(v["fit"], [*path, "fit"], 0.05, 1), cam["fit"])
+        if "fov" in v:
+            cam["fov"] = _or(self._number(v["fov"], [*path, "fov"], 1, 170), cam["fov"])
+        if "size" in v:
+            size = v["size"]
+            if isinstance(size, list) and len(size) == 2 and all(_is_integer(x) and 0 < x <= 8192 for x in size):  # fmt: skip
+                cam["size"] = size
+            else:
+                self.error([*path, "size"], "must be [width, height] in pixels, up to 8192")
+        if "background" in v:
+            if v["background"] == "transparent" and isinstance(v["background"], str):
+                cam["background"] = "transparent"
+            else:
+                cam["background"] = _or(self._color(v["background"], [*path, "background"]), cam["background"])  # fmt: skip
+        return cam
+
+    def _variants(self, raw: dict[str, Any], base: Scene) -> dict[str, Any]:
+        """Each variant names only what differs from the base, and can't add anything."""
+        v = _get(raw, "variants")
+        if v is MISSING:
+            return {}
+        if not _is_obj(v):
+            self.error(["variants"], "must be an object keyed by variant name")
+            return {}
+        for name in js_keys(v):
+            overrides = v[name]
+            path: Path = ["variants", name]
+            if not _is_obj(overrides):
+                self.error(path, "must be an object of overrides")
+                continue
+            merged: Any = raw
+            for p, value in _leaves(overrides):
+                if p[0] == "variants":
+                    self.error([*path, *p], "a variant can't hold variants")
+                    continue
+                if p[0] in ("objects", "lights", "materials") and len(p) >= 2:
+                    if p[1] not in base[str(p[0])]:
+                        self.error([*path, *p[:2]], f'the base scene has no {str(p[0]).removesuffix("s")} named "{p[1]}"; a variant can only change what\'s there')  # fmt: skip
+                        continue
+                merged = set_at(merged, p, value)
+            check = _Checker(self.exists)
+            check.scene(_without_variants(merged))
+            prefix = format_path(path)
+            for problem in check.problems:
+                if problem["level"] == "error":
+                    self.problems.append({**problem, "path": f"{prefix} → {problem['path']}"})
+        return v
+
+
+def _leaves(o: dict[str, Any], prefix: Path | None = None) -> list[tuple[Path, Any]]:
+    """Every leaf of an override object, as (path, value). Lists are leaves."""
+    prefix = prefix or []
+    out: list[tuple[Path, Any]] = []
+    for k in js_keys(o):
+        v = o[k]
+        if _is_obj(v):
+            out.extend(_leaves(v, [*prefix, k]))
+        else:
+            out.append(([*prefix, k], v))
+    return out
+
+
+def _or(value: Any, default: Any) -> Any:
+    """``value ?? default``."""
+    return default if value is None else value
+
+
+def _put(o: dict[str, Any], key: str, value: Any) -> None:
+    """``o[key] = value``, where undefined (None here) leaves the key out, as JSON does."""
+    if value is not None:
+        o[key] = value
+
+
+def _is_integer(x: Any) -> bool:
+    """``Number.isInteger(x)``."""
+    return is_finite(x) and float(x).is_integer()

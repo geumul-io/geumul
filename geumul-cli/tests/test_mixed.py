@@ -216,3 +216,95 @@ def test_each_reads_what_the_other_wrote(tmp_path: Path) -> None:
     assert py("restore", "models/logo.glb", "v1")[0] == 0
     code, out, _ = ts("versions", "models/logo.glb", "--json")
     assert [(v["v"], v.get("from")) for v in json.loads(out)["versions"]][-1] == (3, "v1")
+
+
+LONG_LIGHT = json.dumps(
+    {
+        "type": "point",
+        "color": "#fff4e8",
+        "intensity": 30,
+        "at": [0.4, 1.2, 0.8],
+        "shadow": True,
+        "angle": 20,
+        "target": "cube",
+    }
+)
+
+SCENE_SESSION: list[tuple[str, ...]] = [
+    ("new", "demo", "--json"),
+    ("new", "logo", "--from", "models/logo.glb", "--json"),
+    ("new", "demo"),
+    ("new", "bad name"),
+    ("set", "demo", "lights.key.intensity=5", "materials.clay.roughness=0.2", "--json"),
+    ("set", "demo", "materials.clay.baseColor=#ff8800", "camera.size=[800, 600]"),
+    (
+        "set",
+        "demo",
+        'objects.ball={"build": {"primitive": "sphere", "radius": "5cm"}, "at": [0.3, 0.05, 0]}',
+        "--json",
+    ),
+    (
+        "set",
+        "demo",
+        f"lights.fill={LONG_LIGHT}",
+        "--json",
+    ),  # too long for one line: jsonc-parser's modify
+    ("set", "demo", 'variants.night={"lights": {"key": {"intensity": 0.5}}}', "--json"),
+    ("set", "demo", "environment.rotate=90", "look.exposure=-0.5", "--json"),
+    ("set", "demo", "lights.key.intensity=5", "--json"),
+    ("set", "demo", "materials.clay.roughness=7", "--json"),
+    ("set", "demo", "objects.cube.at.5=1"),
+    ("set", "demo", "lights.key.intensity"),
+    ("set", "nope", "a.b=1"),
+    ("set", "scenes/logo.scene.json", "objects.logo.rotate=[0, 90, 0]", "--json"),
+    ("changes", "demo", "--json"),
+    ("changes", "demo", "--since", "last", "--json"),
+    ("changes", "demo", "--since", "yesterday"),
+]
+
+
+def _scene_session(lang: str, tmp: Path) -> tuple[list[Any], dict[str, str]]:
+    root = _project(tmp / lang / "proj")
+    cli = Cli(lang, root, tmp / lang / "home")
+    norm = Norm()
+    said = []
+    for step in SCENE_SESSION:
+        code, out, err = cli(*step)
+        said.append(
+            (
+                step,
+                code,
+                norm(out.replace(str(root), "<project>")),
+                [norm(_kind(e)).replace(str(root), "<project>") for e in err],
+            )
+        )
+    files = {}
+    for p in sorted([*(root / "scenes").glob("*"), *(root / ".geumul/studio").glob("*")]):
+        files[p.relative_to(root).as_posix()] = norm(p.read_bytes().decode("utf-8"))
+    return said, files
+
+
+def test_the_same_scene_edits_make_the_same_files(tmp_path: Path) -> None:
+    ts_said, ts_files = _scene_session("ts", tmp_path)
+    py_said, py_files = _scene_session("py", tmp_path)
+    for t, p in zip(ts_said, py_said, strict=True):
+        assert p == t
+    assert sorted(py_files) == sorted(ts_files)
+    for name, text in ts_files.items():
+        assert py_files[name] == text, name
+    assert '"fill": {' in ts_files["scenes/demo.scene.json"]  # the reformatting path ran
+
+
+def test_each_edits_the_scene_the_other_edited(tmp_path: Path) -> None:
+    root = _project(tmp_path / "proj")
+    ts, py = Cli("ts", root, tmp_path / "home"), Cli("py", root, tmp_path / "home")
+    assert py("new", "demo")[0] == 0
+    assert ts("set", "demo", "lights.key.intensity=4")[0] == 0
+    assert py("set", "demo", "lights.key.intensity=6", "objects.cube.material=clay")[0] == 0
+    code, out, _ = ts("changes", "demo", "--json")
+    assert [(c["path"], c.get("from"), c["to"]) for c in json.loads(out)["changes"]] == [
+        ("lights.key.intensity", 3, 4),
+        ("lights.key.intensity", 4, 6),
+    ]
+    code, out, _ = py("changes", "demo", "--since", "last", "--json")
+    assert json.loads(out)["changes"] == []

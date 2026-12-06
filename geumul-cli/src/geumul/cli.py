@@ -20,7 +20,7 @@ import typer
 from typer._click import exceptions as click_exc
 
 from geumul import __version__
-from geumul.commands import assets, config, doctor, install, update
+from geumul.commands import assets, config, doctor, install, scenes, update
 from geumul.error_handler import exit_code, format_error
 from geumul.exceptions import GeumulError
 from geumul.output import err
@@ -99,6 +99,8 @@ app.command(name="update")(update.update)
 app.add_typer(config.app, name="config")
 for _name in ("add", "assets", "versions", "ref", "restore", "tag", "untag", "mv", "rm", "gc"):
     app.command(name=_name)(getattr(assets, _name))
+for _name in ("new", "set", "changes"):
+    app.command(name=_name)(getattr(scenes, _name))
 
 
 def run(argv: list[str] | None = None) -> int:
@@ -126,7 +128,8 @@ def invoke(argv: list[str] | None = None) -> int:
         err("[geumul] error: stopped")
         return 130
     except (click_exc.UsageError, GeumulError) as e:
-        err(format_error(e))
+        for line in getattr(e, "lines", None) or [None]:  # a scene's problems: a line each
+            err(format_error(e) if line is None else f"[geumul] error: {line}")
         return exit_code(e)
     except Exception as e:  # an engine failure: one line, the stack with GEUMUL_DEBUG
         if os.environ.get("GEUMUL_DEBUG"):

@@ -1,0 +1,20 @@
+{
+  "geumul": 1,
+  "lights": {
+    "key": {
+      "type": "directional"
+    }
+  },
+  "objects": {
+    "a": {
+      "build": {
+        "primitive": "box"
+      },
+      "rotate": [
+        "1cm",
+        0,
+        0
+      ]
+    }
+  }
+}
