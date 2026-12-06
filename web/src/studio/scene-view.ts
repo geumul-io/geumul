@@ -60,7 +60,9 @@ export class SceneView {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     // The floor takes shadows and is otherwise invisible: the grid shows through.
-    this.shadowCatcher = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.22 }));
+    // It writes no depth, so it never hides the grid, and it sits just under the floor (fitShadows), so a scene's own
+    // floor hides it rather than fighting it for the same depth: that fight flickers as the camera moves.
+    this.shadowCatcher = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.22, depthWrite: false }));
     this.shadowCatcher.receiveShadow = true;
     this.shadowCatcher.renderOrder = -1;
     scene.add(this.shadowCatcher);
@@ -133,10 +135,12 @@ export class SceneView {
     if (box.isEmpty()) return;
     const centre = box.getCenter(new THREE.Vector3());
     const reach = boxReach(box);
-    // The catcher stays the floor (y = 0) and under the scene, at least as big as it was.
+    // The catcher is the floor, under the scene, at least as big as it was. It sits a thousandth of the scene's
+    // size under y = 0 (4 cm under a 40 m building, 2 mm under a chair): far enough below a floor the scene draws
+    // at 0 to stay hidden under it at any distance, too little to see where a shadow falls on the bare ground.
     const side = Math.max(40, reach * 4);
     catcher.scale.set(side / 40, 1, side / 40);
-    catcher.position.set(centre.x, 0, centre.z);
+    catcher.position.set(centre.x, -Math.max(reach * 1e-3, 0.002), centre.z);
 
     this.root.updateMatrixWorld(true);
     for (const node of this.nodes.values()) {
