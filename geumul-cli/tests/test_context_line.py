@@ -103,3 +103,16 @@ def test_the_token_command_names_the_project(home: Path, project: Path, geumul: 
     assert code == 0
     assert json.loads(out)["token"].startswith("geumul:proj/")
     assert json.loads(out)["token"].endswith("@v1")
+
+
+def test_no_project_is_called_scene(home: Path) -> None:
+    # a folder named Scene would make geumul:scene/7k2p9qxm read as the older scene form
+    from geumul.home import register_project
+
+    scene = home / "Scene"
+    (scene / ".git").mkdir(parents=True)
+    entry = register_project(scene)
+    assert entry and entry["slug"] == "scene-2"
+    assert parse_token(token_of("a_7k2p9qxm", None, entry["slug"])) == Ref(
+        "scene-2", "a_7k2p9qxm", None, None
+    )
