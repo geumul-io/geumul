@@ -17,6 +17,7 @@
 //        send { type: "watch", project, scene } to get ScenePush and LogPush messages, and
 //        { type: "camera", project, scene, position, target, fov } as Julia's camera moves;
 //        { type: "watch-assets", project } to get AssetPush messages as the project's assets change
+//        (or projects: [slug, …], or all: true, for a page that spans projects, such as the Library)
 //
 // Files (the app's and a project's) are sent with Accept-Ranges, and a Range
 // request gets 206, so a <video> can seek.
@@ -353,10 +354,10 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
       } else if (msg.type === "unwatch") {
         unwatch?.();
         unwatch = undefined;
-      } else if (msg.type === "watch-assets" && typeof msg.project === "string") {
-        // One project's assets per page, as with scenes.
+      } else if (msg.type === "watch-assets" && watchedProjects(msg)) {
+        // One watch per page; a new one replaces it. It may span projects (the Library does).
         unwatchAssets?.();
-        unwatchAssets = assets.watch(msg.project, sendJson);
+        unwatchAssets = assets.watch(watchedProjects(msg)!, sendJson);
       } else if (msg.type === "unwatch-assets") {
         unwatchAssets?.();
         unwatchAssets = undefined;
@@ -402,6 +403,14 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
 
 
 const isVec3 = (v: unknown): v is [number, number, number] => Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === "number" && Number.isFinite(n));
+
+/** What a watch-assets message asks for: "all", a list of project slugs, or undefined for neither. */
+function watchedProjects(m: { project?: unknown; projects?: unknown; all?: unknown }): string[] | "all" | undefined {
+  if (m.all === true) return "all";
+  if (typeof m.project === "string") return [m.project];
+  if (Array.isArray(m.projects) && m.projects.length <= 1000 && m.projects.every((p) => typeof p === "string")) return m.projects as string[];
+  return undefined;
+}
 
 function parseCamera(m: { position?: unknown; target?: unknown; fov?: unknown }): StudioCamera | undefined {
   if (!isVec3(m.position) || !isVec3(m.target) || typeof m.fov !== "number" || !(m.fov > 1 && m.fov < 179)) return undefined;

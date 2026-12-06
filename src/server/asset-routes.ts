@@ -11,6 +11,8 @@
 //   POST /api/projects/:slug/assets/<op>              add, restore, tag, untag, mv, rm, gc: JSON, from the CLI or the app
 //   WS   { type: "watch-assets", project } → { type: "assets", project, ids } whenever the log changes
 //                                           (ids: the assets that changed, or null when it was read afresh)
+//        { type: "watch-assets", projects: [slug, …] }   the same, for several projects on one page
+//        { type: "watch-assets", all: true }              every project, those whose log appears later included
 //
 // Each project's log is folded when the server starts (or when first asked
 // for), then read again from where it stopped once a second, so an append
@@ -36,6 +38,8 @@ import { BadRequest, isJson, json, readBody, send, sendFile, TYPES } from "./htt
 /** Asset writes carry file lists: bigger than a scene edit. */
 const MAX_BODY = 8 * 1024 * 1024;
 const POLL_MS = Number(process.env.GEUMUL_ASSETS_POLL_MS ?? 1000);
+/** With a page watching every project, look for new logs every this many polls. */
+const DISCOVER_EVERY = 5;
 const THUMB_PX = 256;
 /** The pause between two files the stats warm-up reads: it yields to requests. */
 const WARM_STEP_MS = 10;
@@ -60,6 +64,8 @@ export interface AssetRoutesOptions {
 export function assetRoutes(opts: AssetRoutesOptions) {
   const stores = new Map<string, AssetStore>();
   const watchers = new Map<string, Set<(m: AssetPush) => void>>();
+  /** Pages watching every project. */
+  const everyone = new Set<(m: AssetPush) => void>();
   const thumbs = new Map<string, Promise<boolean>>();
 
   function projectPath(slug: string): string | undefined {
@@ -79,7 +85,9 @@ export function assetRoutes(opts: AssetRoutesOptions) {
   }
 
   const push = (slug: string, ids: string[] | null) => {
-    for (const fn of watchers.get(slug) ?? []) fn({ type: "assets", project: slug, ids });
+    const m: AssetPush = { type: "assets", project: slug, ids };
+    for (const fn of watchers.get(slug) ?? []) fn(m);
+    for (const fn of everyone) fn(m);
   };
 
   // Stats warm-up: after a fold, and for each new version, every model's stats
@@ -112,7 +120,16 @@ export function assetRoutes(opts: AssetRoutesOptions) {
   for (const p of readRegistry()) if (existsSync(logPath(p.path))) storeFor(p.slug);
 
   // Then read on from where each stopped: a stat, and nothing more, when nothing changed.
+  // While a page watches every project, a project whose log first appears
+  // (a first `geumul add` made without the server, a git pull) is picked up
+  // too, every few seconds, and pushed as read afresh.
+  let ticks = 0;
   const poll = setInterval(() => {
+    if (everyone.size && ++ticks % DISCOVER_EVERY === 0) {
+      for (const p of readRegistry()) {
+        if (!stores.has(p.slug) && existsSync(logPath(p.path)) && storeFor(p.slug)) push(p.slug, null);
+      }
+    }
     for (const [slug, store] of stores) {
       try {
         if (store.log.refresh()) {
@@ -293,13 +310,21 @@ export function assetRoutes(opts: AssetRoutesOptions) {
 
   return {
     handle,
-    /** Pushes `{ type: "assets" }` to `fn` whenever the project's log changes. */
-    watch(slug: string, fn: (m: AssetPush) => void): () => void {
-      storeFor(slug);
-      let set = watchers.get(slug);
-      if (!set) watchers.set(slug, (set = new Set()));
-      set.add(fn);
-      return () => set.delete(fn);
+    /** Pushes `{ type: "assets" }` to `fn` whenever a log changes: these projects', or every project's. */
+    watch(slugs: string[] | "all", fn: (m: AssetPush) => void): () => void {
+      if (slugs === "all") {
+        for (const p of readRegistry()) if (existsSync(logPath(p.path))) storeFor(p.slug);
+        everyone.add(fn);
+        return () => everyone.delete(fn);
+      }
+      const sets = [...new Set(slugs)].map((slug) => {
+        storeFor(slug);
+        let set = watchers.get(slug);
+        if (!set) watchers.set(slug, (set = new Set()));
+        set.add(fn);
+        return set;
+      });
+      return () => sets.forEach((set) => set.delete(fn));
     },
     close() {
       clearInterval(poll);

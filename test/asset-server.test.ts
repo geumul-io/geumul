@@ -57,7 +57,7 @@ const api = (p: string, init?: RequestInit) => fetch(new URL(p, server!.url), in
 type Listed = { assets: (Row & { url: string; thumb: string | null })[] };
 type Versions = { versions: (VersionRow & { url: string | null })[] };
 
-async function watchAssets(slug: string) {
+async function watchAssets(what: string | { projects: string[] } | { all: true }) {
   const ws = new WebSocket(`ws://${HOST}:${server!.port}/api/live`, { origin: server!.url.replace(/\/$/, "") });
   sockets.push(ws);
   const pushes: AssetPush[] = [];
@@ -66,7 +66,7 @@ async function watchAssets(slug: string) {
     if (m.type === "assets") pushes.push(m);
   });
   await new Promise((r) => ws.once("open", r));
-  ws.send(JSON.stringify({ type: "watch-assets", project: slug }));
+  ws.send(JSON.stringify({ type: "watch-assets", ...(typeof what === "string" ? { project: what } : what) }));
   await new Promise((r) => setTimeout(r, 50));
   const next = async (ms = 4000) => {
     const until = Date.now() + ms;
@@ -128,6 +128,71 @@ describe("writes through the server", () => {
     expect(JSON.parse(readFileSync(logPath(root), "utf8").split("\n")[0]).by).toBe("julia");
     expect((await api(`/api/projects/${slug}/assets/explode`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status).toBe(404);
     expect((await api(`/api/projects/${slug}/assets/add`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status).toBe(400);
+  });
+});
+
+describe("watching several projects", () => {
+  const addVia = async (root: string, file: string) => {
+    writeFileSync(path.join(root, "models", file), file);
+    const io = capture();
+    expect(await main(["add", `models/${file}`, "--port", String(server!.port)], { io, cwd: root })).toBe(0);
+    return io.stdout[0].split(/\s+/)[0];
+  };
+
+  it("one page watches a list of projects, and hears nothing from the others", async () => {
+    const a = project();
+    const b = project();
+    const c = project();
+    await serve();
+    const { pushes, next } = await watchAssets({ projects: [a.slug, b.slug] });
+    const pushedida = next();
+    const ida = await addVia(a.root, "a.glb");
+    expect(await pushedida).toEqual({ type: "assets", project: a.slug, ids: [ida] });
+    await addVia(c.root, "c.glb");
+    const pushedidb = next();
+    const idb = await addVia(b.root, "b.glb");
+    expect(await pushedidb).toEqual({ type: "assets", project: b.slug, ids: [idb] });
+    expect(pushes.map((p) => p.project)).toEqual([a.slug, b.slug]);
+  });
+
+  it("all: true hears every project, one whose log appears after the watch began included", async () => {
+    const a = project();
+    await serve();
+    const { pushes, next } = await watchAssets({ all: true });
+    const pushedida = next();
+    const ida = await addVia(a.root, "a.glb");
+    expect(await pushedida).toEqual({ type: "assets", project: a.slug, ids: [ida] });
+
+    // A project the server has never seen a log for gets its first asset without the server.
+    const late = project();
+    writeFileSync(path.join(late.root, "models", "late.glb"), "late");
+    const pushedLate = next(8000);
+    process.env.GEUMUL_WRITER = "local";
+    expect(await main(["add", "models/late.glb"], { io: capture(), cwd: late.root })).toBe(0);
+    delete process.env.GEUMUL_WRITER;
+    expect(await pushedLate).toEqual({ type: "assets", project: late.slug, ids: null });
+    expect(pushes.map((p) => p.project)).toEqual([a.slug, late.slug]);
+  }, 15_000);
+
+  it("a malformed watch is ignored, and a new watch replaces the old one", async () => {
+    const a = project();
+    const b = project();
+    await serve();
+    const { pushes, next } = await watchAssets({ projects: [a.slug] });
+    // Not a list of strings: ignored, so the watch on a stays.
+    sockets.at(-1)!.send(JSON.stringify({ type: "watch-assets", projects: [1, 2] }));
+    await new Promise((r) => setTimeout(r, 50));
+    const pushedida = next();
+    const ida = await addVia(a.root, "a.glb");
+    expect(await pushedida).toEqual({ type: "assets", project: a.slug, ids: [ida] });
+    // A real one replaces it: b now, and a no longer.
+    sockets.at(-1)!.send(JSON.stringify({ type: "watch-assets", project: b.slug }));
+    await new Promise((r) => setTimeout(r, 50));
+    await addVia(a.root, "a2.glb");
+    const pushedidb = next();
+    const idb = await addVia(b.root, "b.glb");
+    expect(await pushedidb).toEqual({ type: "assets", project: b.slug, ids: [idb] });
+    expect(pushes.map((p) => p.project)).toEqual([a.slug, b.slug]);
   });
 });
 
