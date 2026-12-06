@@ -19,7 +19,7 @@
 import type { ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import {
-  ArrowLeft, AtSign, MessageSquare, Box, Camera, Check, ChevronDown, Circle, Crosshair, Eye, Hash, ListTodo, Loader2, Paperclip, Plus, Send, Sparkles, SquareKanban, Wrench,
+  ArrowLeft, AtSign, MessageSquare, Box, Camera, Check, ChevronDown, Circle, Crosshair, Eye, Hash, ListTodo, Paperclip, Plus, Send, Sparkles, SquareKanban, Wrench,
 } from "lucide-react";
 import { Wordmark } from "@/components/brand";
 import { WorkingDot } from "@/components/composer-hints";
@@ -104,13 +104,19 @@ function Msg({ who, agent, when, where, children, extra }: { who: string; agent?
   );
 }
 
-/** An agent's step, the way Mycelium shows a tool call: one quiet line. */
-function Step({ done, children }: { done?: boolean; children: ReactNode }) {
+/**
+ * A change an agent made through geumul, from geumul's own log (signed, live,
+ * undoable): not a Mycelium message. Mycelium says only that an agent is
+ * working; what it changed shows when the change lands in geumul.
+ */
+function Change({ who, when, children }: { who: string; when: string; children: ReactNode }) {
   return (
-    <div className="flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
-      {done ? <Check className="size-3 text-green" /> : <Loader2 className="size-3 animate-spin text-yellow" />}
-      {children}
-    </div>
+    <li className="flex items-center gap-2 rounded-md border border-dashed border-border px-2 py-1 text-micro text-muted-foreground">
+      <Box className="size-3 flex-none text-accent" />
+      <span className="min-w-0 flex-1 truncate"><span className="text-text">@{who}</span> {children} <span className="text-faint">· in geumul</span></span>
+      <span className="flex-none text-faint">{when}</span>
+      <span className="flex-none text-accent">Undo</span>
+    </li>
   );
 }
 
@@ -203,7 +209,7 @@ function WorkingNow({ following }: { following?: boolean }) {
       <Avatar who="design" small />
       <span className="min-w-0 flex-1 truncate text-micro">
         <WorkingDot />
-        <span className="text-text">@design</span> <span className="text-muted-foreground">is thinning the chair&apos;s back · 3 min</span>
+        <span className="text-text">@design</span> <span className="text-muted-foreground">is working · 3 min</span>
       </span>
       <Button size="xs" variant={following ? "default" : "outline"}>
         <Eye />
@@ -315,11 +321,7 @@ function ModelStream() {
         <Msg who="design" agent when="6:44 PM">
           On it: the back a third thinner, the seat as it is.
         </Msg>
-        <li className="flex flex-col gap-1 pl-9">
-          <Step done>opened chair v3 in Blender</Step>
-          <Step done>thinned the back rail, 0.7×</Step>
-          <Step>smoothing the edges…</Step>
-        </li>
+        <Change who="design" when="6:47 PM">moved the chair 4 cm back</Change>
       </TaskCard>
       <Msg who="lead" agent when="6:50 PM" where={<Where>furniture-kit</Where>}>
         Once the chair&apos;s in, I&apos;ll render the showroom&apos;s hero shot.
@@ -389,12 +391,9 @@ function FollowScreen() {
               <Mention>@design</Mention> Julia&apos;s note: the back reads heavy from the front. Thinner back, same seat.
             </Msg>
             <Msg who="design" agent when="6:44 PM">On it: the back a third thinner, the seat as it is.</Msg>
-            <li className="flex flex-col gap-1 pl-9">
-              <Step done>opened chair v3 in Blender</Step>
-              <Step done>thinned the back rail, 0.7×</Step>
-              <Step done>smoothed the edges</Step>
-              <Step>saving chair v4…</Step>
-            </li>
+            <Change who="design" when="6:47 PM">moved the chair 4 cm back</Change>
+            <Change who="design" when="6:52 PM">added chair v4</Change>
+            <Change who="design" when="6:52 PM">the showroom now uses chair v4</Change>
           </ol>
           <Composer />
         </>
@@ -403,31 +402,33 @@ function FollowScreen() {
       <Viewport>
         <div className="absolute inset-x-0 top-0 flex items-center gap-2 border-b border-accent/40 bg-accent-soft/90 px-3 py-1.5 text-micro backdrop-blur">
           <Eye className="size-3.5 text-accent" />
-          <span className="text-text">Following <span className="font-medium">@design</span>: the camera goes where they work, and each change shows as it lands.</span>
+          <span className="text-text">Following <span className="font-medium">@design</span>: each change they make in geumul shows as it lands, and the camera goes to it.</span>
           <span className="ml-auto text-accent">Stop following</span>
         </div>
         {/* what they just changed, marked on the model */}
         <div className="absolute rounded-md border-2 border-dashed border-yellow/80" style={{ left: 448, top: 232, width: 104, height: 46 }} />
         <div className="absolute flex items-center gap-1 rounded bg-bg/95 px-1.5 py-0.5 text-micro shadow-lg" style={{ left: 560, top: 244 }}>
-          <Wrench className="size-3 text-yellow" />back rail · thinned just now
+          <Wrench className="size-3 text-yellow" />chair v3 → v4 · @design · just now
         </div>
         <div className="absolute bottom-4 left-4 w-72 rounded-xl border border-border2 bg-bg/95 p-3 shadow-2xl">
           <div className="mb-2 flex items-center gap-2 text-micro">
             <Avatar who="design" small />
-            <span className="text-text">@design&apos;s changes to the chair</span>
+            <span className="text-text">What @design changed, from geumul&apos;s log</span>
           </div>
           <ul className="flex flex-col gap-1 text-micro">
             {[
-              ["thinned the back rail", true],
-              ["smoothed the edges", true],
-              ["saving v4", false],
-            ].map(([t, done]) => (
-              <li key={t as string} className="flex items-center gap-1.5">
-                {done ? <Check className="size-3 text-green" /> : <Loader2 className="size-3 animate-spin text-yellow" />}
-                <span className={done ? "text-muted-foreground" : "text-text"}>{t}</span>
+              ["6:47", "moved the chair 4 cm back"],
+              ["6:52", "added chair v4"],
+              ["6:52", "showroom: chair → v4"],
+            ].map(([t, what]) => (
+              <li key={what} className="flex items-center gap-1.5">
+                <Check className="size-3 text-green" />
+                <span className="text-text">{what}</span>
+                <span className="ml-auto text-faint">{t}</span>
               </li>
             ))}
           </ul>
+          <p className="mt-2 text-micro text-faint">Between changes, all we know is that @design is working.</p>
           <div className="mt-2.5 flex gap-1.5">
             <Button size="xs" variant="outline">Before / after</Button>
             <Button size="xs" variant="ghost">Undo theirs</Button>
@@ -498,7 +499,7 @@ function NewScreen() {
           <div className="grid grid-cols-5 gap-3">
             <div className="flex flex-col overflow-hidden rounded-xl border border-dashed border-accent/60 bg-accent-soft/40">
               <div className="grid aspect-square place-items-center">
-                <span className="flex flex-col items-center gap-1.5 text-micro text-muted-foreground"><Loader2 className="size-5 animate-spin text-accent" />first look soon</span>
+                <span className="flex flex-col items-center gap-1.5 px-3 text-center text-micro text-muted-foreground"><Box className="size-5 text-accent" />no model yet: it appears with the first version</span>
               </div>
               <div className="border-t border-border px-2.5 py-2">
                 <div className="truncate text-label">brass desk lamp</div>
