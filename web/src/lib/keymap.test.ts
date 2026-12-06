@@ -54,10 +54,11 @@ describe("keymap", () => {
     expect(findConflicts(held)).toHaveLength(1);
   });
 
-  it("holds the approved set: WASD and Q/E fly, T R Y are the studio's tools", () => {
+  it("holds the approved set: WASD fly, Q/E turn, PageUp/PageDown rise, T R Y are the studio's tools", () => {
     expect(heldBinding("w", ["global", "viewer"])?.id).toBe("camera.move");
     expect(heldBinding("d", ["global", "studio"])?.id).toBe("camera.move");
-    expect(heldBinding("e", ["global", "viewer"])?.id).toBe("camera.rise");
+    expect(heldBinding("e", ["global", "viewer"])?.id).toBe("camera.turn");
+    expect(heldBinding("PageUp", ["global", "studio"])?.id).toBe("camera.rise");
     expect(heldBinding("Shift", ["global", "viewer"])?.id).toBe("camera.faster");
     expect(matchBinding("f", ["global", "viewer"])?.id).toBe("camera.frame");
     expect(matchBinding("Home", ["global", "studio"])?.id).toBe("camera.frameAll");

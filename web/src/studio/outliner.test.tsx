@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import { checkScene } from "@/scene/validate.ts";
-import { groupTree, membersOf } from "@/studio/groups";
+import { groupTree, membersOf, soloHidden, toggleHidden } from "@/studio/groups";
 import { OutlinerList, PropertiesFor } from "@/studio/panels";
 import type { SelectKey } from "@/studio/scene-view";
 
@@ -41,6 +41,61 @@ describe("groups", () => {
 
   it("has no tree when no object has a group", () => {
     expect(groupTree(checkScene({ geumul: 1, objects: { a: box } }).scene!)).toBeNull();
+  });
+});
+
+/** What the eyes last set the hidden objects to. */
+const seen = { hidden: new Set<string>() as ReadonlySet<string> };
+
+/** An outliner with eyes. */
+function Eyes() {
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+  const onHidden = (next: ReadonlySet<string>) => {
+    seen.hidden = next;
+    setHidden(next);
+  };
+  return <OutlinerList data={data} onSelect={() => {}} hidden={hidden} onHidden={onHidden} />;
+}
+
+describe("hiding, for looking only", () => {
+  it("hides what a group holds, and shows it again once all of it is hidden", () => {
+    const one = toggleHidden(data, new Set(), "group:Floor 1");
+    expect([...one]).toEqual(["desk-1", "chair-1", "fridge"]);
+    // part hidden: the eye hides the rest, rather than showing the part
+    expect([...toggleHidden(data, new Set(["fridge"]), "group:Floor 1")].sort()).toEqual(["chair-1", "desk-1", "fridge"]);
+    expect([...toggleHidden(data, one, "group:Floor 1")]).toEqual([]);
+    expect([...toggleHidden(data, new Set(), "objects.slab")]).toEqual(["slab"]);
+    // a light or the camera holds no objects: nothing changes
+    expect([...toggleHidden(data, new Set(), "camera")]).toEqual([]);
+  });
+
+  it("shows only one group with Alt, and everything again with Alt a second time", () => {
+    const only = soloHidden(data, new Set(), "group:Floor 1/Kitchen");
+    expect([...only].sort()).toEqual(["chair-1", "desk-1", "desk-2", "slab"]);
+    expect([...soloHidden(data, only, "group:Floor 1/Kitchen")]).toEqual([]);
+  });
+
+  it("puts an eye on every object and group, and a Show all once something's hidden", async () => {
+    render(<Eyes />);
+    const nav = screen.getByRole("navigation", { name: "Scene contents" });
+    await userEvent.click(within(nav).getByRole("button", { name: /^Hide Floor 1;/ }));
+    expect([...seen.hidden]).toEqual(["desk-1", "chair-1", "fridge"]);
+    expect(within(nav).getByRole("button", { name: /^Show Floor 1;/ })).toHaveAttribute("aria-pressed", "true");
+    // Alt-click: only the slab
+    const user = userEvent.setup();
+    await user.keyboard("{Alt>}");
+    await user.click(within(nav).getByRole("button", { name: /^Hide slab;/ }));
+    await user.keyboard("{/Alt}");
+    expect([...seen.hidden].sort()).toEqual(["chair-1", "desk-1", "desk-2", "fridge"]);
+    await userEvent.click(within(nav).getByRole("button", { name: "4 hidden · Show all" }));
+    expect([...seen.hidden]).toEqual([]);
+    expect(within(nav).queryByRole("button", { name: /Show all/ })).toBeNull();
+  });
+
+  it("can't show, from the eye, an object the file hides", () => {
+    const { scene: off } = checkScene({ geumul: 1, objects: { ghost: { ...box, visible: false } } });
+    render(<OutlinerList data={off!} onSelect={() => {}} hidden={new Set()} onHidden={() => {}} />);
+    expect(screen.getByRole("button", { name: /ghost is hidden in the file/ })).toBeDisabled();
   });
 });
 

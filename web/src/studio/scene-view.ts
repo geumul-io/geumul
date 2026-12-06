@@ -21,6 +21,8 @@ const DEG = Math.PI / 180;
 
 interface Node {
   object: THREE.Object3D;
+  /** The file's `visible`, for an object: what it is when the studio hides nothing. */
+  saved?: boolean;
   /** What the geometry was made from; rebuilt only when this changes. */
   shape?: string;
 }
@@ -31,6 +33,8 @@ export class SceneView {
   private renderer: THREE.WebGLRenderer;
   private onChange: () => void;
   private nodes = new Map<SelectKey, Node>();
+  /** Objects hidden from the studio's view by the outliner's eyes; the file doesn't know. */
+  private lookHidden: ReadonlySet<string> = new Set();
   private materials = new Map<string, THREE.MeshPhysicalMaterial>();
   private defaultMaterial = makeMaterial("default");
   private gltf = new GLTFLoader();
@@ -101,6 +105,21 @@ export class SceneView {
     this.renderer.toneMapping = data.look.toneMapping === "pbr-neutral" ? THREE.NeutralToneMapping : THREE.NoToneMapping;
     this.renderer.toneMappingExposure = 2 ** data.look.exposure;
     this.onChange();
+  }
+
+  /** Hide these objects from the view, by name, and show every other one the file shows. */
+  setLookHidden(names: ReadonlySet<string>) {
+    this.lookHidden = names;
+    let changed = false;
+    for (const [key, node] of this.nodes) {
+      if (!key.startsWith("objects.")) continue;
+      const visible = (node.saved ?? true) && !names.has(key.slice("objects.".length));
+      if (node.object.visible !== visible) {
+        node.object.visible = visible;
+        changed = true;
+      }
+    }
+    if (changed) this.onChange();
   }
 
   /** The object a key names, for the selection outline. */
@@ -220,7 +239,8 @@ export class SceneView {
     group.position.set(...def.at);
     group.rotation.set(def.rotate[0] * DEG, def.rotate[1] * DEG, def.rotate[2] * DEG, "XYZ");
     group.scale.set(...def.scale);
-    group.visible = def.visible;
+    node.saved = def.visible;
+    group.visible = def.visible && !this.lookHidden.has(name);
 
     const override = def.material ? this.materials.get(def.material) : undefined;
     if (def.build) {

@@ -25,6 +25,8 @@ import { CameraRig, OPPOSITE_ANGLES, VIEW_ANGLES } from "@/viewer/camera-rig";
 import { backdropProps, useBackdrop } from "@/viewer/backdrop";
 import { setXray } from "@/viewer/xray";
 
+const NO_HIDDEN: ReadonlySet<string> = new Set();
+
 /** A press that moves less than this many pixels is a click, not an orbit. */
 const CLICK_SLOP = 4;
 
@@ -33,6 +35,8 @@ export interface ViewportProps {
   files?: FileUrls;
   selected?: SelectKey;
   onSelect?: (key: SelectKey | undefined) => void;
+  /** Objects the outliner's eyes hide from this view, by name. */
+  lookHidden?: ReadonlySet<string>;
   /** Bumped to frame the scene again from its own camera ("look through"). */
   frameRequest?: number;
   /** Julia's camera, each time she stops moving it (and once it's first framed): `geumul render --camera studio` uses it. */
@@ -59,7 +63,7 @@ interface Stage {
   applyColors: () => void;
 }
 
-export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 0, onCamera }: ViewportProps) {
+export function Viewport({ data, files = {}, selected, onSelect, lookHidden, frameRequest = 0, onCamera }: ViewportProps) {
   const host = useRef<HTMLDivElement>(null);
   const triad = useRef<AxisTriadHandle>(null);
   const stage = useRef<Stage | null>(null);
@@ -315,7 +319,12 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frameRequest]);
 
-  // The selection's outline follows the object, including once a GLB arrives.
+  // The outliner's eyes: what's hidden goes from the view (and from picking and framing), not from the file.
+  useEffect(() => {
+    stage.current?.view.setLookHidden(lookHidden ?? NO_HIDDEN);
+  }, [lookHidden]);
+
+  // The selection's outline follows the object, including once a GLB arrives; a hidden one has none.
   useEffect(() => {
     const s = stage.current;
     if (!s) return;
@@ -323,7 +332,7 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
     s.outlined = keys.map((k) => s.view.objectFor(k)).filter((o): o is THREE.Object3D => !!o && o.visible);
     s.outline.visible = s.outlined.length > 0;
     s.request();
-  }, [selected, data, drawn]);
+  }, [selected, data, drawn, lookHidden]);
 
   if (failed) {
     return (
@@ -405,6 +414,7 @@ function useStudioCameraKeys(
   };
   useKeyAction("camera.move", () => {}, { enabled });
   useKeyAction("camera.rise", () => {}, { enabled });
+  useKeyAction("camera.turn", () => {}, { enabled });
   useKeyAction("camera.faster", () => {}, { enabled });
   useKeyAction("camera.walk", () => stage.current && stage.current.rig.toggleWalk(stage.current.canvas), { enabled });
   useKeyAction("camera.frame", () => {
