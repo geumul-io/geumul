@@ -6,3 +6,7 @@ import path from "node:path";
 
 process.env.GEUMUL_HOME = mkdtempSync(path.join(tmpdir(), "geumul-home-"));
 process.env.GEUMUL_MYCELIUM_THEME = path.join(process.env.GEUMUL_HOME, "no-theme.json");
+
+// Writes go to the geumul server unless told otherwise; tests that want the
+// server start one and clear this, so nothing here starts a background server.
+process.env.GEUMUL_WRITER = "local";

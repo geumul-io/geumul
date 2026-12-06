@@ -208,13 +208,13 @@ describe.skipIf(!(built && browser))("geumul render", () => {
       expect(privatePort).not.toBe(port);
       expect(err[0]).toMatch(/^\[geumul\] render · \d+ms · cold · /);
       expect(err[1]).toBe(
-        `[geumul] note: the geumul server on port ${port} runs other code (another worktree or an older build); started a private server for renders on port ${privatePort}`,
+        `[geumul] note: the geumul server on port ${port} runs other code (another worktree or an older build); started a private server on port ${privatePort}`,
       );
       // The next render finds the private server warm.
       err.length = 0;
       expect(await main(["render", "shelf", "--size", "64x48", "--port", String(port)], { io, cwd: root })).toBe(0);
       expect(err[0]).toMatch(/ · warm · /);
-      expect(err[1]).toMatch(new RegExp(`rendered with a private server on port ${privatePort}$`));
+      expect(err[1]).toMatch(new RegExp(`used a private server on port ${privatePort}$`));
       expect(stopAsked).toBe(false);
     } finally {
       theirs.close();
