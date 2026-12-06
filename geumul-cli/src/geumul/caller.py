@@ -48,10 +48,12 @@ def project(flag: str | None, cwd: Path | None = None) -> Answer:
             raise UsageError(f"--project {flag} isn't a folder")
         root = project_root(given)
         if root is None:
-            raise UsageError(f"--project {flag} isn't in a git repository")
+            raise UsageError(
+                f"--project {flag} isn't in a project (no git repository or .geumul folder)"
+            )
         return Answer(root, "flag --project")
     root = project_root(cwd or Path.cwd())
-    return Answer(root, "the git repository here" if root else "none: not in a git repository")
+    return Answer(root, "the project here" if root else "none: not in a project")
 
 
 def project_folder(flag: str | None, cwd: Path | None = None) -> Path:

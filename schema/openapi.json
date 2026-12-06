@@ -47,7 +47,6 @@
       "post": {
         "operationId": "addProject",
         "description": "Adds a folder to the project list, as running a geumul command in it would. The folder's git top level is the project, else the nearest folder with a .geumul/ in it, else the folder itself (its .geumul/ is made). Adding one already on the list answers it again. From the app only.",
-        "x-geumul-status": "spec: the mock answers it; the server doesn't yet",
         "requestBody": {
           "required": true,
           "content": {
@@ -106,7 +105,6 @@
       "post": {
         "operationId": "pickProject",
         "description": "Shows this machine's own folder picker, and adds the folder chosen as POST /api/projects does. It answers when the picker closes, however long that takes. From the app only.",
-        "x-geumul-status": "spec: the mock answers it; the server doesn't yet",
         "responses": {
           "200": {
             "description": "The project, or null when the picker was cancelled.",
@@ -165,7 +163,6 @@
       "post": {
         "operationId": "exampleProject",
         "description": "Copies geumul's example project into ~/geumul-example (~/geumul-example-2 and on when that's taken by something else), and adds it. When the example is already on the list and its folder is there, answers that one. From the app only.",
-        "x-geumul-status": "spec: the mock answers it; the server doesn't yet",
         "responses": {
           "200": {
             "description": "The example project.",
