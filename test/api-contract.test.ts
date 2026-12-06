@@ -98,6 +98,7 @@ function routes(p: Params, writes: boolean): Route[] {
     { path: "/api/projects/{slug}/activity", method: "get", url: `/api/projects/${s}/activity?limit=3` },
     { path: "/api/mycelium/rooms", method: "get", url: "/api/mycelium/rooms" },
     { path: "/api/mycelium/threads", method: "get", url: `/api/mycelium/threads?ref=${token}` },
+    { path: "/api/mycelium/threads", method: "get", url: `/api/mycelium/threads?ref=${encodeURIComponent(`geumul:scene/${p.scene}`)}` },
     { path: "/api/mycelium/threads", method: "get", url: "/api/mycelium/threads", status: 400 },
   ];
   if (!writes) return reads;
@@ -313,6 +314,7 @@ describe(EXTERNAL ? `the server at ${EXTERNAL} against the spec` : "the server a
       expect(checked.filter((c) => c.includes("/api/mycelium/"))).toEqual([
         "GET /api/mycelium/rooms → 200",
         `GET /api/mycelium/threads?ref=geumul:${params.id.slice(2)} → 200`,
+        `GET /api/mycelium/threads?ref=geumul%3Ascene%2F${params.scene} → 200`,
         "GET /api/mycelium/threads → 400",
         "POST /api/mycelium/post → 200",
         "POST /api/mycelium/post → 200",
