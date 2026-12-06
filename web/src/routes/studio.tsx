@@ -44,7 +44,7 @@ import {
 } from "@/lib/panel-layout";
 import { useStoredState } from "@/lib/stored-state";
 import { cn } from "@/lib/utils";
-import { groupExists, isGroupKey } from "@/studio/groups";
+import { groupExists, isGroupKey, objectsOf, stillHidden, toggleHidden } from "@/studio/groups";
 import { NotFoundPage } from "@/routes/not-found";
 import { LogList, OutlinerList, PropertiesFor, SceneErrors } from "@/studio/panels";
 import type { SelectKey } from "@/studio/scene-view";
@@ -61,6 +61,8 @@ interface Docks {
   properties: boolean;
   log: boolean;
 }
+
+const NO_HIDDEN: ReadonlySet<string> = new Set();
 
 export function StudioPage() {
   const { project = "", scene = "" } = useParams();
@@ -99,6 +101,16 @@ function Studio({ project, scene }: { project: string; scene: string }) {
   useKeyAction("selection.clear", () => setSelected(undefined), { enabled: selected !== undefined && !shotOpen });
   // A selection whose thing is gone (renamed or removed in the file) clears.
   const shownSelection = selected && live.data && (selected === "camera" || exists(live.data, selected)) ? selected : undefined;
+  // What the outliner's eyes hide, in this scene: for looking only, never saved in the file.
+  const [hiddenIn, setHiddenIn] = useState<{ scene: string; names: ReadonlySet<string> }>({ scene, names: NO_HIDDEN });
+  const lookHidden = useMemo(
+    () => (hiddenIn.scene === scene && live.data ? stillHidden(live.data, hiddenIn.names) : NO_HIDDEN),
+    [hiddenIn, scene, live.data],
+  );
+  const setLookHidden = useCallback((names: ReadonlySet<string>) => setHiddenIn({ scene, names }), [scene]);
+  // H hides the selection from view; on a hidden one, it shows it again.
+  const hideable = !!(shownSelection && live.data && objectsOf(live.data, shownSelection).length);
+  useKeyAction("view.hide", () => live.data && shownSelection && setLookHidden(toggleHidden(live.data, lookHidden, shownSelection)), { enabled: hideable && !shotOpen });
   // what the rooms window's message is about: this scene, what's selected, and the camera where it last stopped
   const camera = useRef<{ position: number[]; target: number[]; fov: number }>(undefined);
   const screen = useCallback(
@@ -118,7 +130,7 @@ function Studio({ project, scene }: { project: string; scene: string }) {
 
   const outliner = (
     <Panel title="Outliner">
-      {live.data ? <OutlinerList data={live.data} selected={shownSelection} onSelect={setSelected} /> : <EmptyNote>Loading the scene…</EmptyNote>}
+      {live.data ? <OutlinerList data={live.data} selected={shownSelection} onSelect={setSelected} hidden={lookHidden} onHidden={setLookHidden} /> : <EmptyNote>Loading the scene…</EmptyNote>}
       {live.data && hasShots(scene) && <ShotsSection openShot={shotOpen} onOpen={openShot} />}
     </Panel>
   );
@@ -140,7 +152,7 @@ function Studio({ project, scene }: { project: string; scene: string }) {
       )}
     </Panel>
   );
-  const centre = <Centre log={docks.log} live={live} cameraRef={camera} selected={shownSelection} onSelect={setSelected} shot={shotOpen ? shot : undefined} animating={animating} onCloseAnimate={() => animate(false)} />;
+  const centre = <Centre log={docks.log} live={live} cameraRef={camera} selected={shownSelection} onSelect={setSelected} lookHidden={lookHidden} shot={shotOpen ? shot : undefined} animating={animating} onCloseAnimate={() => animate(false)} />;
 
   return (
     <>
@@ -269,6 +281,7 @@ function Centre({
   cameraRef,
   selected,
   onSelect,
+  lookHidden,
   shot,
   animating,
   onCloseAnimate,
@@ -279,6 +292,7 @@ function Centre({
   cameraRef: { current: { position: number[]; target: number[]; fov: number } | undefined };
   selected?: SelectKey;
   onSelect: (key: SelectKey | undefined) => void;
+  lookHidden: ReadonlySet<string>;
   /** An open shot: the preview takes the viewport, and its dock takes the log's place, with the log as a tab. */
   shot?: Shot;
   /** Animate on a scene without shots: the viewport over an empty dock. */
@@ -302,7 +316,7 @@ function Centre({
       <ResizablePanel id={PANEL_VIEWPORT} minSize={VIEWPORT_PANEL.min} className="flex min-h-0 flex-col">
         <div className="relative min-h-0 flex-1">
           <SceneErrors errors={live.push?.errors ?? []} kept={!!live.push?.data} />
-          <Viewport data={live.data} files={live.push?.files} selected={selected} onSelect={onSelect} onCamera={(c) => {
+          <Viewport data={live.data} files={live.push?.files} selected={selected} onSelect={onSelect} lookHidden={lookHidden} onCamera={(c) => {
             cameraRef.current = c;
             live.reportCamera(c);
           }} />

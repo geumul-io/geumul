@@ -2,7 +2,7 @@
 // scene), properties (the selected thing's values, editable), the log strip
 // (who changed what, in words) and the banner for a file that doesn't read.
 
-import { Box, Camera as CameraIcon, ChevronRight, Folder, Lightbulb, Package } from "lucide-react";
+import { Box, Camera as CameraIcon, ChevronRight, Eye, EyeOff, Folder, Lightbulb, Package } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { describeChange, whoName, type LogEntry } from "@/scene/changes.ts";
 import { getAt, type Path } from "@/scene/paths.ts";
@@ -11,11 +11,54 @@ import { isLengthUnit, LENGTH_UNITS } from "@/scene/units.ts";
 import { EmptyNote } from "@/components/empty-state";
 import { cn } from "@/lib/utils";
 import { ColorField, NumberField, ReadOnlyField, Section, SelectField, SliderField, ToggleField, Vec3Field, round, type FieldIo } from "@/studio/fields";
-import { groupsAround, groupTree, isGroupKey, membersOf, type GroupNode } from "@/studio/groups";
+import { groupsAround, groupTree, isGroupKey, membersOf, shownIn, soloHidden, toggleHidden, type GroupNode } from "@/studio/groups";
 import type { SelectKey } from "@/studio/scene-view";
 
-export function OutlinerList({ data, selected, onSelect }: { data: Scene; selected?: SelectKey; onSelect: (key: SelectKey) => void }) {
+const NO_HIDDEN: ReadonlySet<string> = new Set();
+
+export interface OutlinerProps {
+  data: Scene;
+  selected?: SelectKey;
+  onSelect: (key: SelectKey) => void;
+  /** Objects hidden from the studio's view (not from the file): the eyes. */
+  hidden?: ReadonlySet<string>;
+  /** Without it, no eyes. */
+  onHidden?: (next: ReadonlySet<string>) => void;
+}
+
+export function OutlinerList({ data, selected, onSelect, hidden = NO_HIDDEN, onHidden }: OutlinerProps) {
   const tree = useMemo(() => groupTree(data), [data]);
+  /**
+   * The eye on a row: click to hide or show what it holds, Alt-click to show
+   * only that. An object whose file says `visible: false` is hidden whatever the
+   * eye says; its eye says so, and changes nothing.
+   */
+  const eye = (key: SelectKey, name: string) => {
+    if (!onHidden) return null;
+    const saved = !key.startsWith("objects.") || data.objects[key.slice("objects.".length)]?.visible;
+    const shown = shownIn(data, hidden, key);
+    const label = !saved ? `${name} is hidden in the file (Visible is off)` : `${shown ? "Hide" : "Show"} ${name}; Alt-click to show only it`;
+    return (
+      <button
+        type="button"
+        aria-label={label}
+        title={label}
+        aria-pressed={!shown}
+        disabled={!saved}
+        onClick={(e) => {
+          e.stopPropagation();
+          onHidden(e.altKey ? soloHidden(data, hidden, key) : toggleHidden(data, hidden, key));
+        }}
+        className={cn(
+          "flex-shrink-0 rounded p-1 text-faint hover:text-text disabled:hover:text-faint",
+          // Shown rows keep their eye out of the way until the row is hovered.
+          shown && "opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100",
+        )}
+      >
+        {shown ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
+      </button>
+    );
+  };
   // A selected group's objects show as selected too.
   const inGroup = useMemo(() => new Set(selected && isGroupKey(selected) ? membersOf(data, selected).map((n) => `objects.${n}`) : []), [data, selected]);
   // Groups open to show the selection, unless closed by hand; others open by hand.
@@ -35,23 +78,24 @@ export function OutlinerList({ data, selected, onSelect }: { data: Scene; select
     setClosed((s) => set(s, !open));
   };
 
-  const item = (key: SelectKey, label: string, icon: ReactNode, hint?: string, hidden?: boolean, depth = 0) => (
-    <li key={key}>
+  const item = (key: SelectKey, label: string, icon: ReactNode, hint?: string, faint?: boolean, depth = 0, eyeFor?: string) => (
+    <li key={key} className="group/row flex items-center">
       <button
         type="button"
         aria-pressed={selected === key}
         onClick={() => onSelect(key)}
         style={depth ? { paddingLeft: `${0.5 + depth * 0.875}rem` } : undefined}
         className={cn(
-          "flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-label hover:bg-surface",
+          "flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1 text-left text-label hover:bg-surface",
           (selected === key || inGroup.has(key)) && "bg-accent-soft text-text",
-          hidden && "text-faint",
+          faint && "text-faint",
         )}
       >
         <span className="text-muted-foreground">{icon}</span>
         <span className="min-w-0 flex-1 truncate">{label}</span>
         {hint && <span className="truncate text-micro text-faint">{hint}</span>}
       </button>
+      {eyeFor !== undefined && eye(key, eyeFor)}
     </li>
   );
   const objectItem = (name: string, depth = 0) => {
@@ -61,8 +105,9 @@ export function OutlinerList({ data, selected, onSelect }: { data: Scene; select
       name,
       o.source ? <Package className="size-3.5" /> : <Box className="size-3.5" />,
       o.source ? o.source.split("/").pop() : o.build?.primitive,
-      !o.visible,
+      !o.visible || hidden.has(name),
       depth,
+      name,
     );
   };
   const groupItems = (node: GroupNode, depth: number): ReactNode[] =>
@@ -74,7 +119,7 @@ export function OutlinerList({ data, selected, onSelect }: { data: Scene; select
         <li key={g.key}>
           <div
             style={{ paddingLeft: `${depth * 0.875}rem` }}
-            className={cn("flex items-center rounded-md hover:bg-surface", selected === g.key && "bg-accent-soft text-text", g.hidden && "text-faint")}
+            className={cn("group/row flex items-center rounded-md hover:bg-surface", selected === g.key && "bg-accent-soft text-text", !shownIn(data, hidden, g.key) && "text-faint")}
           >
             <button
               type="button"
@@ -90,6 +135,7 @@ export function OutlinerList({ data, selected, onSelect }: { data: Scene; select
               <span className="min-w-0 flex-1 truncate">{g.name}</span>
               <span className="tabular text-micro text-faint">{g.count.toLocaleString()}</span>
             </button>
+            {eye(g.key, g.name)}
           </div>
           {open && <ul className="flex flex-col gap-px">{groupItems(g, depth + 1)}</ul>}
         </li>
@@ -100,7 +146,16 @@ export function OutlinerList({ data, selected, onSelect }: { data: Scene; select
   const lights = Object.entries(data.lights);
   return (
     <nav aria-label="Scene contents" className="flex flex-col gap-3">
-      <Group title="Objects">
+      <Group
+        title="Objects"
+        action={
+          onHidden && hidden.size > 0 ? (
+            <button type="button" onClick={() => onHidden(NO_HIDDEN)} className="rounded px-1 text-micro text-muted-foreground hover:text-text">
+              {hidden.size.toLocaleString()} hidden · Show all
+            </button>
+          ) : undefined
+        }
+      >
         {!objects.length ? <li className="px-2 text-micro text-faint">none</li> : tree ? groupItems(tree, 0) : objects.map((name) => objectItem(name))}
       </Group>
       <Group title="Lights">
@@ -111,10 +166,13 @@ export function OutlinerList({ data, selected, onSelect }: { data: Scene; select
   );
 }
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
+function Group({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
     <div>
-      <h3 className="mb-1 px-2 text-micro font-medium tracking-wide text-muted-foreground uppercase">{title}</h3>
+      <div className="mb-1 flex items-center justify-between gap-2 px-2">
+        <h3 className="text-micro font-medium tracking-wide text-muted-foreground uppercase">{title}</h3>
+        {action}
+      </div>
       <ul className="flex flex-col gap-px">{children}</ul>
     </div>
   );

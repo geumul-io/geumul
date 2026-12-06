@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { describe, expect, it } from "vitest";
-import { CameraRig, GLIDE, ORTHO_FOV, OPPOSITE_ANGLES, VIEW_ANGLES } from "@/viewer/camera-rig";
+import { CameraRig, GLIDE, ORTHO_FOV, OPPOSITE_ANGLES, TURN, VIEW_ANGLES } from "@/viewer/camera-rig";
 
 /** The smallest gap in depth a 24-bit depth buffer tells apart at distance `z`: the near plane sets it. */
 const depthStep = (camera: THREE.PerspectiveCamera, z: number) => (z * z * (1 / camera.near - 1 / camera.far)) / 2 ** 24;
@@ -48,16 +48,18 @@ describe("CameraRig", () => {
     expect(rig([0, 0, 1e5], 0.2).rig.speed()).toBeCloseTo(0.8);
   });
 
-  it("moves along the ground where it looks, carrying the orbit target, and eases in and out", () => {
+  it("moves where it looks, carrying the orbit target, and eases in and out", () => {
     const { camera, controls, held, run } = rig([0, 4, 4], 2, { "camera.move": ["w"] });
     run(0.05);
     const early = camera.position.z;
     expect(early).toBeLessThan(4);
     expect(4 - early).toBeLessThan(0.05 * 0.5 * Math.hypot(4, 4)); // still accelerating
     run(1);
-    expect(camera.position.y).toBeCloseTo(4); // W stays level, though the camera looks down
+    // Looking down at 45°, W goes down as much as along: look up and W climbs.
+    expect(4 - camera.position.y).toBeCloseTo(4 - camera.position.z);
     expect(camera.position.x).toBeCloseTo(0);
     expect(controls.target.z).toBeCloseTo(camera.position.z - 4);
+    expect(controls.target.y).toBeCloseTo(camera.position.y - 4);
     held["camera.move"] = [];
     const stop = camera.position.z;
     run(1);
@@ -67,25 +69,47 @@ describe("CameraRig", () => {
     expect(camera.position.z).toBe(rest);
   });
 
-  it("strafes right with D, rises with E, and goes 4× with Shift", () => {
+  it("strafes right with D, rises with PageUp, and goes 4× with Shift", () => {
     const a = rig([0, 0, 10], 5, { "camera.move": ["d"] });
     a.run(2);
     expect(a.camera.position.x).toBeGreaterThan(0);
     expect(a.camera.position.z).toBeCloseTo(10);
-    const b = rig([0, 0, 10], 5, { "camera.rise": ["e"] });
+    const b = rig([0, 0, 10], 5, { "camera.rise": ["PageUp"] });
     b.run(1);
-    const fast = rig([0, 0, 10], 5, { "camera.rise": ["e"], "camera.faster": ["Shift"] });
+    const fast = rig([0, 0, 10], 5, { "camera.rise": ["PageUp"], "camera.faster": ["Shift"] });
     fast.run(1);
     expect(b.camera.position.y).toBeGreaterThan(0);
     expect(fast.camera.position.y / b.camera.position.y).toBeGreaterThan(3.5);
   });
 
-  it("looking straight down, W goes towards the top of the screen", () => {
-    const { camera, run } = rig([0, 10, 0.0001], 5, { "camera.move": ["w"] });
-    camera.up.set(0, 1, 0);
+  it("looking straight down, D still goes to the right of the screen, level", () => {
+    const { camera, run } = rig([0, 10, 0.0001], 5, { "camera.move": ["d"] });
     run(1);
-    expect(Math.hypot(camera.position.x, camera.position.z)).toBeGreaterThan(1);
+    expect(camera.position.x).toBeGreaterThan(1);
     expect(camera.position.y).toBeCloseTo(10);
+  });
+
+  it("turns left with Q and right with E, standing where it is, and comes to rest", () => {
+    const { camera, controls, held, run, rig: r } = rig([0, 1, 5], 5, { "camera.turn": ["q"] });
+    const look = () => controls.target.clone().sub(camera.position);
+    const heading = () => Math.atan2(-look().x, -look().z); // + is to the left of looking down -Z
+    const start = heading();
+    run(1);
+    held["camera.turn"] = [];
+    run(1);
+    expect(r.busy).toBe(false);
+    // About a quarter turn a second, to the left, and the camera hasn't moved.
+    expect(heading() - start).toBeGreaterThan(TURN * 0.7);
+    expect(heading() - start).toBeLessThan(TURN * 1.3);
+    expect(camera.position.toArray()).toEqual([0, 1, 5]);
+    // It still looks down at the same slope, and the target is as far away.
+    expect(look().y).toBeCloseTo(-1);
+    expect(look().length()).toBeCloseTo(Math.hypot(1, 5));
+    held["camera.turn"] = ["e"];
+    run(1);
+    held["camera.turn"] = [];
+    run(1);
+    expect(heading()).toBeCloseTo(start, 1);
   });
 
   it("glides to a view about the same point at the same distance, the short way round", () => {

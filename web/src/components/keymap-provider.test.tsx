@@ -132,7 +132,7 @@ describe("<KeymapProvider />", () => {
     await user.keyboard("?");
     const sheet = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
     expect(sheet).toHaveTextContent("Frame the selection, or the model");
-    expect(sheet).toHaveTextContent("Move: forward, left, back, right");
+    expect(sheet).toHaveTextContent("Move where you look: forward, left, back, right");
     expect(sheet).not.toHaveTextContent("Move tool");
     expect(sheet).not.toHaveTextContent("Next asset");
     // a viewer key nothing here answers

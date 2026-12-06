@@ -171,7 +171,7 @@ describe("the studio", () => {
   it("shows the scene in the crumb and what's in it, with no mode bar", async () => {
     const { server } = studio();
     const outliner = within(await screen.findByRole("navigation", { name: "Scene contents" }));
-    expect(outliner.getByRole("button", { name: /cube/ })).toBeInTheDocument();
+    expect(outliner.getByRole("button", { name: /^cube/ })).toBeInTheDocument();
     expect(outliner.getByRole("button", { name: /key/ })).toBeInTheDocument();
     expect(server.sent).toContainEqual({ type: "watch", project: "shelf", scene: "logo" });
     expect(banner().getByText("logo")).toBeInTheDocument();
@@ -183,7 +183,7 @@ describe("the studio", () => {
 
   it("edits the selected object's values, keeping the file's units", async () => {
     const { server } = studio();
-    await userEvent.click(await screen.findByRole("button", { name: /cube/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /^cube/ }));
     const y = screen.getByRole("spinbutton", { name: "objects.cube.at.1" });
     // In the file's units (cm), whatever the value was written in.
     expect(y).toHaveValue(10);
@@ -222,11 +222,11 @@ describe("the studio", () => {
 
   it("keeps the last good scene, and says what's wrong, when the file breaks", async () => {
     const { server } = studio();
-    await screen.findByRole("button", { name: /cube/ });
+    await screen.findByRole("button", { name: /^cube/ });
     server.push({ ...scenes["shelf/logo"], version: 2, errors: ["scenes/logo.scene.json: line 8, column 66: expected a value"] });
     expect(await screen.findByRole("alert")).toHaveTextContent("showing the last version that read");
     expect(screen.getByRole("alert")).toHaveTextContent("line 8, column 66: expected a value");
-    expect(screen.getByRole("button", { name: /cube/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^cube/ })).toBeInTheDocument();
   });
 
   it("is not found when the scene isn't there", async () => {

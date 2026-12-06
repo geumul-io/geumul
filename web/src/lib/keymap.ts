@@ -5,7 +5,7 @@
 // table (the camera, views, look, model, animation and studio keys Julia
 // approved in room message 3c55b9e8); scopes are global, viewer, studio and
 // preview, and a binding may be live in several; `hold` bindings (WASD, Q/E,
-// Shift) are held rather than pressed and match the physical key; `planned`
+// PageUp/PageDown, Shift) are held rather than pressed and match the physical key; `planned`
 // bindings reserve a key for a feature that doesn't exist yet, out of the
 // cheatsheet and the palette until it does; a Shift+digit chord is
 // `shift+1`, whatever the layout types; no desktop-app keys or hint labels.
@@ -98,8 +98,10 @@ export const KEYMAP: Binding[] = [
   { id: "rooms.window", keys: ["mod+Slash"], label: "Talk about this in Mycelium", group: "Navigate", scope: "global" },
 
   // ── Camera: the viewer and the studio ──────────────────────────────────────
-  { id: "camera.move", keys: ["w", "a", "s", "d"], every: true, hold: true, label: "Move: forward, left, back, right", group: "Camera", scope: VIEWS, palette: false },
-  { id: "camera.rise", keys: ["q", "e"], every: true, hold: true, label: "Down, up", group: "Camera", scope: VIEWS, palette: false },
+  { id: "camera.move", keys: ["w", "a", "s", "d"], every: true, hold: true, label: "Move where you look: forward, left, back, right", group: "Camera", scope: VIEWS, palette: false },
+  // Julia (165d8485): Q/E turn, as in a game; straight down and up moves to PageDown/PageUp (fn+↓ ↑ on a Mac laptop)
+  { id: "camera.turn", keys: ["q", "e"], every: true, hold: true, label: "Turn left, right", group: "Camera", scope: VIEWS, palette: false },
+  { id: "camera.rise", keys: ["PageDown", "PageUp"], every: true, hold: true, label: "Straight down, up", group: "Camera", scope: VIEWS, palette: false },
   { id: "camera.faster", keys: ["Shift"], hold: true, label: "Hold to move faster", group: "Camera", scope: VIEWS, palette: false },
   { id: "camera.walk", keys: ["o"], label: "Walk: look with the mouse (Esc to stop)", group: "Camera", scope: VIEWS },
   { id: "camera.frame", keys: ["f"], label: "Frame the selection, or the model", group: "Camera", scope: VIEWS },
@@ -142,6 +144,8 @@ export const KEYMAP: Binding[] = [
   { id: "tool.rotate", keys: ["r"], label: "Rotate tool", group: "Studio", scope: "studio", planned: true },
   { id: "tool.scale", keys: ["y"], label: "Scale tool", group: "Studio", scope: "studio", planned: true },
   { id: "selection.clear", keys: ["Escape"], label: "Select nothing", group: "Studio", scope: "studio", palette: false },
+  // Julia (165d8485): hide a floor or a room to look inside; the view only, never the file
+  { id: "view.hide", keys: ["h"], label: "Hide the selection from view (again: show it)", group: "Studio", scope: "studio" },
 
   // ── Preview window ────────────────────────────────────────────────────────
   { id: "preview.prev", keys: ["ArrowLeft"], label: "Previous asset", group: "Preview", scope: "preview" },
@@ -200,6 +204,8 @@ const CHORD_LABELS: Record<string, string> = {
   ArrowRight: "→",
   ArrowUp: "↑",
   ArrowDown: "↓",
+  PageUp: "PgUp",
+  PageDown: "PgDn",
   dblclick: "Double-click",
 };
 
