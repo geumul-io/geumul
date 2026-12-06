@@ -99,6 +99,21 @@ describe("watching assets", () => {
   });
 });
 
+describe("watching every project", () => {
+  it('a "*" watch hears a project whose log appears after the watch began', async () => {
+    const late = project();
+    await serve();
+    const all = await watchAssets("", "*");
+    // Its first asset, added without the server: no store, so nothing polls it yet.
+    writeFileSync(path.join(late.root, "models", "late.glb"), "late");
+    const pushed = all.next(8000);
+    process.env.GEUMUL_WRITER = "local";
+    expect(await main(["add", "models/late.glb"], { io: capture(), cwd: late.root })).toBe(0);
+    delete process.env.GEUMUL_WRITER;
+    expect(await pushed).toEqual({ type: "assets", project: late.slug, ids: null });
+  }, 15_000);
+});
+
 describe("writes through the server", () => {
   it("geumul add goes to the running server, which pushes the change to a watching page", async () => {
     const { root, slug } = project();
