@@ -50,9 +50,10 @@ const g = globalThis as typeof globalThis & { __geumulMock?: State };
 /** The mock's state, made on first use and kept for the dev server's life. */
 export function mockState(): State {
   if (!g.__geumulMock) {
-    // GEUMUL_UI_MOCK_WORLD=fresh: a first launch, no project yet
-    const world = makeWorld(process.env.GEUMUL_UI_MOCK_WORLD === "fresh" ? "fresh" : "stories");
-    g.__geumulMock = { world, mycelium: makeMycelium() };
+    // GEUMUL_UI_MOCK_WORLD=fresh: a first launch, no project yet, and nothing said about one in Mycelium
+    const fresh = process.env.GEUMUL_UI_MOCK_WORLD === "fresh";
+    const world = makeWorld(fresh ? "fresh" : "stories");
+    g.__geumulMock = { world, mycelium: fresh ? { rooms: new Map(), places: new Map(), messages: [], next: 1 } : makeMycelium() };
   }
   return g.__geumulMock;
 }
