@@ -3,8 +3,7 @@
 // once all land.
 
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -16,6 +15,7 @@ import { registerProject } from "../src/registry.ts";
 import { readLog, resolveScene } from "../src/scene/files.ts";
 import { readScene } from "../src/scene/validate.ts";
 import { startAppServer, type AppServer } from "../src/server/app-server.ts";
+import { tempDir } from "./temp.ts";
 
 const run = promisify(execFile);
 const LOCK_TS = fileURLToPath(new URL("../src/lock.ts", import.meta.url));
@@ -28,7 +28,7 @@ function capture(): Io & { stdout: string[]; stderr: string[] } {
 }
 
 function project(): string {
-  const root = mkdtempSync(path.join(tmpdir(), "geumul-writer-"));
+  const root = tempDir("geumul-writer-");
   mkdirSync(path.join(root, ".git"));
   mkdirSync(path.join(root, "scenes"));
   const objects = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`o${i}`, { build: { primitive: "box" }, at: [0, 0, 0] }]));
@@ -105,7 +105,7 @@ describe("geumul set", () => {
   it("goes through the running server, which writes it as the agent's and pushes it", async () => {
     const root = project();
     registerProject(root);
-    const webDir = mkdtempSync(path.join(tmpdir(), "geumul-web-"));
+    const webDir = tempDir("geumul-web-");
     writeFileSync(path.join(webDir, "index.html"), "<!doctype html>");
     process.env.GEUMUL_WEB_DIR = webDir;
     try {
@@ -138,7 +138,7 @@ describe("geumul set", () => {
   it("is refused by the server from another site, and taken from the CLI only as JSON", async () => {
     const root = project();
     const slug = registerProject(root)!.slug;
-    const webDir = mkdtempSync(path.join(tmpdir(), "geumul-web-"));
+    const webDir = tempDir("geumul-web-");
     writeFileSync(path.join(webDir, "index.html"), "<!doctype html>");
     server = await startAppServer({ webDir, port: 0 });
     const url = new URL(`/api/projects/${slug}/scenes/logo/set`, server.url);
