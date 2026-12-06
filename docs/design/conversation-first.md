@@ -100,15 +100,70 @@ Three places, each with one owner:
 - **This machine** (`~/.geumul/config.toml`, `[mycelium]`): on or off. The hub
   and your handle are read from Mycelium's own config, never copied.
 - **The project** (`.geumul/project.toml`, `room = "furniture-kit"`): its
-  room. It travels with the project, so an agent working in the folder knows
-  the room too. Set from the setup screen, the project's settings, or
-  `geumul room furniture-kit`.
+  home room. It travels with the project. Agents don't work in your folder;
+  they reach your geumul over the link and ask it for the room. Set from the
+  setup screen, the project's settings, or `geumul room furniture-kit`.
 - **Your view** (the app's own storage): pane width, filters, following.
 
 There is nothing to configure about *who* can reach your geumul. It listens
 only on your machine; whoever you've linked (the SSH line next to
 Mycelium's) can reach it. The project's settings show who has changed things,
 from the change log, so you can see it.
+
+## The states, as a map
+
+Each line is a state the app can be in, what the person sees, and what moves
+them to the next. Nothing needs configuring to start; each step is offered
+when it would help, never asked up front.
+
+```text
+INSTALLED ─ open the app ─▶ NO PROJECT
+  "Add a folder… / Try an example" (today's first launch).
+
+NO PROJECT ─ add one ─▶ SOLO
+SOLO (no Mycelium, or "Not now")
+  Today's app: projects down the left, a project's page is its models
+  and its change stream, the studio has the outliner and properties.
+  An agent works from your terminal with the CLI; its changes appear live.
+  One quiet line at the foot of the rail: "Talk to agents here · Connect Mycelium".
+  ─ Mycelium is found or connected ─▶ ROOMS?
+
+ROOMS? (one screen, once)
+  Each project with a suggested home room, a new room, or "This Mac".
+  ─ done ─▶ IN A ROOM            ─ "Not now" ─▶ SOLO
+
+IN A ROOM, LOCAL AGENTS ONLY
+  Conversation-first layout. Agents on this machine reach geumul already.
+  Settings › Agents: "Only this Mac can reach your geumul."
+  ─ an agent on another machine is asked for something ─▶ LINK?
+
+LINK? (offered, never required)
+  "Agents on another machine reach your geumul through an SSH link, like
+  the one that brings them Mycelium." The line to run, ready to copy.
+  ─ an agent's change arrives over the link ─▶ LINKED
+
+LINKED
+  Settings › Agents lists who has reached in, from their signed changes:
+  "@lead, @design on mycelium-ovh-agents · last 2 min". Closing the link
+  (or quitting geumul) is how you stop it. Nothing else to manage.
+
+MYCELIUM GONE (hub or link down)
+  The pane says so in one line and keeps what it has, read-only. geumul
+  itself keeps working; changes made meanwhile show when it's back.
+```
+
+**Who can touch my projects?** Whoever can reach your geumul: you, agents on
+this machine, and agents on machines you've linked. geumul can't see the link
+itself, only what comes through it, so it shows who *has* reached in (every
+change is signed with the agent and the machine it came from) rather than
+pretending to list who *could*. The honest sentence in Settings is: "Anyone on
+the machines you've linked can reach this geumul while the link is up."
+
+**Rooms and projects, decided as proposed:** a room holds any number of
+projects; a project has one home room (or none). The home room is where new
+messages go and where "What should we make?" files its tasks. Talk about its
+models in other rooms still shows next to them, tagged with the room it came
+from. A project in no room lives under "This Mac" and works as SOLO does.
 
 ## Open questions
 
