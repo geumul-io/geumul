@@ -18,6 +18,7 @@
     "paths": { "@/*": ["./src/*"], "@scene/*": ["../src/scene/*"] }
   },
   // The scene format is shared with the CLI and server; it has no Node imports.
-  "include": ["src", "vite.config.ts", "../src/scene"],
+  // ../test/api-contract.test.ts holds the mocks and the server to one spec.
+  "include": ["src", "screenshots", "vite.config.ts", "../src/scene", "../test/api-contract.test.ts"],
   "exclude": ["../src/scene/files.ts"]
 }

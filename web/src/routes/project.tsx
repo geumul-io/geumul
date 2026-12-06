@@ -21,25 +21,11 @@ import { cn } from "@/lib/utils";
 import { hasShots, SHOT } from "@/motion/data";
 import { NotFoundPage } from "@/routes/not-found";
 
-/** The sample data's switch, in the title bar of the pages that show assets. */
-export function SampleToggle({ sample, setSample }: { sample: boolean; setSample: (on: boolean) => void }) {
-  return (
-    <>
-      {sample && (
-        <span className="rounded border border-yellow/40 bg-yellow/10 px-1.5 py-0.5 font-mono text-micro text-yellow">prototype · sample data</span>
-      )}
-      <Button variant="outline" size="xs" aria-pressed={sample} onClick={() => setSample(!sample)} className={cn(sample && "border-accent bg-accent-soft text-text")}>
-        Sample data
-      </Button>
-    </>
-  );
-}
-
 export function ProjectPage() {
   const { place: slug = "", view: rawView } = useParams();
   const view = (rawView ?? "library") as ProjectView;
   const { places, assets } = usePlaces();
-  const { loading, errors, sample, setSample } = useAssets();
+  const { loading, errors } = useAssets();
   const place = places.find((p) => p.place === slug);
   const own = useMemo(() => assets.filter((a) => a.place === slug), [assets, slug]);
 
@@ -56,16 +42,13 @@ export function ProjectPage() {
           <span className="text-muted-foreground">/ {VIEW_LABELS[view]}</span>
         </Crumb>
       </ShellSlot>
-      <ShellSlot name="headerRight">
-        <SampleToggle sample={sample} setSample={setSample} />
-      </ShellSlot>
       {view === "library" && (
         <AssetGallery
           assets={assets}
           places={places}
           where={{ project: place.place }}
           loading={loading}
-          empty={<NoAssets errors={errors} where={place.name} onSample={sample || place.sample ? undefined : () => setSample(true)} />}
+          empty={<NoAssets errors={errors} where={place.name} />}
         />
       )}
       {view === "scenes" && <Scenes place={place} />}
@@ -83,7 +66,7 @@ function Scenes({ place }: { place: Place }) {
         icon={Clapperboard}
         className="h-full"
         title={`No scenes in ${place.name}`}
-        description={place.sample ? "The sample data has assets only." : <>A scene is a <code className="font-mono">scenes/*.json</code> file in the project.</>}
+        description={<>A scene is a <code className="font-mono">scenes/*.json</code> file in the project.</>}
       />
     );
   return (
@@ -158,7 +141,7 @@ const HISTORY_PAGE = 150;
  * Every version of these assets, newest first, by day: who made it, of what,
  * with its note, each a link to the viewer at that version. A real asset's
  * older versions are fetched when its viewer opens, so only its newest is
- * listed here; the sample data has all of them.
+ * listed here.
  */
 export function HistoryList({ assets, where }: { assets: Asset[]; where?: string }) {
   const [count, setCount] = useState(HISTORY_PAGE);

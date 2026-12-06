@@ -1,6 +1,5 @@
 // Home: recent models first, then what changed lately (new versions, by you or
-// an agent), then the projects and their scenes. The assets and versions are
-// mock (src/mock/catalog.ts) until the server reads .geumul/assets.jsonl.
+// an agent), then the projects and their scenes.
 
 import { hasShots, SHOT } from "@/motion/data";
 import { Bot, Box, Play, User } from "lucide-react";

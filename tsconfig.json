@@ -17,5 +17,7 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },
-  "include": ["bin", "src", "test", "vitest.config.ts", "eslint.config.js"]
+  "include": ["bin", "src", "test", "vitest.config.ts", "eslint.config.js"],
+  // It reads the web app's mocks, so the web app's config checks it.
+  "exclude": ["test/api-contract.test.ts"]
 }

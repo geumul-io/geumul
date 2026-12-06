@@ -20,11 +20,11 @@ export function AssetThumb({ a, autoplay }: { a: Asset; autoplay?: boolean }) {
   if (a.thumb && a.strip)
     return (
       <StripThumb key={a.strip.src} strip={a.strip} autoplay={autoplay}>
-        {a.source === "api" ? <Thumb key={a.thumb} src={a.thumb} /> : <img src={a.thumb} alt="" loading="lazy" decoding="async" draggable={false} className="size-full object-contain" />}
+        <Thumb key={a.thumb} src={a.thumb} />
       </StripThumb>
     );
   if (a.thumb && autoplay && a.head.src && isImage(a)) return <img src={a.head.src} alt="" draggable={false} className="size-full object-contain" />;
-  if (a.thumb) return a.source === "api" ? <Thumb key={a.thumb} src={a.thumb} /> : <img src={a.thumb} alt="" loading="lazy" decoding="async" draggable={false} className="size-full object-contain" />;
+  if (a.thumb) return <Thumb key={a.thumb} src={a.thumb} />;
   if (a.thumb === null)
     return (
       <span className="flex size-full flex-col items-center justify-center gap-1 text-micro text-faint">
