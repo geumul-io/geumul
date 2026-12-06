@@ -8,7 +8,7 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ["bin/**", "src/**", "test/**", "*.config.{js,ts}"],
+    files: ["test/**", "*.config.{js,ts}"],
     languageOptions: { globals: globals.node },
   },
   {

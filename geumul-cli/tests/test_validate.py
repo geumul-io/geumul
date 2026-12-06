@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Julia Valenti
 
-"""The scene validator (geumul/scene/validate.py, a port of
-src/scene/validate.ts): against the parity suite's 81 schema cases, and against
-the TypeScript itself, run by Node, when it can be."""
+"""The scene validator (geumul/scene/validate.py): against the parity suite's 81
+schema cases, and against the studio's (web/src/scene/validate.ts), run by Node,
+when it can be: a scene must read the same in the CLI and in the page."""
 
 from __future__ import annotations
 
@@ -153,7 +153,7 @@ EDGE = {
 
 TS_SCRIPT = """
 import { readFileSync } from "node:fs";
-import { readScene, variantScene } from "{repo}/src/scene/validate.ts";
+import { readScene, variantScene } from "{repo}/web/src/scene/validate.ts";
 const { files, scenes } = JSON.parse(readFileSync(0, "utf8"));
 const exists = (f) => files.includes(f);
 const shape = (r) => ({ raw: r.raw ?? null, scene: r.scene ?? null, problems: r.problems });
@@ -170,7 +170,7 @@ for (const text of scenes) {
 
 def _node_runs_ts(tmp: Path) -> bool:
     node = shutil.which("node")
-    if not node or not (REPO / "src/scene/validate.ts").exists():
+    if not node or not (REPO / "web/src/scene/validate.ts").exists():
         return False
     probe = tmp / "probe.mts"
     probe.write_text("const x: number = 1; console.log(x);\n")
@@ -218,3 +218,29 @@ def test_the_typescript_validator_and_ours_agree(tmp_path: Path) -> None:
     assert len(theirs) == len(named)
     for (name, text), line in zip(named.items(), theirs, strict=True):
         assert _ours(text) == line, name
+
+
+@pytest.mark.parametrize(
+    "group",
+    [3, "", "Floor 2//Kitchen", "Floor 2/", "/Floor 2", "Floor 2/ /Kitchen"],
+)
+def test_a_group_is_a_path_with_no_empty_part(group: object) -> None:
+    text = json.dumps(
+        {"geumul": 1, "objects": {"a": {"build": {"primitive": "box"}, "group": group}}}
+    )
+    errors = [(p["path"], p["message"]) for p in read_scene(text).problems if p["level"] == "error"]
+    assert errors == [
+        ("objects.a.group", 'must be a path like "Floor 2/Kitchen", with no empty part')
+    ]
+
+
+def test_a_group_is_kept_as_written() -> None:
+    text = json.dumps(
+        {
+            "geumul": 1,
+            "objects": {"a": {"build": {"primitive": "box"}, "group": " Floor 2 / Kitchen "}},
+        }
+    )
+    scene = read_scene(text).scene
+    assert scene is not None
+    assert scene["objects"]["a"]["group"] == " Floor 2 / Kitchen "

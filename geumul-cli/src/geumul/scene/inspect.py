@@ -26,6 +26,7 @@ from geumul.scene.gltf import (
     read_gltf,
 )
 from geumul.scene.units import LENGTH_UNITS, is_length_unit
+from geumul.scene.validate import group_path
 
 Box = dict[str, list[float]]
 
@@ -83,6 +84,52 @@ def origin(b: Box, unit: str) -> str:
     cx, cz = (lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2
     centred = abs(cx) <= tol and abs(cz) <= tol
     return f"{y}, {'centred' if centred else f'off centre by {length(cx, unit)}, {length(cz, unit)} {unit} (x, z)'}"
+
+
+@dataclass
+class _Group:
+    name: str
+    #: In file order: an object's row (its index), or a group under this one.
+    items: list[int | _Group] = field(default_factory=list)
+    groups: dict[str, _Group] = field(default_factory=dict)
+    objects: int = 0
+    tris: float = 0
+
+
+def group_rows(
+    rows: list[list[str]], counted: list[tuple[str | None, float, bool]]
+) -> list[list[str]]:
+    """The objects' rows as a tree of their groups ("Floor 2/Kitchen"): a group's
+    row says how many objects it holds and their triangles (the visible ones'),
+    and what's in it is indented under it, in file order."""
+    root = _Group("")
+    for row, (group, tris, visible) in enumerate(counted):
+        node = root
+        for part in group_path(group):
+            nxt = node.groups.get(part)
+            if nxt is None:
+                nxt = node.groups[part] = _Group(part)
+                node.items.append(nxt)
+            nxt.objects += 1
+            if visible:
+                nxt.tris += tris
+            node = nxt
+        node.items.append(row)
+    out: list[list[str]] = []
+
+    def walk(node: _Group, depth: int) -> None:
+        pad = "  " * depth
+        for item in node.items:
+            if isinstance(item, int):
+                r = rows[item]
+                out.append([pad + r[0], *r[1:]])
+            else:
+                count = f"{num(item.objects)} {'object' if item.objects == 1 else 'objects'}"
+                out.append([f"{pad}{item.name}/", count, f"{num(item.tris)} tris", "", "", "", ""])
+                walk(item, depth + 1)
+
+    walk(root, 0)
+    return out
 
 
 def table(rows: list[list[str]], indent: str = "  ") -> list[str]:
@@ -281,6 +328,7 @@ def inspect_scene(root: Path, ref: SceneRef) -> InspectReport:
     total = empty_box()
     triangles = 0
     rows: list[list[str]] = []
+    counted: list[tuple[str | None, float, bool]] = []  # each object's group, triangles, visible
     models: list[tuple[str, dict[str, Any]]] = []
     object_data: list[dict[str, Any]] = []
 
@@ -342,6 +390,9 @@ def inspect_scene(root: Path, ref: SceneRef) -> InspectReport:
         if "material" in o:
             entry["material"] = o["material"]
         entry["visible"] = o["visible"]
+        if "group" in o:
+            entry["group"] = o["group"]
+        counted.append((o.get("group"), tris, o["visible"]))
         object_data.append(entry)
 
     # Scene materials that replace a GLB's by name.
@@ -394,7 +445,11 @@ def inspect_scene(root: Path, ref: SceneRef) -> InspectReport:
     ]
     if warns:
         lines += ["", *(f"warn  {w}" for w in warns)]
-    lines += ["", "objects", *table(rows)]
+    lines += [
+        "",
+        "objects",
+        *table(group_rows(rows, counted) if any(g for g, _, _ in counted) else rows),
+    ]
     for name, info in models:
         if len(info["nodes"]) > 1:
             lines += [f"  {name} holds", *model_tree(info, unit, "    ")]

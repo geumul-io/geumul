@@ -3,7 +3,7 @@
 
 """Content-addressed bytes: every version of every asset, stored once, by its
 sha256, at ``.geumul/objects/<h[0:2]>/<h>``. The same layout the TypeScript
-store writes (src/assets/objects.ts), so either reads the other's.
+store wrote, so a project it wrote reads the same.
 
 An object is written before any log line names it: streamed (hashed on the way)
 into a randomly named .part file, fsynced, then linked into place only if no

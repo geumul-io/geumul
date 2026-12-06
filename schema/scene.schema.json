@@ -95,7 +95,12 @@
           "default": 1
         },
         "material": { "type": "string", "description": "A name in materials." },
-        "visible": { "type": "boolean", "default": true }
+        "visible": { "type": "boolean", "default": true },
+        "group": {
+          "type": "string",
+          "pattern": "^[^/]*[^/\\s][^/]*(?:/[^/]*[^/\\s][^/]*)*$",
+          "description": "Where the object sits in the outliner, as a path: \"Floor 2/Kitchen\". Organisation only: it moves nothing and names nothing. Split on /, with spaces round each part ignored (\"Floor 2 / Kitchen\" is the same group); no part is empty."
+        }
       },
       "oneOf": [
         { "required": ["source"], "not": { "required": ["build"] } },

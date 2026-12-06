@@ -1,22 +1,22 @@
 # Parity: the Python port's acceptance suite
 
-geumul's CLI and server are moving from TypeScript to Python (the room's `plan/python-port`). This folder records what the TypeScript geumul does today, so the Python one can be checked against it, command by command.
+geumul's CLI and server moved from TypeScript to Python (the room's `plan/python-port`). This folder recorded what the TypeScript geumul did, and the Python one was checked against it, command by command, until it passed every case and the TypeScript was removed. It now holds geumul to those answers.
 
 ```sh
-npm ci && npm run build                        # the TypeScript geumul, with its web app
-uv run parity/run.py                           # check it: 277 cases, about 35 s
-uv run parity/run.py --geumul geumul           # check another geumul, such as the Python one on PATH
+npm ci && npm run build                        # the web app the server serves and renders with
+uv run parity/run.py                           # check the checkout's geumul (bin/geumul): 284 cases
+uv run parity/run.py --geumul geumul           # check another geumul, such as an installed one on PATH
 uv run parity/run.py --only cli,api -k asset   # compare only some cases (every step still runs)
-uv run parity/run.py --record                  # record the goldens afresh, from the TypeScript geumul
+uv run parity/run.py --record                  # record the goldens afresh, from this geumul
 ```
 
-`run.py` is a uv script (Python 3.12+; it brings `jsonschema`, `pillow` and `websockets` itself). It needs `git` and a Chromium that geumul finds (`npx playwright-core install chromium-headless-shell`). CI runs it in the `parity` job. A PR that changes an answer on purpose re-records the goldens in the same PR, so the change shows up in review.
+`run.py` is a uv script (Python 3.12+; it brings `jsonschema`, `pillow` and `websockets` itself). It needs `git`, `uv` (bin/geumul runs geumul-cli through it), and a Chromium that geumul finds (`uv run --project geumul-cli playwright install chromium-headless-shell`). CI runs it in the `parity` job. A PR that changes an answer on purpose re-records the goldens in the same PR, so the change shows up in review.
 
 ## What it checks
 
 | Part | Cases | What |
 |---|---|---|
-| `schema` | 85 | every fixture scene against `schema/scene.schema.json`, and 81 scenes in `schema-cases/` where the schema and `geumul inspect` must agree (see `schema/README.md`) |
+| `schema` | 92 | every fixture scene against `schema/scene.schema.json`, and 88 scenes in `schema-cases/` where the schema and `geumul inspect` must agree (see `schema/README.md`) |
 | `cli` | 70 | `--version`, `doctor`, `config`, `add`, `assets`, `versions`, `ref`, `restore`, `tag`, `untag`, `mv`, `rm`, `gc`, `new`, `set`, `changes`, `inspect`, and their errors: the exit code, stdout under `--json`, and stderr |
 | `render` | 11 | `render`: one view, several, `--sheet`, `--variants`, `--variant`, a model, the logo, a caption; the PNGs, within a tolerance |
 | `api` | 104 | every route on the fixture project: status, the headers that matter, the body; files with byte ranges; thumbnails and a clip strip; the 30 request-check refusals (the three write routes × 6 Origin/Sec-Fetch cases and 4 content types), and the requests that pass |

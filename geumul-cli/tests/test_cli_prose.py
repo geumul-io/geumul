@@ -3,7 +3,7 @@
 # Copyright 2026 Julia Valenti
 #
 # From mycelium-cli's tests/test_cli_prose.py, for geumul's commands (it has
-# no query grammar, and has NOT_PORTED while the TypeScript CLI lasts).
+# no query grammar).
 
 """Commands written in the README, the skill and messages, against the CLI.
 
@@ -17,15 +17,12 @@ from __future__ import annotations
 import pytest
 
 from geumul.cli_prose import (
-    NOT_PORTED,
     Node,
     check,
     from_markdown,
     from_python,
     repo_root,
     scan,
-    tree,
-    unported_now,
 )
 
 CLI = Node(
@@ -43,7 +40,7 @@ CLI = Node(
 
 
 def test_the_repository_writes_only_commands_the_cli_takes() -> None:
-    found = scan(repo_root()) + unported_now()
+    found = scan(repo_root())
     assert found == [], "\n".join(str(f) for f in found)
 
 
@@ -95,24 +92,3 @@ def f(key):
 '''
     found = [c for _, c, _ in from_python(source)]
     assert found == ["geumul config get <value> --sources"]
-
-
-def test_not_ported_names_only_commands_the_python_cli_lacks() -> None:
-    assert not set(NOT_PORTED) & set(tree().children)
-
-
-def test_not_ported_must_be_empty_once_the_typescript_cli_is_gone(tmp_path) -> None:
-    """At the cut-over (phase 4) src/cli/main.ts goes; a command still listed
-    then is one nothing answers, so the check fails until the list is empty."""
-    cli = tree()
-    [gone] = unported_now(cli, tmp_path, {"teleport": "phase 9 (teleport)"})
-    assert gone.problem == (
-        "listed in NOT_PORTED (phase 9 (teleport)), but src/cli/main.ts is gone: port it, or drop it and what names it"
-    )
-    assert unported_now(cli, tmp_path, {}) == []
-    assert (
-        unported_now(cli, repo_root(), {"teleport": "phase 9 (teleport)"}) == []
-    )  # the TypeScript CLI is still here
-    assert unported_now(cli, repo_root(), {"config": "ported"})[0].problem.endswith(
-        "but the CLI has it now"
-    )

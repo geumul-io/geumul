@@ -7,7 +7,7 @@
   "license": "Apache-2.0",
   "repository": "github:geumul-io/geumul",
   "bin": {
-    "geumul": "./bin/geumul.mjs"
+    "geumul": "./bin/geumul"
   },
   "engines": {
     "node": ">=22.22.0"
@@ -16,7 +16,7 @@
     "dev": "vite --config web/vite.config.ts",
     "dev:mock": "GEUMUL_UI_MOCK=1 vite --config web/vite.config.ts",
     "build": "vite build --config web/vite.config.ts",
-    "app": "node bin/geumul.mjs app",
+    "app": "bin/geumul app",
     "lint": "tsc -p tsconfig.json && tsc -p web/tsconfig.json && eslint .",
     "test": "vitest run",
     "screenshots": "node web/screenshots/capture.ts",
@@ -33,12 +33,10 @@
     "gifenc": "^1.0.3",
     "jsonc-parser": "^3.3.1",
     "lucide-react": "^1.88.0",
-    "playwright-core": "^1.65.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-resizable-panels": "^4.27.1",
     "react-router": "^8.5.3",
-    "smol-toml": "^1.9.1",
     "tailwind-merge": "^3.7.3",
     "three": "^0.187.0",
     "ws": "^8.23.1"

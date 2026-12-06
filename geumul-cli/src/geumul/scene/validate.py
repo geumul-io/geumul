@@ -2,7 +2,7 @@
 # Copyright 2026 Julia Valenti
 
 """Reads a scene file's text into a Scene, with one Problem per thing wrong.
-A port of src/scene/validate.ts: the same messages, in the same order, and the
+A port of web/src/scene/validate.ts: the same messages, in the same order, and the
 same Scene, as plain dicts and lists with the keys in the TypeScript's order.
 File checks (does ``parts/seat.glb`` exist?) come in as a callback.
 
@@ -297,7 +297,7 @@ class _Checker:
         return v
 
     def _object(self, v: Any, path: Path) -> dict[str, Any] | None:
-        if not self._fields(v, path, ["source", "build", "at", "rotate", "scale", "material", "visible"]):  # fmt: skip
+        if not self._fields(v, path, ["source", "build", "at", "rotate", "scale", "material", "visible", "group"]):  # fmt: skip
             return None
         o: dict[str, Any] = {"at": [0, 0, 0], "rotate": [0, 0, 0], "scale": [1, 1, 1], "visible": True}  # fmt: skip
         source, build = _get(v, "source"), _get(v, "build")
@@ -329,6 +329,13 @@ class _Checker:
                 o["visible"] = visible
             else:
                 self.error([*path, "visible"], "must be true or false")
+        if (group := _get(v, "group")) is not MISSING:
+            if isinstance(group, str) and all(p.strip() for p in group.split("/")):
+                o["group"] = group
+            else:
+                self.error(
+                    [*path, "group"], 'must be a path like "Floor 2/Kitchen", with no empty part'
+                )
         return o
 
     def _build(self, v: Any, path: Path) -> dict[str, Any] | None:
@@ -585,3 +592,9 @@ def _put(o: dict[str, Any], key: str, value: Any) -> None:
 def _is_integer(x: Any) -> bool:
     """``Number.isInteger(x)``."""
     return is_finite(x) and float(x).is_integer()
+
+
+def group_path(group: str | None) -> list[str]:
+    """An object's group as its parts, spaces round each trimmed:
+    "Floor 2 / Kitchen" → ["Floor 2", "Kitchen"]."""
+    return [p.strip() for p in group.split("/")] if group else []

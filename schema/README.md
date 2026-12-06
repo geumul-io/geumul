@@ -1,6 +1,6 @@
 # The scene format, as a JSON Schema
 
-`scene.schema.json` describes a `*.scene.json` file as written (JSON Schema draft 2020-12). It was derived from `src/scene/types.ts` and `src/scene/validate.ts`, and both the studio and the Python CLI read it. Point an editor at it with `"$schema"` in the scene, or through the editor's own settings. The `$id` is where it will be published; it isn't served there yet.
+`scene.schema.json` describes a `*.scene.json` file as written (JSON Schema draft 2020-12). It was derived from `web/src/scene/types.ts` and `web/src/scene/validate.ts`, and both the studio and the Python CLI read it. Point an editor at it with `"$schema"` in the scene, or through the editor's own settings. The `$id` is where it will be published; it isn't served there yet.
 
 - **A scene is JSONC.** Comments and trailing commas are allowed, so parse it with a JSONC reader before validating.
 - **The schema accepts what geumul accepts**, including what geumul only warns about:
@@ -14,7 +14,7 @@
 `parity/run.py --only schema` checks it in two ways:
 
 - Every fixture scene validates.
-- For each of the 81 scenes in `parity/schema-cases/`, the schema agrees with `geumul inspect`. `valid-*` must pass both, and `invalid-*` must fail both. `beyond-*` must pass the schema and fail geumul: they are the cases below.
+- For each of the 88 scenes in `parity/schema-cases/`, the schema agrees with `geumul inspect`. `valid-*` must pass both, and `invalid-*` must fail both. `beyond-*` must pass the schema and fail geumul: they are the cases below.
 
 ## What a schema can't say
 

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Julia Valenti
 
-"""The one writer for scene files, as src/scene/edit.ts is: an edit changes only
+"""The one writer for scene files, as web/src/scene/edit.ts is: an edit changes only
 the text of the value it names, so comments, key order and formatting
 everywhere else stay as they were. A value that isn't in the file yet is
 inserted, indented as the file is. Byte for byte what the TypeScript writes

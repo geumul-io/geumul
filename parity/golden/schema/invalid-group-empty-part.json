@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-group-empty-part.scene.json",
+    "errors": [
+      "invalid-group-empty-part.scene.json objects.a.group: must be a path like \"Floor 2/Kitchen\", with no empty part"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-group-empty-part.scene.json",
+    "[geumul] error: invalid-group-empty-part.scene.json objects.a.group: must be a path like \"Floor 2/Kitchen\", with no empty part"
+  ]
+}

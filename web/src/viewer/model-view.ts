@@ -98,6 +98,7 @@ export class ModelView {
     this.ro.observe(canvas);
     canvas.addEventListener("pointerdown", this.onDown);
     canvas.addEventListener("pointerup", this.onUp);
+    canvas.addEventListener("dblclick", this.onDoubleClick);
     this.resize();
     const loop = () => {
       this.raf = requestAnimationFrame(loop);
@@ -326,6 +327,7 @@ export class ModelView {
     this.ro.disconnect();
     this.canvas.removeEventListener("pointerdown", this.onDown);
     this.canvas.removeEventListener("pointerup", this.onUp);
+    this.canvas.removeEventListener("dblclick", this.onDoubleClick);
     this.controls.dispose();
     this.renderer.dispose();
   }
@@ -334,6 +336,30 @@ export class ModelView {
     return this.style;
   }
 
+  /** The part of the model under a point on the canvas, if any. */
+  private hitAt(clientX: number, clientY: number): THREE.Intersection | undefined {
+    if (!this.model) return undefined;
+    const r = this.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.camera);
+    return ray.intersectObject(this.model, true)[0];
+  }
+
+  /** Double-click a part (keymap `camera.focus`): glide to frame it, and orbit about it. Empty space does nothing. */
+  focusAt(clientX: number, clientY: number): boolean {
+    const hit = this.leader || this.measuring ? undefined : this.hitAt(clientX, clientY);
+    if (!hit) return false;
+    const box = new THREE.Box3().setFromObject(hit.object);
+    if (box.isEmpty()) return false;
+    this.rig.frameSphere(box.getBoundingSphere(new THREE.Sphere()));
+    return true;
+  }
+
+  private onDoubleClick = (e: MouseEvent) => {
+    this.focusAt(e.clientX, e.clientY);
+  };
+
   private downAt = { x: 0, y: 0 };
   private onDown = (e: PointerEvent) => {
     this.downAt = { x: e.clientX, y: e.clientY };
@@ -341,11 +367,7 @@ export class ModelView {
   // a click, not a drag, places a point
   private onUp = (e: PointerEvent) => {
     if (!this.measuring || !this.model || Math.hypot(e.clientX - this.downAt.x, e.clientY - this.downAt.y) > 4) return;
-    const r = this.canvas.getBoundingClientRect();
-    const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-    const ray = new THREE.Raycaster();
-    ray.setFromCamera(ndc, this.camera);
-    const hit = ray.intersectObject(this.model, true)[0];
+    const hit = this.hitAt(e.clientX, e.clientY);
     if (!hit) return;
     if (this.measurePts.length === 2) this.clearMeasure();
     this.measurePts.push(hit.point.clone());

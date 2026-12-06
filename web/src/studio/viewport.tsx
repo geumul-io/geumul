@@ -11,11 +11,12 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import type { Camera, Scene } from "@scene/types.ts";
+import type { Camera, Scene } from "@/scene/types.ts";
 import { fitPoints, placeCamera, viewAngles, viewDirection, worldPoints } from "@/studio/framing";
 import { FloorGrid, rgb } from "@/studio/grid";
 import { EmptyNote } from "@/components/empty-state";
 import { AxisTriad, type AxisTriadHandle } from "@/studio/axis-triad";
+import { isGroupKey, membersOf } from "@/studio/groups";
 import { SceneView, type FileUrls, type SelectKey } from "@/studio/scene-view";
 import { readViewportColors, watchTheme, type ViewportColors } from "@/studio/viewport-colors";
 import { useHeldKeys, useKeyAction } from "@/components/keymap-provider";
@@ -41,7 +42,9 @@ interface Stage {
   controls: OrbitControls;
   rig: CameraRig;
   canvas: HTMLCanvasElement;
-  outline: THREE.BoxHelper;
+  /** The selection's box, round every object selected (a group selects many). */
+  outline: THREE.Box3Helper;
+  outlined: THREE.Object3D[];
   request: () => void;
   framed: boolean;
   reportCamera: () => void;
@@ -111,7 +114,7 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
     const grid = new FloorGrid();
     grid.addTo(scene);
 
-    const outline = new THREE.BoxHelper(new THREE.Object3D());
+    const outline = new THREE.Box3Helper(new THREE.Box3());
     outline.visible = false;
     (outline.material as THREE.LineBasicMaterial).depthTest = false;
     outline.renderOrder = 10;
@@ -123,7 +126,10 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
       frame = 0;
       const focus = camera.position.distanceTo(controls.target);
       grid.fade(focus);
-      if (outline.visible) outline.update();
+      if (outline.visible) {
+        outline.box.makeEmpty();
+        for (const o of stage.current?.outlined ?? []) outline.box.expandByObject(o);
+      }
       renderer.render(scene, camera);
       triad.current?.update(camera);
       // Say what's on screen, for tests and timing: the draw count, once nothing is loading.
@@ -147,7 +153,7 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
       setDrawn((n) => n + 1);
     });
     rig.onSettle = reportCamera;
-    stage.current = { view, camera, controls, rig, canvas: renderer.domElement, outline, request, framed: false, reportCamera, measure };
+    stage.current = { view, camera, controls, rig, canvas: renderer.domElement, outline, outlined: [], request, framed: false, reportCamera, measure };
 
     // The keys' camera runs on frames only while it moves; an idle studio still draws nothing.
     let last = performance.now();
@@ -199,6 +205,21 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
     };
     renderer.domElement.addEventListener("pointerdown", onDown);
     renderer.domElement.addEventListener("pointerup", onUp);
+    // A double-click on an object selects it and glides to frame it, orbiting about it (keymap `camera.focus`).
+    const onDoubleClick = (e: MouseEvent) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(ndc, camera);
+      const key = view.pick(ray);
+      const object = key ? view.objectFor(key) : undefined;
+      const s = stage.current;
+      if (!key || !object || !s) return;
+      onSelectRef.current?.(key);
+      const to = fitTo(s, object, camera.position.clone().sub(controls.target).normalize());
+      if (to) rig.flyTo(to.position, to.target);
+    };
+    renderer.domElement.addEventListener("dblclick", onDoubleClick);
 
     return () => {
       cancelAnimationFrame(frame);
@@ -208,6 +229,7 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
       resize.disconnect();
       renderer.domElement.removeEventListener("pointerdown", onDown);
       renderer.domElement.removeEventListener("pointerup", onUp);
+      renderer.domElement.removeEventListener("dblclick", onDoubleClick);
       controls.dispose();
       view.dispose();
       outline.geometry.dispose();
@@ -254,9 +276,9 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
   useEffect(() => {
     const s = stage.current;
     if (!s) return;
-    const target = selected ? s.view.objectFor(selected) : undefined;
-    if (target) s.outline.setFromObject(target);
-    s.outline.visible = !!target;
+    const keys = !selected ? [] : isGroupKey(selected) && data ? membersOf(data, selected).map((n) => `objects.${n}`) : [selected];
+    s.outlined = keys.map((k) => s.view.objectFor(k)).filter((o): o is THREE.Object3D => !!o && o.visible);
+    s.outline.visible = s.outlined.length > 0;
     s.request();
   }, [selected, data, drawn]);
 
@@ -323,6 +345,8 @@ function useStudioCameraKeys(
     return glideTo(picked ?? s?.view.root);
   }, { enabled });
   useKeyAction("camera.frameAll", () => glideTo(stage.current?.view.root), { enabled });
+  // the canvas answers the double-click itself; this says the studio does
+  useKeyAction("camera.focus", () => false, { enabled });
   // 0: through the scene's own camera, as the first view is framed
   useKeyAction("camera.scene", () => {
     const s = stage.current;
