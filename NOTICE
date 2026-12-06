@@ -131,6 +131,22 @@ licence and the same rule, taken at commit
   web/src/components/keymap-provider.test.tsx (geumul's actions)
   web/src/components/keymap-cheatsheet.tsx   (geumul's Dialog; W A S D drawn whole)
 
+The desktop app (geumul-desktop/) is a cut-down copy of Mycelium's
+(mycelium-desktop/), under the same licence and the same rule, taken at
+commit 93221371832170920781a47403ca10b991c03564 (2026-12-06). They are:
+
+  geumul-desktop/src-tauri/src/lib.rs        (the window, the tray and the macOS
+                                              menu; none of Mycelium's hubs, agents,
+                                              terminal, links or settings)
+  geumul-desktop/src-tauri/src/supervisor.rs (runs `geumul app`, or watches the server
+                                              already running; fetches the browser)
+  geumul-desktop/src-tauri/src/paths.rs      (one program; no Windows; no link while
+                                              another geumul is on the PATH)
+  geumul-desktop/src-tauri/src/zoom.rs       (geumul's file and address)
+  geumul-desktop/src-tauri/src/main.rs
+  geumul-desktop/src-tauri/build.rs          (geumul's commands)
+  geumul-desktop/vite.config.ts
+
 web/src/components/ui/button.tsx is the shadcn/ui button
 (https://ui.shadcn.com), MIT licensed, as Mycelium ships it.
 

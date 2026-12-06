@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>geumul</title>
+    <link rel="stylesheet" href="/src/style.css" />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <main>
+      <img class="mark" src="/mark.svg" alt="" width="72" height="72" />
+      <h1>geumul</h1>
+      <p id="message" role="status">Starting geumul…</p>
+      <p id="program" class="faint"></p>
+      <div id="actions" hidden>
+        <button id="retry" type="button">Try again</button>
+        <button id="log" type="button" class="quiet">Show log</button>
+      </div>
+      <label class="autostart"><input id="autostart" type="checkbox" /> Start geumul at login</label>
+    </main>
+  </body>
+</html>
