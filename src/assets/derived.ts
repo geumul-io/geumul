@@ -4,7 +4,7 @@
 //   .geumul/stats/<hash>.json    a model's size, triangles and so on, read as `geumul inspect` reads it
 //   .geumul/thumbs/<hash>.webp   a picture of it, from the render engine (see the server), made when first asked for
 
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { readGltf, type GltfClip } from "../scene/gltf.ts";
 import { geumulDir, hasObject, objectPath } from "./objects.ts";
@@ -44,6 +44,11 @@ export function writeDerived(file: string, data: string | Buffer): void {
     rmSync(tmp, { force: true });
     throw e;
   }
+}
+
+/** Whether a version's stats are cached: one stat, cheap enough for thousands at start-up. (An older format is read again when asked for.) */
+export function hasStats(root: string, hash: string): boolean {
+  return existsSync(statsPath(root, hash));
 }
 
 /**
