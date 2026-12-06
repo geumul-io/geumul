@@ -255,7 +255,7 @@ describe.skipIf(!(built && browser))("asset thumbnails", () => {
       const b = Buffer.from(await res.arrayBuffer());
       expect(b.toString("latin1", 0, 4)).toBe("RIFF");
       expect(b.toString("latin1", 8, 12)).toBe("WEBP");
-      const cached = path.join(root, ".geumul", "thumbs", `${a.hash}.r2.webp`);
+      const cached = path.join(root, ".geumul", "thumbs", `${a.hash}.r3.webp`);
       expect(readFileSync(cached).equals(b)).toBe(true);
       const t1 = performance.now();
       expect((await fetch(new URL(assets[0].thumb, server.url))).status).toBe(200);
@@ -291,7 +291,7 @@ describe.skipIf(!(built && browser))("asset thumbnails", () => {
       const b = Buffer.from(await res.arrayBuffer());
       expect(b.toString("latin1", 8, 12)).toBe("WEBP");
       expect(webpSize(b)).toEqual([192 * 24, 192]);
-      expect(existsSync(path.join(root, ".geumul", "thumbs", `${added[0].hash}.strip.webp`))).toBe(true);
+      expect(existsSync(path.join(root, ".geumul", "thumbs", `${added[0].hash}.strip.r3.webp`))).toBe(true);
       console.log(`[assets] strip: ${Math.round(performance.now() - t0)}ms to render 24 frames, ${(b.length / 1024).toFixed(0)} KB`);
       // its still is the strip's first frame, at the still's size
       const still = Buffer.from(await (await fetch(new URL(`/api/projects/${slug}/thumbs/${added[0].hash}.webp`, server.url))).arrayBuffer());

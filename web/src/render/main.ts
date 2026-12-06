@@ -291,6 +291,40 @@ async function frame(job: ViewJob): Promise<Framed | null> {
   return frameFor(job, await load(job));
 }
 
+/**
+ * The pose a still should show, seen along `dir` (orthographic is close
+ * enough to compare): the largest on screen, and among those about as large
+ * (within 5%), the one nearest the middle of every pose's bounds, so a ball
+ * that's the same size all through its bounce is shown mid-air, not at the
+ * top. Ties go to the earliest.
+ */
+function stillPose(poses: THREE.Vector3[][], dir: THREE.Vector3): number {
+  const back = dir.clone().normalize();
+  const worldUp = Math.abs(back.y) > 0.999 ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 1, 0);
+  const right = new THREE.Vector3().crossVectors(worldUp, back).normalize();
+  const up = new THREE.Vector3().crossVectors(back, right).normalize();
+  const bounds = (pts: THREE.Vector3[]) => {
+    let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+    for (const p of pts) {
+      const x = p.dot(right);
+      const y = p.dot(up);
+      [x0, x1, y0, y1] = [Math.min(x0, x), Math.max(x1, x), Math.min(y0, y), Math.max(y1, y)];
+    }
+    return { area: pts.length ? (x1 - x0) * (y1 - y0) : 0, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
+  };
+  const each = poses.map(bounds);
+  const all = bounds(poses.flat());
+  const max = Math.max(...each.map((b) => b.area));
+  let best = 0;
+  let bestOff = Infinity;
+  each.forEach((b, i) => {
+    if (b.area < max * 0.95) return;
+    const off = Math.hypot(b.cx - all.cx, b.cy - all.cy);
+    if (off < bestOff - 1e-9) [best, bestOff] = [i, off];
+  });
+  return best;
+}
+
 /** The loaded model that has this clip, and the clip. */
 function findClip(v: SceneView, name: string): { root: THREE.Object3D; clip: THREE.AnimationClip } | null {
   let found: { root: THREE.Object3D; clip: THREE.AnimationClip } | null = null;
@@ -310,15 +344,20 @@ async function strip(job: StripJob): Promise<StripResult> {
   const mixer = new THREE.AnimationMixer(root);
   mixer.clipAction(clip).play();
   // A loop: frame i of n at i/n of the way, so the last runs back into the first.
-  const times = Array.from({ length: job.frames }, (_, i) => (clip.duration * i) / job.frames);
+  const sampled = Array.from({ length: job.frames }, (_, i) => (clip.duration * i) / job.frames);
   const at = (t: number) => {
     mixer.setTime(t);
     root.updateMatrixWorld(true);
   };
   try {
     // One camera for every frame, fitted to every pose, so the model moves and the camera doesn't.
-    const points = times.flatMap((t) => (at(t), worldPoints(v.root)));
-    const f = !Array.isArray(job.view.view) ? null : fitPoints(points, viewDirection(job.view.view), job.view.fov, job.view.size[0] / job.view.size[1], job.view.fit);
+    const poses = sampled.map((t) => (at(t), worldPoints(v.root)));
+    const dir = Array.isArray(job.view.view) ? viewDirection(job.view.view) : null;
+    const f = dir ? fitPoints(poses.flat(), dir, job.view.fov, job.view.size[0] / job.view.size[1], job.view.fit) : null;
+    // Start the loop at the pose a still should show (the still is the first
+    // frame, so hovering carries on from it without a jump).
+    const start = dir ? stillPose(poses, dir) : 0;
+    const times = sampled.map((_, i) => sampled[(i + start) % sampled.length]);
     const fixed = f ? { target: f.target.toArray() as [number, number, number], distance: f.distance } : {};
     const [w, h] = job.view.size;
     const shown = job.still ? times.slice(0, 1) : times;

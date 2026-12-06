@@ -3,7 +3,7 @@
 //
 //   .geumul/stats/<hash>.json    a model's size, triangles and so on, read as `geumul inspect` reads it
 //   .geumul/thumbs/<hash>.r<n>.webp   a picture of it, from the render engine (see the server), made when first asked for
-//   .geumul/thumbs/<hash>.strip.webp   an animated model's hover strip: one clip's frames, left to right, the same way
+//   .geumul/thumbs/<hash>.strip.r<n>.webp   an animated model's hover strip: one clip's frames, left to right, the same way
 
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -32,10 +32,11 @@ export function statsPath(root: string, hash: string): string {
 
 /**
  * Bumped when thumbnails are drawn differently, so ones already made are made
- * again (2: an animated model's still is its strip's first frame). The list
+ * again (2: an animated model's still is its strip's first frame; 3: a
+ * strip starts at the pose a still should show). Strips carry it too. The list
  * API puts it in the URL too, since browsers keep a thumbnail for good.
  */
-export const THUMB_REV = 2;
+export const THUMB_REV = 3;
 
 export function thumbPath(root: string, hash: string): string {
   return path.join(geumulDir(root), "thumbs", `${hash}.r${THUMB_REV}.webp`);
@@ -43,7 +44,7 @@ export function thumbPath(root: string, hash: string): string {
 
 /** A model version's hover strip: one clip, frame by frame, left to right. */
 export function stripPath(root: string, hash: string): string {
-  return path.join(geumulDir(root), "thumbs", `${hash}.strip.webp`);
+  return path.join(geumulDir(root), "thumbs", `${hash}.strip.r${THUMB_REV}.webp`);
 }
 
 /**
