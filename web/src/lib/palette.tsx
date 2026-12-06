@@ -8,6 +8,8 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CommandPalette } from "@/components/command-palette";
+import { IS_MAC } from "@/lib/hotkeys";
+export { IS_MAC };
 import { loadRecent, pushRecent, saveRecent, type PaletteCommand } from "@/lib/commands";
 
 interface PaletteApi {
@@ -20,7 +22,6 @@ interface PaletteApi {
 
 const PaletteContext = createContext<PaletteApi | null>(null);
 
-export const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 /** The palette's own key, spelled for the platform. */
 export const PALETTE_KEY = IS_MAC ? "⌘K" : "Ctrl+K";
 

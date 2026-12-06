@@ -2,8 +2,10 @@
 // store it stood in for (`.geumul/assets.jsonl`, versions pointing at
 // `.geumul/objects/<hash>`). A few assets are real files: sample GLBs made in
 // Blender (web/public/mock/models), three chair versions, the robot arm, and
-// the logo from any registered project. The other ~2,400 are generated
-// deterministically around those, so the Library has a scale to show.
+// the logo from any registered project, and a few renders as images. The
+// rest, to a hundred, are generated deterministically around those, many with
+// dozens of versions (up to 100), so the Library and the viewer have a scale
+// to show: versions stay inside their asset, never rows of their own.
 // The pages read the real assets (lib/asset-model.ts) unless sample data is on.
 //
 // Mycelium threads are here only: real assets show none until backlinks exist.
@@ -26,6 +28,8 @@ interface MockAsset {
   format: string;
   tags: string[];
   versions: MockVersion[];
+  /** The project's slug in the rail, when it's a real project's (the logo). */
+  place?: string;
   thumb?: string;
   threads: number;
   to: string;
@@ -38,7 +42,7 @@ const lastOf = (a: MockAsset) => a.versions[a.versions.length - 1];
 
 function finish(m: MockAsset, slug = "mock"): Asset {
   const versions: Version[] = m.versions.map((v) => ({ ...v, at: NOW - v.at * 60000 }));
-  return { ...m, slug, versions, head: versions[versions.length - 1], count: versions.length, source: "sample" };
+  return { ...m, slug, place: m.place ?? m.project, versions, head: versions[versions.length - 1], count: versions.length, source: "sample" };
 }
 
 // ---------- the real files ----------
@@ -69,15 +73,15 @@ function rng(seed: number) {
 }
 const hash = (r: () => number) => Array.from({ length: 12 }, () => "0123456789abcdef"[Math.floor(r() * 16)]).join("");
 
-function versions(r: () => number, n: number, src: string, bytes: number, triangles: number, newest: number): MockVersion[] {
+function versions(r: () => number, n: number, src: string, bytes: number, triangles: number, newest: number, gap = 2000): MockVersion[] {
   return Array.from({ length: n }, (_, i) => {
     const agent = r() < 0.65;
     return {
       v: i + 1, hash: hash(r), agent,
       by: agent ? AGENTS[Math.floor(r() * AGENTS.length)] : "julia",
       note: i === 0 ? "imported" : NOTES[Math.floor(r() * NOTES.length)],
-      at: newest + (n - 1 - i) * Math.round(60 + r() * 2000),
-      src, bytes: Math.round(bytes * (0.8 + i * 0.1)), triangles: Math.round(triangles * (0.7 + i * 0.15)),
+      at: newest + (n - 1 - i) * Math.round(60 + r() * gap),
+      src, bytes: Math.round(bytes * (0.8 + Math.min(i, 12) * 0.1)), triangles: Math.round(triangles * (0.7 + Math.min(i, 12) * 0.15)),
     };
   });
 }
@@ -117,6 +121,12 @@ const BALL: MockAsset = {
   versions: [{ v: 1, hash: "4d61b0c39ae2", by: "julia", agent: false, note: "imported", at: 140, src: "/mock/models/ball.glb", bytes: 29448, triangles: 960 }],
 };
 
+// Renders kept as images: they preview as themselves.
+const render = (id: string, name: string, project: string, of: string, n: number, newest: number): MockAsset => ({
+  id, name, path: `renders/${id}.png`, project, format: "png", tags: ["render"], thumb: thumb(of), threads: 0, to: mockTo(id),
+  versions: versions(r0, n, thumb(of), 180_000, 0, newest),
+});
+
 const HAND: MockAsset[] = [
   ARM,
   BALL,
@@ -126,6 +136,9 @@ const HAND: MockAsset[] = [
   hand("gear", "Gear", "parts/gear.glb", "factory-sim", ["mechanical", "metal"], 2, 1, 180),
   hand("crate", "Crate", "props/crate.glb", "factory-sim", ["props", "wood"], 0, 2, 300),
   hand("rock", "Rock", "scans/rock.glb", "terrain", ["nature", "scan"], 0, 1, 1440),
+  render("chair-render", "Chair render", "furniture-kit", "chair", 6, 25),
+  render("lamp-render", "Lamp render", "furniture-kit", "lamp", 2, 400),
+  render("arm-render", "Robot arm render", "factory-sim", "robot-arm", 3, 1600),
 ];
 
 // ---------- the generated many ----------
@@ -150,14 +163,15 @@ function generate(count: number): MockAsset[] {
     for (const [fmt, w] of FORMAT_WEIGHTS) if ((f -= w) < 0) { format = fmt; break; }
     const id = `${adj}-${noun.replace(/ /g, "-")}-${(i + 1).toString(36).padStart(3, "0")}`;
     const scale = 0.2 + r() ** 2 * 60; // most small, a few huge
-    const n = 1 + Math.floor(r() ** 2 * 6);
+    // most have a few versions; about one in six has dozens, up to 100
+    const n = r() < 0.17 ? 20 + Math.floor(r() * 81) : 1 + Math.floor(r() ** 2 * 8);
     const tags = [...b.tags, ...(r() < 0.5 ? [EXTRA_TAGS[Math.floor(r() * EXTRA_TAGS.length)]] : [])];
     out.push({
       id, name: `${adj[0].toUpperCase()}${adj.slice(1)} ${noun}`, path: `assets/${base}/${id}.${format}`, project, format, tags,
       thumb: r() < 0.06 ? undefined : thumb(base),
       threads: r() < 0.12 ? 1 + Math.floor(r() * 5) : 0,
       to: mockTo(id),
-      versions: versions(r, n, model(base), b.bytes * scale, b.triangles * scale, 20 + Math.floor(r() * 60 * 24 * 40)),
+      versions: versions(r, n, model(base), b.bytes * scale, b.triangles * scale, 20 + Math.floor(r() ** 1.5 * 60 * 24 * 14), n > 12 ? 300 : 2000),
     });
   }
   return out;
@@ -174,6 +188,8 @@ const ANIMATED = {
 function animate(assets: MockAsset[]): MockAsset[] {
   return assets.map((a, i) => {
     const r = rng(9000 + i);
+    // Neighbouring seeds draw nearly the same first number: let them part.
+    r();
     if (a.format === "obj" || a.format === "stl" || r() > 0.19) return a;
     const kind = r() < 0.6 ? "arm" : "ball";
     const k = ANIMATED[kind];
@@ -193,7 +209,9 @@ function animate(assets: MockAsset[]): MockAsset[] {
   });
 }
 
-const GENERATED = animate(generate(2400));
+/** How many assets the sample has, all told (the logo makes one more when a project has it). */
+export const SAMPLE_SIZE = 100;
+const GENERATED = animate(generate(SAMPLE_SIZE - 11));
 export const LOGO_PATH = "assets/logo/geumul-logo.glb";
 
 let cached: { key: string; assets: Asset[] } | undefined;
@@ -206,7 +224,7 @@ export function sampleAssets(projects: Project[] | null | undefined): Asset[] {
   const src = p ? `/api/projects/${encodeURIComponent(p.slug)}/files/${LOGO_PATH}` : "";
   const logo: Asset[] = p
     ? [finish({
-        id: "geumul-logo", name: "geumul logo", path: LOGO_PATH, project: p.name, format: "glb", tags: ["brand", "hero"],
+        id: "geumul-logo", name: "geumul logo", path: LOGO_PATH, project: p.name, place: p.slug, format: "glb", tags: ["brand", "hero"],
         thumb: thumb("geumul-logo"), threads: 3, to: `/view/${encodeURIComponent(p.slug)}?file=${LOGO_PATH}`,
         versions: [
           { v: 1, hash: "5b0e7d2a91c3", by: "design", agent: true, note: "그 as cloth, 물 as a wireframe", at: 1500, src, bytes: 171000, triangles: 17840 },

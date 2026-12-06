@@ -5,7 +5,7 @@
 
 import { useCallback, useMemo } from "react";
 import { useNavigate } from "react-router";
-import { studioPath } from "@/components/nav-rail";
+import { studioPath } from "@/lib/paths";
 import { useTheme } from "@/components/theme-provider";
 import { useAssets, type Asset } from "@/lib/asset-model";
 import type { PaletteCommand } from "@/lib/commands";
@@ -89,7 +89,7 @@ export function PaletteSources() {
       })),
       {
         id: "sample:toggle", title: sample ? "Hide the sample data" : "Show the sample data", group: "Preferences",
-        hint: sample ? "back to the projects' real assets" : "2,400 made-up assets, for a sense of scale", keywords: ["demo", "mock", "prototype"],
+        hint: sample ? "back to the projects' real assets" : "100 made-up assets, some with up to 100 versions", keywords: ["demo", "mock", "prototype"],
         run: () => setSample(!sample),
       },
     ],

@@ -3,7 +3,8 @@
 //
 // Changed for geumul: drawn once as the router's layout, with the page in
 // <Outlet/> and its title-bar and status-bar pieces in shell slots. The rail
-// is geumul's (pages, projects, scenes) in place of Mycelium's rooms sidebar.
+// is Mycelium's rooms sidebar with projects in the part of rooms
+// (projects-sidebar.tsx).
 // The title bar keeps the theme; the status bar keeps the rail's
 // toggle and gains the server dot. Mycelium's search, settings, install, app
 // download, docs, hub, machines, metrics and agent controls are gone.
@@ -12,7 +13,7 @@ import { useMemo } from "react";
 import { Outlet } from "react-router";
 import { PanelLeft, Search } from "lucide-react";
 import { useDefaultLayout } from "react-resizable-panels";
-import { NavRail } from "@/components/nav-rail";
+import { ProjectsSidebar } from "@/components/projects-sidebar";
 import { PaletteSources } from "@/components/palette-sources";
 import { Kbd } from "@/components/ui/kbd";
 import type { PaletteCommand } from "@/lib/commands";
@@ -24,7 +25,7 @@ import { TitleBar } from "@/components/title-bar";
 import { RailSheet } from "@/components/rail-sheet";
 import { IconButton } from "@/components/ui/icon-button";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
-import { useHotkey } from "@/lib/hotkeys";
+import { altKey, useAltKey } from "@/lib/hotkeys";
 import {
   PANEL_RAIL,
   PANEL_WORKSPACE,
@@ -65,7 +66,7 @@ export function DockToggle({
  *  The rail is draggable and its width is remembered per browser. Double-
  *  clicking the seam puts it back to the default, and on a window too narrow
  *  to hold the rail and the workspace at once it folds itself to a strip of
- *  page icons and project monograms. */
+ *  project monograms. */
 export function AppShell() {
   return (
     <ShellSlotsProvider>
@@ -92,9 +93,9 @@ function Frame() {
     open: railOpen,
     onOpenChange: setRailOpen,
   });
-  useHotkey("[", () => setRailOpen((open) => !open));
+  useAltKey("KeyB", () => setRailOpen((open) => !open));
   const railCommand = useMemo<PaletteCommand[]>(
-    () => [{ id: "rail:toggle", title: railOpen ? "Hide the rail" : "Show the rail", group: "Preferences", shortcut: "[", keywords: ["sidebar", "navigation"], run: () => setRailOpen((open) => !open) }],
+    () => [{ id: "rail:toggle", title: railOpen ? "Hide the rail" : "Show the rail", group: "Preferences", shortcut: altKey("B"), keywords: ["sidebar", "navigation"], run: () => setRailOpen((open) => !open) }],
     [railOpen, setRailOpen],
   );
   usePaletteCommands(railCommand);
@@ -126,11 +127,11 @@ function Frame() {
             panel inside it, so it comes back at the width it left at. */}
         {!railInPanel && (
           <div className="flex w-12 flex-none border-r border-border">
-            <NavRail collapsed onCollapsedChange={() => setRailOpen((open) => !open)} />
+            <ProjectsSidebar collapsed onCollapsedChange={() => setRailOpen((open) => !open)} />
           </div>
         )}
         <RailSheet open={sheetLayout && railOpen} onClose={() => setRailOpen(false)} side="left" label="Navigation">
-          <NavRail onCollapsedChange={() => setRailOpen(false)} />
+          <ProjectsSidebar onCollapsedChange={() => setRailOpen(false)} />
         </RailSheet>
         <ResizablePanelGroup
           className="min-h-0 flex-1"
@@ -154,7 +155,7 @@ function Frame() {
                 className="flex"
                 onResize={onResize}
               >
-                <NavRail onCollapsedChange={(next) => setRailOpen(!next)} />
+                <ProjectsSidebar onCollapsedChange={(next) => setRailOpen(!next)} />
               </ResizablePanel>
               <ResizableHandle withHandle />
             </>
@@ -172,7 +173,7 @@ function Frame() {
       <footer className="flex h-6 flex-shrink-0 items-center gap-3 overflow-x-auto border-t border-border bg-surface px-2 text-label whitespace-nowrap text-muted-foreground [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <DockToggle
           label={railOpen ? "Hide the rail" : "Show the rail"}
-          keys="["
+          keys={altKey("B")}
           active={railOpen}
           onClick={() => setRailOpen((open) => !open)}
         >

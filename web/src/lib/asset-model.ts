@@ -40,6 +40,9 @@ export interface Asset {
   project: string;
   /** The project's slug, for URLs: "mock" for sample assets. */
   slug: string;
+  /** Which project it's in, as the rail and the Library's "where" name it: the
+   *  project's slug; a sample project's name. */
+  place: string;
   /** "glb", lower case, no dot. */
   format: string;
   tags: string[];
@@ -96,7 +99,7 @@ export function fromApiVersion(r: ApiVersion & Partial<Pick<ApiVersionRow, "url"
 
 export function fromApi(r: ApiAsset, p: Project): Asset {
   return {
-    id: r.id, name: r.name, path: r.path, project: p.name, slug: p.slug, format: r.format, tags: r.tags,
+    id: r.id, name: r.name, path: r.path, project: p.name, slug: p.slug, place: p.slug, format: r.format, tags: r.tags,
     head: { ...fromApiVersion(r.head, r.stats?.triangles), src: r.url },
     count: r.versions,
     thumb: r.thumb,
@@ -167,4 +170,9 @@ export function ago(at: number): string {
 export function bytes(n: number): string {
   if (!n) return "—";
   return n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** The token that names an asset (at a version): "geumul:7k2p9qxm@v3". */
+export function tokenOf(a: Pick<Asset, "id">, v?: number): string {
+  return `geumul:${a.id.replace(/^a_/, "")}${v ? `@v${v}` : ""}`;
 }
