@@ -8,8 +8,8 @@
 // each with a count and its key), ⌥1..9 and ⌥[ ⌥] to move between them, and
 // folded (⌥B) a strip of monograms.
 //
-// Changed for geumul: a project is registered from a terminal (`geumul init`),
-// so the + makes only folders, and a row's menu files, copies or forgets it.
+// Changed for geumul: a project is registered by running any geumul command
+// in it (`geumul app`, say), so the + makes only folders, and a row's menu files, copies or forgets it.
 // The filter row offers Yours and Sample once the sample data is on. A
 // project whose folder is gone sits under Missing, as private rooms sit under
 // Private. Above the projects, one row for the Library across all of them.
@@ -469,7 +469,7 @@ export function ProjectsSidebar({ collapsed = false, onCollapsedChange }: Props)
                   size="sm"
                   icon={Boxes}
                   title="No projects yet"
-                  description={<>Run <code className="font-mono">geumul init</code> in a project&apos;s folder.</>}
+                  description={<>Run <code className="font-mono">geumul app</code> in a project&apos;s folder.</>}
                 />
               ) : (
                 <EmptyState size="sm" icon={SearchX} title="No matches" />
