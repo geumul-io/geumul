@@ -75,6 +75,8 @@ Before anything is compared, each run's output is normalised so that it reads th
 
 Content hashes and byte sizes are not normalised: the Python port must write the same bytes (`assets.jsonl`'s `offset` is its byte length). JSON is compared as values: key order is ignored, list order is not, and numbers are compared as numbers (`1` equals `1.0`; floats within 1e-9).
 
+`geumul config` may also list a few settings only the Python geumul has: `ALLOWED_SETTINGS` in `run.py` names them, each with its reason (`update.channel`, `update.check`, `tools.blender`, for install and update). They show as notes with `-v`. Any other setting the golden lacks fails. The TS goldens won't gain them, since TS is being deleted.
+
 For stderr, the shape must match: the same lines, each of the same kind (the `[geumul] <command> · <n>ms` timing line, `error:`, `warn:`, `note:`). Different wording is listed with `-v`; `--strict` makes it a failure. `doctor` is compared by shape only (keys and types), since its checks describe the machine; the Python port's checks will differ.
 
 ## Pictures
