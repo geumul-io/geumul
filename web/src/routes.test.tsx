@@ -42,7 +42,9 @@ describe("Home", () => {
   it("has an empty state when no project is registered", async () => {
     renderApp("/");
     expect(await screen.findByText("No projects yet")).toBeInTheDocument();
-    expect(screen.getByText("Nothing waiting for you.")).toBeInTheDocument();
+    // no inbox: Pick and asks belong to Mycelium, not geumul
+    expect(screen.queryByText(/waiting for you/i)).not.toBeInTheDocument();
+    expect(screen.getByText("Recent models")).toBeInTheDocument();
   });
 
   it("lists the registered projects, and counts them in the status bar", async () => {
@@ -90,14 +92,14 @@ const scenes = { "shelf/logo": scenePush("shelf", "logo", LOGO) };
 const studio = (path = "/studio/shelf/logo") => renderApp(path, { scenes });
 
 describe("the studio", () => {
-  it("shows the scene in the crumb, the mode switch, and what's in it", async () => {
+  it("shows the scene in the crumb and what's in it, with no mode bar", async () => {
     const { server } = studio();
     const outliner = within(await screen.findByRole("navigation", { name: "Scene contents" }));
     expect(outliner.getByRole("button", { name: /cube/ })).toBeInTheDocument();
     expect(outliner.getByRole("button", { name: /key/ })).toBeInTheDocument();
     expect(server.sent).toContainEqual({ type: "watch", project: "shelf", scene: "logo" });
     expect(banner().getByText("logo")).toBeInTheDocument();
-    expect(banner().getByRole("link", { name: /edit/i })).toHaveAttribute("aria-current", "page");
+    expect(banner().queryByRole("navigation", { name: "Mode" })).not.toBeInTheDocument();
     expect(screen.getByText("Select something to edit it.")).toBeInTheDocument();
     expect(screen.getByText("Changes from you and the agent will show here.")).toBeInTheDocument();
     expect(document.title).toBe("logo · geumul");
@@ -159,8 +161,8 @@ describe("the studio", () => {
   it("gives the tab back to geumul on leaving", async () => {
     const { router } = studio();
     await screen.findByRole("navigation", { name: "Scene contents" });
-    await router.navigate("/library");
-    await screen.findByText("Library comes in v1");
+    await router.navigate("/history");
+    await screen.findByText("History comes in v1");
     expect(document.title).toBe("geumul");
   });
 
@@ -171,14 +173,11 @@ describe("the studio", () => {
     expect(await screen.findByText(/can't show 3D here/)).toBeInTheDocument();
   });
 
-  it("switches mode with the number keys", async () => {
+  it("ignores the old mode keys: Edit is the only mode", async () => {
     const { router } = studio();
     await screen.findByRole("navigation", { name: "Scene contents" });
     await userEvent.keyboard("2");
-    await waitFor(() => expect(router.state.location.pathname).toBe("/studio/shelf/logo/pick"));
-    expect(await screen.findByText(/No variants yet/)).toBeInTheDocument();
-    await userEvent.keyboard("3");
-    expect(await screen.findAllByText("Nothing to review yet.")).toHaveLength(2);
+    expect(router.state.location.pathname).toBe("/studio/shelf/logo");
   });
 
   it("hides a dock from its toggle", async () => {
@@ -195,12 +194,20 @@ describe("the studio", () => {
 });
 
 describe("other pages", () => {
-  it.each([
-    ["/library", "Library"],
-    ["/history", "History"],
-  ])("%s says it comes in v1", async (path, name) => {
-    renderApp(path);
-    expect(await screen.findByText(`${name} comes in v1`)).toBeInTheDocument();
+  it("/history says it comes in v1", async () => {
+    renderApp("/history");
+    expect(await screen.findByText("History comes in v1")).toBeInTheDocument();
+  });
+
+  it("/library lists models with a search", async () => {
+    renderApp("/library");
+    expect(await screen.findByPlaceholderText("Search models")).toBeInTheDocument();
+    expect(screen.getByText("Chair")).toBeInTheDocument();
+    const search = screen.getByPlaceholderText("Search models");
+    search.focus();
+    await userEvent.type(search, "gear", { skipClick: true });
+    expect(screen.queryByText("Chair")).not.toBeInTheDocument();
+    expect(screen.getByText("Gear")).toBeInTheDocument();
   });
 
   it("names the path it couldn't find, with a way home", async () => {

@@ -1,0 +1,239 @@
+// A model on its own, without a scene: what the Viewer shows. It loads one
+// GLB, frames it, and can draw it four ways (shaded, wireframe, normals,
+// UVs). It also measures between two clicked points, and reports what the
+// inspect panel shows: size, triangles, materials and a few checks.
+
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+export type ViewStyle = "shaded" | "wireframe" | "normals" | "uv";
+
+export interface ModelStats {
+  bytes: number;
+  size: [number, number, number];
+  triangles: number;
+  vertices: number;
+  meshes: number;
+  materials: { name: string; color: string; metal: number; rough: number }[];
+  textures: number;
+  hasUVs: boolean;
+  hasNormals: boolean;
+}
+
+export interface Measure {
+  /** Screen position of the label, in CSS pixels, and the distance in metres. */
+  label?: { x: number; y: number; metres: number };
+  points: number;
+}
+
+export class ModelView {
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(35, 1, 0.01, 1000);
+  private controls: OrbitControls;
+  private model?: THREE.Object3D;
+  private originals = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
+  private grid: THREE.GridHelper;
+  private measureGroup = new THREE.Group();
+  private measurePts: THREE.Vector3[] = [];
+  private frame = 0;
+  private ro: ResizeObserver;
+  private style: ViewStyle = "shaded";
+  private checker = makeChecker();
+  measuring = false;
+  onMeasure?: (m: Measure) => void;
+
+  constructor(private canvas: HTMLCanvasElement, dark: boolean) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, alpha: true });
+    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    const key = new THREE.DirectionalLight(0xffffff, 1.4);
+    key.position.set(3, 5, 4);
+    this.scene.add(key, this.measureGroup);
+    this.grid = new THREE.GridHelper(4, 40, dark ? 0x3a4048 : 0xc9cdd3, dark ? 0x22262c : 0xe3e6ea);
+    this.scene.add(this.grid);
+    this.controls = new OrbitControls(this.camera, canvas);
+    this.controls.enableDamping = true;
+    this.ro = new ResizeObserver(() => this.resize());
+    this.ro.observe(canvas);
+    canvas.addEventListener("pointerdown", this.onDown);
+    canvas.addEventListener("pointerup", this.onUp);
+    this.resize();
+    const loop = () => {
+      this.frame = requestAnimationFrame(loop);
+      this.controls.update();
+      this.renderer.render(this.scene, this.camera);
+      this.reportMeasure();
+    };
+    loop();
+  }
+
+  async load(url: string): Promise<ModelStats> {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+    const buf = await res.arrayBuffer();
+    const gltf = await new GLTFLoader().parseAsync(buf, "");
+    const model = gltf.scene;
+    // stand it on the grid, centred
+    const box = new THREE.Box3().setFromObject(model);
+    const c = box.getCenter(new THREE.Vector3());
+    model.position.sub(new THREE.Vector3(c.x, box.min.y, c.z));
+    this.model = model;
+    this.scene.add(model);
+    const size = box.getSize(new THREE.Vector3());
+    const span = Math.max(size.x, size.y, size.z) || 1;
+    this.grid.scale.setScalar(Math.max(0.25, span));
+    this.frameAll();
+    return this.stats(buf.byteLength, size);
+  }
+
+  /** Frame the model from three-quarters above, as the turntables do. */
+  frameAll() {
+    if (!this.model) return;
+    const box = new THREE.Box3().setFromObject(this.model);
+    const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+    const r = size.length() / 2 || 1;
+    const d = r / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2)) * 1.05;
+    const dir = new THREE.Vector3(0.9, 0.55, 1.2).normalize();
+    this.camera.position.copy(c).addScaledVector(dir, d);
+    this.camera.near = d / 100;
+    this.camera.far = d * 100;
+    this.camera.updateProjectionMatrix();
+    this.controls.target.copy(c);
+  }
+
+  setStyle(style: ViewStyle) {
+    this.style = style;
+    this.model?.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      if (!this.originals.has(o)) this.originals.set(o, o.material);
+      const orig = this.originals.get(o)!;
+      const first = (Array.isArray(orig) ? orig[0] : orig) as THREE.MeshStandardMaterial;
+      o.material =
+        style === "shaded" ? orig
+        : style === "wireframe" ? new THREE.MeshBasicMaterial({ color: first.color ?? 0x888888, wireframe: true })
+        : style === "normals" ? new THREE.MeshNormalMaterial()
+        : o.geometry.attributes.uv ? new THREE.MeshBasicMaterial({ map: this.checker }) : new THREE.MeshBasicMaterial({ color: 0xff3df0 });
+    });
+  }
+
+  setMeasuring(on: boolean) {
+    this.measuring = on;
+    this.canvas.style.cursor = on ? "crosshair" : "";
+    if (!on) this.clearMeasure();
+  }
+
+  clearMeasure() {
+    this.measurePts = [];
+    this.measureGroup.clear();
+    this.onMeasure?.({ points: 0 });
+  }
+
+  dispose() {
+    cancelAnimationFrame(this.frame);
+    this.ro.disconnect();
+    this.canvas.removeEventListener("pointerdown", this.onDown);
+    this.canvas.removeEventListener("pointerup", this.onUp);
+    this.controls.dispose();
+    this.renderer.dispose();
+  }
+
+  get currentStyle() {
+    return this.style;
+  }
+
+  private downAt = { x: 0, y: 0 };
+  private onDown = (e: PointerEvent) => {
+    this.downAt = { x: e.clientX, y: e.clientY };
+  };
+  // a click, not a drag, places a point
+  private onUp = (e: PointerEvent) => {
+    if (!this.measuring || !this.model || Math.hypot(e.clientX - this.downAt.x, e.clientY - this.downAt.y) > 4) return;
+    const r = this.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.camera);
+    const hit = ray.intersectObject(this.model, true)[0];
+    if (!hit) return;
+    if (this.measurePts.length === 2) this.clearMeasure();
+    this.measurePts.push(hit.point.clone());
+    const s = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: 0xe6746f, depthTest: false }));
+    s.renderOrder = 10;
+    s.position.copy(hit.point);
+    s.scale.setScalar(this.camera.position.distanceTo(hit.point) * 0.006);
+    this.measureGroup.add(s);
+    if (this.measurePts.length === 2) {
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(this.measurePts), new THREE.LineBasicMaterial({ color: 0xe6746f, depthTest: false }));
+      line.renderOrder = 10;
+      this.measureGroup.add(line);
+    }
+    this.reportMeasure(true);
+  };
+
+  private lastLabel = "";
+  private reportMeasure(force = false) {
+    if (!this.onMeasure) return;
+    if (this.measurePts.length < 2) {
+      if (force) this.onMeasure({ points: this.measurePts.length });
+      return;
+    }
+    const [a, b] = this.measurePts;
+    const mid = a.clone().add(b).multiplyScalar(0.5).project(this.camera);
+    const r = this.canvas.getBoundingClientRect();
+    const label = { x: ((mid.x + 1) / 2) * r.width, y: ((1 - mid.y) / 2) * r.height, metres: a.distanceTo(b) };
+    const key = `${Math.round(label.x)},${Math.round(label.y)}`;
+    if (!force && key === this.lastLabel) return;
+    this.lastLabel = key;
+    this.onMeasure({ points: 2, label });
+  }
+
+  private resize() {
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    if (!w || !h) return;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  private stats(bytes: number, size: THREE.Vector3): ModelStats {
+    let triangles = 0, vertices = 0, meshes = 0, hasUVs = true, hasNormals = true;
+    const mats = new Map<string, THREE.MeshStandardMaterial>();
+    const textures = new Set<THREE.Texture>();
+    this.model!.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      meshes++;
+      const g = o.geometry as THREE.BufferGeometry;
+      vertices += g.attributes.position.count;
+      triangles += (g.index ? g.index.count : g.attributes.position.count) / 3;
+      if (!g.attributes.uv) hasUVs = false;
+      if (!g.attributes.normal) hasNormals = false;
+      for (const m of [o.material].flat() as THREE.MeshStandardMaterial[]) {
+        mats.set(m.name || "unnamed", m);
+        for (const t of [m.map, m.normalMap, m.roughnessMap, m.metalnessMap, m.emissiveMap]) if (t) textures.add(t);
+      }
+    });
+    return {
+      bytes, triangles, vertices, meshes, hasUVs, hasNormals, textures: textures.size,
+      size: [size.x, size.y, size.z],
+      materials: [...mats].map(([name, m]) => ({ name, color: `#${m.color?.getHexString() ?? "888888"}`, metal: m.metalness ?? 0, rough: m.roughness ?? 1 })),
+    };
+  }
+}
+
+function makeChecker(): THREE.Texture {
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const g = c.getContext("2d")!;
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+    g.fillStyle = (x + y) % 2 ? "#2b3138" : `hsl(${(x * 8 + y) * 5.6}, 55%, 62%)`;
+    g.fillRect(x * 32, y * 32, 32, 32);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}

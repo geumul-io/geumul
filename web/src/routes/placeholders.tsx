@@ -1,6 +1,6 @@
-// Library and History arrive in v1; the shell keeps their places.
+// History arrives in v1; the shell keeps its place.
 
-import { History, Library, type LucideIcon } from "lucide-react";
+import { History, type LucideIcon } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { ShellSlot } from "@/components/shell-slots";
 import { Crumb } from "@/components/title-bar";
@@ -13,16 +13,6 @@ function Placeholder({ name, icon, description }: { name: string; icon: LucideIc
       </ShellSlot>
       <EmptyState icon={icon} title={`${name} comes in v1`} description={description} className="h-full" />
     </>
-  );
-}
-
-export function LibraryPage() {
-  return (
-    <Placeholder
-      name="Library"
-      icon={Library}
-      description="Every model you have, with its size, triangles and checks, ready to use in a scene."
-    />
   );
 }
 

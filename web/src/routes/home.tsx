@@ -1,8 +1,10 @@
-// Home: what waits for Julia, then the projects and their scenes. No inbox
-// data yet, so the inbox is always empty.
+// Home: recent models first, then the projects and their scenes. The models
+// are mock (src/mock/catalog.ts) until the server can walk a project's files.
 
 import { Box } from "lucide-react";
 import { Link } from "react-router";
+import { useModels } from "@/mock/catalog";
+import { ModelCard } from "@/routes/library";
 import { EmptyNote, EmptyState } from "@/components/empty-state";
 import { studioPath } from "@/components/nav-rail";
 import { Crumb } from "@/components/title-bar";
@@ -16,6 +18,7 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 export function HomePage() {
   const { projects } = useProjects();
+  const models = useModels();
   return (
     <>
       <ShellSlot name="crumb">
@@ -29,17 +32,20 @@ export function HomePage() {
         </ShellSlot>
       )}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex max-w-3xl flex-col gap-8 px-6 py-8">
-          <section aria-labelledby="waiting">
-            <h2 id="waiting" className="mb-2 text-ui font-medium text-text">
-              Waiting for you
-            </h2>
-            <EmptyNote>Nothing waiting for you.</EmptyNote>
+        <div className="mx-auto flex max-w-4xl flex-col gap-8 px-6 py-8">
+          <section aria-labelledby="recent">
+            <div className="mb-2 flex items-baseline justify-between">
+              <h2 id="recent" className="text-ui font-medium text-text">Recent models</h2>
+              <Link to="/library" className="text-label text-accent hover:underline">Library</Link>
+            </div>
+            <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+              {models.slice(0, 6).map((m) => <li key={m.id}><ModelCard m={m} meta="short" /></li>)}
+            </ul>
           </section>
 
           <section aria-labelledby="projects">
             <h2 id="projects" className="mb-2 text-ui font-medium text-text">
-              Projects
+              Scenes
             </h2>
             {projects?.length === 0 && (
               <EmptyState
