@@ -16,6 +16,47 @@ export async function fetchProjects(): Promise<Project[]> {
   return ((await res.json()) as { projects: Project[] }).projects;
 }
 
+/** Why adding a project didn't work: the server's sentence, and what kind of failure it was. */
+export class AddProjectError extends Error {
+  /** `refused`: the folder can't be a project (the message says why). `busy`: a folder picker is
+   * already open. `no-picker`: this machine can't show one. `failed`: anything else. */
+  constructor(
+    readonly kind: "refused" | "busy" | "no-picker" | "failed",
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function projectReply<T>(res: Response): Promise<T> {
+  if (res.ok) return (await res.json()) as T;
+  let message = `Adding the folder failed (${res.status}).`;
+  try {
+    message = ((await res.json()) as { error?: string }).error ?? message;
+  } catch {
+    // keep the status line
+  }
+  // a server older than these routes (404, 405) can't show a picker either: the terminal line it is
+  const kind = res.status === 400 ? "refused" : res.status === 409 ? "busy" : [404, 405, 501].includes(res.status) ? "no-picker" : "failed";
+  throw new AddProjectError(kind, message);
+}
+
+/** Adds a folder to the project list (the same folder again answers its project). */
+export async function addProject(path: string): Promise<Project> {
+  const res = await fetch("/api/projects", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path }) });
+  return projectReply<Project>(res);
+}
+
+/** Shows the machine's folder picker and adds the folder chosen; null when it was cancelled. */
+export async function pickProject(): Promise<Project | null> {
+  return (await projectReply<{ project: Project | null }>(await fetch("/api/projects/pick", { method: "POST" }))).project;
+}
+
+/** Copies geumul's example into ~/geumul-example (once) and adds it. */
+export async function exampleProject(): Promise<Project> {
+  return projectReply<Project>(await fetch("/api/projects/example", { method: "POST" }));
+}
+
 /** Takes a project off the list. Its folder is not touched. */
 export async function forgetProject(slug: string): Promise<void> {
   const res = await fetch(`/api/projects/${encodeURIComponent(slug)}/forget`, { method: "POST" });
