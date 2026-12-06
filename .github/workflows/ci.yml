@@ -26,19 +26,42 @@ jobs:
       # The install story: the bin package.json names, on PATH.
       - run: npm link && geumul --version
 
-  # The release tarball, built and tried as release.yml does: it must run on
-  # its own Node, print its version, and render (scripts/package.sh).
+  # geumul-cli, the Python CLI (phase 1 of the port): its tests, the flag
+  # audit and the prose check (python -m geumul.cli_audit / cli_prose), lint
+  # and types. The prose check reads the README and skill.
+  python:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: geumul-cli
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install uv
+        uses: ./.github/actions/setup-uv
+      - run: uv sync --frozen --python 3.12
+      - run: uv run ruff check src tests
+      - run: uv run ruff format --check src tests
+      - run: uv run ty check src
+      - run: uv run pytest -q
+      - run: uv run python -m geumul.cli_audit
+      - run: uv run python -m geumul.cli_prose
+
+  # The release tarball, built and tried as release.yml does (scripts/package.sh):
+  # PyInstaller onedir with the web app inside; it must print its version and
+  # pass doctor's web app and Python checks.
   package:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.14.0
+          node-version: 22.22
           cache: npm
-      - run: npm ci
-      - run: npx playwright-core install --with-deps chromium-headless-shell
+      - name: Install uv
+        uses: ./.github/actions/setup-uv
+      - run: npm ci && npm run build
       - name: Package linux-x64 and try it
         env:
-          SKIP_NPM_CI: '1'
+          SKIP_WEB_BUILD: '1'
+          UV_PYTHON: '3.12'
         run: scripts/package.sh linux-x64 0.0.0-ci

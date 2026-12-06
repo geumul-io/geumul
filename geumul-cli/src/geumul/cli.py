@@ -1,0 +1,123 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Mycelium Contributors
+# Copyright 2026 Julia Valenti
+#
+# From mycelium-cli's mycelium/cli.py: the Typer root app, its global options
+# and the frozen-build guard. geumul's: its commands, `--version` printing the
+# bare version (scripts read it), and `run()`, which says every error, Typer's
+# own usage errors included, as one `[geumul] error:` line with its exit code.
+
+"""geumul: a 3D pipeline for coding agents."""
+
+from __future__ import annotations
+
+import os
+import sys
+
+import typer
+
+# Typer vendors click (typer._click) and exports no usage error of its own.
+from typer._click import exceptions as click_exc
+
+from geumul import __version__
+from geumul.commands import config, doctor, install, update
+from geumul.error_handler import exit_code, format_error
+from geumul.exceptions import GeumulError
+from geumul.output import err
+
+#: The top of `geumul --help`. Coding agents often start a new tool by reading
+#: its help, so the first thing it tells them is where the skill is.
+HELP = (
+    "[bold]geumul[/bold]: a 3D pipeline for coding agents. Build a model, light it, "
+    "render it, and keep every version, from the command line.\n\n"
+    "stdout is the result (with [cyan]--json[/cyan], one JSON object); stderr has one "
+    "timing line, then [cyan]warn:[/cyan]/[cyan]note:[/cyan] lines, and an "
+    "[cyan]error:[/cyan] line last. Exit codes: 0 ok, 1 a check failed, 2 your input, "
+    "3 the engine. AI coding agents: the skill is in ~/.claude/skills/geumul after "
+    "[cyan]geumul install[/cyan]."
+)
+
+# A PyInstaller build tells what it starts where it unpacked itself; what geumul
+# starts (a server, a browser) should start afresh instead (Mycelium #1269).
+if getattr(sys, "frozen", False):
+    os.environ["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+
+app = typer.Typer(
+    name="geumul",
+    help=HELP,
+    add_completion=False,
+    no_args_is_help=True,
+    pretty_exceptions_enable=False,
+    rich_markup_mode="rich",
+    context_settings={"help_option_names": ["-h", "--help"]},
+)
+
+
+def version_callback(value: bool) -> None:
+    if value:
+        typer.echo(__version__)
+        raise typer.Exit()
+
+
+@app.callback()
+def main(
+    ctx: typer.Context,
+    version: bool | None = typer.Option(  # noqa: ARG001
+        None,
+        "--version",
+        "-V",
+        callback=version_callback,
+        is_eager=True,
+        help="Print the version.",
+    ),
+    verbose: bool = typer.Option(False, "--verbose", "-v", help="Say more when something fails."),
+    json_output: bool = typer.Option(False, "--json", help="Print one JSON object."),
+) -> None:
+    ctx.ensure_object(dict)
+    ctx.obj["verbose"] = verbose
+    ctx.obj["json"] = json_output
+
+
+app.command(name="doctor")(doctor.doctor)
+app.command(name="install")(install.install)
+app.command(name="uninstall")(install.uninstall)
+app.command(name="update")(update.update)
+app.add_typer(config.app, name="config")
+
+
+def run(argv: list[str] | None = None) -> int:
+    """The `geumul` command: runs the app and ends with its exit code."""
+    code = invoke(argv)
+    if argv is None:
+        update.notice_after(sys.argv[1:], code)
+    sys.exit(code)
+
+
+def invoke(argv: list[str] | None = None) -> int:
+    """Runs the app on ``argv`` and returns its exit code, every error said as one line."""
+    try:
+        # Not standalone, click returns an Exit's code rather than raising it.
+        rv = app(args=argv, prog_name="geumul", standalone_mode=False)
+    except typer.Exit as e:
+        return e.exit_code
+    except click_exc.NoArgsIsHelpError as e:  # `geumul` alone: its help, as the result
+        typer.echo(e.ctx.get_help() if e.ctx else str(e))
+        return 0
+    except typer.Abort:
+        err("[geumul] error: stopped")
+        return 130
+    except (click_exc.UsageError, GeumulError) as e:
+        err(format_error(e))
+        return exit_code(e)
+    except Exception as e:  # an engine failure: one line, the stack with GEUMUL_DEBUG
+        if os.environ.get("GEUMUL_DEBUG"):
+            import traceback
+
+            err("".join(traceback.format_exception(e)).rstrip())
+        err(format_error(e))
+        return exit_code(e)
+    return rv if isinstance(rv, int) else 0
+
+
+if __name__ == "__main__":
+    run()

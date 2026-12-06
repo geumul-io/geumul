@@ -33,5 +33,31 @@ changed. They are:
   web/src/lib/utils.ts
   web/src/test/theme-tokens.ts
 
+The Python CLI (geumul-cli/, phase 1 of the port from TypeScript), its
+installer and its release build also come from Mycelium, under the same
+licence and the same rule: each file keeps Mycelium's copyright line beside
+geumul's, and says at the top what it took and what geumul changed. They are:
+
+  geumul-cli/src/geumul/__init__.py         (the version; a release's VERSION file)
+  geumul-cli/src/geumul/cli.py              (the Typer root app; geumul's exit codes)
+  geumul-cli/src/geumul/cli_options.py      (rewrite, emits_json, confirms; new in_project)
+  geumul-cli/src/geumul/cli_audit.py        (geumul's shared flags; every command takes --json)
+  geumul-cli/src/geumul/cli_prose.py        (geumul's sources; NOT_PORTED; no query grammar)
+  geumul-cli/src/geumul/caller.py           (who the CLI writes as, and the project)
+  geumul-cli/src/geumul/config.py           (geumul's files and keys)
+  geumul-cli/src/geumul/error_handler.py    (one error line on stderr, exit codes 0/1/2/3)
+  geumul-cli/src/geumul/exceptions.py
+  geumul-cli/src/geumul/commands/config.py  (show, get, set, --sources)
+  geumul-cli/src/geumul/commands/doctor.py  (geumul's checks)
+  geumul-cli/src/geumul/commands/install.py (geumul's setup steps; uninstall is geumul's)
+  geumul-cli/src/geumul/commands/update.py  (from `upgrade`: checksums, a trial run, rollback)
+  geumul-cli/src/geumul/setup/release.py    (the /releases/latest lookup)
+  geumul-cli/tests/test_cli_audit.py
+  geumul-cli/tests/test_cli_prose.py
+  install.sh                                (one tarball into ~/.geumul/versions)
+  scripts/package.sh                        (PyInstaller --onedir, not --onefile)
+  .github/workflows/release.yml             (detect and promote; linux-arm64; a dry run)
+  .github/actions/setup-uv/action.yml
+
 web/src/components/ui/button.tsx is the shadcn/ui button
 (https://ui.shadcn.com), MIT licensed, as Mycelium ships it.

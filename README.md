@@ -31,6 +31,16 @@ npx geumul app       # prints http://127.0.0.1:5180/
 npx geumul doctor    # what geumul needs, and whether it's here
 ```
 
+geumul is moving from TypeScript to Python, Mycelium's way (`geumul-cli/`).
+The Python CLI has `--version`, `config`, `doctor`, `install`, `update` and
+`uninstall` so far, and is what a release installs; the TypeScript CLI keeps
+the rest until they are ported.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/geumul-io/geumul/main/install.sh | bash
+cd geumul-cli && uv sync && uv run geumul doctor    # from a checkout
+```
+
 There is one geumul server per user, at `127.0.0.1:5180`. `geumul app` opens
 it, or prints the URL of the one already running. Any geumul command run in a
 project registers that project in `~/.geumul/projects.json`, and the app's

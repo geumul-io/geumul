@@ -1,0 +1,7 @@
+.venv/
+src/geumul/web/
+src/geumul/skills/
+build/
+dist/
+*.egg-info/
+__pycache__/
