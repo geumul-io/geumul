@@ -265,7 +265,7 @@ export function assetRoutes(opts: AssetRoutesOptions) {
           url: `${base}/assets/${r.id}/v/${r.head.v}`,
           strip: (() => {
             const clip = MODEL.test(r.path) && hasObject(store.root, r.head.hash) ? stripClip(r.stats?.clips ?? []) : undefined;
-            return clip ? { src: `${base}/thumbs/${r.head.hash}.strip.webp`, frames: STRIP_FRAMES, clip: clip.name, duration: clip.duration } : null;
+            return clip ? { src: `${base}/thumbs/${r.head.hash}.strip.webp?r=${THUMB_REV}`, frames: STRIP_FRAMES, clip: clip.name, duration: clip.duration } : null;
           })(),
           // a model's render; an image (a texture, a GIF) is its own preview
           thumb: !hasObject(store.root, r.head.hash)
