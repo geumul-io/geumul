@@ -1,0 +1,293 @@
+// The render page (web/render.html): what `geumul render` drives in a headless
+// browser. It builds the scene with the studio's own SceneView, frames it with
+// the studio's framing, draws the same floor grid, and adds what an agent
+// needs to judge a picture: an axis triad, a scale bar and a caption.
+//
+// The scene is drawn on a transparent canvas, so tone mapping touches only the
+// scene, and then laid on its background in 2D: a background colour comes out
+// exactly as asked for.
+
+import "@fontsource-variable/ibm-plex-sans";
+import "@fontsource/geist-mono/400.css";
+import "@/styles/globals.css";
+import "@/styles/geumul.css";
+import { GIFEncoder, applyPalette, quantize } from "gifenc";
+import * as THREE from "three";
+import type { ComposeJob, Framed, GifJob, RenderPage, StudioCamera, ViewJob, ViewResult } from "@scene/render-types.ts";
+import { fitPoints, placeCamera, viewDirection, worldPoints } from "@/studio/framing";
+import { FloorGrid } from "@/studio/grid";
+import { SceneView } from "@/studio/scene-view";
+import { readViewportColors, type Rgba } from "@/studio/viewport-colors";
+
+const SANS = '"IBM Plex Sans Variable", sans-serif';
+const MONO = '"Geist Mono", monospace';
+/** How long a GLB, texture or HDRI may take to arrive. */
+const LOAD_TIMEOUT_MS = 20_000;
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(30, 1, 0.01, 1000);
+const grid = new FloorGrid();
+grid.addTo(scene);
+let view: SceneView | null = null;
+let viewKey = "";
+
+/** Builds (or updates) the scene for a job, and waits for its files. */
+async function load(job: ViewJob): Promise<SceneView> {
+  if (!view || viewKey !== job.key) {
+    view?.dispose();
+    view = new SceneView(scene, renderer, () => {});
+    viewKey = job.key;
+  }
+  view.apply(job.data, job.files);
+  const until = performance.now() + LOAD_TIMEOUT_MS;
+  while (view.pending > 0 && performance.now() < until) await new Promise((r) => setTimeout(r, 10));
+  if (view.pending > 0) view.notes.push(`still loading after ${LOAD_TIMEOUT_MS / 1000}s`);
+  return view;
+}
+
+function isStudio(v: ViewJob["view"]): v is StudioCamera {
+  return !Array.isArray(v);
+}
+
+function frameFor(job: ViewJob, v: SceneView): Framed | null {
+  if (isStudio(job.view)) {
+    const target = new THREE.Vector3(...job.view.target);
+    return { target: job.view.target, distance: new THREE.Vector3(...job.view.position).distanceTo(target) };
+  }
+  const f = fitPoints(worldPoints(v.root), viewDirection(job.view), job.fov, job.size[0] / job.size[1], job.fit);
+  return f && { target: f.target.toArray() as [number, number, number], distance: f.distance };
+}
+
+function applyTheme(theme: ViewJob["theme"]) {
+  document.documentElement.className = theme;
+}
+
+function cssVar(name: string): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#888";
+}
+
+const css = (c: Rgba) => `rgba(${c.r}, ${c.g}, ${c.b}, ${c.a})`;
+
+async function renderView(job: ViewJob): Promise<ViewResult> {
+  const t0 = performance.now();
+  applyTheme(job.theme);
+  await document.fonts.ready;
+  const v = await load(job);
+  const colors = readViewportColors(document.documentElement);
+  const [w, h] = job.size;
+  renderer.setSize(w, h, false);
+
+  // Camera.
+  let framed = frameFor(job, v) ?? { target: [0, 0, 0] as [number, number, number], distance: 1 };
+  if (job.target) framed = { ...framed, target: job.target };
+  if (job.distance) framed = { ...framed, distance: job.distance };
+  camera.aspect = w / h;
+  if (isStudio(job.view)) {
+    camera.fov = job.view.fov;
+    camera.position.set(...job.view.position);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(...job.view.target);
+    camera.near = framed.distance / 100;
+    camera.far = framed.distance * 100;
+    camera.updateProjectionMatrix();
+  } else {
+    camera.fov = job.fov;
+    placeCamera(camera, { target: new THREE.Vector3(...framed.target), distance: framed.distance }, viewDirection(job.view));
+  }
+
+  // The scene, on a transparent canvas. Light markers are the studio's handles, not part of the picture.
+  v.root.traverse((o) => {
+    if (o.userData.marker) o.visible = false;
+  });
+  grid.visible = !job.clean;
+  grid.setColors(colors);
+  grid.fade(framed.distance);
+  renderer.setClearColor(0x000000, 0);
+  renderer.render(scene, camera);
+
+  // Then laid on its background, with the overlays.
+  const out = document.createElement("canvas");
+  out.width = w;
+  out.height = h;
+  const ctx = out.getContext("2d")!;
+  const bg = job.background === "theme" ? css(colors["viewport-bg"]) : job.background;
+  if (bg !== "transparent") {
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+  }
+  ctx.drawImage(renderer.domElement, 0, 0);
+
+  const points = worldPoints(v.root);
+  const box = new THREE.Box3().setFromPoints(points);
+  const size = (box.isEmpty() ? [0, 0, 0] : box.getSize(new THREE.Vector3()).toArray()) as [number, number, number];
+  const triangles = countTriangles(v.root);
+  const ms = Math.round(performance.now() - t0);
+  if (!job.clean) {
+    const scale = Math.max(1, Math.min(w, h) / 600);
+    drawTriad(ctx, camera, colors, scale, h);
+    drawScaleBar(ctx, camera, framed.distance, w, h, scale, job.units);
+    if (job.label) drawLabel(ctx, job.label, scale);
+    if (job.caption !== undefined) {
+      const sizeText = size.map((m) => fmtLength(m, job.units)).join(" × ") + ` ${job.units}`;
+      drawCaption(ctx, [job.caption, sizeText, `${triangles.toLocaleString("en")} tris`, job.viewName, "preview", `${ms}ms`].filter(Boolean).join("  ·  "), w, h, scale);
+    }
+  }
+  return { png: out.toDataURL("image/png").split(",")[1], ms, triangles, size, notes: [...v.notes], ...framed };
+}
+
+function countTriangles(root: THREE.Object3D): number {
+  let n = 0;
+  root.traverseVisible((o) => {
+    if (!(o instanceof THREE.Mesh) || o.userData.marker) return;
+    const g = o.geometry;
+    n += (g.index ? g.index.count : g.attributes.position.count) / 3;
+  });
+  return Math.round(n);
+}
+
+const LENGTH_UNITS: Record<string, number> = { mm: 0.001, cm: 0.01, m: 1, km: 1000, in: 0.0254, ft: 0.3048 };
+
+function fmtLength(metres: number, units: string): string {
+  const v = metres / (LENGTH_UNITS[units] ?? 1);
+  return v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2);
+}
+
+/** Bottom left: X, Y and Z as the camera sees them, Y marked as up. */
+function drawTriad(ctx: CanvasRenderingContext2D, cam: THREE.PerspectiveCamera, colors: Record<string, Rgba>, scale: number, h: number) {
+  const len = 26 * scale;
+  const cx = 18 * scale + len;
+  const cy = h - (28 + 18) * scale - len;
+  const inverse = cam.quaternion.clone().invert();
+  const axes: [string, THREE.Vector3, Rgba][] = [
+    ["X", new THREE.Vector3(1, 0, 0), colors["axis-x"]],
+    ["Y", new THREE.Vector3(0, 1, 0), colors["axis-y"]],
+    ["Z", new THREE.Vector3(0, 0, 1), colors["axis-z"]],
+  ];
+  // Farthest first, so the nearest axis draws on top.
+  const placed = axes.map(([name, dir, color]) => ({ name, color, d: dir.applyQuaternion(inverse) })).sort((a, b) => a.d.z - b.d.z);
+  ctx.lineCap = "round";
+  for (const { name, color, d } of placed) {
+    const x = cx + d.x * len;
+    const y = cy - d.y * len;
+    // An axis pointing at the camera (or away) is a dot: its label goes beside it, not on top of the others.
+    const endOn = Math.hypot(d.x, d.y) < 0.25;
+    ctx.strokeStyle = css(color);
+    ctx.lineWidth = 2 * scale;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+    ctx.fillStyle = css(color);
+    ctx.font = `${name === "Y" ? 600 : 500} ${11 * scale}px ${SANS}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const text = `${name === "Y" ? "Y up" : name}${endOn ? (d.z > 0 ? " ⊙" : " ⊗") : ""}`;
+    if (endOn) ctx.fillText(text, cx - 20 * scale, cy - 14 * scale);
+    else ctx.fillText(text, cx + d.x * (len + 12 * scale), cy - d.y * (len + 10 * scale));
+  }
+}
+
+/** Bottom right: a bar of a round length, at the depth of what the camera looks at. */
+function drawScaleBar(ctx: CanvasRenderingContext2D, cam: THREE.PerspectiveCamera, distance: number, w: number, h: number, scale: number, units: string) {
+  const pxPerMetre = h / (2 * Math.tan((cam.fov / 2) * (Math.PI / 180)) * distance);
+  const unit = LENGTH_UNITS[units] ?? 1;
+  const want = (w * 0.16) / pxPerMetre / unit; // in scene units
+  const pow = 10 ** Math.floor(Math.log10(want));
+  const step = [1, 2, 5, 10].map((m) => m * pow).filter((x) => x <= want).pop() ?? pow;
+  const px = step * unit * pxPerMetre;
+  const x1 = w - 18 * scale;
+  const x0 = x1 - px;
+  const y = h - (28 + 20) * scale;
+  ctx.strokeStyle = cssVar("--text");
+  ctx.fillStyle = cssVar("--text");
+  ctx.lineWidth = 1.5 * scale;
+  ctx.beginPath();
+  ctx.moveTo(x0, y - 4 * scale);
+  ctx.lineTo(x0, y);
+  ctx.lineTo(x1, y);
+  ctx.lineTo(x1, y - 4 * scale);
+  ctx.stroke();
+  ctx.font = `500 ${11 * scale}px ${MONO}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "bottom";
+  ctx.fillText(`${Number(step.toPrecision(3))} ${units}`, (x0 + x1) / 2, y - 6 * scale);
+}
+
+function drawLabel(ctx: CanvasRenderingContext2D, label: string, scale: number) {
+  ctx.font = `600 ${13 * scale}px ${SANS}`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  ctx.fillStyle = cssVar("--text");
+  ctx.fillText(label, 14 * scale, 12 * scale);
+}
+
+function drawCaption(ctx: CanvasRenderingContext2D, text: string, w: number, h: number, scale: number) {
+  const strip = 28 * scale;
+  ctx.fillStyle = cssVar("--bg");
+  ctx.globalAlpha = 0.92;
+  ctx.fillRect(0, h - strip, w, strip);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = cssVar("--muted-foreground");
+  ctx.font = `400 ${11 * scale}px ${MONO}`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, 12 * scale, h - strip / 2, w - 24 * scale);
+}
+
+async function image(png: string): Promise<HTMLImageElement> {
+  const img = new Image();
+  img.src = `data:image/png;base64,${png}`;
+  await img.decode();
+  return img;
+}
+
+async function compose(job: ComposeJob): Promise<string> {
+  const imgs = await Promise.all(job.tiles.map(image));
+  const tw = imgs[0].naturalWidth;
+  const th = imgs[0].naturalHeight;
+  const rows = Math.ceil(imgs.length / job.cols);
+  const out = document.createElement("canvas");
+  out.width = job.cols * tw + (job.cols - 1) * job.gap;
+  out.height = rows * th + (rows - 1) * job.gap;
+  const ctx = out.getContext("2d")!;
+  if (job.gapColor !== "transparent") {
+    ctx.fillStyle = job.gapColor;
+    ctx.fillRect(0, 0, out.width, out.height);
+  }
+  imgs.forEach((img, i) => ctx.drawImage(img, (i % job.cols) * (tw + job.gap), Math.floor(i / job.cols) * (th + job.gap)));
+  return out.toDataURL("image/png").split(",")[1];
+}
+
+async function gif(job: GifJob): Promise<string> {
+  const imgs = await Promise.all(job.frames.map(image));
+  const w = imgs[0].naturalWidth;
+  const h = imgs[0].naturalHeight;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  const enc = GIFEncoder();
+  for (const img of imgs) {
+    ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0);
+    const { data } = ctx.getImageData(0, 0, w, h);
+    const palette = quantize(data, 256);
+    enc.writeFrame(applyPalette(data, palette), w, h, { palette, delay: job.delayMs });
+  }
+  enc.finish();
+  const bytes = enc.bytes();
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+async function frame(job: ViewJob): Promise<Framed | null> {
+  return frameFor(job, await load(job));
+}
+
+const page: RenderPage = { frame, render: renderView, compose, gif };
+(window as unknown as { geumul: RenderPage }).geumul = page;
+document.body.dataset.ready = "true";

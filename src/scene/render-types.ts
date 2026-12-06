@@ -1,0 +1,88 @@
+// What the server asks of the render page, and what it answers. The page is
+// web/render.html: the studio's own scene code in a headless browser, so an
+// agent's PNG and Julia's viewport come from the same code. Shared by both
+// sides, so it has no Node imports.
+
+import type { Scene } from "./types.ts";
+
+export type Theme = "light" | "dark";
+
+export interface StudioCamera {
+  position: [number, number, number];
+  target: [number, number, number];
+  /** Vertical, degrees. */
+  fov: number;
+}
+
+/** One picture of one scene. */
+export interface ViewJob {
+  /** Which scene this is: the page keeps its three.js objects between jobs with the same key. */
+  key: string;
+  data: Scene;
+  files: Record<string, { url: string; mtime: number }>;
+  theme: Theme;
+  /** Pixels. */
+  size: [number, number];
+  /** Azimuth and elevation in degrees, or Julia's camera from the studio. */
+  view: [number, number] | StudioCamera;
+  /** 0–1: how much of the frame the scene fills. */
+  fit: number;
+  /** Vertical field of view, degrees (ignored with a studio camera, which has its own). */
+  fov: number;
+  /** Stand this far back rather than fitting (a sheet's views share one scale). */
+  distance?: number;
+  /** Look here rather than at the fitted centre (a turntable keeps one target). */
+  target?: [number, number, number];
+  /** No grid, triad, scale bar, caption or label. */
+  clean: boolean;
+  /** "theme": the theme's viewport colour. Composited after tone mapping. */
+  background: "theme" | "transparent" | string;
+  /** Drawn top left, as a sheet labels its tiles. */
+  label?: string;
+  /** The caption strip's opening words (the file); the page adds size, triangles and time. */
+  caption?: string;
+  /** The view's name for the caption. */
+  viewName: string;
+  /** The scene's length unit, for sizes and the scale bar. */
+  units: string;
+}
+
+export interface Framed {
+  target: [number, number, number];
+  distance: number;
+}
+
+export interface ViewResult extends Framed {
+  /** Base64 PNG. */
+  png: string;
+  ms: number;
+  triangles: number;
+  /** Metres, width × height × depth. */
+  size: [number, number, number];
+  /** Files the page couldn't load. */
+  notes: string[];
+}
+
+export interface ComposeJob {
+  /** Base64 PNGs, row by row. */
+  tiles: string[];
+  cols: number;
+  /** Pixels between tiles. */
+  gap: number;
+  /** "transparent", or a CSS colour for the gaps. */
+  gapColor: string;
+}
+
+export interface GifJob {
+  /** Base64 PNGs, all one size. */
+  frames: string[];
+  delayMs: number;
+}
+
+/** What the page puts on window. */
+export interface RenderPage {
+  frame(job: ViewJob): Promise<Framed | null>;
+  render(job: ViewJob): Promise<ViewResult>;
+  compose(job: ComposeJob): Promise<string>;
+  gif(job: GifJob): Promise<string>;
+}

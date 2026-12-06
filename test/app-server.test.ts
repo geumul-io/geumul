@@ -79,7 +79,8 @@ describe("startAppServer", () => {
   it("answers the health check with its name and version", async () => {
     server = await startAppServer({ webDir, port: 0, version: "9.9.9" });
     const res = await get("/api/health");
-    expect(await res.json()).toEqual({ ok: true, name: "geumul", version: "9.9.9" });
+    // stamp: which build it runs, so `geumul render` can tell old code; background: started by render.
+    expect(await res.json()).toEqual({ ok: true, name: "geumul", version: "9.9.9", stamp: expect.any(String), background: false });
   });
 
   it("refuses to write", async () => {
@@ -101,7 +102,7 @@ describe("startAppServer", () => {
 
   it("is found by findRunningServer, and nothing else is", async () => {
     server = await startAppServer({ webDir, port: 0, version: "1.2.3" });
-    expect(await findRunningServer(server.port)).toEqual({ version: "1.2.3" });
+    expect(await findRunningServer(server.port)).toEqual({ version: "1.2.3", stamp: expect.any(String), background: false });
     const other = http.createServer((_q, r) => r.end("{}")).listen(0, HOST);
     await new Promise((r) => other.once("listening", r));
     try {

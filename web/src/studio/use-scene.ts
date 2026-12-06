@@ -25,6 +25,8 @@ export interface SceneState {
   preview: (path: Path, value: unknown) => void;
   /** Writes a value to the scene file, as Julia's. */
   commit: (path: Path, value: unknown) => Promise<void>;
+  /** Tells the server where Julia's camera is, for `geumul render --camera studio`. */
+  reportCamera: (camera: { position: [number, number, number]; target: [number, number, number]; fov: number }) => void;
 }
 
 const LOG_KEEP = 200;
@@ -98,7 +100,9 @@ export function useScene(project: string, scene: string): SceneState {
     return checkScene(raw).scene ?? push.data;
   }, [push, overlay]);
 
-  return { push, data, missing, log, writeError, preview, commit };
+  const reportCamera = useCallback<SceneState["reportCamera"]>((camera) => void send({ type: "camera", project, scene, ...camera }), [send, project, scene]);
+
+  return { push, data, missing, log, writeError, preview, commit, reportCamera };
 }
 
 function valueAt(root: unknown, path: Path): unknown {
