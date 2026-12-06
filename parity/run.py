@@ -858,8 +858,13 @@ class Run:
                         "http": self.run_http,
                         "ws": self.run_ws,
                     }[step["kind"]](step)
-                except Fail:
-                    raise
+                except Fail as e:
+                    if self.args.record:  # a recording must be whole
+                        raise
+                    self.report(step["kind"], step["name"], [str(e)])
+                    if step["kind"] == "server":  # without one, the rest can't run
+                        print("the steps after this need the server; stopping here")
+                        break
                 except Exception as e:  # noqa: BLE001 (one case broke: say so, and go on)
                     self.report(
                         step["kind"], step["name"], [f"{type(e).__name__}: {e}"]
