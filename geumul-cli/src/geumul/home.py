@@ -114,5 +114,11 @@ def list_projects() -> list[dict[str, Any]]:
     out = []
     for p in read_registry():
         missing = not Path(p["path"]).is_dir()
-        out.append({**p, "missing": missing, "scenes": [] if missing else [s.name for s in find_scenes(Path(p["path"]))]})
+        out.append(
+            {
+                **p,
+                "missing": missing,
+                "scenes": [] if missing else [s.name for s in find_scenes(Path(p["path"]))],
+            }
+        )
     return out

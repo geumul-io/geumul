@@ -35,36 +35,6 @@ class BadRequest(Exception):
     pass
 
 
-class URIError(ValueError):
-    """decodeURIComponent's URIError: a broken escape, or bytes that aren't UTF-8."""
-
-
-def decode_uri_component(s: str) -> str:
-    out: list[str] = []
-    i = 0
-    while i < len(s):
-        if s[i] != "%":
-            out.append(s[i])
-            i += 1
-            continue
-        raw = bytearray()
-        while i < len(s) and s[i] == "%":
-            h = s[i + 1 : i + 3]
-            if len(h) != 2 or not re.fullmatch(r"[0-9a-fA-F]{2}", h):
-                raise URIError("URI malformed")
-            raw.append(int(h, 16))
-            i += 3
-        try:
-            out.append(raw.decode("utf-8"))
-        except UnicodeDecodeError:
-            raise URIError("URI malformed") from None
-    return "".join(out)
-
-
-def encode_uri_component(s: str) -> str:
-    return quote(s, safe="-_.!~*'()")
-
-
 _SINGLE = {".", "%2e"}
 _DOUBLE = {"..", ".%2e", "%2e.", "%2e%2e"}
 
@@ -96,12 +66,17 @@ def url_parts(target: str) -> tuple[str, str]:
                 segments.append("")
         else:
             segments.append(quote(seg, safe="!$&'()*+,;=:@%-._~[]|^`{}"))
-    return "/" + "/".join(segments), ("?" + quote(query, safe="!$&'()*+,;=:@%-._~/?[]|^`{}") if query else "")
+    return "/" + "/".join(segments), (
+        "?" + quote(query, safe="!$&'()*+,;=:@%-._~/?[]|^`{}") if query else ""
+    )
 
 
 def is_json(req: web.BaseRequest) -> bool:
     """A JSON body, by its Content-Type: a form or text/plain never is."""
-    return re.match(r"^application/json\s*(;|$)", req.headers.get("content-type", ""), re.I) is not None
+    return (
+        re.match(r"^application/json\s*(;|$)", req.headers.get("content-type", ""), re.I)
+        is not None
+    )
 
 
 async def read_body(req: web.BaseRequest, limit: int = MAX_BODY) -> str:
@@ -113,17 +88,28 @@ async def read_body(req: web.BaseRequest, limit: int = MAX_BODY) -> str:
     return data.decode("utf-8", "replace")
 
 
+class _Untyped(web.StreamResponse):
+    """A reply with no Content-Type, as Node sends one: aiohttp would add application/octet-stream."""
+
+    async def _prepare_headers(self) -> None:
+        await super()._prepare_headers()
+        self.headers.popall("Content-Type", None)
+
+
 class Reply:
     """A reply sent as Node's ``res.writeHead(...).end(body)`` sends it: chunked,
     with no Content-Length (and no Content-Type unless one is given)."""
 
-    def __init__(self, status: int, headers: dict[str, str] | None = None, body: bytes = b"") -> None:
+    def __init__(
+        self, status: int, headers: dict[str, str] | None = None, body: bytes = b""
+    ) -> None:
         self.status = status
         self.headers = headers or {}
         self.body = body
 
     async def send(self, req: web.BaseRequest) -> web.StreamResponse:
-        out = web.StreamResponse(status=self.status, headers=self.headers)
+        kind = web.StreamResponse if "Content-Type" in self.headers else _Untyped
+        out = kind(status=self.status, headers=self.headers)
         if self.status not in (204, 304) and req.method != "HEAD":
             out.enable_chunked_encoding()
         await out.prepare(req)
@@ -134,7 +120,11 @@ class Reply:
 
 
 def json_reply(status: int, body: Any) -> Reply:
-    return Reply(status, {"Content-Type": TYPES[".json"], "Cache-Control": "no-store"}, stringify(body).encode("utf-8"))
+    return Reply(
+        status,
+        {"Content-Type": TYPES[".json"], "Cache-Control": "no-store"},
+        stringify(body).encode("utf-8"),
+    )
 
 
 def send(status: int, text: str | None = None) -> Reply:
@@ -163,7 +153,9 @@ def parse_range(header: str | None, size: int) -> tuple[int, int] | str | None:
     return start, end
 
 
-async def send_file(req: web.BaseRequest, file: Path, headers: dict[str, str]) -> web.StreamResponse:
+async def send_file(
+    req: web.BaseRequest, file: Path, headers: dict[str, str]
+) -> web.StreamResponse:
     """A file the caller has checked may be served, with Range honoured (206,
     416, or the whole file for several ranges or an If-Range). Streamed."""
     try:

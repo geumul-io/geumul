@@ -37,7 +37,7 @@ from geumul.scene.files import (
     unlogged,
     write_scene,
 )
-from geumul.server.http import encode_uri_component
+from geumul.server.base import encode_uri_component
 
 Listener = Callable[[dict[str, Any]], None]
 
@@ -51,7 +51,9 @@ class SceneNotFound(Exception):
 
 def file_url(slug: str, rel: str) -> str:
     """Where the page fetches a project file: a GLB, a texture, an HDRI."""
-    return f"/api/projects/{encode_uri_component(slug)}/files/" + "/".join(encode_uri_component(s) for s in rel.split(os.sep))
+    return f"/api/projects/{encode_uri_component(slug)}/files/" + "/".join(
+        encode_uri_component(s) for s in rel.split(os.sep)
+    )
 
 
 def _stat_key(file: Path) -> tuple[int, int, int] | None:
@@ -136,8 +138,15 @@ class SceneHub:
             self._emit(entry, entry.push)
             if result.changes:
                 entries = read_log(entry.root, entry.ref)[-len(result.changes) :]
-                self._emit(entry, {"type": "log", "project": slug, "scene": name, "entries": entries})
-            return {"changes": result.changes, "warnings": result.warnings}
+                self._emit(
+                    entry, {"type": "log", "project": slug, "scene": name, "entries": entries}
+                )
+            return {
+                "text": result.text,
+                "raw": result.raw,
+                "changes": result.changes,
+                "warnings": result.warnings,
+            }
         finally:
             if not entry.listeners:
                 self.close(entry)
@@ -187,14 +196,24 @@ class SceneHub:
             changed = [c["path"] for c in diff]
             if entry.last:
                 before = {f["file"]: f["mtime"] for f in entry.last[2].files}
-                changed += [f"file:{f['ref']}" for f in loaded.files if before.get(f["file"]) != f["mtime"]]
+                changed += [
+                    f"file:{f['ref']}" for f in loaded.files if before.get(f["file"]) != f["mtime"]
+                ]
             if log and diff:
                 now = datetime.now(UTC)
                 fresh = unlogged(entry.root, entry.ref, diff, now)
                 if fresh:
                     entries = [{**c, "who": "agent", "at": iso(now)} for c in fresh]
                     append_log(entry.root, entry.ref, entries)
-                    self._emit(entry, {"type": "log", "project": entry.slug, "scene": entry.ref.name, "entries": entries})
+                    self._emit(
+                        entry,
+                        {
+                            "type": "log",
+                            "project": entry.slug,
+                            "scene": entry.ref.name,
+                            "entries": entries,
+                        },
+                    )
             entry.last = (loaded.raw, loaded.scene, loaded)
         shown = entry.last
         entry.version += 1
@@ -212,14 +231,20 @@ class SceneHub:
             "warnings": [p for p in shown[2].problems if p["level"] == "warn"] if shown else [],
             "errors": errors,
             "files": {
-                f["ref"]: {"url": file_url(entry.slug, os.path.relpath(f["file"], entry.root)), "mtime": f["mtime"]}
+                f["ref"]: {
+                    "url": file_url(entry.slug, os.path.relpath(f["file"], entry.root)),
+                    "mtime": f["mtime"],
+                }
                 for f in (shown[2].files if shown else [])
             },
             "changed": changed,
             "log": read_log(entry.root, entry.ref)[-LOG_TAIL:],
         }
         entry.push = push
-        files = [entry.ref.file, *(f["file"] for f in ((loaded or (shown[2] if shown else None)) or _NO_FILES).files)]
+        files = [
+            entry.ref.file,
+            *(f["file"] for f in ((loaded or (shown[2] if shown else None)) or _NO_FILES).files),
+        ]
         entry.watched = {Path(f): _stat_key(Path(f)) for f in files}
 
 

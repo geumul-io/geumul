@@ -50,13 +50,11 @@ from geumul.assets.store import AssetError, AssetStore
 from geumul.config import GeumulConfig
 from geumul.home import read_registry
 from geumul.lock import LockedError
+from geumul.server.base import URIError, decode_uri_component, encode_uri_component
 from geumul.server.http import (
     TYPES,
     BadRequest,
     Reply,
-    URIError,
-    decode_uri_component,
-    encode_uri_component,
     is_json,
     json_reply,
     read_body,
@@ -100,7 +98,9 @@ class NoRenderer(Exception):
 
 
 class AssetRoutes:
-    def __init__(self, cli_ok: Callable[[web.BaseRequest], bool], local_ok: Callable[[web.BaseRequest], bool]) -> None:
+    def __init__(
+        self, cli_ok: Callable[[web.BaseRequest], bool], local_ok: Callable[[web.BaseRequest], bool]
+    ) -> None:
         self.cli_ok = cli_ok
         self.local_ok = local_ok
         self.stores: dict[str, AssetStore] = {}
@@ -189,7 +189,11 @@ class AssetRoutes:
                 ticks += 1
                 if ticks % DISCOVER_EVERY == 0:
                     for p in read_registry():
-                        if p["slug"] not in self.stores and log_path(Path(p["path"])).exists() and self.store_for(p["slug"]):
+                        if (
+                            p["slug"] not in self.stores
+                            and log_path(Path(p["path"])).exists()
+                            and self.store_for(p["slug"])
+                        ):
                             self.push(p["slug"], None)
             for slug, store in list(self.stores.items()):
                 try:
@@ -232,7 +236,9 @@ class AssetRoutes:
         try:
             result, ids = perform(store, op, b, self._who(req, b.get("by"), store.root))
         except BadOp as e:
-            return json_reply(404 if str(e).startswith("no asset operation") else 400, {"error": str(e)})
+            return json_reply(
+                404 if str(e).startswith("no asset operation") else 400, {"error": str(e)}
+            )
         except AssetError as e:
             return json_reply(422, {"error": str(e)})
         except LockedError as e:
@@ -245,7 +251,9 @@ class AssetRoutes:
         return json_reply(200, result)
 
     async def _derived(self, slug: str, store: AssetStore, h: str, rel: str, strip: bool) -> bool:
-        """Renders a thumbnail or strip once, however many ask at the same time."""
+        """Renders a thumbnail or strip once, however many ask at the same time; False for a strip of a model with no clips."""
+        if strip and not strip_clip((model_stats(store.root, h, rel) or {}).get("clips") or []):
+            return False
         if self.renderer is None:
             raise NoRenderer("thumbnails need the renderer, which this server doesn't have yet")
         key = f"{slug}/{h}{'.strip' if strip else ''}"
@@ -256,7 +264,9 @@ class AssetRoutes:
             fut.add_done_callback(lambda _f, k=key: self._thumbs.pop(k, None))
         return await fut
 
-    async def handle(self, req: web.BaseRequest, pathname: str, search: str) -> web.StreamResponse | Reply | None:
+    async def handle(
+        self, req: web.BaseRequest, pathname: str, search: str
+    ) -> web.StreamResponse | Reply | None:
         """Answers an asset route; None when the URL isn't one."""
         m = _ROUTE.match(pathname)
         if not m:
@@ -285,7 +295,15 @@ class AssetRoutes:
             return json_reply(500, {"error": str(e).split("\n")[0]})
 
     async def _read(
-        self, req: web.BaseRequest, store: AssetStore, slug: str, kind: str, rest: str, base: str, pathname: str, search: str
+        self,
+        req: web.BaseRequest,
+        store: AssetStore,
+        slug: str,
+        kind: str,
+        rest: str,
+        base: str,
+        pathname: str,
+        search: str,
     ) -> web.StreamResponse | Reply:
         if kind == "assets" and rest == "":
             params = parse_qs(search[1:], keep_blank_values=True)
@@ -298,7 +316,9 @@ class AssetRoutes:
                 format=params.get("format", [None])[0] or None,
                 animated=None if anim is None else anim in ("1", "true"),
             )
-            return json_reply(200, {"assets": [self._row(store, r, base) for r in rows], "offset": store.log.size})
+            return json_reply(
+                200, {"assets": [self._row(store, r, base) for r in rows], "offset": store.log.size}
+            )
         if kind == "assets" and (v := _VERSIONS.match(rest)):
             a, versions = store.versions(v.group(1))
             asset = a.as_json()
@@ -323,7 +343,9 @@ class AssetRoutes:
             if not ver:
                 return json_reply(404, {"error": f"{asset['path']} has no v{b.group(2)}"})
             if not ver["present"]:
-                return json_reply(404, {"error": f"{asset['path']} v{ver['v']}: bytes not on this machine"})
+                return json_reply(
+                    404, {"error": f"{asset['path']} v{ver['v']}: bytes not on this machine"}
+                )
             name = posixpath.basename(asset["path"])
             return await send_file(req, object_path(store.root, ver["hash"]), {
                 "Content-Type": TYPES.get(os.path.splitext(name)[1].lower(), "application/octet-stream"),
@@ -333,17 +355,28 @@ class AssetRoutes:
         if kind == "objects" and HASH.match(rest):
             if rest not in store.log.referenced():
                 return json_reply(404, {"error": "no version names that object"})
-            return await send_file(req, object_path(store.root, rest), {"Cache-Control": "private, max-age=31536000, immutable"})
+            return await send_file(
+                req,
+                object_path(store.root, rest),
+                {"Cache-Control": "private, max-age=31536000, immutable"},
+            )
         if kind == "thumbs" and (s := _STRIP.match(rest)):
             h = s.group(1)
             file = strip_path(store.root, h)
             if not file.exists():
                 a = next((x for x in store.log.in_use() if x.head["hash"] == h), None)
-                if h not in store.log.referenced() or not has_object(store.root, h) or not a or not MODEL.search(a.path):
+                if (
+                    h not in store.log.referenced()
+                    or not has_object(store.root, h)
+                    or not a
+                    or not MODEL.search(a.path)
+                ):
                     return json_reply(404, {"error": "no model version with that hash here"})
                 if not await self._derived(slug, store, h, a.path, True):
                     return json_reply(404, {"error": f"{a.path} has no clips"})
-            return await send_file(req, file, {"Cache-Control": "private, max-age=31536000, immutable"})
+            return await send_file(
+                req, file, {"Cache-Control": "private, max-age=31536000, immutable"}
+            )
         if kind == "thumbs" and (t := _THUMB.match(rest)):
             h = t.group(1)
             file = thumb_path(store.root, h)
@@ -352,13 +385,19 @@ class AssetRoutes:
                     return json_reply(404, {"error": "no version with that hash here"})
                 a = next((x for x in store.log.in_use() if x.head["hash"] == h), None)
                 await self._derived(slug, store, h, a.path if a else "", False)
-            return await send_file(req, file, {"Cache-Control": "private, max-age=31536000, immutable"})
+            return await send_file(
+                req, file, {"Cache-Control": "private, max-age=31536000, immutable"}
+            )
         return json_reply(404, {"error": f"no route {req.method} {pathname}"})
 
     def _row(self, store: AssetStore, r: dict[str, Any], base: str) -> dict[str, Any]:
         h = r["head"]["hash"]
         present = has_object(store.root, h)
-        clip = strip_clip((r.get("stats") or {}).get("clips") or []) if MODEL.search(r["path"]) and present else None
+        clip = (
+            strip_clip((r.get("stats") or {}).get("clips") or [])
+            if MODEL.search(r["path"]) and present
+            else None
+        )
         thumb = None
         if present and MODEL.search(r["path"]):
             thumb = f"{base}/thumbs/{h}.webp?r={THUMB_REV}"

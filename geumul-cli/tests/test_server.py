@@ -1,0 +1,301 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Julia Valenti
+
+"""The geumul server: the request target read as Node reads it, who may ask
+for what, files and ranges, the live socket and the activity feed. The parity
+suite holds it to the TypeScript server's answers; these hold what a change
+here could quietly break. Each test starts a server on a free port."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import threading
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+from typing import Any
+
+import aiohttp
+import pytest
+
+from geumul.home import register_project
+from geumul.scene.files import find_scenes, log_file
+from geumul.server.app import AppServer, start_app_server
+from geumul.server.base import decode_uri_component
+from geumul.server.http import parse_range, url_parts
+
+SCENE = """{
+  // a comment the writer keeps
+  "geumul": 1,
+  "objects": { "box": { "build": { "primitive": "box" }, "at": [0, 0, 0] } },
+  "lights": { "key": { "type": "directional", "intensity": 3 } }
+}
+"""
+
+
+@pytest.mark.parametrize(
+    ("target", "pathname", "search"),
+    [
+        ("/%2e%2e/%2e%2e/package.json", "/package.json", ""),
+        ("/a/%2E./b", "/b", ""),
+        ("/a/./b/.", "/a/b/", ""),
+        ("/a/b/..", "/a/", ""),
+        ("/a\\b", "/a/b", ""),
+        ("/a b?c d", "/a%20b", "?c%20d"),
+        ("/x#frag", "/x", ""),
+        ("/api/projects/p%2Fq/assets?q=chair", "/api/projects/p%2Fq/assets", "?q=chair"),
+    ],
+)
+def test_the_target_is_read_as_nodes_url_parser_reads_it(
+    target: str, pathname: str, search: str
+) -> None:
+    assert url_parts(target) == (pathname, search)
+
+
+def test_decode_uri_component_refuses_what_javascript_refuses() -> None:
+    assert decode_uri_component("caf%C3%A9%20x") == "café x"
+    for bad in ("%", "%zz", "%C3", "%FF"):
+        with pytest.raises(ValueError, match="URI malformed"):
+            decode_uri_component(bad)
+
+
+def test_ranges() -> None:
+    assert parse_range("bytes=0-9", 100) == (0, 9)
+    assert parse_range("bytes=90-", 100) == (90, 99)
+    assert parse_range("bytes=-10", 100) == (90, 99)
+    assert parse_range("bytes=0-500", 100) == (0, 99)
+    assert parse_range("bytes=100-", 100) == "unsatisfiable"
+    assert parse_range("bytes=0-1,4-5", 100) is None
+    assert parse_range("items=0-1", 100) is None
+
+
+# ── a running server ──────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def served(project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    web = tmp_path / "web"
+    (web / "assets").mkdir(parents=True)
+    (web / "index.html").write_text("<!doctype html><title>geumul</title>")
+    (web / "assets" / "app.js").write_text("export {}")
+    (tmp_path / "secret.txt").write_text("not for the page")
+    monkeypatch.setenv("GEUMUL_WEB_DIR", str(web))
+    (project / "scenes").mkdir()
+    (project / "scenes" / "demo.scene.json").write_text(SCENE)
+    (project / "models").mkdir()
+    (project / "models" / "data.bin").write_bytes(bytes(range(256)) * 4)
+    p = register_project(project)
+    assert p
+    return {"slug": p["slug"], "root": project}
+
+
+def run(test: Callable[[AppServer, aiohttp.ClientSession], Awaitable[None]]) -> None:
+    async def go() -> None:
+        server = await start_app_server(port=0)
+        try:
+            async with aiohttp.ClientSession() as s:
+                await test(server, s)
+        finally:
+            await server.close()
+
+    asyncio.run(go())
+
+
+def test_who_may_ask(served: dict[str, Any]) -> None:
+    slug = served["slug"]
+
+    async def t(server: AppServer, s: aiohttp.ClientSession) -> None:
+        own = f"http://127.0.0.1:{server.port}"
+        set_url = f"{server.url}api/projects/{slug}/scenes/demo/set"
+        body = json.dumps({"edits": [{"path": "lights.key.intensity", "value": 4}]})
+        js = {"Content-Type": "application/json"}
+
+        r = await s.get(f"{server.url}api/health", headers={"Host": "evil.example"})
+        assert (r.status, await r.text()) == (421, "wrong host\n")
+        for headers in ({"Origin": "null"}, {"Origin": "https://evil.example"}, {"Sec-Fetch-Site": "cross-site"},
+                        {"Origin": own, "Sec-Fetch-Site": "cross-site"}):  # fmt: skip
+            r = await s.post(set_url, data=body, headers={**js, **headers})
+            assert r.status == 403, headers
+        r = await s.post(set_url, data=body, headers={"Content-Type": "text/plain"})
+        assert r.status == 415
+        # The CLI (no Origin) writes as the agent; the app's own page as the person.
+        r = await s.post(set_url, data=body, headers=js)
+        assert r.status == 200
+        assert (await r.json())["changes"][0]["to"] == 4
+        r = await s.post(
+            set_url,
+            data=body.replace("4", "5"),
+            headers={**js, "Origin": own, "Sec-Fetch-Site": "same-origin"},
+        )
+        assert r.status == 200
+        log = (await (await s.get(f"{server.url}api/projects/{slug}/scenes/demo")).json())["log"]
+        assert [e["who"] for e in log] == ["agent", "julia"]
+        # The file keeps its comment: the server writes through the scene writer.
+        assert (
+            "// a comment the writer keeps"
+            in (served["root"] / "scenes/demo.scene.json").read_text()
+        )
+        # Forgetting a project is the app's alone.
+        r = await s.post(f"{server.url}api/projects/{slug}/forget", data="{}", headers=js)
+        assert r.status == 403
+
+    run(t)
+
+
+def test_replies_are_sent_as_node_sends_them(served: dict[str, Any]) -> None:
+    async def t(server: AppServer, s: aiohttp.ClientSession) -> None:
+        r = await s.get(f"{server.url}api/health")
+        assert "Content-Length" not in r.headers
+        assert r.headers["Content-Type"] == "application/json; charset=utf-8"
+        assert r.headers["Cache-Control"] == "no-store"
+        r = await s.post(server.url, data="{}")
+        assert (r.status, r.headers["Allow"], r.headers.get("Content-Type")) == (
+            405,
+            "GET, HEAD",
+            None,
+        )
+        r = await s.get(f"{server.url}api/theme")
+        assert r.status == 204
+
+    run(t)
+
+
+def test_static_files_stay_in_the_web_folder(served: dict[str, Any]) -> None:
+    async def t(server: AppServer, s: aiohttp.ClientSession) -> None:
+        r = await s.get(f"{server.url}studio/{served['slug']}/demo")
+        assert r.status == 200
+        assert "geumul" in await r.text()  # a page in the app: the app
+        assert r.headers["Cache-Control"] == "no-cache"
+        r = await s.get(f"{server.url}assets/app.js")
+        assert r.headers["Cache-Control"] == "public, max-age=31536000, immutable"
+        r = await s.get(f"{server.url}missing.js")
+        assert (r.status, await r.text()) == (404, "not found\n")
+        # web/../secret.txt exists, but the dots resolve in the URL first: /secret.txt, in web/, isn't there.
+        url = aiohttp.client.URL(f"{server.url}%2e%2e/secret.txt", encoded=True)
+        r = await s.get(url)
+        assert (r.status, await r.text()) == (404, "not found\n")
+
+    run(t)
+
+
+def test_project_files_and_ranges(served: dict[str, Any]) -> None:
+    base = f"api/projects/{served['slug']}/files"
+
+    async def t(server: AppServer, s: aiohttp.ClientSession) -> None:
+        r = await s.get(f"{server.url}{base}/models/data.bin", headers={"Range": "bytes=10-19"})
+        assert r.status == 206
+        assert r.headers["Content-Range"] == "bytes 10-19/1024"
+        assert await r.read() == bytes(range(10, 20))
+        r = await s.get(f"{server.url}{base}/models/data.bin", headers={"Range": "bytes=2000-"})
+        assert (r.status, r.headers["Content-Range"]) == (416, "bytes */1024")
+        r = await s.get(
+            f"{server.url}{base}/models/data.bin", headers={"Range": "bytes=0-1", "If-Range": "x"}
+        )
+        assert (r.status, len(await r.read())) == (200, 1024)
+        r = await s.head(f"{server.url}{base}/models/data.bin")
+        assert (r.status, r.headers["Content-Length"]) == (200, "1024")
+        for bad in (".git/config.png", "scenes/demo.scene.json", "models/%2e%2e/%2e%2e/x.glb"):
+            r = await s.get(aiohttp.client.URL(f"{server.url}{base}/{bad}", encoded=True))
+            assert r.status in (403, 404), bad
+
+    run(t)
+
+
+def test_the_live_socket(served: dict[str, Any]) -> None:
+    slug = served["slug"]
+
+    async def t(server: AppServer, s: aiohttp.ClientSession) -> None:
+        own = f"http://127.0.0.1:{server.port}"
+        with pytest.raises(aiohttp.WSServerHandshakeError) as refused:
+            await s.ws_connect(f"{server.url}api/live", origin="https://evil.example")
+        assert refused.value.status == 403
+        async with s.ws_connect(f"{server.url}api/live", origin=own) as ws:
+            assert (await ws.receive_json(timeout=3))["type"] == "hello"
+            await ws.send_json({"type": "watch", "project": slug, "scene": "demo"})
+            first = await ws.receive_json(timeout=3)
+            assert (first["type"], first["version"], first["errors"]) == ("scene", 1, [])
+            await s.post(f"{server.url}api/projects/{slug}/scenes/demo/set",
+                         json={"edits": [{"path": ["lights", "key", "intensity"], "value": 7}]})  # fmt: skip
+            pushed = [await ws.receive_json(timeout=3), await ws.receive_json(timeout=3)]
+            assert [m["type"] for m in pushed] == ["scene", "log"]
+            assert pushed[0]["data"]["lights"]["key"]["intensity"] == 7
+            # An edit by hand is seen by the watch, and logged as the agent's.
+            f = served["root"] / "scenes/demo.scene.json"
+            f.write_text(f.read_text().replace('"intensity": 7', '"intensity": 8'))
+            got = [await ws.receive_json(timeout=3), await ws.receive_json(timeout=3)]
+            assert {m["type"] for m in got} == {"scene", "log"}
+            await ws.send_json({"type": "watch", "project": slug, "scene": "nope"})
+            assert (await ws.receive_json(timeout=3))["type"] == "scene-missing"
+
+    run(t)
+
+
+def test_activity_pages_back_keeping_moments_whole(served: dict[str, Any]) -> None:
+    slug, root = served["slug"], served["root"]
+    log = log_file(root, find_scenes(root)[0])
+    log.parent.mkdir(parents=True, exist_ok=True)
+    times = [
+        "2026-12-01T10:00:00.000Z",
+        "2026-12-01T11:00:00.000Z",
+        "2026-12-01T11:00:00.000Z",
+        "2026-12-01T12:00:00.000Z",
+    ]
+    log.write_text("".join(json.dumps({"path": f"p{i}", "from": i, "to": i + 1, "who": "agent", "at": at}) + "\n"
+                           for i, at in enumerate(times)))  # fmt: skip
+
+    async def t(server: AppServer, s: aiohttp.ClientSession) -> None:
+        url = f"{server.url}api/projects/{slug}/activity"
+        page = await (await s.get(f"{url}?limit=2")).json()
+        # The two at 11:00 stay together: the page runs to three.
+        assert [e["path"] for e in page["events"]] == ["p3", "p2", "p1"]
+        assert page["before"] == "2026-12-01T11:00:00.000Z"
+        rest = await (await s.get(f"{url}?limit=2&before={page['before']}")).json()
+        assert ([e["path"] for e in rest["events"]], rest["before"]) == (["p0"], None)
+        e = page["events"][0]
+        assert list(e) == ["kind", "scene", "file", "at", "who", "path", "from", "to"]
+        assert (await (await s.get(f"{url}?kinds=asset")).json())["events"] == []
+        assert (await s.get(f"{server.url}api/projects/nope/activity")).status == 404
+
+    run(t)
+
+
+def test_the_cli_writes_through_a_running_server(
+    served: dict[str, Any], monkeypatch: pytest.MonkeyPatch, geumul: Any
+) -> None:
+    from geumul.commands import assets as asset_commands
+    from geumul.commands import scenes as scene_commands
+
+    def refuse(*_a: object, **_k: object) -> None:
+        raise AssertionError("wrote locally")
+
+    monkeypatch.delenv("GEUMUL_WRITER")
+    monkeypatch.setattr(scene_commands, "write_scene", refuse)
+    monkeypatch.setattr(asset_commands, "perform", refuse)
+    port = int(os.environ["GEUMUL_PORT"])
+    up, stop = threading.Event(), threading.Event()
+
+    def serve() -> None:
+        async def go() -> None:
+            server = await start_app_server(port=port)
+            up.set()
+            while not stop.is_set():
+                await asyncio.sleep(0.02)
+            await server.close()
+
+        asyncio.run(go())
+
+    thread = threading.Thread(target=serve)
+    thread.start()
+    try:
+        assert up.wait(10)
+        code, out, err = geumul("set", "demo", "lights.key.intensity=6")
+        assert code == 0, err
+        assert "intensity 3 → 6" in err
+        (served["root"] / "models" / "chair.glb").write_bytes(b"glTF")
+        code, out, err = geumul("add", "models/chair.glb", "--json")
+        assert code == 0, err
+        assert json.loads(out)["assets"][0]["result"] == "added"
+    finally:
+        stop.set()
+        thread.join(10)
