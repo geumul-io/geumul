@@ -1,0 +1,177 @@
+// The asset routes: the server writes for the CLI, lists and serves versions,
+// and pushes a change to a watching page, its own or one appended from outside.
+
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import WebSocket from "ws";
+import { main } from "../src/cli/main.ts";
+import type { Io } from "../src/cli/output.ts";
+import { eventLine, logPath } from "../src/assets/log.ts";
+import { registerProject, geumulHome } from "../src/registry.ts";
+import { HOST, startAppServer, type AppServer } from "../src/server/app-server.ts";
+import type { AssetPush } from "../src/server/asset-routes.ts";
+import type { Row, VersionRow } from "../src/assets/store.ts";
+
+let webDir: string;
+let server: AppServer | undefined;
+const sockets: WebSocket[] = [];
+
+beforeAll(() => {
+  webDir = mkdtempSync(path.join(tmpdir(), "geumul-web-"));
+  writeFileSync(path.join(webDir, "index.html"), "<!doctype html>");
+});
+
+afterEach(async () => {
+  for (const s of sockets.splice(0)) s.close();
+  await server?.close();
+  server = undefined;
+  process.env.GEUMUL_WRITER = "local";
+  delete process.env.GEUMUL_WEB_DIR;
+});
+
+function project() {
+  const root = mkdtempSync(path.join(tmpdir(), "geumul-asrv-"));
+  mkdirSync(path.join(root, ".git"));
+  mkdirSync(path.join(root, "models"));
+  const { slug } = registerProject(root)!;
+  return { root, slug };
+}
+
+function capture(): Io & { stdout: string[]; stderr: string[] } {
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  return { stdout, stderr, out: (l) => stdout.push(l), err: (l) => stderr.push(l) };
+}
+
+/** A server the CLI will use: the stamp matches, so it's taken as running this code. */
+async function serve() {
+  process.env.GEUMUL_WEB_DIR = webDir;
+  server = await startAppServer({ webDir, port: 0 });
+  delete process.env.GEUMUL_WRITER;
+  return server;
+}
+
+const api = (p: string, init?: RequestInit) => fetch(new URL(p, server!.url), init);
+type Listed = { assets: (Row & { url: string; thumb: string | null })[] };
+type Versions = { versions: (VersionRow & { url: string | null })[] };
+
+async function watchAssets(slug: string) {
+  const ws = new WebSocket(`ws://${HOST}:${server!.port}/api/live`, { origin: server!.url.replace(/\/$/, "") });
+  sockets.push(ws);
+  const pushes: AssetPush[] = [];
+  ws.on("message", (d) => {
+    const m = JSON.parse(String(d));
+    if (m.type === "assets") pushes.push(m);
+  });
+  await new Promise((r) => ws.once("open", r));
+  ws.send(JSON.stringify({ type: "watch-assets", project: slug }));
+  await new Promise((r) => setTimeout(r, 50));
+  const next = async (ms = 4000) => {
+    const until = Date.now() + ms;
+    const seen = pushes.length;
+    while (pushes.length === seen) {
+      if (Date.now() > until) throw new Error("no assets push");
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    return pushes.at(-1)!;
+  };
+  return { pushes, next };
+}
+
+describe("writes through the server", () => {
+  it("geumul add goes to the running server, which pushes the change to a watching page", async () => {
+    const { root, slug } = project();
+    await serve();
+    const { next } = await watchAssets(slug);
+    writeFileSync(path.join(root, "models", "chair.glb"), "chair");
+    const pushed = next();
+    const io = capture();
+    expect(await main(["add", "models/chair.glb", "--port", String(server!.port)], { io, cwd: root })).toBe(0);
+    const id = io.stdout[0].split(/\s+/)[0];
+    // This server, not a private one started for the CLI.
+    expect(io.stderr).toEqual([expect.stringMatching(/^\[geumul\] add · \d+ms · 1 added$/)]);
+    expect(await pushed).toEqual({ type: "assets", project: slug, ids: [id] });
+    // The server wrote it, as the CLI's agent.
+    expect(JSON.parse(readFileSync(logPath(root), "utf8").split("\n")[0])).toMatchObject({ id, op: "add", by: "agent:tester" });
+
+    // Refusals come back as usage errors.
+    const bad = capture();
+    expect(await main(["restore", id, "v9", "--port", String(server!.port)], { io: bad, cwd: root })).toBe(2);
+    expect(bad.stderr.at(-1)).toBe("[geumul] error: models/chair.glb has no version v9 (it has v1–v1)");
+  });
+
+  it("pushes an append made outside the server (another writer, a git pull)", async () => {
+    const { root, slug } = project();
+    await serve();
+    writeFileSync(path.join(root, "models", "a.glb"), "a");
+    expect(await main(["add", "models/a.glb", "--port", String(server!.port)], { io: capture(), cwd: root })).toBe(0);
+    const { next } = await watchAssets(slug);
+    const id = JSON.parse(readFileSync(logPath(root), "utf8").split("\n")[0]).id;
+    appendFileSync(logPath(root), eventLine({ id, op: "tag", at: new Date().toISOString(), by: "julia", tag: "pulled" }));
+    expect(await next()).toEqual({ type: "assets", project: slug, ids: [id] });
+    const list = (await (await api(`/api/projects/${slug}/assets`)).json()) as Listed;
+    expect(list.assets[0].tags).toEqual(["pulled"]);
+  });
+
+  it("takes writes from the CLI or the app (as the person, whatever the body says), never another site", async () => {
+    const { root, slug } = project();
+    await serve();
+    writeFileSync(path.join(geumulHome(), "config.toml"), '[user]\nname = "julia"\n');
+    writeFileSync(path.join(root, "models", "a.glb"), "a");
+    const body = JSON.stringify({ files: [path.join(root, "models", "a.glb")], by: "agent:pretend" });
+    const post = (headers: Record<string, string>) => api(`/api/projects/${slug}/assets/add`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body });
+    expect((await post({ origin: "https://evil.example" })).status).toBe(403);
+    expect((await post({ "content-type": "text/plain" })).status).toBe(415);
+    expect((await post({ origin: server!.url.replace(/\/$/, "") })).status).toBe(200);
+    expect(JSON.parse(readFileSync(logPath(root), "utf8").split("\n")[0]).by).toBe("julia");
+    expect((await api(`/api/projects/${slug}/assets/explode`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status).toBe(404);
+    expect((await api(`/api/projects/${slug}/assets/add`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status).toBe(400);
+  });
+});
+
+describe("reading", () => {
+  it("lists assets with their disk status and URLs, an asset's versions, and a version's bytes", async () => {
+    const { root, slug } = project();
+    await serve();
+    const chair = path.join(root, "models", "chair.glb");
+    writeFileSync(chair, "first version");
+    await main(["add", "models/chair.glb", "--port", String(server!.port)], { io: capture(), cwd: root });
+    writeFileSync(chair, "second version");
+    await main(["add", "models/chair.glb", "--note", "longer", "--port", String(server!.port)], { io: capture(), cwd: root });
+    writeFileSync(chair, "edited, not added");
+
+    const { assets } = (await (await api(`/api/projects/${slug}/assets?format=glb`)).json()) as Listed;
+    expect(assets).toHaveLength(1);
+    const a = assets[0];
+    expect(a).toMatchObject({ path: "models/chair.glb", versions: 2, disk: "changed", format: "glb", url: `/api/projects/${slug}/assets/${a.id}/v/2` });
+    expect(a.thumb).toBe(`/api/projects/${slug}/thumbs/${a.head.hash}.webp`);
+    expect(((await (await api(`/api/projects/${slug}/assets?q=nothing`)).json()) as Listed).assets).toEqual([]);
+    // "chair.glb" here is not a real model, so it has no clips: not animated.
+    expect(((await (await api(`/api/projects/${slug}/assets?animated=1`)).json()) as Listed).assets).toEqual([]);
+    expect(((await (await api(`/api/projects/${slug}/assets?animated=0`)).json()) as Listed).assets).toHaveLength(1);
+    expect((await api(`/api/projects/${slug}/assets?animated=maybe`)).status).toBe(400);
+
+    const v = (await (await api(`/api/projects/${slug}/assets/${a.id}/versions`)).json()) as Versions;
+    expect(v.versions.map((x) => [x.v, x.note, x.present])).toEqual([
+      [1, undefined, true],
+      [2, "longer", true],
+    ]);
+
+    const one = await api(v.versions[0].url!);
+    expect(one.status).toBe(200);
+    expect(one.headers.get("content-type")).toBe("model/gltf-binary");
+    expect(await one.text()).toBe("first version");
+    const part = await api(v.versions[1].url!, { headers: { range: "bytes=7-" } });
+    expect(part.status).toBe(206);
+    expect(await part.text()).toBe("version");
+
+    // Objects by hash: only those a version names.
+    expect((await api(`/api/projects/${slug}/objects/${a.head.hash}`)).status).toBe(200);
+    expect((await api(`/api/projects/${slug}/objects/${"0".repeat(64)}`)).status).toBe(404);
+    expect((await api(`/api/projects/${slug}/thumbs/${"0".repeat(64)}.webp`)).status).toBe(404);
+    expect((await api(`/api/projects/${slug}/assets/a_00000000/versions`)).status).toBe(404);
+    expect((await api(`/api/projects/nope/assets`)).status).toBe(404);
+  });
+});

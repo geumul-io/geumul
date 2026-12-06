@@ -1,0 +1,264 @@
+// The asset routes. The server is the one writer of each project's
+// .geumul/assets.jsonl and objects/: the CLI sends its writes here.
+//
+//   GET  /api/projects/:slug/assets?q=&tag=&format=&animated=1|0
+//                                                     { assets: Row[] }, each with disk status, stats (clips too) and a thumb URL;
+//                                                     q matches the path or a clip's name
+//   GET  /api/projects/:slug/assets/:id/versions      { asset, versions: [{ v, hash, size, at, by, from?, note?, present }] }
+//   GET  /api/projects/:slug/assets/:id/v/:v          that version's bytes (byte ranges too)
+//   GET  /api/projects/:slug/objects/:hash            an object's bytes, if a version names it (the render page reads these)
+//   GET  /api/projects/:slug/thumbs/:hash.webp        a model version's thumbnail, rendered the first time it's asked for
+//   POST /api/projects/:slug/assets/<op>              add, restore, tag, untag, mv, rm, gc: JSON, from the CLI or the app
+//   WS   { type: "watch-assets", project } → { type: "assets", project, ids } whenever the log changes
+//                                           (ids: the assets that changed, or null when it was read afresh)
+//
+// Each project's log is folded when the server starts (or when first asked
+// for), then read again from where it stopped once a second, so an append
+// from outside (git pull, another worktree's server, a hand edit) is seen.
+
+import { existsSync } from "node:fs";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import path from "node:path";
+import { WHO, person } from "../identity.ts";
+import { LockedError } from "../lock.ts";
+import { readRegistry } from "../registry.ts";
+import { MODEL, thumbPath, writeDerived } from "../assets/derived.ts";
+import { logPath } from "../assets/log.ts";
+import { ID_SOURCE } from "../assets/ref.ts";
+import { HASH, hasObject, objectPath } from "../assets/objects.ts";
+import { BadOp, perform } from "../assets/ops.ts";
+import { AssetError, AssetStore } from "../assets/store.ts";
+import { NoBrowserError } from "../render/browser.ts";
+import type { RenderEngine } from "../render/engine.ts";
+import { renderThumb } from "../render/jobs.ts";
+import { BadRequest, isJson, json, readBody, send, sendFile, TYPES } from "./http.ts";
+
+/** Asset writes carry file lists: bigger than a scene edit. */
+const MAX_BODY = 8 * 1024 * 1024;
+const POLL_MS = Number(process.env.GEUMUL_ASSETS_POLL_MS ?? 1000);
+const THUMB_PX = 256;
+
+export interface AssetPush {
+  type: "assets";
+  project: string;
+  ids: string[] | null;
+}
+
+export interface AssetRoutesOptions {
+  /** Whether a request comes from the app's own page or the CLI. */
+  localOk(req: IncomingMessage): boolean;
+  /** Whether it comes from the CLI: no Origin, nothing a browser sends. */
+  cliOk(req: IncomingMessage): boolean;
+  /** The render engine, started when a thumbnail is first needed. */
+  engine(): RenderEngine;
+  /** The server's own base URL, for the render page to fetch objects from. */
+  baseUrl(): string;
+}
+
+export function assetRoutes(opts: AssetRoutesOptions) {
+  const stores = new Map<string, AssetStore>();
+  const watchers = new Map<string, Set<(m: AssetPush) => void>>();
+  const thumbs = new Map<string, Promise<boolean>>();
+
+  function projectPath(slug: string): string | undefined {
+    return readRegistry().find((p) => p.slug === slug)?.path;
+  }
+
+  function storeFor(slug: string): AssetStore | undefined {
+    const root = projectPath(slug);
+    if (!root || !existsSync(root)) return undefined;
+    let store = stores.get(slug);
+    if (!store || store.root !== root) {
+      store = new AssetStore(root); // folds the whole log
+      stores.set(slug, store);
+    }
+    return store;
+  }
+
+  const push = (slug: string, ids: string[] | null) => {
+    for (const fn of watchers.get(slug) ?? []) fn({ type: "assets", project: slug, ids });
+  };
+
+  // Fold every project that has a log, now, rather than on the first request.
+  for (const p of readRegistry()) if (existsSync(logPath(p.path))) storeFor(p.slug);
+
+  // Then read on from where each stopped: a stat, and nothing more, when nothing changed.
+  const poll = setInterval(() => {
+    for (const [slug, store] of stores) {
+      try {
+        if (store.log.refresh()) push(slug, store.log.touched ? [...store.log.touched] : null);
+      } catch {
+        // a log being replaced (a checkout): read it afresh next time
+      }
+    }
+  }, POLL_MS);
+  poll.unref();
+
+  /** Who a write is by: the CLI says (an agent, or the person at the machine); the app is the person. */
+  function whoOf(req: IncomingMessage, by: unknown, root: string): string {
+    if (opts.cliOk(req) && typeof by === "string" && WHO.test(by)) return by;
+    return person(root);
+  }
+
+  async function write(req: IncomingMessage, res: ServerResponse, slug: string, op: string) {
+    if (!opts.localOk(req)) return json(res, 403, { error: "writes come from the geumul app or CLI only" });
+    if (!isJson(req)) return json(res, 415, { error: "send JSON" });
+    const store = storeFor(slug);
+    if (!store) return json(res, 404, { error: `no project "${slug}"` });
+    let b: Record<string, unknown>;
+    try {
+      b = JSON.parse(await readBody(req, MAX_BODY)) as Record<string, unknown>;
+      if (!b || typeof b !== "object") throw new BadRequest("send a JSON object");
+    } catch (e) {
+      return json(res, 400, { error: e instanceof BadRequest ? e.message : "the body isn't JSON" });
+    }
+    try {
+      const { result, ids } = await perform(store, op, b, whoOf(req, b.by, store.root));
+      if (ids.length) push(slug, ids);
+      return json(res, 200, result);
+    } catch (e) {
+      if (e instanceof BadOp) return json(res, e.message.startsWith("no asset operation") ? 404 : 400, { error: e.message });
+      if (e instanceof AssetError) return json(res, 422, { error: e.message });
+      if (e instanceof LockedError) return json(res, 409, { error: e.message });
+      return json(res, 500, { error: (e as Error).message });
+    }
+  }
+
+  /** Renders a model version's thumbnail once, however many ask at the same time. */
+  function makeThumb(slug: string, store: AssetStore, hash: string): Promise<boolean> {
+    const key = `${slug}/${hash}`;
+    let p = thumbs.get(key);
+    if (!p) {
+      const url = new URL(`api/projects/${encodeURIComponent(slug)}/objects/${hash}`, opts.baseUrl()).toString();
+      p = renderThumb(opts.engine(), { hash, url, size: THUMB_PX })
+        .then((webp) => {
+          writeDerived(thumbPath(store.root, hash), webp);
+          return true;
+        })
+        .finally(() => thumbs.delete(key));
+      thumbs.set(key, p);
+    }
+    return p;
+  }
+
+  /** Handles an asset route; false when the URL isn't one. */
+  async function handle(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
+    const m = url.pathname.match(/^\/api\/projects\/([^/]+)\/(assets|objects|thumbs)(?:\/(.*))?$/);
+    if (!m) return false;
+    let slug: string, rest: string;
+    try {
+      slug = decodeURIComponent(m[1]);
+      rest = decodeURIComponent(m[3] ?? "");
+    } catch {
+      send(res, 400);
+      return true;
+    }
+    const get = req.method === "GET" || req.method === "HEAD";
+    if (m[2] === "assets" && req.method === "POST" && /^[a-z]+$/.test(rest)) {
+      await write(req, res, slug, rest);
+      return true;
+    }
+    if (!get) {
+      json(res, 405, { error: `${req.method} isn't allowed here` });
+      return true;
+    }
+    const store = storeFor(slug);
+    if (!store) {
+      json(res, 404, { error: `no project "${slug}"` });
+      return true;
+    }
+    const base = `/api/projects/${encodeURIComponent(slug)}`;
+    try {
+      if (m[2] === "assets" && rest === "") {
+        const anim = url.searchParams.get("animated");
+        if (anim !== null && !["1", "0", "true", "false"].includes(anim)) {
+          json(res, 400, { error: "animated is 1 or 0" });
+          return true;
+        }
+        const rows = await store.list({
+          query: url.searchParams.get("q") ?? undefined,
+          tags: url.searchParams.getAll("tag"),
+          format: url.searchParams.get("format") ?? undefined,
+          animated: anim === null ? undefined : anim === "1" || anim === "true",
+        });
+        const assets = rows.map((r) => ({
+          ...r,
+          url: `${base}/assets/${r.id}/v/${r.head.v}`,
+          thumb: MODEL.test(r.path) && hasObject(store.root, r.head.hash) ? `${base}/thumbs/${r.head.hash}.webp` : null,
+        }));
+        json(res, 200, { assets, offset: store.log.size });
+        return true;
+      }
+      const versions = rest.match(new RegExp(`^(${ID_SOURCE})/versions$`));
+      if (m[2] === "assets" && versions) {
+        const { asset, versions: list } = store.versions(versions[1]);
+        json(res, 200, { asset, versions: list.map((v) => ({ ...v, url: v.present ? `${base}/assets/${asset.id}/v/${v.v}` : null })) });
+        return true;
+      }
+      const bytes = rest.match(new RegExp(`^(${ID_SOURCE})/v/(\\d+)$`));
+      if (m[2] === "assets" && bytes) {
+        const { asset, versions: list } = store.versions(bytes[1]);
+        const v = list.find((x) => x.v === Number(bytes[2]));
+        if (!v) {
+          json(res, 404, { error: `${asset.path} has no v${bytes[2]}` });
+          return true;
+        }
+        if (!v.present) {
+          json(res, 404, { error: `${asset.path} v${v.v}: bytes not on this machine` });
+          return true;
+        }
+        const name = path.posix.basename(asset.path);
+        // A version never changes: cache it for good.
+        await sendFile(req, res, objectPath(store.root, v.hash), {
+          "content-type": TYPES[path.extname(name).toLowerCase()] ?? "application/octet-stream",
+          "content-disposition": `inline; filename*=UTF-8''${encodeURIComponent(name)}`,
+          "cache-control": "private, max-age=31536000, immutable",
+        });
+        return true;
+      }
+      if (m[2] === "objects" && HASH.test(rest)) {
+        if (!store.log.referenced().has(rest)) {
+          json(res, 404, { error: "no version names that object" });
+          return true;
+        }
+        await sendFile(req, res, objectPath(store.root, rest), { "cache-control": "private, max-age=31536000, immutable" });
+        return true;
+      }
+      const thumb = rest.match(/^([0-9a-f]{64})\.webp$/);
+      if (m[2] === "thumbs" && thumb) {
+        const hash = thumb[1];
+        const file = thumbPath(store.root, hash);
+        if (!existsSync(file)) {
+          if (!store.log.referenced().has(hash) || !hasObject(store.root, hash)) {
+            json(res, 404, { error: "no version with that hash here" });
+            return true;
+          }
+          await makeThumb(slug, store, hash);
+        }
+        await sendFile(req, res, file, { "cache-control": "private, max-age=31536000, immutable" });
+        return true;
+      }
+      json(res, 404, { error: `no route ${req.method} ${url.pathname}` });
+    } catch (e) {
+      if (e instanceof AssetError) json(res, 404, { error: e.message });
+      else if (e instanceof NoBrowserError) json(res, 503, { error: e.message });
+      else json(res, 500, { error: (e as Error).message.split("\n")[0] });
+    }
+    return true;
+  }
+
+  return {
+    handle,
+    /** Pushes `{ type: "assets" }` to `fn` whenever the project's log changes. */
+    watch(slug: string, fn: (m: AssetPush) => void): () => void {
+      storeFor(slug);
+      let set = watchers.get(slug);
+      if (!set) watchers.set(slug, (set = new Set()));
+      set.add(fn);
+      return () => set.delete(fn);
+    },
+    close() {
+      clearInterval(poll);
+    },
+  };
+}

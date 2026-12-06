@@ -111,22 +111,13 @@ function load(target: RenderTarget): Loaded {
       warnings: loaded.problems.filter((p) => p.level === "warn").map((p) => problemLine(target.ref, p)),
     };
   }
-  // A model on its own: a scene of just it, lit as the studio lights a new scene.
   const rel = path.relative(target.root, target.file).split(path.sep).join("/");
-  const raw = {
-    geumul: 1,
-    units: "m",
-    objects: { model: { source: rel } },
-    lights: { key: { type: "directional", intensity: 2.5, direction: [-0.5, -1, -0.6], shadow: true } },
-    environment: { hdri: "studio", intensity: 0.8 },
-    camera: { view: "iso", fit: 0.85, fov: 30, size: [1024, 1024] },
-  };
-  const read = checkScene(raw, { exists: () => true });
+  const { raw, data } = modelScene(rel);
   const name = path.basename(target.file).replace(/\.(glb|gltf)$/i, "");
   return {
     name,
     file: path.basename(target.file),
-    data: read.scene!,
+    data,
     raw,
     files: fileMap(target.root, path.join(target.root, "x"), target.slug, [{ ref: rel, file: target.file, mtime: mtime(target.file) }]),
     key: `${target.slug}/${rel}`,
@@ -167,6 +158,52 @@ function withVariant(base: Loaded, target: RenderTarget, variant: string): Loade
     }
   }
   return { ...base, data: read.scene, raw: read.raw, files };
+}
+
+/** A model on its own: a scene of just it, lit as the studio lights a new scene. */
+function modelScene(rel: string, { rim = false } = {}): { raw: unknown; data: Scene } {
+  const raw = {
+    geumul: 1,
+    units: "m",
+    objects: { model: { source: rel } },
+    lights: {
+      key: { type: "directional", intensity: 2.5, direction: [-0.5, -1, -0.6], shadow: true },
+      // From behind and above, toward the iso camera: a bright edge, so a near-black model still shows on a dark card.
+      ...(rim ? { rim: { type: "directional", intensity: 7, direction: [0.61, -0.6, 0.61] } } : {}),
+    },
+    environment: { hdri: "studio", intensity: 0.8 },
+    camera: { view: "iso", fit: 0.85, fov: 30, size: [1024, 1024] },
+  };
+  return { raw, data: checkScene(raw, { exists: () => true }).scene! };
+}
+
+/**
+ * A model version's thumbnail, as WebP: the model on its own from the iso
+ * view, clean, on a transparent background (it sits on either theme). `url`
+ * is where the page fetches the bytes: the server's object route, since a
+ * version's bytes have no file name of their own.
+ */
+export async function renderThumb(engine: RenderEngine, { hash, url, size }: { hash: string; url: string; size: number }): Promise<Buffer> {
+  const ref = `${hash}.glb`;
+  const { data } = modelScene(ref, { rim: true });
+  const { value } = await engine.run((page) =>
+    page.render({
+      key: `thumb/${hash}`,
+      data,
+      files: { [ref]: { url, mtime: 0 } },
+      theme: "dark",
+      size: [size, size],
+      view: angles("iso"),
+      fit: 0.85,
+      fov: data.camera.fov,
+      clean: true,
+      background: "transparent",
+      viewName: "iso",
+      units: data.units,
+      format: "webp",
+    }),
+  );
+  return Buffer.from(value.png, "base64");
 }
 
 export async function render(engine: RenderEngine, target: RenderTarget, opts: RenderOptions, studioCamera?: StudioCamera): Promise<RenderOutcome> {

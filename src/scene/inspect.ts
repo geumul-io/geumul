@@ -67,6 +67,7 @@ export function inspectModel(file: string, cwd: string): InspectReport {
     `size       ${dims(box, unit)}  (w × h × d)   origin: ${origin(box, unit)}`,
     `triangles  ${num(g.triangles)}   vertices ${num(g.vertices)}   objects ${g.nodes.filter((n) => n.triangles !== null).length}   materials ${g.materials.length}   textures ${g.textures.length}${texSizes(g)}`,
   ];
+  if (g.clips.length) lines.push(`animation  ${g.clips.map((c) => `${c.name} ${c.duration.toFixed(2)} s (${c.channels} channel${c.channels === 1 ? "" : "s"})`).join(" · ")}`);
   if (g.warnings.length) lines.push("", ...g.warnings.map((w) => `warn  ${w}`));
   lines.push("", "objects", ...modelTree(g, unit));
   if (g.materials.length) lines.push("materials", ...materialRows(g));

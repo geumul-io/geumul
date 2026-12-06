@@ -45,6 +45,8 @@ export interface ViewJob {
   viewName: string;
   /** The scene's length unit, for sizes and the scale bar. */
   units: string;
+  /** The picture's format: PNG unless asked (thumbnails are WebP). The result's `png` field holds it either way. */
+  format?: "png" | "webp";
 }
 
 export interface Framed {

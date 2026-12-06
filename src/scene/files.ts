@@ -1,8 +1,9 @@
 // Scene files on disk: finding them in a project, the files they name, writing
 // edits back atomically, and the change log beside them in .geumul/studio/.
 
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { scenesLock, withLockSync } from "../lock.ts";
 import { diffScenes, type Change, type LogEntry, type Who } from "./changes.ts";
 import { applySceneEdits, type Edit } from "./edit.ts";
 import type { Problem } from "./types.ts";
@@ -195,7 +196,16 @@ const OVERWRITE_WINDOW_MS = 60_000;
  * Applies edits to the scene file, refusing any that would leave it with an
  * error. The write is atomic (a temporary file, then a rename) and is logged.
  */
+/**
+ * Writes edits into a scene file and logs them, holding the project's scenes
+ * lock, so another process writing the same file waits its turn rather than
+ * losing one edit to the other. The file is read inside the lock.
+ */
 export function writeScene(root: string, ref: SceneRef, edits: Edit[], who: Who, now = new Date()): WriteResult {
+  return withLockSync(scenesLock(root), () => writeLocked(root, ref, edits, who, now));
+}
+
+function writeLocked(root: string, ref: SceneRef, edits: Edit[], who: Who, now: Date): WriteResult {
   const before = readFileSync(ref.file, "utf8");
   const text = applySceneEdits(before, edits);
   const after = readScene(text, { exists: (f) => existsFile(resolveRef(root, ref.file, f)) });
@@ -216,9 +226,14 @@ export function writeScene(root: string, ref: SceneRef, edits: Edit[], who: Who,
   }
 
   if (text !== before) {
-    const tmp = `${ref.file}.${process.pid}.tmp`;
-    writeFileSync(tmp, text);
-    renameSync(tmp, ref.file);
+    const tmp = `${ref.file}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;
+    try {
+      writeFileSync(tmp, text);
+      renameSync(tmp, ref.file);
+    } catch (e) {
+      rmSync(tmp, { force: true });
+      throw e;
+    }
     appendLog(root, ref, changes.map((c) => ({ ...c, who, at: now.toISOString() })));
   }
   return { text, raw: after.raw, changes, warnings };

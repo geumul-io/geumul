@@ -53,7 +53,17 @@ export interface GltfInfo {
   max: [number, number, number];
   extensionsUsed: string[];
   extensionsRequired: string[];
+  /** Animation clips; empty for a static model. */
+  clips: GltfClip[];
   warnings: string[];
+}
+
+export interface GltfClip {
+  name: string;
+  /** Seconds: the latest keyframe time of any of its samplers. */
+  duration: number;
+  /** How many node properties it animates. */
+  channels: number;
 }
 
 interface Json {
@@ -74,6 +84,7 @@ interface Json {
   buffers?: { uri?: string; byteLength: number }[];
   extensionsUsed?: string[];
   extensionsRequired?: string[];
+  animations?: { name?: string; channels?: unknown[]; samplers?: { input: number }[] }[];
 }
 
 /** Extensions three.js's GLTFLoader reads; a required one outside this list won't load in the studio. */
@@ -218,6 +229,17 @@ function describe(file: string, bytes: number, json: Json, bin: Buffer | undefin
   for (const e of required) if (!SUPPORTED.has(e)) warnings.push(`it requires ${e}, which the studio can't read`);
   if (!out.some((m) => m.triangles)) warnings.push("it has no meshes");
 
+  // glTF requires min and max on a sampler's input (its keyframe times), so the length is there to read.
+  const clips = (json.animations ?? []).map((a, i): GltfClip => {
+    let duration = 0;
+    for (const s of a.samplers ?? []) {
+      const end = accessors[s.input]?.max?.[0];
+      if (typeof end === "number") duration = Math.max(duration, end);
+      else warnings.push(`animation "${a.name ?? i}" has keyframe times without a max, so its length isn't known`);
+    }
+    return { name: a.name || `animation ${i}`, duration: +duration.toFixed(3), channels: a.channels?.length ?? 0 };
+  });
+
   return {
     file,
     bytes,
@@ -231,6 +253,7 @@ function describe(file: string, bytes: number, json: Json, bin: Buffer | undefin
     max: total.max,
     extensionsUsed: json.extensionsUsed ?? [],
     extensionsRequired: required,
+    clips,
     warnings,
   };
 }

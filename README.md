@@ -20,7 +20,8 @@ way: one line in, a file out, ready to read back.
 ## Status
 
 Early. The app runs, and opens scene files live: an agent edits the file, and
-the studio shows the change. An agent can render a scene and read it as text.
+the studio shows the change. An agent can render a scene and read it as text,
+and keep every version of a project's assets.
 geumul doesn't talk to Blender yet.
 
 ```bash
@@ -92,6 +93,75 @@ after tone mapping, so it comes out exactly as given.
 `geumul doctor` checks for the browser. Without one:
 `npx playwright install chromium-headless-shell`, or point `GEUMUL_CHROMIUM` at
 a Chromium.
+
+### Assets and versions
+
+Every file an agent or Julia makes can be kept, with all its versions, in plain
+files: no database.
+
+```bash
+npx geumul add models/ 'textures/*.png' --tag chair --note "first pass"
+npx geumul assets chair --format glb           # id, version, path, size, clips, tags, "changed on disk"
+npx geumul assets walk --animated              # models with clips; the query matches clip names too
+npx geumul versions models/chair.glb           # v1, v2, … who, when, and the note
+npx geumul ref models/chair.glb --version      # geumul:7k2p9qxm@v2, the token for a Mycelium message
+npx geumul restore models/chair.glb v1         # v1's bytes back, recorded as v3
+npx geumul tag models/chair.glb hero           # and untag
+npx geumul mv models/chair.glb models/old/     # its history goes with it
+npx geumul rm models/chair.glb                 # stops tracking it; its versions stay
+npx geumul gc                                  # deletes stored bytes no version names
+```
+
+- **The log.** `.geumul/assets.jsonl` records events about an asset:
+  `add`, `version`, `tag`, `untag`, `rename`, `move` and `remove`. Each line
+  says when it happened and who did it: `agent:<name>` from `GEUMUL_AGENT` or
+  Mycelium's agent handle, else the person, `[user] name` in the config. An asset is a stable, opaque id
+  (`a_7k2p9qxm`: 8 random Crockford base32 characters, never from the file
+  name), so renaming a file keeps its history. Any command takes the path, the
+  id or the token, `geumul:7k2p9qxm` or `geumul:7k2p9qxm@v3`. Lines are only ever
+  appended. A restore is a new version, never a rewrite.
+- **The bytes.** Each version is stored once, by its sha256, in
+  `.geumul/objects/`. An object is written and fsynced before the line that
+  names it, so a crash can leave bytes that no line names (`gc` sweeps
+  those), but never a line naming bytes that aren't there.
+- **Changes outside geumul.** A file changed outside geumul shows as *changed
+  on disk* until `geumul add` records it. Nothing is versioned by itself.
+- **One writer.** The geumul server writes the log and the objects; the CLI
+  sends it its writes, as `render` does. When no server can run, the CLI
+  writes itself under `.geumul/assets.lock`. Scene edits from `geumul set`
+  follow the same rule, through `.geumul/scenes.lock`.
+- **Git.** `.geumul/.gitignore` keeps the bytes, thumbnails and caches out of
+  git. A clone has the log, but not the bytes of old versions;
+  `geumul versions` says "bytes not on this machine" for those. (This repo's
+  own `.gitignore` leaves out all of `.geumul/`.)
+
+The app reads the same data over the API:
+- `/api/projects/<project>/assets`: each asset with its disk status, model
+  stats and a WebP thumbnail URL. Thumbnails are rendered when first asked
+  for, and cached by hash.
+- `…/assets/<id>/versions`: one asset's versions.
+- `…/assets/<id>/v/<n>`: a version's bytes.
+
+A page that sends `{ type: "watch-assets" }` on the live socket hears about
+each change, including lines another process appended.
+
+### Settings
+
+In TOML, as Mycelium keeps them. There are two files: `~/.geumul/config.toml`
+(yours) and `<project>/.geumul/config.toml` (the project's, which is committed
+and wins). A setting that neither file gives takes its default.
+
+```bash
+npx geumul config --sources                    # every setting, and where each came from
+npx geumul config set user.name julia          # yours; --scope project for the project's
+npx geumul config get server.public_url
+```
+
+| Setting | Default | What it does |
+|---|---|---|
+| `[user] name` | your login name | who you are in the asset log |
+| `[server] public_url` | `http://127.0.0.1:5180` | the base for links (`geumul ref --url`) |
+| `[mycelium] enabled`, `cli`, `room`, `backlinks` | | read and checked, not used yet |
 
 ### Working on it
 
