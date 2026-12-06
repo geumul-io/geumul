@@ -13,7 +13,7 @@
 import { mkdirSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { loadScene, problemLine, resolveRef, SceneError, type SceneRef } from "../scene/files.ts";
-import type { Framed, StudioCamera, Theme, ViewJob } from "../scene/render-types.ts";
+import type { Framed, StripResult, StudioCamera, Theme, ViewJob } from "../scene/render-types.ts";
 import type { Scene } from "../scene/types.ts";
 import { checkScene, variantScene } from "../scene/validate.ts";
 import { fileUrl } from "../server/scene-hub.ts";
@@ -204,6 +204,39 @@ export async function renderThumb(engine: RenderEngine, { hash, url, size }: { h
     }),
   );
   return Buffer.from(value.png, "base64");
+}
+
+/**
+ * A model version's hover strip, as WebP: `clip` posed at `frames` times
+ * across it, each drawn as the thumbnail is (iso, clean, transparent), from
+ * one camera that frames every pose, laid left to right.
+ */
+export async function renderStrip(engine: RenderEngine, { hash, url, size, clip, frames, still = false }: { hash: string; url: string; size: number; clip: string; frames: number; still?: boolean }): Promise<StripResult & { webp: Buffer }> {
+  const ref = `${hash}.glb`;
+  const { data } = modelScene(ref, { rim: true });
+  const { value } = await engine.run((page) =>
+    page.strip({
+      clip,
+      frames,
+      still,
+      view: {
+        key: `strip/${hash}`,
+        data,
+        files: { [ref]: { url, mtime: 0 } },
+        theme: "dark",
+        size: [size, size],
+        view: angles("iso"),
+        fit: 0.85,
+        fov: data.camera.fov,
+        clean: true,
+        background: "transparent",
+        viewName: "iso",
+        units: data.units,
+        format: "webp",
+      },
+    }),
+  );
+  return { ...value, webp: Buffer.from(value.image, "base64") };
 }
 
 export async function render(engine: RenderEngine, target: RenderTarget, opts: RenderOptions, studioCamera?: StudioCamera): Promise<RenderOutcome> {

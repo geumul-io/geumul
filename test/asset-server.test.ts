@@ -180,7 +180,7 @@ describe("reading", () => {
     expect(assets).toHaveLength(1);
     const a = assets[0];
     expect(a).toMatchObject({ path: "models/chair.glb", versions: 2, disk: "changed", format: "glb", url: `/api/projects/${slug}/assets/${a.id}/v/2` });
-    expect(a.thumb).toBe(`/api/projects/${slug}/thumbs/${a.head.hash}.webp`);
+    expect(a.thumb).toBe(`/api/projects/${slug}/thumbs/${a.head.hash}.webp?r=2`);
     expect(((await (await api(`/api/projects/${slug}/assets?q=nothing`)).json()) as Listed).assets).toEqual([]);
     // "chair.glb" here is not a real model, so it has no clips: not animated.
     expect(((await (await api(`/api/projects/${slug}/assets?animated=1`)).json()) as Listed).assets).toEqual([]);

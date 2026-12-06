@@ -8,6 +8,7 @@
 //   GET  /api/projects/:slug/assets/:id/v/:v          that version's bytes (byte ranges too)
 //   GET  /api/projects/:slug/objects/:hash            an object's bytes, if a version names it (the render page reads these)
 //   GET  /api/projects/:slug/thumbs/:hash.webp        a model version's thumbnail, rendered the first time it's asked for
+//   GET  /api/projects/:slug/thumbs/:hash.strip.webp  an animated model's hover strip (the row's `strip` says which clip), the same way
 //   POST /api/projects/:slug/assets/<op>              add, restore, tag, untag, mv, rm, gc: JSON, from the CLI or the app
 //   WS   { type: "watch-assets", project } → { type: "assets", project, ids } whenever the log changes;
 //        { type: "watch-assets", projects: [...] | "*" } watches several, or all of them
@@ -23,7 +24,7 @@ import path from "node:path";
 import { WHO, person } from "../identity.ts";
 import { LockedError } from "../lock.ts";
 import { readRegistry } from "../registry.ts";
-import { hasStats, MODEL, modelStats, thumbPath, writeDerived } from "../assets/derived.ts";
+import { hasStats, MODEL, modelStats, stripClip, stripPath, THUMB_REV, thumbPath, writeDerived } from "../assets/derived.ts";
 
 /** Images a browser draws: their preview is their own bytes. */
 const IMAGE = /\.(png|jpe?g|webp|gif|avif)$/i;
@@ -34,7 +35,7 @@ import { BadOp, perform } from "../assets/ops.ts";
 import { AssetError, AssetStore } from "../assets/store.ts";
 import { NoBrowserError } from "../render/browser.ts";
 import type { RenderEngine } from "../render/engine.ts";
-import { renderThumb } from "../render/jobs.ts";
+import { renderStrip, renderThumb } from "../render/jobs.ts";
 import { BadRequest, isJson, json, readBody, send, sendFile, TYPES } from "./http.ts";
 
 /** Asset writes carry file lists: bigger than a scene edit. */
@@ -43,6 +44,9 @@ const POLL_MS = Number(process.env.GEUMUL_ASSETS_POLL_MS ?? 1000);
 /** With a page watching "*", look for projects with a new log every this many polls. */
 const DISCOVER_EVERY = 5;
 const THUMB_PX = 256;
+/** A strip's frames: square, smaller than the still (a card is ~200 px), 24 across one loop of the clip. */
+const STRIP_PX = 192;
+const STRIP_FRAMES = 24;
 /** The pause between two files the stats warm-up reads: it yields to requests. */
 const WARM_STEP_MS = 10;
 
@@ -175,13 +179,37 @@ export function assetRoutes(opts: AssetRoutesOptions) {
     }
   }
 
+  /** Renders a model version's strip once, however many ask at the same time; false when it has no clips. */
+  function makeStrip(slug: string, store: AssetStore, hash: string, rel: string): Promise<boolean> {
+    const key = `${slug}/${hash}.strip`;
+    let p = thumbs.get(key);
+    if (!p) {
+      const clip = stripClip(modelStats(store.root, hash, rel)?.clips ?? []);
+      if (!clip) return Promise.resolve(false);
+      const url = new URL(`api/projects/${encodeURIComponent(slug)}/objects/${hash}`, opts.baseUrl()).toString();
+      p = renderStrip(opts.engine(), { hash, url, size: STRIP_PX, clip: clip.name, frames: STRIP_FRAMES })
+        .then(({ webp }) => {
+          writeDerived(stripPath(store.root, hash), webp);
+          return true;
+        })
+        .finally(() => thumbs.delete(key));
+      thumbs.set(key, p);
+    }
+    return p;
+  }
+
   /** Renders a model version's thumbnail once, however many ask at the same time. */
   function makeThumb(slug: string, store: AssetStore, hash: string): Promise<boolean> {
     const key = `${slug}/${hash}`;
     let p = thumbs.get(key);
     if (!p) {
       const url = new URL(`api/projects/${encodeURIComponent(slug)}/objects/${hash}`, opts.baseUrl()).toString();
-      p = renderThumb(opts.engine(), { hash, url, size: THUMB_PX })
+      // An animated model's still is its strip's first frame, framed for every pose, so hovering doesn't jump in scale.
+      const rel = store.log.list().find((a) => a.head.hash === hash)?.path;
+      const clip = rel && MODEL.test(rel) ? stripClip(modelStats(store.root, hash, rel)?.clips ?? []) : undefined;
+      p = (clip
+        ? renderStrip(opts.engine(), { hash, url, size: THUMB_PX, clip: clip.name, frames: STRIP_FRAMES, still: true }).then((r) => r.webp)
+        : renderThumb(opts.engine(), { hash, url, size: THUMB_PX }))
         .then((webp) => {
           writeDerived(thumbPath(store.root, hash), webp);
           return true;
@@ -235,11 +263,15 @@ export function assetRoutes(opts: AssetRoutesOptions) {
         const assets = rows.map((r) => ({
           ...r,
           url: `${base}/assets/${r.id}/v/${r.head.v}`,
+          strip: (() => {
+            const clip = MODEL.test(r.path) && hasObject(store.root, r.head.hash) ? stripClip(r.stats?.clips ?? []) : undefined;
+            return clip ? { src: `${base}/thumbs/${r.head.hash}.strip.webp`, frames: STRIP_FRAMES, clip: clip.name, duration: clip.duration } : null;
+          })(),
           // a model's render; an image (a texture, a GIF) is its own preview
           thumb: !hasObject(store.root, r.head.hash)
             ? null
             : MODEL.test(r.path)
-              ? `${base}/thumbs/${r.head.hash}.webp`
+              ? `${base}/thumbs/${r.head.hash}.webp?r=${THUMB_REV}`
               : IMAGE.test(r.path)
                 ? `${base}/assets/${r.id}/v/${r.head.v}`
                 : null,
@@ -288,6 +320,24 @@ export function assetRoutes(opts: AssetRoutesOptions) {
           return true;
         }
         await sendFile(req, res, objectPath(store.root, rest), { "cache-control": "private, max-age=31536000, immutable" });
+        return true;
+      }
+      const strip = rest.match(/^([0-9a-f]{64})\.strip\.webp$/);
+      if (m[2] === "thumbs" && strip) {
+        const hash = strip[1];
+        const file = stripPath(store.root, hash);
+        if (!existsSync(file)) {
+          const a = store.log.list().find((x) => x.head.hash === hash) ?? null;
+          if (!store.log.referenced().has(hash) || !hasObject(store.root, hash) || !a || !MODEL.test(a.path)) {
+            json(res, 404, { error: "no model version with that hash here" });
+            return true;
+          }
+          if (!(await makeStrip(slug, store, hash, a.path))) {
+            json(res, 404, { error: `${a.path} has no clips` });
+            return true;
+          }
+        }
+        await sendFile(req, res, file, { "cache-control": "private, max-age=31536000, immutable" });
         return true;
       }
       const thumb = rest.match(/^([0-9a-f]{64})\.webp$/);

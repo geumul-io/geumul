@@ -81,10 +81,37 @@ export interface GifJob {
   delayMs: number;
 }
 
+/**
+ * One clip of a model, posed at `frames` evenly spaced times across it and
+ * drawn from one camera that frames every pose, laid left to right in one
+ * picture (a card's hover strip). Each frame is `view.size`.
+ */
+export interface StripJob {
+  view: ViewJob;
+  clip: string;
+  frames: number;
+  /**
+   * Only the first frame, framed as the whole strip is: an animated model's
+   * still, so its card doesn't jump in scale when the strip starts on hover.
+   */
+  still?: boolean;
+}
+
+export interface StripResult {
+  /** Base64, in `view.format`. */
+  image: string;
+  /** How many frames it holds: 1 for a still. */
+  frames: number;
+  /** The clip's length, seconds. */
+  duration: number;
+  ms: number;
+}
+
 /** What the page puts on window. */
 export interface RenderPage {
   frame(job: ViewJob): Promise<Framed | null>;
   render(job: ViewJob): Promise<ViewResult>;
+  strip(job: StripJob): Promise<StripResult>;
   compose(job: ComposeJob): Promise<string>;
   gif(job: GifJob): Promise<string>;
 }

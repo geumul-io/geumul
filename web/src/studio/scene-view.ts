@@ -6,6 +6,7 @@
 
 import * as THREE from "three";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
+import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import type { Light, Material, Primitive, Scene, SceneObject } from "@scene/types.ts";
@@ -218,7 +219,10 @@ export class SceneView {
       (gltf) => {
         this.pending--;
         if (node.shape !== url || this.nodes.get(key) !== node) return; // replaced meanwhile
-        const copy = gltf.scene.clone(true);
+        // SkeletonUtils' clone rebinds skinned meshes to the copy's own bones; a plain clone would share the cached ones.
+        const copy = cloneSkinned(gltf.scene);
+        // Its clips, for whoever poses it (the render page's strips); the track names resolve inside the copy.
+        copy.userData.animations = gltf.animations;
         copy.traverse((o) => {
           if (!(o instanceof THREE.Mesh)) return;
           o.castShadow = o.receiveShadow = true;

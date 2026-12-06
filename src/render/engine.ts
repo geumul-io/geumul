@@ -5,7 +5,7 @@
 // again on the next render. Jobs run one at a time, on one page.
 
 import type { Browser, Page } from "playwright-core";
-import type { ComposeJob, Framed, GifJob, RenderPage, ViewJob, ViewResult } from "../scene/render-types.ts";
+import type { ComposeJob, Framed, GifJob, RenderPage, StripJob, StripResult, ViewJob, ViewResult } from "../scene/render-types.ts";
 import { launchChromium } from "./browser.ts";
 
 const IDLE_MS = Number(process.env.GEUMUL_RENDER_IDLE_MS ?? 15 * 60 * 1000);
@@ -23,6 +23,7 @@ export type PageCalls = {
   render(job: ViewJob): Promise<ViewResult>;
   compose(job: ComposeJob): Promise<string>;
   gif(job: GifJob): Promise<string>;
+  strip(job: StripJob): Promise<StripResult>;
 };
 
 export class RenderEngine {
@@ -95,6 +96,7 @@ export class RenderEngine {
       render: call<ViewJob, ViewResult>("render"),
       compose: call<ComposeJob, string>("compose"),
       gif: call<GifJob, string>("gif"),
+      strip: call<StripJob, StripResult>("strip"),
     };
   }
 

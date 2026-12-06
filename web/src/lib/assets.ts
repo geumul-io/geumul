@@ -58,6 +58,8 @@ export interface ApiAsset {
   url: string;
   /** Null for a format the renderer can't draw, or bytes not on this machine. */
   thumb: string | null;
+  /** An animated model's hover strip: one clip, `frames` square frames left to right, rendered when first asked for. */
+  strip?: { src: string; frames: number; clip: string; duration: number } | null;
 }
 
 export interface ApiVersionRow extends ApiVersion {

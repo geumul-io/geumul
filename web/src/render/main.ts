@@ -13,7 +13,7 @@ import "@/styles/globals.css";
 import "@/styles/geumul.css";
 import { GIFEncoder, applyPalette, quantize } from "gifenc";
 import * as THREE from "three";
-import type { ComposeJob, Framed, GifJob, RenderPage, StudioCamera, ViewJob, ViewResult } from "@scene/render-types.ts";
+import type { ComposeJob, Framed, GifJob, RenderPage, StripJob, StripResult, StudioCamera, ViewJob, ViewResult } from "@scene/render-types.ts";
 import { fitPoints, placeCamera, viewDirection, worldPoints } from "@/studio/framing";
 import { FloorGrid } from "@/studio/grid";
 import { SceneView } from "@/studio/scene-view";
@@ -71,11 +71,13 @@ function cssVar(name: string): string {
 
 const css = (c: Rgba) => `rgba(${c.r}, ${c.g}, ${c.b}, ${c.a})`;
 
-async function renderView(job: ViewJob): Promise<ViewResult> {
+/** `pose` runs after the scene is loaded and before it's framed and drawn (a strip's clip time). */
+async function renderView(job: ViewJob, pose?: (v: SceneView) => void): Promise<ViewResult> {
   const t0 = performance.now();
   applyTheme(job.theme);
   await document.fonts.ready;
   const v = await load(job);
+  pose?.(v);
   const colors = readViewportColors(document.documentElement);
   const [w, h] = job.size;
   renderer.setSize(w, h, false);
@@ -289,6 +291,57 @@ async function frame(job: ViewJob): Promise<Framed | null> {
   return frameFor(job, await load(job));
 }
 
-const page: RenderPage = { frame, render: renderView, compose, gif };
+/** The loaded model that has this clip, and the clip. */
+function findClip(v: SceneView, name: string): { root: THREE.Object3D; clip: THREE.AnimationClip } | null {
+  let found: { root: THREE.Object3D; clip: THREE.AnimationClip } | null = null;
+  v.root.traverse((o) => {
+    const clip = (o.userData.animations as THREE.AnimationClip[] | undefined)?.find((c) => c.name === name);
+    if (clip && !found) found = { root: o, clip };
+  });
+  return found;
+}
+
+async function strip(job: StripJob): Promise<StripResult> {
+  const t0 = performance.now();
+  const v = await load(job.view);
+  const found = findClip(v, job.clip);
+  if (!found) throw new Error(`no clip "${job.clip}" in ${Object.keys(job.view.files).join(", ")}`);
+  const { root, clip } = found;
+  const mixer = new THREE.AnimationMixer(root);
+  mixer.clipAction(clip).play();
+  // A loop: frame i of n at i/n of the way, so the last runs back into the first.
+  const times = Array.from({ length: job.frames }, (_, i) => (clip.duration * i) / job.frames);
+  const at = (t: number) => {
+    mixer.setTime(t);
+    root.updateMatrixWorld(true);
+  };
+  try {
+    // One camera for every frame, fitted to every pose, so the model moves and the camera doesn't.
+    const points = times.flatMap((t) => (at(t), worldPoints(v.root)));
+    const f = !Array.isArray(job.view.view) ? null : fitPoints(points, viewDirection(job.view.view), job.view.fov, job.view.size[0] / job.view.size[1], job.view.fit);
+    const fixed = f ? { target: f.target.toArray() as [number, number, number], distance: f.distance } : {};
+    const [w, h] = job.view.size;
+    const shown = job.still ? times.slice(0, 1) : times;
+    const out = document.createElement("canvas");
+    out.width = w * shown.length;
+    out.height = h;
+    const ctx = out.getContext("2d")!;
+    for (const [i, t] of shown.entries()) {
+      const r = await renderView({ ...job.view, ...fixed, format: "png" }, () => at(t));
+      ctx.drawImage(await image(r.png), i * w, 0);
+    }
+    const encoded = job.view.format === "webp" ? out.toDataURL("image/webp", 0.8) : out.toDataURL("image/png");
+    return { image: encoded.split(",")[1], frames: shown.length, duration: clip.duration, ms: Math.round(performance.now() - t0) };
+  } finally {
+    mixer.stopAllAction();
+    mixer.uncacheRoot(root);
+    // the pose stays on the copy: drop the view, so the next job loads it at rest
+    view?.dispose();
+    view = null;
+    viewKey = "";
+  }
+}
+
+const page: RenderPage = { frame, render: renderView, compose, gif, strip };
 (window as unknown as { geumul: RenderPage }).geumul = page;
 document.body.dataset.ready = "true";
