@@ -101,7 +101,8 @@ files: no database.
 
 ```bash
 npx geumul add models/ 'textures/*.png' --tag chair --note "first pass"
-npx geumul assets chair --format glb           # id, version, path, size, tags, "changed on disk"
+npx geumul assets chair --format glb           # id, version, path, size, clips, tags, "changed on disk"
+npx geumul assets walk --animated              # models with clips; the query matches clip names too
 npx geumul versions models/chair.glb           # v1, v2, … who, when, and the note
 npx geumul ref models/chair.glb --version      # geumul:7k2p9qxm@v2, the token for a Mycelium message
 npx geumul restore models/chair.glb v1         # v1's bytes back, recorded as v3

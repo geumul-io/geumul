@@ -6,10 +6,12 @@
 
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { readGltf } from "../scene/gltf.ts";
+import { readGltf, type GltfClip } from "../scene/gltf.ts";
 import { geumulDir, hasObject, objectPath } from "./objects.ts";
 
 export interface ModelStats {
+  /** Animation clips, empty for a static model. */
+  clips: GltfClip[];
   triangles: number;
   vertices: number;
   /** Width, height, depth in metres. */
@@ -19,6 +21,9 @@ export interface ModelStats {
 }
 
 export const MODEL = /\.(glb|gltf)$/i;
+
+/** Bumped when ModelStats gains a field, so cached stats are read again. */
+const STATS_VERSION = 2;
 
 export function statsPath(root: string, hash: string): string {
   return path.join(geumulDir(root), "stats", `${hash}.json`);
@@ -50,8 +55,9 @@ export function modelStats(root: string, hash: string, rel: string): ModelStats 
   if (!MODEL.test(rel)) return null;
   const file = statsPath(root, hash);
   try {
-    const cached = JSON.parse(readFileSync(file, "utf8")) as { stats: ModelStats | null };
-    return cached.stats;
+    const cached = JSON.parse(readFileSync(file, "utf8")) as { v?: number; stats: ModelStats | null };
+    // Made by an older geumul (no clips): read again.
+    if (cached.v === STATS_VERSION) return cached.stats;
   } catch {
     // not made yet
   }
@@ -65,12 +71,13 @@ export function modelStats(root: string, hash: string, rel: string): ModelStats 
       size: [0, 1, 2].map((i) => +(g.max[i] - g.min[i]).toFixed(6)) as [number, number, number],
       materials: g.materials.length,
       textures: g.textures.length,
+      clips: g.clips,
     };
   } catch {
     // a .gltf whose buffers are separate files, or a broken file
   }
   try {
-    writeDerived(file, JSON.stringify({ stats }) + "\n");
+    writeDerived(file, JSON.stringify({ v: STATS_VERSION, stats }) + "\n");
   } catch {
     // a cache: not having it costs a re-read
   }

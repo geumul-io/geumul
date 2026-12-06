@@ -285,23 +285,28 @@ export class AssetStore {
 
   /**
    * The assets in use, with what's on disk and their stats. `query` matches the
-   * path (case ignored); `tags` must all be on it; `format` is the extension.
+   * path or a clip name (case ignored); `tags` must all be on it; `format` is
+   * the extension; `animated` keeps models with clips (true) or without (false).
    */
-  async list({ query, tags = [], format }: { query?: string; tags?: string[]; format?: string } = {}): Promise<Row[]> {
+  async list({ query, tags = [], format, animated }: { query?: string; tags?: string[]; format?: string; animated?: boolean } = {}): Promise<Row[]> {
     this.log.refresh();
     const q = query?.toLowerCase();
     const fmt = format?.toLowerCase().replace(/^\./, "");
-    const assets = this.log
+    const rows = this.log
       .list()
-      .filter((a) => (!q || a.path.toLowerCase().includes(q)) && tags.every((t) => a.tags.includes(t)) && (!fmt || extOf(a.path) === fmt))
-      .sort((x, y) => x.path.localeCompare(y.path));
-    const disk = await this.disk.statuses(assets);
-    return assets.map((a) => ({
+      .filter((a) => tags.every((t) => a.tags.includes(t)) && (!fmt || extOf(a.path) === fmt))
+      .map((a) => ({ a, stats: MODEL.test(a.path) ? modelStats(this.root, a.head.hash, a.path) : null }))
+      // The query matches the path or a clip's name ("walk" finds a model with a walk cycle).
+      .filter(({ a, stats }) => !q || a.path.toLowerCase().includes(q) || !!stats?.clips.some((c) => c.name.toLowerCase().includes(q)))
+      .filter(({ stats }) => animated === undefined || (stats?.clips.length ?? 0) > 0 === animated)
+      .sort((x, y) => x.a.path.localeCompare(y.a.path));
+    const disk = await this.disk.statuses(rows.map((r) => r.a));
+    return rows.map(({ a, stats }) => ({
       ...a,
       name: path.posix.basename(a.path),
       format: extOf(a.path),
       disk: disk.get(a.id)!,
-      stats: MODEL.test(a.path) ? modelStats(this.root, a.head.hash, a.path) : null,
+      stats,
     }));
   }
 }

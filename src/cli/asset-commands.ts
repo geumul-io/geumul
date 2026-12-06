@@ -20,8 +20,9 @@ import { registerProject } from "../registry.ts";
 
 export const ASSET_USAGE = `  geumul add <files|folders|globs> [--note "…"] [--tag t]…
                                                  record files as assets, or new versions of them; prints one line each
-  geumul assets [query] [--tag t]… [--format glb]
-                                                 the assets: id, version, path, size, tags, and "changed on disk"
+  geumul assets [query] [--tag t]… [--format glb] [--animated|--static]
+                                                 the assets: id, version, path, size, clips, tags, "changed on disk";
+                                                 the query matches paths and clip names
   geumul versions <asset>                       an asset's versions, oldest first
   geumul ref <asset> [--version [n]] [--url]    its token for a Mycelium message: geumul:7k2p9qxm, or …@v3;
                                                  --url: a link to the version, from [server] public_url
@@ -122,11 +123,13 @@ export async function add(argv: string[], io: Io, cwd: string): Promise<ExitCode
 
 export async function listAssets(argv: string[], io: Io, cwd: string): Promise<ExitCode> {
   const t0 = performance.now();
-  const { args, flags, lists } = parseArgs(argv, { valued: [...COMMON.valued, "tag", "format"], bare: COMMON.bare, repeat: ["tag"] });
+  const { args, flags, lists } = parseArgs(argv, { valued: [...COMMON.valued, "tag", "format"], bare: [...COMMON.bare, "animated", "static"], repeat: ["tag"] });
+  if (flags.has("animated") && flags.has("static")) throw new UsageError("--animated and --static don't go together");
   if (args.length > 1) throw new UsageError(`assets takes one query, got "${args.join(" ")}"; quote it`);
   const root = projectFor(cwd, flags.get("project") as string | undefined);
   const store = new AssetStore(root);
-  const rows = await store.list({ query: args[0], tags: lists.get("tag") ?? [], format: flags.get("format") as string | undefined });
+  const animated = flags.has("animated") ? true : flags.has("static") ? false : undefined;
+  const rows = await store.list({ query: args[0], tags: lists.get("tag") ?? [], format: flags.get("format") as string | undefined, animated });
   if (flags.has("json")) io.out(JSON.stringify({ assets: rows }));
   else for (const r of rows) io.out(assetLine(r));
   const changed = rows.filter((r) => r.disk === "changed").length;
@@ -138,7 +141,8 @@ export async function listAssets(argv: string[], io: Io, cwd: string): Promise<E
 function assetLine(r: Row): string {
   const disk = r.disk === "changed" ? "  changed on disk" : r.disk === "missing" ? "  missing on disk" : "";
   const tags = r.tags.length ? "  " + r.tags.map((t) => `#${t}`).join(" ") : "";
-  return `${r.id}  v${r.head.v}  ${r.path}  ${bytes(r.head.size)}${tags}${disk}`;
+  const clips = r.stats?.clips.length ? `  ${count(r.stats.clips.length, "clip")}: ${r.stats.clips.map((c) => c.name).join(", ")}` : "";
+  return `${r.id}  v${r.head.v}  ${r.path}  ${bytes(r.head.size)}${clips}${tags}${disk}`;
 }
 
 export function versions(argv: string[], io: Io, cwd: string): ExitCode {

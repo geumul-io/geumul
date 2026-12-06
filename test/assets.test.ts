@@ -551,3 +551,68 @@ describe("ids and tokens", () => {
     expect((await out("restore", token)).code).toBe(2);
   });
 });
+
+/** A small glTF with a box and two clips: walk (1.5 s, two channels) and wave (0.75 s, one). */
+const WALKER = JSON.stringify({
+  asset: { version: "2.0" },
+  scenes: [{ nodes: [0] }],
+  nodes: [{ name: "box", mesh: 0 }],
+  meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+  accessors: [
+    { count: 3, type: "VEC3", componentType: 5126, min: [0, 0, 0], max: [0.1, 0.1, 0] },
+    { count: 2, type: "SCALAR", componentType: 5126, min: [0], max: [1.5] },
+    { count: 2, type: "VEC3", componentType: 5126 },
+    { count: 2, type: "SCALAR", componentType: 5126, min: [0.25], max: [0.75] },
+    { count: 2, type: "VEC4", componentType: 5126 },
+  ],
+  animations: [
+    { name: "walk", samplers: [{ input: 1, output: 2 }], channels: [{ sampler: 0, target: { node: 0, path: "translation" } }, { sampler: 0, target: { node: 0, path: "scale" } }] },
+    { name: "Wave", samplers: [{ input: 3, output: 4 }], channels: [{ sampler: 0, target: { node: 0, path: "rotation" } }] },
+  ],
+});
+
+describe("animation", () => {
+  it("a model's stats list its clips, and the list filters and searches by them", async () => {
+    const root = project();
+    const walker = file(root, "models/walker.gltf", WALKER);
+    const logo = path.join(root, "models", "logo.glb");
+    writeFileSync(logo, readFileSync(LOGO));
+    const store = new AssetStore(root);
+    await store.add([walker, logo], { by: BY });
+    const [l, w] = await store.list();
+    expect(w.stats!.clips).toEqual([
+      { name: "walk", duration: 1.5, channels: 2 },
+      { name: "Wave", duration: 0.75, channels: 1 },
+    ]);
+    expect(l.stats!.clips).toEqual([]);
+    expect((await store.list({ animated: true })).map((r) => r.path)).toEqual(["models/walker.gltf"]);
+    expect((await store.list({ animated: false })).map((r) => r.path)).toEqual(["models/logo.glb"]);
+    expect((await store.list({ query: "wave" })).map((r) => r.path)).toEqual(["models/walker.gltf"]);
+
+    const io = capture();
+    expect(await main(["assets", "--animated"], { io, cwd: root })).toBe(0);
+    expect(io.stdout).toEqual([expect.stringMatching(/ {2}models\/walker\.gltf {2}\d+ (B|KB) {2}2 clips: walk, Wave$/)]);
+    expect(await main(["assets", "--animated", "--static"], { io: capture(), cwd: root })).toBe(2);
+  });
+
+  it("geumul inspect prints the clips", async () => {
+    const root = project();
+    file(root, "models/walker.gltf", WALKER);
+    const io = capture();
+    expect(await main(["inspect", "models/walker.gltf"], { io, cwd: root })).toBe(0);
+    expect(io.stdout[0]).toContain("animation  walk 1.50 s (2 channels) · Wave 0.75 s (1 channel)");
+    const json = capture();
+    await main(["inspect", "models/walker.gltf", "--json"], { io: json, cwd: root });
+    expect(JSON.parse(json.stdout[0]).clips).toHaveLength(2);
+  });
+
+  it("stats cached by an older geumul (no clips) are read again", async () => {
+    const root = project();
+    const walker = file(root, "models/walker.gltf", WALKER);
+    const [a] = await new AssetStore(root).add([walker], { by: BY });
+    const cached = path.join(root, ".geumul", "stats", `${a.hash}.json`);
+    mkdirSync(path.dirname(cached), { recursive: true });
+    writeFileSync(cached, JSON.stringify({ stats: { triangles: 1, vertices: 3, size: [0, 0, 0], materials: 0, textures: 0 } }));
+    expect((await new AssetStore(root).list())[0].stats!.clips).toHaveLength(2);
+  });
+});

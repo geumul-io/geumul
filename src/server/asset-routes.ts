@@ -1,7 +1,9 @@
 // The asset routes. The server is the one writer of each project's
 // .geumul/assets.jsonl and objects/: the CLI sends its writes here.
 //
-//   GET  /api/projects/:slug/assets?q=&tag=&format=   { assets: Row[] }, each with disk status, stats and a thumb URL
+//   GET  /api/projects/:slug/assets?q=&tag=&format=&animated=1|0
+//                                                     { assets: Row[] }, each with disk status, stats (clips too) and a thumb URL;
+//                                                     q matches the path or a clip's name
 //   GET  /api/projects/:slug/assets/:id/versions      { asset, versions: [{ v, hash, size, at, by, from?, note?, present }] }
 //   GET  /api/projects/:slug/assets/:id/v/:v          that version's bytes (byte ranges too)
 //   GET  /api/projects/:slug/objects/:hash            an object's bytes, if a version names it (the render page reads these)
@@ -168,7 +170,17 @@ export function assetRoutes(opts: AssetRoutesOptions) {
     const base = `/api/projects/${encodeURIComponent(slug)}`;
     try {
       if (m[2] === "assets" && rest === "") {
-        const rows = await store.list({ query: url.searchParams.get("q") ?? undefined, tags: url.searchParams.getAll("tag"), format: url.searchParams.get("format") ?? undefined });
+        const anim = url.searchParams.get("animated");
+        if (anim !== null && !["1", "0", "true", "false"].includes(anim)) {
+          json(res, 400, { error: "animated is 1 or 0" });
+          return true;
+        }
+        const rows = await store.list({
+          query: url.searchParams.get("q") ?? undefined,
+          tags: url.searchParams.getAll("tag"),
+          format: url.searchParams.get("format") ?? undefined,
+          animated: anim === null ? undefined : anim === "1" || anim === "true",
+        });
         const assets = rows.map((r) => ({
           ...r,
           url: `${base}/assets/${r.id}/v/${r.head.v}`,
