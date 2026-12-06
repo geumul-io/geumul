@@ -11,6 +11,8 @@
 //   [user]      name        who you are in the asset log ("julia"); default: the login name
 //   [server]    public_url  the base for links geumul prints; default http://127.0.0.1:5180
 //   [mycelium]  enabled, cli, room, backlinks: read and checked, not used yet
+//   [tools]     blender     the Blender to use; `geumul install` records the one it finds
+//   [update]    check       the daily "a newer release is out" line (default true); channel stable|nightly
 
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
@@ -18,7 +20,7 @@ import path from "node:path";
 import { parse, stringify, TomlError } from "smol-toml";
 import { geumulHome } from "./registry.ts";
 
-type Kind = "name" | "url" | "bool" | "text";
+type Kind = "name" | "url" | "bool" | "text" | "channel";
 
 interface KeySpec {
   kind: Kind;
@@ -44,6 +46,9 @@ export const KEYS: Record<string, KeySpec> = {
   "mycelium.enabled": { kind: "bool", help: "link assets with Mycelium (not used yet)", fallback: () => false },
   "mycelium.cli": { kind: "text", help: "the mycelium command (not used yet)", fallback: () => "mycelium" },
   "mycelium.room": { kind: "text", help: "the Mycelium room for this project (not used yet)", fallback: () => undefined },
+  "tools.blender": { kind: "text", help: "the Blender geumul uses (geumul install finds one)", fallback: () => undefined },
+  "update.check": { kind: "bool", help: "say once a day when a newer release is out", fallback: () => true },
+  "update.channel": { kind: "channel", help: "which releases geumul update follows: stable or nightly", fallback: () => "stable" },
   "mycelium.backlinks": { kind: "bool", help: "show Mycelium threads that mention an asset (not used yet)", fallback: () => false },
 };
 
@@ -82,6 +87,9 @@ function check(key: string, v: unknown): Value {
     }
     case "text":
       if (typeof v !== "string" || !v.trim()) throw new ConfigError(`${key} is some text`);
+      return v;
+    case "channel":
+      if (v !== "stable" && v !== "nightly") throw new ConfigError(`${key} is stable or nightly`);
       return v;
   }
 }

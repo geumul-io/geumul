@@ -149,9 +149,9 @@ describe("geumul doctor", () => {
   it("reports each check as a line, and passes when the app is built", async () => {
     const io = capture();
     expect(await main(["doctor"], { io })).toBe(EXIT.ok);
-    expect(io.stdout[0]).toMatch(/^ok {4}node {5}v\d+/);
-    expect(io.stdout[1]).toMatch(/^ok {4}web app {2}built/);
-    expect(io.stderr).toEqual([expect.stringMatching(/^\[geumul\] doctor · \d+ms · all ok$/)]);
+    expect(io.stdout).toContainEqual(expect.stringMatching(/^ok {4}node +v\d+/));
+    expect(io.stdout).toContainEqual(expect.stringMatching(/^ok {4}web app +built/));
+    expect(io.stderr).toEqual([expect.stringMatching(/^\[geumul\] doctor · \d+ms · all ok( · \d+ to look at)?$/)]);
   });
 
   it("fails a check (exit 1) when the web app isn't built, and says the fix", async () => {

@@ -103,6 +103,8 @@ jobs:
         env:
           SKIP_NPM_CI: '1'
         run: scripts/package.sh ${{ matrix.target }} ${{ needs.detect-release-type.outputs.version }}
+      - name: Install, update, roll back and uninstall it
+        run: scripts/try-release.sh dist/release/geumul-${{ matrix.target }}.tar.gz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: geumul-${{ matrix.target }}

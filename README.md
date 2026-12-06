@@ -171,7 +171,44 @@ npx geumul config get server.public_url
 |---|---|---|
 | `[user] name` | your login name | who you are in the asset log |
 | `[server] public_url` | `http://127.0.0.1:5180` | the base for links (`geumul ref --url`) |
+| `[tools] blender` | the newest Blender found | the Blender geumul uses; `geumul install` records it |
+| `[update] check` | `true` | a line on stderr, at most once a day, when a newer release is out |
+| `[update] channel` | `stable` | which releases `geumul update` follows (`nightly` comes later) |
 | `[mycelium] enabled`, `cli`, `room`, `backlinks` | | read and checked, not used yet |
+
+### Installing, updating, uninstalling
+
+Releases are a tarball per platform (linux-x64, linux-arm64, darwin-arm64),
+each with its own Node, so nothing else needs installing first.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/geumul-io/geumul/main/install.sh | bash
+geumul install       # (install.sh runs it) settings, the headless Chromium, Blender, the agent skill
+geumul update        # the newest release; --check, --version X, --rollback
+geumul uninstall     # keeps ~/.geumul's settings and projects, and every project's .geumul/
+```
+
+- **Where it goes:** everything is in `~/.geumul`: `versions/<v>/`, `current`
+  (a link to the version in use) and `bin/geumul`, which goes on PATH through
+  one line in `~/.bashrc` or `~/.zshrc`, marked `# geumul`.
+- **Checks:** install.sh and `geumul update` check every download against the
+  release's `checksums.txt`, and try the new version before switching to it.
+  Running install.sh again is an upgrade.
+- **What `geumul install` does:**
+  - It asks before downloading Chromium (about 100 MB) and before linking the
+    skill into `~/.claude/skills/geumul`. `--yes` answers yes, for an agent.
+  - It looks for Blender first. On Linux x64, `--blender` downloads the 4.5 LTS
+    (360 MB, checksum pinned) into `~/.geumul/tools/`. On a Mac it prints the
+    download page instead.
+- **The skill** links to `current`, so every update brings the new one.
+- **`GEUMUL_NO_UPDATE_CHECK=1`** turns the daily notice off.
+
+To try it all without publishing anything, run
+`scripts/try-release.sh dist/release/geumul-linux-x64.tar.gz` after
+`scripts/package.sh`. It serves the tarball as GitHub would, then runs
+install.sh, `install`, `doctor`, a render, `update`, `--rollback` and
+`uninstall` in a scratch HOME. A release is a tag: push `vX.Y.Z`, and
+`release.yml` builds, tries and publishes it.
 
 ### Working on it
 

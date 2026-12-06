@@ -1,10 +1,7 @@
-import { existsSync } from "node:fs";
-import path from "node:path";
 import { parseArgs, parsePort } from "./args.ts";
 import { EXIT, fail, processIo, timing, UsageError, warn, type ExitCode, type Io } from "./output.ts";
 import {
   DEFAULT_PORT,
-  defaultWebDir,
   findRunningServer,
   HOST,
   NotBuiltError,
@@ -17,7 +14,9 @@ import { inspect } from "./inspect-command.ts";
 import { config, CONFIG_USAGE } from "./config-command.ts";
 import { add, ASSET_USAGE, gc, listAssets, move, ref, remove, restore, tag, versions } from "./asset-commands.ts";
 import { render, RENDER_USAGE } from "./render-command.ts";
-import { candidates, launchChromium } from "../render/browser.ts";
+import { doctor } from "./doctor-command.ts";
+import { install, INSTALL_USAGE, uninstall } from "../install/install-command.ts";
+import { update, updateNotice, UPDATE_USAGE } from "../install/update.ts";
 
 export { VERSION } from "../paths.ts";
 import { VERSION } from "../paths.ts";
@@ -26,7 +25,7 @@ const USAGE = `geumul ${VERSION}: a 3D pipeline for coding agents
 
 usage:
   geumul app [--port <n>] [--json]   serve the geumul web app on 127.0.0.1 and print its URL
-  geumul doctor [--json]             check this machine has what geumul needs
+  geumul doctor [--json]             check this machine has what geumul needs, and say the fix
 
   geumul new <name> [--from model.glb]          start scenes/<name>.scene.json; prints its path
   geumul set <scene> <path>=<value> …           change values in a scene, keeping its comments;
@@ -41,6 +40,9 @@ usage:
 ${ASSET_USAGE}
 
 ${CONFIG_USAGE}
+
+${INSTALL_USAGE}
+${UPDATE_USAGE}
 
   A <scene> is its name (the file name without .scene.json) or a path to its file.
   --project <dir> works on another project; --json prints one JSON object.
@@ -63,10 +65,15 @@ export interface RunOptions {
 }
 
 /** Runs one command and returns its exit code. `app` returns once it is serving. */
-export async function main(
-  argv: string[],
-  { io = processIo, onServer, cwd = process.cwd() }: RunOptions = {},
-): Promise<ExitCode> {
+export async function main(argv: string[], options: RunOptions = {}): Promise<ExitCode> {
+  const io = options.io ?? processIo;
+  const code = await run(argv, options);
+  // Only for a person at a terminal (processIo), never in a test or with --json.
+  if (io === processIo) updateNotice(io, argv);
+  return code;
+}
+
+async function run(argv: string[], { io = processIo, onServer, cwd = process.cwd() }: RunOptions): Promise<ExitCode> {
   const [command, ...rest] = argv;
   try {
     if (command && !command.startsWith("-") && command !== "help") register(cwd, io);
@@ -74,7 +81,13 @@ export async function main(
       case "app":
         return await app(rest, io, onServer);
       case "doctor":
-        return await doctor(rest, io);
+        return await doctor(rest, io, cwd);
+      case "install":
+        return await install(rest, io, cwd);
+      case "uninstall":
+        return await uninstall(rest, io);
+      case "update":
+        return await update(rest, io);
       case "new":
         return newScene(rest, io, cwd);
       case "set":
@@ -197,50 +210,3 @@ async function app(argv: string[], io: Io, onServer?: (s: AppServer) => void): P
   return EXIT.ok;
 }
 
-interface Check {
-  name: string;
-  ok: boolean;
-  detail: string;
-}
-
-/** What geumul needs: Node, the built web app, and a headless browser for `render`. Blender comes with `--quality final`. */
-async function doctor(argv: string[], io: Io): Promise<ExitCode> {
-  const t0 = performance.now();
-  const { args, flags } = parseArgs(argv, { valued: [], bare: ["json"] });
-  if (args.length) throw new UsageError(`doctor takes no arguments, got "${args[0]}"`);
-
-  const [major, minor] = process.versions.node.split(".").map(Number);
-  const webDir = defaultWebDir();
-  const checks: Check[] = [
-    {
-      name: "node",
-      ok: major > 22 || (major === 22 && minor >= 22),
-      detail: `v${process.versions.node} (needs 22.22 or later)`,
-    },
-    {
-      name: "web app",
-      ok: existsSync(path.join(webDir, "index.html")),
-      detail: existsSync(path.join(webDir, "index.html")) ? `built, in ${webDir}` : "not built; run `npm run build`",
-    },
-  ];
-  // The browser: launched, not just found, since a Chromium that can't start is no use.
-  const tb = performance.now();
-  try {
-    const { browser, which } = await launchChromium();
-    const version = browser.version();
-    await browser.close();
-    checks.push({ name: "browser", ok: true, detail: `${which === "chromium-headless-shell" || which === "chromium" ? `Playwright's ${which}` : which} ${version}, starts in ${Math.round(performance.now() - tb)}ms` });
-  } catch (e) {
-    const found = candidates();
-    checks.push({ name: "browser", ok: false, detail: `${found.length ? `found ${found[0]} but it didn't start` : "none found"}; \`npx playwright install chromium-headless-shell\`, or set GEUMUL_CHROMIUM (${(e as Error).message.split("\n")[0].slice(0, 120)})` });
-  }
-  const failed = checks.filter((c) => !c.ok).length;
-  if (flags.has("json")) io.out(JSON.stringify({ ok: failed === 0, checks }));
-  else {
-    const width = Math.max(...checks.map((c) => c.name.length));
-    for (const c of checks) io.out(`${c.ok ? "ok  " : "FAIL"}  ${c.name.padEnd(width)}  ${c.detail}`);
-    io.out("not checked yet: Blender (it arrives with render --quality final)");
-  }
-  timing(io, "doctor", performance.now() - t0, failed ? `${failed} failed` : "all ok");
-  return failed ? EXIT.check : EXIT.ok;
-}

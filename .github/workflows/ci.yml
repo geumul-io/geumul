@@ -42,3 +42,7 @@ jobs:
         env:
           SKIP_NPM_CI: '1'
         run: scripts/package.sh linux-x64 0.0.0-ci
+      # The install story on that tarball, in a scratch HOME: install.sh,
+      # geumul install --yes, doctor, render, update, rollback, uninstall.
+      - name: Install, update, roll back and uninstall it
+        run: scripts/try-release.sh dist/release/geumul-linux-x64.tar.gz
