@@ -11,6 +11,8 @@ to hear about scene and asset changes.
   GET  /api/projects                          { projects }
   POST /api/projects/:slug/forget             takes a project off the list
   GET  /api/projects/:slug/scenes/:scene      the scene as the page gets it (ScenePush)
+  GET  /api/projects/:slug/scenes/:scene/thumb  { src, size }: the scene's picture, drawn once per state of
+                                               its file and the files it names, and its size in metres
   POST /api/projects/:slug/scenes/:scene/set  { edits: [{ path, value }] }: as the person from the app,
                                               as the agent from the CLI; the server is the one writer
   GET  /api/projects/:slug/files/<path>       a GLB, texture, HDRI or video from the project
@@ -46,6 +48,9 @@ from geumul import __version__
 from geumul.assets.derived import (
     MODEL,
     model_stats,
+    scene_thumb_key,
+    scene_thumb_meta_path,
+    scene_thumb_path,
     strip_clip,
     strip_path,
     thumb_path,
@@ -54,10 +59,16 @@ from geumul.assets.derived import (
 from geumul.home import forget_project, list_projects, read_registry, register_project
 from geumul.js import js_round, stringify
 from geumul.render.engine import RenderEngine
-from geumul.render.jobs import RenderInputError, Target, render_strip, render_thumb
+from geumul.render.jobs import (
+    RenderInputError,
+    Target,
+    render_scene_thumb,
+    render_strip,
+    render_thumb,
+)
 from geumul.render.jobs import render as render_jobs
 from geumul.scene.edit import Edit, json_parse
-from geumul.scene.files import SceneError, inside, resolve_scene
+from geumul.scene.files import SceneError, inside, load_scene, resolve_scene
 from geumul.scene.paths import parse_path
 from geumul.server.activity import activity
 from geumul.server.assets import AssetRoutes
@@ -106,7 +117,9 @@ STRIP_PX = 192
 STRIP_FRAMES = 24
 
 _FORGET = re.compile(r"^/api/projects/([^/]+)/forget$")
-_SCENE = re.compile(r"^/api/projects/([^/]+)/scenes/([^/]+)(/set)?$")
+_SCENE = re.compile(r"^/api/projects/([^/]+)/scenes/([^/]+)(/set|/thumb)?$")
+#: A scene's picture on the Scenes page: 4:3, as the page drew them.
+SCENE_THUMB_SIZE = (480, 360)
 _ACTIVITY = re.compile(r"^/api/projects/([^/]+)/activity$")
 _FILE = re.compile(r"^/api/projects/([^/]+)/files/(.+)$")
 
@@ -383,6 +396,8 @@ async def start_app_server(
         try:
             if not m.group(3) and req.method == "GET":
                 return json_reply(200, hub.snapshot(slug, name))
+            if m.group(3) == "/thumb" and req.method in ("GET", "HEAD"):
+                return json_reply(200, await scene_thumb(slug, name))
             if m.group(3) and req.method == "POST":
                 # The studio (the person) or the CLI (an agent's `geumul set`): never another site.
                 if not local_ok(req):
@@ -402,11 +417,55 @@ async def start_app_server(
             return json_reply(404, {"error": str(e)})
         except SceneError as e:
             return json_reply(422, {"errors": str(e).split("\n")})
+        except NoBrowserError as e:
+            return json_reply(503, {"error": str(e)})
         except BadRequest as e:
             return json_reply(400, {"error": str(e)})
         except Exception as e:  # noqa: BLE001
             return json_reply(500, {"error": str(e)})
         return None
+
+    scene_thumbs: dict[str, asyncio.Future[list[float] | None]] = {}
+
+    async def scene_thumb(slug: str, name: str) -> dict[str, Any]:
+        """``{ src, size }``. The key is the scene's text and its files' change
+        times, so an edit anywhere is a new picture, and an unchanged scene is
+        never drawn twice, by this server or the next."""
+        project = next((p for p in read_registry() if p["slug"] == slug), None)
+        if not project:
+            raise SceneNotFound(f'no project "{slug}"')
+        proot = Path(project["path"])
+        ref = resolve_scene(proot, name, proot)
+        if not ref:
+            raise SceneNotFound(f'no scene "{name}" in {slug}')
+        loaded = load_scene(proot, ref)
+        if not loaded.scene:
+            raise SceneError(ref, [p for p in loaded.problems if p["level"] == "error"])
+        key = scene_thumb_key(loaded.text, loaded.files)
+        src = f"/api/projects/{encode_uri_component(slug)}/thumbs/scene-{key}.webp"
+        meta = scene_thumb_meta_path(proot, key)
+        try:
+            size = json.loads(meta.read_text(encoding="utf-8"))["size"]
+            if scene_thumb_path(proot, key).exists():
+                return {"src": src, "size": size}
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        fut = scene_thumbs.get(f"{slug}/{key}")
+        if fut is None:
+
+            async def draw() -> list[float] | None:
+                webp, size = await render_scene_thumb(
+                    engine(), Target("scene", proot, slug, ref=ref), size=SCENE_THUMB_SIZE
+                )
+                write_derived(scene_thumb_path(proot, key), webp)
+                # The size last: with it there, the picture is there too.
+                write_derived(meta, json.dumps({"size": size}))
+                return size
+
+            fut = asyncio.ensure_future(draw())
+            scene_thumbs[f"{slug}/{key}"] = fut
+            fut.add_done_callback(lambda _f, k=f"{slug}/{key}": scene_thumbs.pop(k, None))
+        return {"src": src, "size": await fut}
 
     async def render_route(req: web.BaseRequest) -> Reply:
         """``{ root, target, cwd, options }``: the project's folder, the scene or

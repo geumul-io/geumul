@@ -329,3 +329,47 @@ def test_a_server_restarts_on_its_port_at_once(served: dict[str, Any]) -> None:
             await again.close()
 
     asyncio.run(go())
+
+
+def test_a_scenes_picture_is_drawn_once_per_state_of_its_files(
+    served: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    slug, root = served["slug"], served["root"]
+    drawn: list[str] = []
+
+    async def fake(
+        _engine: Any, target: Any, *, size: tuple[int, int]
+    ) -> tuple[bytes, list[float]]:
+        drawn.append(target.ref.name)
+        await asyncio.sleep(0.05)  # long enough for the second ask to arrive meanwhile
+        return b"RIFF-a-picture", [1.0, 1.0, 1.0]
+
+    monkeypatch.setattr("geumul.server.app.render_scene_thumb", fake)
+
+    async def t(server: AppServer, s: aiohttp.ClientSession) -> None:
+        url = f"{server.url}api/projects/{slug}/scenes/demo/thumb"
+        # Two at once draw it once.
+        a, b = await asyncio.gather(s.get(url), s.get(url))
+        first, second = await a.json(), await b.json()
+        assert first == second
+        assert first["size"] == [1.0, 1.0, 1.0]
+        assert first["src"].startswith(f"/api/projects/{slug}/thumbs/scene-")
+        assert drawn == ["demo"]
+        r = await s.get(f"{server.url}{first['src'][1:]}")
+        assert (r.status, await r.read()) == (200, b"RIFF-a-picture")
+        assert "immutable" in r.headers["Cache-Control"]
+        # Asked again, it comes from the cache, this server's or the next's.
+        assert (await (await s.get(url)).json()) == first
+        assert drawn == ["demo"]
+        # An edit is a new picture.
+        scene = root / "scenes/demo.scene.json"
+        scene.write_text(scene.read_text().replace('"intensity": 3', '"intensity": 4'))
+        changed = await (await s.get(url)).json()
+        assert changed["src"] != first["src"]
+        assert drawn == ["demo", "demo"]
+        # A scene that isn't there, and a picture that was never drawn.
+        assert (await s.get(f"{server.url}api/projects/{slug}/scenes/nope/thumb")).status == 404
+        r = await s.get(f"{server.url}api/projects/{slug}/thumbs/scene-{'0' * 64}.webp")
+        assert r.status == 404
+
+    run(t)
