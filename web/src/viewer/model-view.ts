@@ -9,6 +9,10 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { rgb } from "@/studio/grid";
 import { readViewportColors, watchTheme } from "@/studio/viewport-colors";
+import { CameraRig } from "@/viewer/camera-rig";
+
+/** Where Home (and a first load) looks from: three-quarters above, as the turntables do. */
+const HOME_DIRECTION = new THREE.Vector3(0.9, 0.55, 1.2).normalize();
 
 export type ViewStyle = "shaded" | "wireframe" | "normals" | "uv";
 
@@ -37,6 +41,8 @@ export class ModelView {
   private scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(35, 1, 0.01, 1000);
   readonly controls: OrbitControls;
+  /** The keyboard's camera: WASD, the views, the glides. */
+  readonly rig: CameraRig;
   /** In a compare, the other view: this one's camera moves with it. */
   private leader?: ModelView;
 
@@ -50,7 +56,7 @@ export class ModelView {
   private grid: THREE.GridHelper;
   private measureGroup = new THREE.Group();
   private measurePts: THREE.Vector3[] = [];
-  private frame = 0;
+  private raf = 0;
   private ro: ResizeObserver;
   private style: ViewStyle = "shaded";
   private checker = makeChecker();
@@ -87,13 +93,14 @@ export class ModelView {
     this.unwatch = watchTheme(() => this.applyTheme());
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
+    this.rig = new CameraRig(this.camera, this.controls, { bounds: () => this.bounds() });
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(canvas);
     canvas.addEventListener("pointerdown", this.onDown);
     canvas.addEventListener("pointerup", this.onUp);
     this.resize();
     const loop = () => {
-      this.frame = requestAnimationFrame(loop);
+      this.raf = requestAnimationFrame(loop);
       const dt = this.clock.getDelta();
       if (this.leader) this.mirrorClip(this.leader);
       else if (this.mixer && this.action && this.playing) {
@@ -104,10 +111,20 @@ export class ModelView {
         }
       }
       if (this.leader) {
-        this.camera.position.copy(this.leader.camera.position);
-        this.camera.quaternion.copy(this.leader.camera.quaternion);
+        const l = this.leader.camera;
+        this.camera.position.copy(l.position);
+        this.camera.quaternion.copy(l.quaternion);
         this.controls.target.copy(this.leader.controls.target);
-      } else this.controls.update();
+        if (this.camera.fov !== l.fov || this.camera.near !== l.near || this.camera.far !== l.far) {
+          this.camera.fov = l.fov;
+          this.camera.near = l.near;
+          this.camera.far = l.far;
+          this.camera.updateProjectionMatrix();
+        }
+      } else {
+        this.rig.tick(dt);
+        this.controls.update();
+      }
       this.renderer.render(this.scene, this.camera);
       this.reportMeasure();
     };
@@ -158,19 +175,47 @@ export class ModelView {
     return this.stats(buf.byteLength, size);
   }
 
-  /** Frame the model from three-quarters above, as the turntables do. */
-  frameAll() {
-    if (!this.model) return;
+  /** The model's extent (what it reaches, clips included), or null before it's loaded. */
+  bounds(): THREE.Sphere | null {
+    if (!this.model) return null;
     const box = this.reach ?? new THREE.Box3().setFromObject(this.model);
-    const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
-    const r = size.length() / 2 || 1;
-    const d = r / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2)) * 1.05;
-    const dir = new THREE.Vector3(0.9, 0.55, 1.2).normalize();
-    this.camera.position.copy(c).addScaledVector(dir, d);
+    const size = box.getSize(new THREE.Vector3());
+    return new THREE.Sphere(box.getCenter(new THREE.Vector3()), size.length() / 2 || 1);
+  }
+
+  /** Frame the model from three-quarters above, as the turntables do: at once, or (Home) gliding there. */
+  frameAll(glide = false) {
+    const b = this.bounds();
+    if (!b) return;
+    if (glide) {
+      this.rig.frameSphere(b, HOME_DIRECTION);
+      return;
+    }
+    const d = b.radius / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2)) * 1.05;
+    this.camera.position.copy(b.center).addScaledVector(HOME_DIRECTION, d);
     this.camera.near = d / 100;
     this.camera.far = d * 100;
     this.camera.updateProjectionMatrix();
-    this.controls.target.copy(c);
+    this.controls.target.copy(b.center);
+  }
+
+  /** F: glide to frame the model from the side you're looking at it from. */
+  frame() {
+    const b = this.bounds();
+    if (b) this.rig.frameSphere(b);
+  }
+
+  /** O: look with the mouse while WASD moves you; Esc stops. */
+  walk() {
+    this.rig.toggleWalk(this.canvas);
+  }
+
+  get gridShown() {
+    return this.grid.visible;
+  }
+
+  setGrid(on: boolean) {
+    this.grid.visible = on;
   }
 
   /** Where the camera is and looks, in metres, and its vertical field of view. */
@@ -274,9 +319,10 @@ export class ModelView {
   }
 
   dispose() {
+    this.rig.dispose();
     this.unwatch();
     this.mixer?.stopAllAction();
-    cancelAnimationFrame(this.frame);
+    cancelAnimationFrame(this.raf);
     this.ro.disconnect();
     this.canvas.removeEventListener("pointerdown", this.onDown);
     this.canvas.removeEventListener("pointerup", this.onUp);

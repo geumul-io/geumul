@@ -38,7 +38,7 @@ changed. Unless it says otherwise, each was taken at mycelium-io/mycelium
   web/src/components/command-palette.tsx (changed: Esc closes it; ⌘K is the provider's;
                                           a second line per row; a geumul: token jumps)
   web/src/components/ui/command.tsx
-  web/src/components/ui/kbd.tsx          (changed: Kbd only; no keymap, so no KbdChord)
+  web/src/components/ui/kbd.tsx          (changed: KbdChord reads geumul's keymap)
   web/src/lib/commands.ts                (changed: asset, version, scene, clip and tag
                                           groups in place of rooms; a per-group cap;
                                           a big group scored and cut before cmdk)
@@ -117,6 +117,19 @@ licence and the same rule, taken at commit
   web/screenshots/targets.ts            (docs/screenshots and geumul-io.github.io)
   web/screenshots/optimize.ts
   .claude/skills/screenshot/SKILL.md    (shotkit as a devDependency; geumul's routes)
+
+The keymap (one table for the keys, the `?` cheatsheet, the palette's
+shortcut column and the ⌥ badges) also comes from Mycelium, under the same
+licence and the same rule, taken at commit
+78d801c15260b2ac2c6d749b123be39b2f721971 (2026-12-05). They are:
+
+  web/src/lib/keymap.ts                      (geumul's table and scopes; held and
+                                              planned keys; no desktop keys or hints)
+  web/src/lib/keymap.test.ts                 (geumul's table; with keymap-overrides.test.ts)
+  web/src/components/keymap-provider.tsx     (geumul's palette; held keys; keys stay
+                                              live in a dialog with a key scope)
+  web/src/components/keymap-provider.test.tsx (geumul's actions)
+  web/src/components/keymap-cheatsheet.tsx   (geumul's Dialog; W A S D drawn whole)
 
 web/src/components/ui/button.tsx is the shadcn/ui button
 (https://ui.shadcn.com), MIT licensed, as Mycelium ships it.

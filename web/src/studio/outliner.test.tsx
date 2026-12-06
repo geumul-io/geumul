@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
-import { checkScene } from "@scene/validate.ts";
+import { checkScene } from "@/scene/validate.ts";
 import { groupTree, membersOf } from "@/studio/groups";
 import { OutlinerList, PropertiesFor } from "@/studio/panels";
 import type { SelectKey } from "@/studio/scene-view";

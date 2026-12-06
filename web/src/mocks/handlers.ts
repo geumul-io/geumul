@@ -2,7 +2,7 @@
 // Copyright 2026 Mycelium Contributors
 //
 // From mycelium-frontend/src/mocks/handlers.ts. Changed for geumul: the
-// routes are geumul's server's (src/server/app-server.ts, asset-routes.ts)
+// routes are geumul's server's (geumul-cli's server/app.py, server/assets.py)
 // and the Mycelium routes it will gain (rooms, threads, post); the state is the store's (store.ts).
 
 /**
@@ -18,12 +18,12 @@
  * with a redirect to the sample file in `web/public/mock/` (samples.ts).
  */
 
-import type { LogEntry } from "../../../src/scene/changes.ts";
-import { diffScenes } from "../../../src/scene/changes.ts";
-import { applySceneEdits, type Edit } from "../../../src/scene/edit.ts";
-import { parsePath } from "../../../src/scene/paths.ts";
-import type { ScenePush } from "../../../src/scene/live.ts";
-import { readScene } from "../../../src/scene/validate.ts";
+import type { LogEntry } from "../scene/changes.ts";
+import { diffScenes } from "../scene/changes.ts";
+import { applySceneEdits, type Edit } from "../scene/edit.ts";
+import { parsePath } from "../scene/paths.ts";
+import type { ScenePush } from "../scene/live.ts";
+import { readScene } from "../scene/validate.ts";
 import type { PostBody } from "@/lib/mycelium";
 import { PROJECT as DIRECTED, cue } from "./director.ts";
 import { PENDANT, makeWorld, projectList, type MockWorld } from "./fixtures.ts";
@@ -80,7 +80,7 @@ async function body(req: Request): Promise<Record<string, unknown> | Response> {
 
 // ---------- scenes ----------
 
-/** The files a scene names, as written (src/scene/files.ts sceneFiles). */
+/** The files a scene names, as written (scene/files.py scene_files in geumul-cli). */
 function sceneFiles(raw: unknown): string[] {
   const out = new Set<string>();
   const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -100,7 +100,7 @@ function fileSample(p: MockProject, rel: string) {
 
 const MTIME = Date.parse("2026-12-01T00:00:00Z");
 
-/** The scene as the hub pushes it (src/server/scene-hub.ts reload). */
+/** The scene as the hub pushes it (geumul-cli's server/hub.py _reload). */
 export function scenePush(p: MockProject, s: MockScene, changed: string[] = []): ScenePush {
   const slug = p.project.slug;
   const read = readScene(s.text, { exists: (f) => !!fileSample(p, f.replace(/^\.\//, "")) });
@@ -253,7 +253,7 @@ export async function handleMock(req: Request): Promise<Response | null> {
       if (tail[1] === "set" && method === "POST") {
         const b = await body(req);
         if (b instanceof Response) return b;
-        // as parseEdits in app-server.ts: a path as text ("lights.key.intensity") or as a list
+        // as parse_edits in geumul-cli's server/app.py: a path as text ("lights.key.intensity") or as a list
         const edits = parseEdits(b.edits);
         if (typeof edits === "string") return json({ error: edits }, 400);
         try {

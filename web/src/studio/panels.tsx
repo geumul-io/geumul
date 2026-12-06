@@ -4,10 +4,10 @@
 
 import { Box, Camera as CameraIcon, ChevronRight, Folder, Lightbulb, Package } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
-import { describeChange, whoName, type LogEntry } from "@scene/changes.ts";
-import { getAt, type Path } from "@scene/paths.ts";
-import type { Scene } from "@scene/types.ts";
-import { isLengthUnit, LENGTH_UNITS } from "@scene/units.ts";
+import { describeChange, whoName, type LogEntry } from "@/scene/changes.ts";
+import { getAt, type Path } from "@/scene/paths.ts";
+import type { Scene } from "@/scene/types.ts";
+import { isLengthUnit, LENGTH_UNITS } from "@/scene/units.ts";
 import { EmptyNote } from "@/components/empty-state";
 import { cn } from "@/lib/utils";
 import { ColorField, NumberField, ReadOnlyField, Section, SelectField, SliderField, ToggleField, Vec3Field, round, type FieldIo } from "@/studio/fields";

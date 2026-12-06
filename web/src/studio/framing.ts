@@ -8,7 +8,7 @@
 // farthest of those wins.
 
 import * as THREE from "three";
-import type { View } from "@scene/types.ts";
+import type { View } from "@/scene/types.ts";
 
 /** Azimuth (degrees from +Z towards +X) and elevation (degrees above the floor). */
 export const VIEWS = {

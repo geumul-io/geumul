@@ -24,6 +24,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { Box, Check, Copy, Download, Search, SearchX, X } from "lucide-react";
 import { AssetPreviewDialog, type Preview } from "@/components/asset-preview";
 import { AssetThumb } from "@/components/asset-thumb";
+import { useKeyAction } from "@/components/keymap-provider";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -155,6 +156,10 @@ export function AssetGallery({ assets, places, where, loading, empty }: Props) {
     else navigate(`/library?in=${encodeURIComponent(w.folder)}`);
   };
 
+  // / goes to the search, from anywhere on the page
+  const searchRef = useRef<HTMLInputElement>(null);
+  useKeyAction("search.focus", () => searchRef.current?.focus());
+
   if (!loading && inScope.length === 0 && !isFiltered(filter)) return <>{empty}</>;
 
   return (
@@ -163,6 +168,7 @@ export function AssetGallery({ assets, places, where, loading, empty }: Props) {
         <label className="flex h-7 min-w-40 flex-1 items-center gap-1.5 rounded-md border border-border px-2 text-label focus-within:border-accent">
           <Search className="size-3.5 shrink-0 text-faint" />
           <input
+            ref={searchRef}
             type="search"
             aria-label="Search assets"
             placeholder="Search names, paths, tags, clips"

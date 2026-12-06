@@ -53,12 +53,13 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { iconButtonClass } from "@/components/ui/icon-button";
-import { Kbd } from "@/components/ui/kbd";
+import { KbdChord } from "@/components/ui/kbd";
 import { RoomAvatar } from "@/components/ui/room-avatar";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { PaletteCommand } from "@/lib/commands";
-import { altKey, useAltHeld, useAltKey } from "@/lib/hotkeys";
+import { useKeyAction, useKeyReveal } from "@/components/keymap-provider";
+import { keyLabel } from "@/lib/keymap";
 import { usePaletteCommands } from "@/lib/palette";
 import { PROJECT_VIEWS, projectPath, type ProjectView } from "@/lib/paths";
 import { usePlaces, type Place } from "@/lib/places";
@@ -78,15 +79,15 @@ import {
 import { useProjects } from "@/lib/projects";
 import { cn } from "@/lib/utils";
 
-/** "Collapse the rail (⌥B)": spelled into the title so the strip says how to get back. */
+/** "Collapse the rail (⌥+B)": spelled into the title so the strip says how to get back. */
 function railToggleTitle(expanded: boolean): string {
-  return `${expanded ? "Collapse" : "Expand"} the rail (${altKey("B")})`;
+  return `${expanded ? "Collapse" : "Expand"} the rail (${keyLabel("rail.toggle")})`;
 }
 
 export const VIEW_LABELS: Record<ProjectView, string> = { home: "Home", library: "Library", scenes: "Scenes", shots: "Shots" };
 export const VIEW_ICONS: Record<ProjectView, LucideIcon> = { home: House, library: Library, scenes: Clapperboard, shots: Film };
-/** Each view's key, with ⌥, while a project is open. */
-export const VIEW_KEYS: Record<ProjectView, string> = { home: "H", library: "L", scenes: "S", shots: "T" };
+/** Each view's action in the keymap (⌥H, ⌥L, ⌥S, ⌥T), live while a project is open. */
+export const VIEW_ACTIONS: Record<ProjectView, string> = { home: "view.home", library: "view.library", scenes: "view.scenes", shots: "view.shots" };
 
 interface Props {
   /** Draw the rail as a strip of project monograms rather than a list of names. */
@@ -100,7 +101,7 @@ export function ProjectsSidebar({ collapsed = false, onCollapsedChange }: Props)
   const { forget } = useProjects();
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const altHeld = useAltHeld();
+  const altHeld = useKeyReveal();
 
   // Your folders, yours alone: how you've filed projects, not how the projects are.
   const { layout, update: updateFolders } = useProjectFolders();
@@ -145,14 +146,15 @@ export function ProjectsSidebar({ collapsed = false, onCollapsedChange }: Props)
     const at = list.findIndex((p) => p.place === activePlace);
     go(list[at < 0 ? (delta > 0 ? 0 : list.length - 1) : (at + delta + list.length) % list.length]);
   };
-  useAltKey((c) => /^Digit[1-9]$/.test(c), (c) => go(onScreen[Number(c.slice(5)) - 1]));
-  useAltKey("BracketRight", () => cycle(1));
-  useAltKey("BracketLeft", () => cycle(-1));
+  useKeyAction("projects.digit", (chord) => go(onScreen[Number(chord.slice(-1)) - 1]));
+  useKeyAction("projects.next", () => cycle(1));
+  useKeyAction("projects.prev", () => cycle(-1));
   const openView = (v: ProjectView) => activePlace && navigate(projectPath(activePlace, v));
-  useAltKey((c) => PROJECT_VIEWS.some((v) => c === `Key${VIEW_KEYS[v]}`), (c) => {
-    const v = PROJECT_VIEWS.find((x) => c === `Key${VIEW_KEYS[x]}`);
-    if (v) openView(v);
-  }, activePlace !== null);
+  const views = activePlace !== null;
+  useKeyAction(VIEW_ACTIONS.library, () => openView("library"), { enabled: views });
+  useKeyAction(VIEW_ACTIONS.scenes, () => openView("scenes"), { enabled: views });
+  useKeyAction(VIEW_ACTIONS.shots, () => openView("shots"), { enabled: views });
+  useKeyAction(VIEW_ACTIONS.home, () => openView("home"), { enabled: views });
 
   // Every project by name, plus what this rail can do. From the full list, not
   // the filtered one: the palette has a query of its own.
@@ -492,7 +494,7 @@ export function ProjectViewsList({ place, view }: { place: Place; view: ProjectV
             <span className="min-w-0 flex-1 truncate">{VIEW_LABELS[v]}</span>
             <span className="text-micro tabular text-faint group-hover/view:hidden">{place.counts[v].toLocaleString()}</span>
             <span className="hidden group-hover/view:inline">
-              <Kbd size="xs" tone="muted">{altKey(VIEW_KEYS[v])}</Kbd>
+              <KbdChord size="xs" tone="muted" action={VIEW_ACTIONS[v]} />
             </span>
           </Link>
         );
@@ -515,7 +517,7 @@ function ProjectViewIcons({ place, view }: { place: Place; view: ProjectView | n
             content={
               <span className="flex items-center gap-1.5">
                 {VIEW_LABELS[v]} · {place.counts[v].toLocaleString()}
-                <Kbd size="xs" tone="muted">{altKey(VIEW_KEYS[v])}</Kbd>
+                <KbdChord size="xs" tone="muted" action={VIEW_ACTIONS[v]} />
               </span>
             }
           >

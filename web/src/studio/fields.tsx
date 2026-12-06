@@ -4,7 +4,7 @@
 // the picker closes.
 
 import { useState, type ReactNode } from "react";
-import { formatPath, type Path } from "@scene/paths.ts";
+import { formatPath, type Path } from "@/scene/paths.ts";
 import { cn } from "@/lib/utils";
 
 export interface FieldIo {

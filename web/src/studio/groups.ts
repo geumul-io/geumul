@@ -2,7 +2,7 @@
 // tree, for finding and selecting things. Organisation only: a group moves
 // nothing. Selecting a group ("group:Floor 2/Kitchen") selects what's in it.
 
-import { groupPath, type Scene } from "@scene/types.ts";
+import { groupPath, type Scene } from "@/scene/types.ts";
 import type { SelectKey } from "@/studio/scene-view";
 
 const PREFIX = "group:";

@@ -2,13 +2,14 @@
 // Copyright 2026 Mycelium Contributors
 //
 // From mycelium-frontend/src/components/ui/kbd.tsx (mycelium-io/mycelium
-// 3b7a7013). Changed for geumul: `Kbd` only. `KbdChord` reads Mycelium's
-// keymap and client settings, which geumul doesn't have; geumul's keys are
-// spelled where they're drawn.
+// 3b7a7013). Changed for geumul: `KbdChord` reads geumul's keymap
+// (lib/keymap.ts), whose changed keys are installed once at start, so it
+// doesn't subscribe to Mycelium's client settings.
 
 import { cva, type VariantProps } from "class-variance-authority";
 import type { ComponentProps } from "react";
 
+import { chordFor, formatChord, isMacPlatform } from "@/lib/keymap";
 import { cn } from "@/lib/utils";
 
 /** One keycap language for the whole app. Every surface that names a key —
@@ -44,6 +45,21 @@ type KbdProps = ComponentProps<"kbd"> & VariantProps<typeof kbdVariants>;
 /** A literal key, spelled by the caller: `<Kbd>Esc</Kbd>`, `<Kbd>↵</Kbd>`. */
 export function Kbd({ className, size, tone, ...props }: KbdProps) {
   return <kbd data-slot="kbd" className={cn(kbdVariants({ size, tone }), className)} {...props} />;
+}
+
+type ChordProps = Omit<KbdProps, "children"> & {
+  /** A chord in the keymap's notation ("alt+b", "f"). */
+  chord?: string;
+  /** Or an action id: the cap draws the key it answers to. */
+  action?: string;
+  mac?: boolean;
+};
+
+/** A key from the keymap, spelled for the platform: `<KbdChord action="camera.frame" />`. */
+export function KbdChord({ chord, action, mac, ...props }: ChordProps) {
+  const resolved = chord ?? (action ? chordFor(action) : undefined);
+  if (!resolved) return null;
+  return <Kbd {...props}>{formatChord(resolved, mac ?? isMacPlatform())}</Kbd>;
 }
 
 export { kbdVariants };

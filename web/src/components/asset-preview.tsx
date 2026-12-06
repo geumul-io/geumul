@@ -17,6 +17,8 @@ import { lazy, Suspense, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Download } from "lucide-react";
 import { AssetThumb } from "@/components/asset-thumb";
 import { buttonVariants } from "@/components/ui/button";
+import { useKeyAction, useKeyForwarding, useKeyScope } from "@/components/keymap-provider";
+import { keyLabel } from "@/lib/keymap";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { IconButton } from "@/components/ui/icon-button";
 import { ago, bytes, type Asset, type Version } from "@/lib/asset-model";
@@ -38,6 +40,15 @@ export interface Preview {
   v?: number;
   compare?: number;
   tab?: "inspect" | "versions";
+}
+
+/** ← → step through the assets while the window is open; a focused video keeps its own arrows. */
+function PreviewKeys({ stepping, go }: { stepping: boolean; go: (step: 1 | -1) => void }) {
+  useKeyScope("preview");
+  const step = (by: 1 | -1) => (document.activeElement?.tagName === "VIDEO" ? false : go(by));
+  useKeyAction("preview.prev", () => step(-1), { enabled: stepping });
+  useKeyAction("preview.next", () => step(1), { enabled: stepping });
+  return null;
 }
 
 export function AssetPreviewDialog({
@@ -65,23 +76,17 @@ export function AssetPreviewDialog({
     if (next && onShow) onShow(next);
   };
 
+  const forwarding = useKeyForwarding();
+
   return (
     <Dialog open={preview !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         className="flex h-[calc(100dvh-2rem)] max-w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden p-0 sm:h-[calc(100dvh-4rem)] sm:max-w-[calc(100vw-4rem)]"
-        onKeyDown={(e) => {
-          const tag = (e.target as HTMLElement).tagName;
-          if (tag === "INPUT" || tag === "TEXTAREA" || tag === "VIDEO") return;
-          if (e.metaKey || e.ctrlKey || e.altKey || !stepping) return;
-          if (e.key === "ArrowRight") {
-            e.preventDefault();
-            go(1);
-          } else if (e.key === "ArrowLeft") {
-            e.preventDefault();
-            go(-1);
-          }
-        }}
+        // the keys serve the window: the viewer's inside it, and ← → for the next asset (lib/keymap.ts)
+        data-key-scope="preview"
+        {...forwarding}
       >
+        {preview && <PreviewKeys stepping={stepping} go={go} />}
         {asset && (
           <>
             {/* Keyed by asset: stepping disposes the last viewer before the next one starts. */}
@@ -110,11 +115,11 @@ export function AssetPreviewDialog({
               <div className="flex flex-shrink-0 items-center gap-2 border-t border-border px-3 py-1.5">
                 <span aria-hidden className="w-16 flex-shrink-0" />
                 <div className="flex min-w-0 flex-1 items-center justify-center gap-1">
-                  <IconButton label="Previous asset" keys="←" side="top" onClick={() => go(-1)}>
+                  <IconButton label="Previous asset" keys={keyLabel("preview.prev")} side="top" onClick={() => go(-1)}>
                     <ChevronLeft />
                   </IconButton>
                   <span className="min-w-0 truncate px-2 text-label text-muted-foreground">{asset.name}</span>
-                  <IconButton label="Next asset" keys="→" side="top" onClick={() => go(1)}>
+                  <IconButton label="Next asset" keys={keyLabel("preview.next")} side="top" onClick={() => go(1)}>
                     <ChevronRight />
                   </IconButton>
                 </div>

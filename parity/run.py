@@ -4,11 +4,11 @@
 # dependencies = ["jsonschema>=4.23", "pillow>=11", "websockets>=14"]
 # ///
 # SPDX-License-Identifier: Apache-2.0
-"""geumul's parity suite: runs a geumul (the TypeScript one today, the Python
-one tomorrow) against the fixtures in parity/ and says where it differs from
-the goldens recorded from the TypeScript geumul. See parity/README.md.
+"""geumul's parity suite: runs a geumul against the fixtures in parity/ and says
+where it differs from the goldens, first recorded from the TypeScript geumul
+the Python one replaced. See parity/README.md.
 
-    uv run parity/run.py                          check `node bin/geumul.mjs`
+    uv run parity/run.py                          check the checkout's (bin/geumul)
     uv run parity/run.py --geumul geumul          check the geumul on PATH
     uv run parity/run.py --record                 record the goldens afresh
     uv run parity/run.py --only cli -k add        compare only CLI cases named like "add"
@@ -916,11 +916,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    default = (
-        f"node {REPO / 'bin' / 'geumul.mjs'}"
-        if (REPO / "bin" / "geumul.mjs").exists()
-        else "geumul"
-    )
+    default = str(REPO / "bin" / "geumul")
     ap.add_argument(
         "--geumul",
         default=os.environ.get("GEUMUL_PARITY_BIN", default),
@@ -929,7 +925,7 @@ def main() -> int:
     ap.add_argument(
         "--record",
         action="store_true",
-        help="record the goldens from this geumul (the TypeScript one)",
+        help="record the goldens from this geumul",
     )
     ap.add_argument(
         "--only",

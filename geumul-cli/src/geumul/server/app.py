@@ -599,7 +599,10 @@ async def start_app_server(
     server = web.Server(handler, handler_cancellation=True)
     runner = web.ServerRunner(server, handle_signals=False)
     await runner.setup()
-    site = web.TCPSite(runner, HOST, port, reuse_address=False)
+    # SO_REUSEADDR, as Node sets it: a server stopped a moment ago leaves its
+    # connections in TIME_WAIT, which would refuse the next one this port for a
+    # minute. Not SO_REUSEPORT, which would let two servers share the port.
+    site = web.TCPSite(runner, HOST, port, reuse_address=True, reuse_port=False)
     await site.start()
     bound["port"] = runner.addresses[0][1]
     assets.start()

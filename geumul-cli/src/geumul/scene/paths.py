@@ -3,7 +3,7 @@
 
 """Paths into a scene file, as an error, a log line or ``geumul set`` names them:
 ``lights.key.intensity``, ``objects.seat.at.1``, or ``objects["key light"].at``
-for a name that isn't a plain identifier. A port of src/scene/paths.ts.
+for a name that isn't a plain identifier. A port of web/src/scene/paths.ts.
 
 A segment is a ``str`` (an object key) or an ``int`` (a list index). Where the
 TypeScript gives ``undefined`` (nothing there), ``get_at`` gives ``MISSING``,

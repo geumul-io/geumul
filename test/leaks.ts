@@ -35,7 +35,9 @@ export default function setup() {
     if (!dir) return;
     let left: string[];
     try {
-      left = readdirSync(dir);
+      // uv (bin/geumul runs the Python CLI through it) keeps a lock file of
+      // its own in the temp folder, by design; it isn't a test's.
+      left = readdirSync(dir).filter((name) => !/^uv-[0-9a-f]+\.lock$/.test(name));
     } catch {
       return;
     }
