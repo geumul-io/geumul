@@ -3,9 +3,9 @@
 // the store's types import Node; keep them in step.
 //
 // Every page shares one cache, keyed by project. A project is fetched the first
-// time a page asks for it, again when the live socket says its log changed
-// (a watch covers one project per page), and again when the window regains
-// focus, which catches the projects nothing was watching.
+// time a page asks for it, and again when the live socket says its log changed
+// (the page watches every project: { type: "watch-assets", projects: "*" }) or
+// comes back after a drop, when pushes may have been missed.
 
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { useLive } from "@/lib/live";
@@ -112,11 +112,8 @@ export function resetAssetCache() {
   bump();
 }
 
-/**
- * The assets of these projects, fetched once and kept fresh. `watch` names
- * the one project whose changes the server should push to this page.
- */
-export function useProjectAssets(slugs: string[], watch?: string): { bySlug: Map<string, ApiAsset[]>; loading: boolean; errors: string[] } {
+/** The assets of these projects, fetched once and kept fresh by the live socket. */
+export function useProjectAssets(slugs: string[]): { bySlug: Map<string, ApiAsset[]>; loading: boolean; errors: string[] } {
   const snap = useSyncExternalStore(
     (l) => {
       listeners.add(l);
@@ -129,15 +126,6 @@ export function useProjectAssets(slugs: string[], watch?: string): { bySlug: Map
     for (const s of key ? key.split("\n") : []) if (!cache.has(s)) load(s);
   }, [key]);
 
-  // fetch again on focus: a watch covers only one project
-  useEffect(() => {
-    const again = () => {
-      for (const s of key ? key.split("\n") : []) load(s);
-    };
-    window.addEventListener("focus", again);
-    return () => window.removeEventListener("focus", again);
-  }, [key]);
-
   const { status, send, subscribe } = useLive();
   useEffect(
     () =>
@@ -146,11 +134,14 @@ export function useProjectAssets(slugs: string[], watch?: string): { bySlug: Map
       }),
     [subscribe],
   );
+  const watching = key !== "";
   useEffect(() => {
-    if (status !== "live" || !watch) return;
-    send({ type: "watch-assets", project: watch });
+    if (status !== "live" || !watching) return;
+    send({ type: "watch-assets", projects: "*" });
+    // back after a drop: what changed meanwhile wasn't pushed
+    for (const s of cache.keys()) if (cache.get(s)?.rows) load(s);
     return () => void send({ type: "unwatch-assets" });
-  }, [status, send, watch]);
+  }, [status, send, watching]);
 
   return useMemo(() => {
     void snap;

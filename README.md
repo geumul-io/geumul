@@ -100,7 +100,7 @@ Every file an agent or Julia makes can be kept, with all its versions, in plain
 files: no database.
 
 ```bash
-npx geumul add models/ 'textures/*.png' --tag chair --note "first pass"
+npx geumul add models/ 'textures/*.png' --tag chair --note "first pass"   # asset files only; --all for every file
 npx geumul assets chair --format glb           # id, version, path, size, clips, tags, "changed on disk"
 npx geumul assets walk --animated              # models with clips; the query matches clip names too
 npx geumul versions models/chair.glb           # v1, v2, … who, when, and the note
@@ -108,7 +108,8 @@ npx geumul ref models/chair.glb --version      # geumul:7k2p9qxm@v2, the token f
 npx geumul restore models/chair.glb v1         # v1's bytes back, recorded as v3
 npx geumul tag models/chair.glb hero           # and untag
 npx geumul mv models/chair.glb models/old/     # its history goes with it
-npx geumul rm models/chair.glb                 # stops tracking it; its versions stay
+npx geumul rm models/chair.glb                 # stops tracking it; the file and its versions stay
+npx geumul rm models/chair.glb --delete        # deletes the file too; its versions still stay
 npx geumul gc                                  # deletes stored bytes no version names
 ```
 
@@ -124,6 +125,15 @@ npx geumul gc                                  # deletes stored bytes no version
   `.geumul/objects/`. An object is written and fsynced before the line that
   names it, so a crash can leave bytes that no line names (`gc` sweeps
   those), but never a line naming bytes that aren't there.
+- **What `add` takes.** From a folder or a glob, only asset files: models
+  (glb, gltf and its .bin, obj, fbx, stl, usdz, blend), images and textures
+  (png, jpg, webp, gif, exr, hdr, tga, tiff, ktx2) and video (mp4, mov, webm).
+  The build scripts and notes next to them are skipped, with a count on
+  stderr; `--all` takes them too. A file named outright is always added.
+- **`rm` keeps the file.** It stops tracking the asset; the working file stays
+  where it is, and its history stays readable (adding the path again
+  continues it). `--delete` removes the file as well, and won't delete changes
+  no version holds without `--force`.
 - **Changes outside geumul.** A file changed outside geumul shows as *changed
   on disk* until `geumul add` records it. Nothing is versioned by itself.
 - **One writer.** The geumul server writes the log and the objects; the CLI

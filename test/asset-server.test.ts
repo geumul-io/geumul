@@ -57,7 +57,7 @@ const api = (p: string, init?: RequestInit) => fetch(new URL(p, server!.url), in
 type Listed = { assets: (Row & { url: string; thumb: string | null })[] };
 type Versions = { versions: (VersionRow & { url: string | null })[] };
 
-async function watchAssets(slug: string) {
+async function watchAssets(slug: string, projects?: string[] | "*") {
   const ws = new WebSocket(`ws://${HOST}:${server!.port}/api/live`, { origin: server!.url.replace(/\/$/, "") });
   sockets.push(ws);
   const pushes: AssetPush[] = [];
@@ -66,7 +66,7 @@ async function watchAssets(slug: string) {
     if (m.type === "assets") pushes.push(m);
   });
   await new Promise((r) => ws.once("open", r));
-  ws.send(JSON.stringify({ type: "watch-assets", project: slug }));
+  ws.send(JSON.stringify(projects ? { type: "watch-assets", projects } : { type: "watch-assets", project: slug }));
   await new Promise((r) => setTimeout(r, 50));
   const next = async (ms = 4000) => {
     const until = Date.now() + ms;
@@ -79,6 +79,25 @@ async function watchAssets(slug: string) {
   };
   return { pushes, next };
 }
+
+describe("watching assets", () => {
+  it('pushes every project\'s changes to a page watching "*", and a list\'s to a page watching a list', async () => {
+    const one = project();
+    const two = project();
+    const other = project();
+    await serve();
+    const all = await watchAssets("", "*");
+    const some = await watchAssets("", [one.slug, two.slug]);
+    for (const [p, name] of [[one, "a"], [two, "b"], [other, "c"]] as const) {
+      writeFileSync(path.join(p.root, "models", `${name}.glb`), name);
+      expect(await main(["add", `models/${name}.glb`, "--port", String(server!.port)], { io: capture(), cwd: p.root })).toBe(0);
+    }
+    const until = Date.now() + 4000;
+    while (all.pushes.length < 3 && Date.now() < until) await new Promise((r) => setTimeout(r, 20));
+    expect(new Set(all.pushes.map((m) => m.project))).toEqual(new Set([one.slug, two.slug, other.slug]));
+    expect(new Set(some.pushes.map((m) => m.project))).toEqual(new Set([one.slug, two.slug]));
+  });
+});
 
 describe("writes through the server", () => {
   it("geumul add goes to the running server, which pushes the change to a watching page", async () => {
@@ -173,6 +192,24 @@ describe("reading", () => {
     expect((await api(`/api/projects/${slug}/thumbs/${"0".repeat(64)}.webp`)).status).toBe(404);
     expect((await api(`/api/projects/${slug}/assets/a_00000000/versions`)).status).toBe(404);
     expect((await api(`/api/projects/nope/assets`)).status).toBe(404);
+  });
+
+  it("previews an image, a texture or a GIF as itself, and gives other files no preview", async () => {
+    const { root, slug } = project();
+    await serve();
+    mkdirSync(path.join(root, "textures"));
+    writeFileSync(path.join(root, "textures", "wood.png"), "png bytes");
+    writeFileSync(path.join(root, "textures", "spin.gif"), "gif bytes");
+    writeFileSync(path.join(root, "textures", "sky.exr"), "exr bytes");
+    await main(["add", "textures", "--port", String(server!.port)], { io: capture(), cwd: root });
+    const { assets } = (await (await api(`/api/projects/${slug}/assets`)).json()) as Listed;
+    const by = Object.fromEntries(assets.map((a) => [a.name, a]));
+    expect(by["wood.png"].thumb).toBe(by["wood.png"].url);
+    expect(by["spin.gif"].thumb).toBe(by["spin.gif"].url);
+    expect(by["sky.exr"].thumb).toBeNull(); // no browser draws it
+    const png = await api(by["wood.png"].thumb!);
+    expect(png.headers.get("content-type")).toBe("image/png");
+    expect((await api(by["spin.gif"].thumb!)).headers.get("content-type")).toBe("image/gif");
   });
 });
 

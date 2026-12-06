@@ -9,7 +9,8 @@
 //   GET  /api/projects/:slug/objects/:hash            an object's bytes, if a version names it (the render page reads these)
 //   GET  /api/projects/:slug/thumbs/:hash.webp        a model version's thumbnail, rendered the first time it's asked for
 //   POST /api/projects/:slug/assets/<op>              add, restore, tag, untag, mv, rm, gc: JSON, from the CLI or the app
-//   WS   { type: "watch-assets", project } → { type: "assets", project, ids } whenever the log changes
+//   WS   { type: "watch-assets", project } → { type: "assets", project, ids } whenever the log changes;
+//        { type: "watch-assets", projects: [...] | "*" } watches several, or all of them
 //                                           (ids: the assets that changed, or null when it was read afresh)
 //
 // Each project's log is folded when the server starts (or when first asked
@@ -23,6 +24,9 @@ import { WHO, person } from "../identity.ts";
 import { LockedError } from "../lock.ts";
 import { readRegistry } from "../registry.ts";
 import { hasStats, MODEL, modelStats, thumbPath, writeDerived } from "../assets/derived.ts";
+
+/** Images a browser draws: their preview is their own bytes. */
+const IMAGE = /\.(png|jpe?g|webp|gif|avif)$/i;
 import { logPath, type Asset } from "../assets/log.ts";
 import { ID_SOURCE } from "../assets/ref.ts";
 import { HASH, hasObject, objectPath } from "../assets/objects.ts";
@@ -79,7 +83,7 @@ export function assetRoutes(opts: AssetRoutesOptions) {
   }
 
   const push = (slug: string, ids: string[] | null) => {
-    for (const fn of watchers.get(slug) ?? []) fn({ type: "assets", project: slug, ids });
+    for (const fn of [...(watchers.get(slug) ?? []), ...(watchers.get("*") ?? [])]) fn({ type: "assets", project: slug, ids });
   };
 
   // Stats warm-up: after a fold, and for each new version, every model's stats
@@ -220,7 +224,14 @@ export function assetRoutes(opts: AssetRoutesOptions) {
         const assets = rows.map((r) => ({
           ...r,
           url: `${base}/assets/${r.id}/v/${r.head.v}`,
-          thumb: MODEL.test(r.path) && hasObject(store.root, r.head.hash) ? `${base}/thumbs/${r.head.hash}.webp` : null,
+          // a model's render; an image (a texture, a GIF) is its own preview
+          thumb: !hasObject(store.root, r.head.hash)
+            ? null
+            : MODEL.test(r.path)
+              ? `${base}/thumbs/${r.head.hash}.webp`
+              : IMAGE.test(r.path)
+                ? `${base}/assets/${r.id}/v/${r.head.v}`
+                : null,
         }));
         json(res, 200, { assets, offset: store.log.size });
         return true;
@@ -294,8 +305,9 @@ export function assetRoutes(opts: AssetRoutesOptions) {
   return {
     handle,
     /** Pushes `{ type: "assets" }` to `fn` whenever the project's log changes. */
+    /** Pushes a project's changes to `fn`; "*" for every project's. */
     watch(slug: string, fn: (m: AssetPush) => void): () => void {
-      storeFor(slug);
+      if (slug !== "*") storeFor(slug);
       let set = watchers.get(slug);
       if (!set) watchers.set(slug, (set = new Set()));
       set.add(fn);

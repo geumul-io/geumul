@@ -260,16 +260,16 @@ export class AssetStore {
   /**
    * Stops tracking an asset. Its history and bytes stay (until `gc`, which
    * keeps every version's bytes anyway), and adding the path again continues
-   * it. The working file is deleted unless `keep`; changes on disk no version
-   * holds are never deleted without `force`.
+   * it. The working file stays where it is unless `deleteFile`; changes on
+   * disk no version holds are never deleted without `force`.
    */
-  remove(ref: string, { by, keep = false, force = false }: { by: string; keep?: boolean; force?: boolean }): Promise<{ id: string; path: string; deleted: boolean }> {
+  remove(ref: string, { by, deleteFile = false, force = false }: { by: string; deleteFile?: boolean; force?: boolean }): Promise<{ id: string; path: string; deleted: boolean }> {
     return this.write(async () => {
       const a = this.live(ref);
-      if (!keep && !force) await this.refuseUnrecorded(a, "delete it");
+      if (deleteFile && !force) await this.refuseUnrecorded(a, "delete it");
       this.log.append([{ id: a.id, op: "remove", at: new Date().toISOString(), by }]);
       let deleted = false;
-      if (!keep && existsSync(this.abs(a.path))) {
+      if (deleteFile && existsSync(this.abs(a.path))) {
         rmSync(this.abs(a.path));
         deleted = true;
       }

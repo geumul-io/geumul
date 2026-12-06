@@ -247,6 +247,9 @@ describe("other pages", () => {
     expect(screen.getByText("3 of 3 assets")).toBeInTheDocument();
     expect(screen.getByText("changed on disk")).toBeInTheDocument();
     expect(screen.getByText("v3")).toBeInTheDocument();
+    // threads and the prototype chip are sample data's; real assets show none
+    expect(screen.queryByTitle(/Mycelium thread/)).toBeNull();
+    expect(screen.queryByText(/prototype/)).toBeNull();
     const search = screen.getByPlaceholderText("Search names, paths, tags");
     search.focus();
     await userEvent.type(search, "fbx", { skipClick: true });
@@ -255,6 +258,19 @@ describe("other pages", () => {
     await userEvent.click(screen.getByRole("button", { name: /Animated/ }));
     expect(screen.getByText("1 of 3 assets")).toBeInTheDocument();
     expect(screen.getByText("lamp.glb")).toBeInTheDocument();
+  });
+
+  it("opens an image as itself, 2D, with its size and format, and no model tools", async () => {
+    renderApp("/view/shelf?asset=a_00000009", { projects: [project("shelf")], assets: { shelf: [
+      apiAsset("a_00000009", "textures/wood.png", { thumb: "/api/projects/shelf/assets/a_00000009/v/1" }),
+    ] } });
+    const img = await screen.findByRole("img", { name: "v1" });
+    expect(img).toHaveAttribute("src", "/api/projects/shelf/assets/a_00000009/v/1");
+    expect(screen.getByText("Image")).toBeInTheDocument();
+    expect(screen.getByText(".png")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Frame the model" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Measure" })).toBeNull();
+    expect(screen.queryByText("Render a sheet")).toBeNull();
   });
 
   it("/library says how to add assets when a project has none, and offers sample data", async () => {

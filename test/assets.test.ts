@@ -84,7 +84,8 @@ describe("adding", () => {
     expect((await store.add([chair], { by: BY }))[0]).toMatchObject({ id: a.id, v: 1, result: "same" });
     writeFileSync(chair, "v2");
     expect((await store.add([chair], { by: BY }))[0]).toMatchObject({ id: a.id, v: 2, result: "version" });
-    await store.remove(a.id, { by: BY, keep: true });
+    await store.remove(a.id, { by: BY });
+    expect(existsSync(chair)).toBe(true); // the file stays: rm stops tracking it
     expect(store.log.list()).toEqual([]);
     await expect(store.tag(a.id, ["late"], BY)).rejects.toThrow(`models/chair.glb (${a.id}) was removed; \`geumul add\` its file to bring it back`);
     expect(store.versions(a.id).versions).toHaveLength(2); // its history is still there to read
@@ -344,7 +345,7 @@ describe("history", () => {
     const [a] = await store.add([chair], { by: BY });
     writeFileSync(chair, "unsaved work");
     await expect(store.restore(a.id, "1", { by: BY })).rejects.toThrow(/changes on disk that no version holds/);
-    await expect(store.remove(a.id, { by: BY })).rejects.toThrow(/changes on disk that no version holds/);
+    await expect(store.remove(a.id, { by: BY, deleteFile: true })).rejects.toThrow(/changes on disk that no version holds/);
     expect(readFileSync(chair, "utf8")).toBe("unsaved work");
     await store.restore(a.id, "1", { by: BY, force: true });
     expect(readFileSync(chair, "utf8")).toBe("one");
@@ -448,8 +449,8 @@ describe("the CLI", () => {
 
     const rm = capture();
     expect(await main(["rm", "textures/wood.png"], { io: rm, cwd: root })).toBe(0);
-    expect(existsSync(path.join(root, "textures", "wood.png"))).toBe(false);
-    expect(rm.stderr[0]).toMatch(/· textures\/wood\.png · file deleted · history kept$/);
+    expect(existsSync(path.join(root, "textures", "wood.png"))).toBe(true);
+    expect(rm.stderr[0]).toMatch(/· textures\/wood\.png · file kept · history kept$/);
 
     const q = capture();
     expect(await main(["assets", "B.GLB"], { io: q, cwd: root })).toBe(0);
@@ -464,6 +465,72 @@ describe("the CLI", () => {
     expect(bad.stderr.at(-1)).toBe("[geumul] error: no asset at models/nope.glb; `geumul assets` lists them");
     expect(await main(["add"], { io: bad, cwd: root })).toBe(2);
     expect(await main(["restore", "models/a.glb"], { io: bad, cwd: root })).toBe(2);
+  });
+
+  it("adds only asset files from folders and globs, says what it skipped, and takes them all with --all", async () => {
+    const root = project();
+    file(root, "assets/arm/arm.glb", "glb");
+    file(root, "assets/arm/build.py", "py");
+    file(root, "assets/arm/README.md", "md");
+    file(root, "assets/arm/make.sh", "sh");
+    file(root, "assets/arm/wood.PNG", "png");
+    file(root, "assets/arm/turntable.gif", "gif");
+    file(root, "assets/arm/scene.gltf", "{}");
+    file(root, "assets/arm/scene.bin", "bin");
+    file(root, "notes.txt", "txt");
+    const io = capture();
+    expect(await main(["add", "assets", "*.txt"], { io, cwd: root })).toBe(0);
+    expect(io.stdout.map((l) => l.split("  ")[2]).sort()).toEqual(["assets/arm/arm.glb", "assets/arm/scene.bin", "assets/arm/scene.gltf", "assets/arm/turntable.gif", "assets/arm/wood.PNG"]);
+    expect(io.stderr[0]).toBe("[geumul] skipped 4 non-asset files; --all to include");
+
+    // a file named outright is always added
+    const one = capture();
+    expect(await main(["add", "assets/arm/build.py"], { io: one, cwd: root })).toBe(0);
+    expect(one.stdout).toEqual([expect.stringMatching(/ {2}v1 {2}assets\/arm\/build\.py {2}added$/)]);
+    expect(one.stderr.some((l) => l.includes("skipped"))).toBe(false);
+
+    const all = capture();
+    expect(await main(["add", "assets", "--all"], { io: all, cwd: root })).toBe(0);
+    expect(all.stdout.filter((l) => l.endsWith("added")).map((l) => l.split("  ")[2]).sort()).toEqual(["assets/arm/README.md", "assets/arm/make.sh"]);
+    expect(all.stderr.some((l) => l.includes("skipped"))).toBe(false);
+
+    // a folder with nothing to add says how to add it anyway
+    file(root, "scripts/a.py", "a");
+    const none = capture();
+    expect(await main(["add", "scripts"], { io: none, cwd: root })).toBe(2);
+    expect(none.stderr.at(-1)).toBe("[geumul] error: no asset files in scripts; --all adds the others");
+  });
+
+  it("rm keeps the file unless --delete, and --delete keeps changes no version holds unless --force", async () => {
+    const root = project();
+    const a = file(root, "models/a.glb", "a");
+    const b = file(root, "models/b.glb", "b");
+    const added = capture();
+    expect(await main(["add", "models"], { io: added, cwd: root })).toBe(0);
+    const bId = added.stdout.find((l) => l.includes("models/b.glb"))!.split("  ")[0];
+
+    const kept = capture();
+    expect(await main(["rm", "models/a.glb"], { io: kept, cwd: root })).toBe(0);
+    expect(existsSync(a)).toBe(true);
+    expect(kept.stderr[0]).toMatch(/· models\/a\.glb · file kept · history kept$/);
+    expect(await main(["rm", "models/a.glb", "--keep"], { io: capture(), cwd: root })).toBe(2); // already removed
+
+    writeFileSync(b, "changed, and in no version");
+    const refused = capture();
+    expect(await main(["rm", "models/b.glb", "--delete"], { io: refused, cwd: root })).toBe(2);
+    expect(existsSync(b)).toBe(true);
+    expect(refused.stderr.at(-1)).toMatch(/has changes on disk that no version holds.*--force to delete it/);
+
+    const forced = capture();
+    expect(await main(["rm", "models/b.glb", "--delete", "--force"], { io: forced, cwd: root })).toBe(0);
+    expect(existsSync(b)).toBe(false);
+    expect(forced.stderr[0]).toMatch(/· models\/b\.glb · file deleted · history kept$/);
+    // the history is still there, and adding the path again continues it
+    const v = capture();
+    expect(await main(["versions", bId, "--json"], { io: v, cwd: root })).toBe(0);
+    expect(JSON.parse(v.stdout[0]).versions).toHaveLength(1);
+
+    expect(await main(["rm", "models/a.glb", "--delete", "--keep"], { io: capture(), cwd: root })).toBe(2);
   });
 
   it("takes adds from several processes at once, all of them", async () => {

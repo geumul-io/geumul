@@ -37,7 +37,7 @@ export async function perform(store: AssetStore, op: string, b: Record<string, u
       return { result: out, ids: [out.id] };
     }
     case "rm": {
-      const out = await store.remove(need(str("asset"), "{ asset }"), { by, keep: b.keep === true, force: b.force === true });
+      const out = await store.remove(need(str("asset"), "{ asset }"), { by, deleteFile: b.delete === true, force: b.force === true });
       return { result: out, ids: [out.id] };
     }
     case "gc":

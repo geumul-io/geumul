@@ -6,8 +6,7 @@
 // deterministically around those, so the Library has a scale to show.
 // The pages read the real assets (lib/asset-model.ts) unless sample data is on.
 //
-// Mycelium threads are mock everywhere, real assets included, until Mycelium
-// has an API for them.
+// Mycelium threads are here only: real assets show none until backlinks exist.
 
 import type { Project } from "@/lib/api";
 import type { Asset, Clip, Version } from "@/lib/asset-model";
@@ -234,13 +233,6 @@ export interface Thread {
 /** Whether Mycelium is on this machine. Mock: yes, unless ?mycelium=off. */
 export function useMycelium(): boolean {
   return new URLSearchParams(window.location.search).get("mycelium") !== "off";
-}
-
-/** A mock thread count for a real asset, from its id: about a third have some. */
-export function mockThreadCount(id: string): number {
-  let h = 0;
-  for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return h % 3 === 0 ? 1 + (h % 4) : 0;
 }
 
 const MIN = 60000;

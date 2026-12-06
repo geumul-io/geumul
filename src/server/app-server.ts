@@ -17,6 +17,7 @@
 //        send { type: "watch", project, scene } to get ScenePush and LogPush messages, and
 //        { type: "camera", project, scene, position, target, fov } as Julia's camera moves;
 //        { type: "watch-assets", project } to get AssetPush messages as the project's assets change
+//        ({ projects: [...] } for several, "*" for all)
 //
 // Files (the app's and a project's) are sent with Accept-Ranges, and a Range
 // request gets 206, so a <video> can seek.
@@ -333,7 +334,7 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
       if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m));
     };
     ws.on("message", (data) => {
-      let msg: { type?: string; project?: unknown; scene?: unknown; position?: unknown; target?: unknown; fov?: unknown };
+      let msg: { type?: string; project?: unknown; projects?: unknown; scene?: unknown; position?: unknown; target?: unknown; fov?: unknown };
       try {
         msg = JSON.parse(String(data));
       } catch {
@@ -353,10 +354,13 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
       } else if (msg.type === "unwatch") {
         unwatch?.();
         unwatch = undefined;
-      } else if (msg.type === "watch-assets" && typeof msg.project === "string") {
-        // One project's assets per page, as with scenes.
+      } else if (msg.type === "watch-assets" && (typeof msg.project === "string" || msg.projects === "*" || Array.isArray(msg.projects))) {
+        // One watch per page, replacing the last: a project, a list of them, or "*" for all (the Library).
         unwatchAssets?.();
-        unwatchAssets = assets.watch(msg.project, sendJson);
+        const asked: unknown[] = msg.projects === "*" ? ["*"] : Array.isArray(msg.projects) ? msg.projects : [msg.project];
+        const slugs = asked.filter((p): p is string => typeof p === "string");
+        const offs = slugs.map((s) => assets.watch(s, sendJson));
+        unwatchAssets = () => offs.forEach((off) => off());
       } else if (msg.type === "unwatch-assets") {
         unwatchAssets?.();
         unwatchAssets = undefined;
