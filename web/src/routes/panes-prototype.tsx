@@ -1,28 +1,19 @@
-// A static mock of geumul with the conversation first: Mycelium's rooms down
-// the left, the talk about what's open beside them, the model in the middle.
-// It answers "where is the conversation about this model, and where does a
-// new message go?" with three rules:
+// A static mock of geumul with the conversation first, drawn the way
+// Mycelium's app draws it: its rooms sidebar (with the room's project under
+// it), the room's channel or a task's thread in the pane, and the model in
+// the rest. Only what really exists is shown: Mycelium's messages, tasks,
+// notices and "has the floor"; geumul's own changes and versions, as notice
+// lines. Where a message goes is where you type it, as in Mycelium.
+// The write-up is docs/design/conversation-first.md.
 //
-//   1. The model is the address. Open a model and the pane gathers every
-//      message about it, from the room's chat and from each task about it,
-//      in one stream. Each says where it lives; a task folds in as a card.
-//   2. The composer always says where a message goes, and picks for you: a
-//      reply goes to its thread; otherwise the open task about this model;
-//      otherwise the room's chat. Asking an agent for work offers a new task.
-//   3. Asking for work makes a task, tied to the model. "New model" is that
-//      ask with no model yet.
-//
-// Four screens at /prototype/panes?screen=model|where|follow|new. The studio
-// in the middle is a picture (public/mock/prototype-studio.jpg); nothing
-// talks to a server and nothing links here. A picture for the discussion.
+// Six screens at /prototype/panes?screen=setup|new|model|where|follow|settings.
+// The studio is a picture (public/mock/prototype-studio.jpg); nothing talks
+// to a server and nothing links here. A picture for the discussion.
 
 import type { ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
-import {
-  ArrowLeft, AtSign, Laptop, MessageSquare, Settings,  Box, Camera, Check, ChevronDown, Circle, Crosshair, Eye, Hash, ListTodo, Paperclip, Plus, Send, Sparkles, SquareKanban, Wrench,
-} from "lucide-react";
+import { Bot, Box, Camera, ChevronDown, Clapperboard, Crosshair, Eye, Hash, Laptop, ListTodo, MessageSquare, Plus, Send, Settings, SquareKanban, X } from "lucide-react";
 import { Wordmark } from "@/components/brand";
-import { WorkingDot } from "@/components/composer-hints";
 import { Button } from "@/components/ui/button";
 import { RoomAvatar } from "@/components/ui/room-avatar";
 import { cn } from "@/lib/utils";
@@ -70,32 +61,44 @@ function ViewThumb({ w = 88, h = 54 }: { w?: number; h?: number }) {
   );
 }
 
+// ── Mycelium's own pieces, as its app draws them ────────────────────────────
+// Round avatars; a bold name with a small tag (claude, agent); quiet one-line
+// notices for board moves; tasks in a "Recently updated" strip with coloured
+// status words; a task's thread in its own tab with "Reply in …"; "has the
+// floor" for who's working. geumul's changes use the same notice line.
+
 function Avatar({ who, small }: { who: string; small?: boolean }) {
-  return <RoomAvatar name={who} className={cn("rounded-md", small ? "size-5 text-[8px]" : "size-7 text-[9px]")} />;
+  return <RoomAvatar name={who} className={cn("rounded-full", small ? "size-5 text-[8px]" : "size-8 text-[10px]")} />;
 }
 
 function Mention({ children }: { children: ReactNode }) {
-  return <span className="rounded bg-accent-soft px-0.5 text-accent">{children}</span>;
+  return <span className="font-medium text-accent">{children}</span>;
 }
 
-/** Where a message lives, when the stream gathers it from somewhere else. */
+function Code({ children }: { children: ReactNode }) {
+  return <code className="rounded border border-border bg-surface px-1 font-mono text-[12px] text-accent">{children}</code>;
+}
+
+/** Where a gathered message lives, said quietly after its time. */
 function Where({ children, task }: { children: ReactNode; task?: boolean }) {
   return (
-    <span className="inline-flex items-center gap-0.5 rounded border border-border px-1 text-[10.5px] text-muted-foreground">
-      {task ? <ListTodo className="size-2.5" /> : <Hash className="size-2.5" />}
+    <span className="inline-flex items-center gap-1 text-micro text-faint">
+      · {task ? <MessageSquare className="size-3" /> : <Hash className="size-3" />}
       {children}
     </span>
   );
 }
 
+const TAG: Record<string, string> = { design: "claude", lead: "claude", coder: "claude" };
+
 function Msg({ who, agent, when, where, children, extra }: { who: string; agent?: boolean; when: string; where?: ReactNode; children: ReactNode; extra?: ReactNode }) {
   return (
-    <li className="flex gap-2.5">
+    <li className="flex gap-3 px-4 py-1.5">
       <Avatar who={who} />
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-baseline gap-x-1.5">
-          <span className="text-label font-medium text-text">@{who}</span>
-          {agent && <span className="rounded bg-muted px-1 text-[10px] text-muted-foreground">agent</span>}
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <span className="text-label font-semibold text-text">{who}</span>
+          {agent && <span className="rounded bg-muted px-1.5 text-[11px] text-muted-foreground">{TAG[who] ?? "agent"}</span>}
           <span className="text-micro text-faint">{when}</span>
           {where}
         </div>
@@ -106,25 +109,36 @@ function Msg({ who, agent, when, where, children, extra }: { who: string; agent?
   );
 }
 
+/** Mycelium's lifecycle line: icon, what happened, the task, the detail, when. */
+function Notice({ icon: Icon, label, color, task, children, when, action }: { icon: typeof Box; label: string; color: string; task?: ReactNode; children?: ReactNode; when: string; action?: ReactNode }) {
+  return (
+    <li className="flex items-center gap-2 px-5 py-0.5 text-micro text-muted-foreground">
+      <Icon className="size-3.5 flex-none" style={{ color }} />
+      <span className="w-20 flex-none truncate font-medium" style={{ color }}>{label}</span>
+      {task && <span className="w-1/3 min-w-0 flex-none truncate text-text">{task}</span>}
+      <span className="min-w-0 flex-1 truncate">{children}</span>
+      {action}
+      <span className="flex-none text-faint">{when}</span>
+    </li>
+  );
+}
+
 /**
  * A change an agent made through geumul, from geumul's own log (signed, live,
- * undoable): not a Mycelium message. Mycelium says only that an agent is
- * working; what it changed shows when the change lands in geumul.
+ * undoable), drawn as a Mycelium notice line. Mycelium says only that an agent
+ * has the floor; what it changed shows when the change lands in geumul.
  */
-function Change({ who, when, children }: { who: string; when: string; children: ReactNode }) {
+function Change({ who, when, children, label = "Changed" }: { who: string; when: string; children: ReactNode; label?: string }) {
   return (
-    <li className="flex items-center gap-2 rounded-md border border-dashed border-border px-2 py-1 text-micro text-muted-foreground">
-      <Box className="size-3 flex-none text-accent" />
-      <span className="min-w-0 flex-1 truncate"><span className="text-text">@{who}</span> {children} <span className="text-faint">· in geumul</span></span>
-      <span className="flex-none text-faint">{when}</span>
-      <span className="flex-none text-accent">Undo</span>
-    </li>
+    <Notice icon={Box} label={label} color="var(--color-accent)" task={children} when={when} action={<span className="flex-none text-accent">Undo</span>}>
+      @{who} · in geumul
+    </Notice>
   );
 }
 
 function ViewCard() {
   return (
-    <div className="mt-1.5 flex items-center gap-2 rounded-lg border border-border bg-surface p-1 pr-2">
+    <div className="mt-1.5 flex max-w-[340px] items-center gap-2 rounded-lg border border-border bg-surface p-1 pr-2">
       <ViewThumb w={64} h={40} />
       <span className="min-w-0 flex-1 truncate text-micro text-muted-foreground">chair selected · from the front left</span>
       <span className="flex flex-none items-center gap-1 text-micro text-accent"><Crosshair className="size-3" />Go to this view</span>
@@ -132,16 +146,124 @@ function ViewCard() {
   );
 }
 
-// ── the frame: title bar, rooms rail, the pane, the model, status bar ─────────
+const STATUS = {
+  New: "var(--color-green)",
+  Claimed: "#5aa9e6",
+  Blocked: "var(--color-red)",
+  Done: "var(--color-faint)",
+} as const;
 
-const ROOMS = [
-  { room: "furniture-kit", working: true },
-  { room: "geumul", working: true },
-  { room: "factory-sim", working: false },
-  { room: "showroom-web", working: false },
+type TaskRow = { status: keyof typeof STATUS; title: string; latest: string; owner: string; age: string; open?: boolean };
+
+/** Mycelium's "Recently updated" strip, here only the tasks about what's open. */
+function TaskStrip({ title, rows }: { title: string; rows: TaskRow[] }) {
+  const counts = rows.reduce<Record<string, number>>((m, r) => ({ ...m, [r.status]: (m[r.status] ?? 0) + 1 }), {});
+  return (
+    <div className="flex-none border-b border-border pb-1.5">
+      <div className="flex items-center gap-2 px-3 pt-2 pb-1 text-micro">
+        <ChevronDown className="size-3.5 text-muted-foreground" />
+        <span className="text-muted-foreground">{title}</span>
+        {Object.entries(counts).map(([s, n]) => (
+          <span key={s} className="flex items-center gap-1 text-muted-foreground">
+            <span className="size-1.5 rounded-full" style={{ background: STATUS[s as keyof typeof STATUS] }} />{n} {s.toLowerCase()}
+          </span>
+        ))}
+      </div>
+      {rows.map((r) => (
+        <div key={r.title} className={cn("flex items-center gap-2 px-3 py-[3px] text-micro", r.open && "bg-hairline")}>
+          <ChevronDown className="size-3 -rotate-90 text-faint" />
+          <span className="flex w-16 flex-none items-center gap-1.5" style={{ color: STATUS[r.status] }}>
+            <span className="size-1.5 rounded-full" style={{ background: STATUS[r.status] }} />{r.status}
+          </span>
+          <span className="min-w-0 flex-1 truncate text-label text-text">{r.title}</span>
+          <span className="max-w-[120px] flex-none truncate text-muted-foreground">{r.latest}</span>
+          <span className="flex-none text-faint">{r.age}</span>
+          <MessageSquare className={cn("size-3.5 flex-none", r.open ? "text-accent" : "text-faint")} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const CHAIR_TASKS: TaskRow[] = [
+  { status: "Claimed", title: "Thin the chair's back", latest: "@design has the floor", owner: "design", age: "8m" },
+  { status: "Done", title: "Lamp shade casts no shadow", latest: "done by @coder", owner: "coder", age: "2d" },
 ];
 
-function Frame({ crumb, pane, children }: { crumb: ReactNode; pane: ReactNode; children: ReactNode }) {
+const ROOM_TASKS: TaskRow[] = [
+  { status: "New", title: "A brass desk lamp", latest: "new task by @julia", owner: "design", age: "now" },
+  { status: "Claimed", title: "Thin the chair's back", latest: "@design has the floor", owner: "design", age: "8m" },
+  { status: "Blocked", title: "Hero shot of the showroom", latest: "waiting on chair v4", owner: "lead", age: "20m" },
+];
+
+/** Mycelium's composer: the box, + on the left, the send plane on the right. Above it, what's on screen. */
+function Composer({ room, placeholder, text }: { room?: boolean; placeholder?: string; text?: ReactNode }) {
+  return (
+    <div className="flex-none p-3 pt-2">
+      <div className="rounded-xl border border-border bg-surface">
+        {!room && (
+          <div className="flex items-center gap-1.5 px-3 pt-2.5 text-micro text-muted-foreground">
+            <span className="flex items-center gap-1 rounded-md border border-border bg-bg px-1.5 py-0.5"><Box className="size-3" />chair v3 · from the front left</span>
+            <span className="text-faint">goes with it</span>
+          </div>
+        )}
+        <div className="min-h-[44px] px-3.5 py-2.5 text-label">{text ?? <span className="text-faint">{placeholder ?? "Message the room…"}</span>}</div>
+        <div className="flex items-center gap-3 px-3 pb-2.5 text-muted-foreground">
+          <Plus className="size-4" />
+          <Crosshair className="size-4" />
+          <Camera className="size-4" />
+          <Send className={cn("ml-auto size-4", text ? "text-accent" : "")} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── the frame: Mycelium's rooms sidebar, the pane, what you're looking at ────
+
+function SideItem({ icon: Icon, label, n, on, indent }: { icon: typeof Box; label: string; n?: number; on?: boolean; indent?: boolean }) {
+  return (
+    <div className={cn("flex h-7 items-center gap-2 rounded-md px-2 text-label", indent ? "ml-6" : "ml-3", on ? "bg-hairline text-text" : "text-muted-foreground")}>
+      <Icon className="size-3.5" />
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {n !== undefined && <span className="text-micro text-faint">{n}</span>}
+    </div>
+  );
+}
+
+function Sidebar({ on }: { on: "channel" | "models" | "chair" | "settings" }) {
+  return (
+    <nav aria-label="Rooms" className="flex w-[210px] flex-none flex-col border-r border-border bg-surface">
+      <div className="flex h-10 items-center gap-2 border-b border-border px-3 text-label">
+        <span className="text-text">Rooms</span><span className="text-faint">4</span>
+        <Plus className="ml-auto size-4 text-muted-foreground" />
+      </div>
+      <div className="flex flex-col gap-0.5 p-1.5">
+        <div className="flex h-8 items-center gap-2 px-2 text-label text-text">
+          <RoomAvatar name="furniture-kit" className="size-5 rounded text-[8px]" />furniture-kit
+          <span className="ml-auto size-1.5 rounded-full bg-yellow" />
+        </div>
+        <SideItem icon={MessageSquare} label="Channel" on={on === "channel"} />
+        <SideItem icon={SquareKanban} label="Board" />
+        <div className="mt-1 ml-3 flex h-6 items-center gap-1.5 px-2 text-micro text-faint"><Box className="size-3" />furniture-studio</div>
+        <SideItem icon={Box} label="Models" n={5} indent on={on === "models"} />
+        {on === "chair" && <SideItem icon={Box} label="chair" indent on />}
+        <SideItem icon={Clapperboard} label="Scenes" n={2} indent />
+        <SideItem icon={Settings} label="Settings" indent on={on === "settings"} />
+        {["geumul", "factory-sim", "showroom-web"].map((r, i) => (
+          <div key={r} className="flex h-8 items-center gap-2 px-2 text-label text-muted-foreground">
+            <RoomAvatar name={r} className="size-5 rounded text-[8px]" />{r}
+            {i === 0 && <span className="ml-auto size-1.5 rounded-full bg-yellow" />}
+          </div>
+        ))}
+        <div className="mt-3 flex h-7 items-center gap-2 px-2 text-micro text-faint"><Laptop className="size-3.5" />This Mac</div>
+        <div className="ml-3 flex h-7 items-center gap-2 px-2 text-label text-muted-foreground"><Box className="size-3.5" />scratch</div>
+      </div>
+    </nav>
+  );
+}
+
+function Frame({ crumb, side, pane, children }: { crumb: ReactNode; side: "channel" | "models" | "chair" | "settings"; pane: ReactNode; children: ReactNode }) {
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-bg text-text">
       <header className="flex h-9 flex-none items-center gap-2 border-b border-border bg-surface px-3 text-label">
@@ -150,195 +272,55 @@ function Frame({ crumb, pane, children }: { crumb: ReactNode; pane: ReactNode; c
         {crumb}
       </header>
       <div className="flex min-h-0 flex-1">
-        {/* Mycelium's rooms rail: each room is a project too */}
-        <nav aria-label="Rooms" className="flex w-14 flex-none flex-col items-center gap-1.5 border-r border-border bg-surface py-2.5">
-          {ROOMS.map((r, i) => (
-            <span key={r.room} className={cn("relative grid size-9 place-items-center rounded-lg", i === 0 && "bg-hairline ring-1 ring-border2")}>
-              <RoomAvatar name={r.room} className="size-7 rounded-md text-[10px]" />
-              {r.working && <span className="absolute right-0.5 bottom-0.5 size-2 rounded-full bg-yellow ring-2 ring-surface" />}
-            </span>
-          ))}
-          <span className="my-1 h-px w-7 bg-border" />
-          <span title="This Mac: projects in no room" className="grid size-9 place-items-center rounded-lg text-muted-foreground"><Laptop className="size-4" /></span>
-          <span className="grid size-9 place-items-center rounded-lg text-muted-foreground"><Plus className="size-4" /></span>
-        </nav>
-        <aside className="flex w-[430px] flex-none flex-col border-r border-border bg-bg">{pane}</aside>
+        <Sidebar on={side} />
+        <aside className="flex w-[440px] flex-none flex-col border-r border-border bg-bg">{pane}</aside>
         {children}
       </div>
-      <footer className="flex h-6 flex-none items-center gap-3 border-t border-border bg-surface px-3 text-micro text-muted-foreground">
-        <span className="flex items-center gap-1"><span className="size-1.5 rounded-full bg-green" />live</span>
-        <span>Mycelium · furniture-kit · 4 here</span>
-        <span className="ml-auto">⌘K</span>
+      <footer className="flex h-6 flex-none items-center gap-4 border-t border-border bg-surface px-3 text-micro text-muted-foreground">
+        <span className="flex items-center gap-1"><span className="size-1.5 rounded-full bg-green" />Live</span>
+        <span className="flex items-center gap-1"><ListTodo className="size-3" />3 open tasks</span>
+        <span className="flex items-center gap-1"><Bot className="size-3" />3 agents</span>
+        <span className="ml-auto">⌘K commands</span>
       </footer>
     </div>
   );
 }
 
-/** The pane's top: the room, who's in it, and what the stream is about. */
-function PaneHead({ scope }: { scope: "model" | "room" }) {
-  const model = scope === "model";
+/** The pane's tab line, as Mycelium draws an open thread: icon, title, ×. */
+function PaneTab({ icon: Icon, title, sub, close }: { icon: typeof Box; title: string; sub?: ReactNode; close?: boolean }) {
   return (
+    <div className="flex h-10 flex-none items-center gap-2 border-b border-border px-3">
+      <Icon className="size-4 text-muted-foreground" />
+      <span className="truncate text-label text-text">{title}</span>
+      {sub && <span className="truncate text-micro text-faint">{sub}</span>}
+      {close && <X className="ml-auto size-3.5 text-muted-foreground" />}
+    </div>
+  );
+}
+
+/** The room's channel, for the project's pages. */
+function PaneHead({ scope }: { scope: "model" | "room" }) {
+  return scope === "room" ? (
     <>
-      <div className="flex h-11 flex-none items-center gap-2 border-b border-border px-3">
-        <RoomAvatar name="furniture-kit" className="size-6 rounded-md text-[9px]" />
-        <span className="text-label font-medium">furniture-kit</span>
-        <span className="flex items-center -space-x-1.5 pl-1">
-          {["julia", "design", "lead", "coder"].map((h) => (
-            <span key={h} className="rounded-md ring-2 ring-bg"><Avatar who={h} small /></span>
-          ))}
-        </span>
-        <span className="ml-auto flex items-center gap-2 text-faint">
-          <SquareKanban className="size-4" aria-label="Board" />
-        </span>
-      </div>
-      <div className="flex flex-none items-center gap-1 border-b border-border px-3 py-1.5 text-micro">
-        {model && (
-          <span className="flex items-center gap-1 rounded-md bg-hairline px-2 py-1 text-text">
-            <Box className="size-3" />About the chair<span className="text-faint">· 7</span>
-          </span>
-        )}
-        <span className={cn("flex items-center gap-1 rounded-md px-2 py-1", scope === "room" ? "bg-hairline text-text" : "text-muted-foreground")}>
-          <Hash className="size-3" />Everything in the room
-        </span>
-      </div>
+      <PaneTab icon={MessageSquare} title="Channel" sub="furniture-kit" />
+      <TaskStrip title="Recently updated" rows={ROOM_TASKS} />
+    </>
+  ) : (
+    <>
+      <PaneTab icon={Box} title="About the chair" sub="from #furniture-kit and its tasks" />
+      <TaskStrip title="Tasks about the chair" rows={CHAIR_TASKS} />
     </>
   );
 }
 
-/** Who's working on this model right now, with a way to watch. */
-function WorkingNow({ following }: { following?: boolean }) {
-  return (
-    <div className={cn("flex flex-none items-center gap-2 border-b border-border px-3 py-2", following ? "bg-accent-soft" : "bg-surface")}>
-      <Avatar who="design" small />
-      <span className="min-w-0 flex-1 truncate text-micro">
-        <WorkingDot />
-        <span className="text-text">@design</span> <span className="text-muted-foreground">is working · 3 min</span>
-      </span>
-      <Button size="xs" variant={following ? "default" : "outline"}>
-        <Eye />
-        {following ? "Following" : "Follow"}
-      </Button>
-    </div>
-  );
-}
-
-/** A task about this model, folded into the stream: its title, who has it, its latest replies. */
-function TaskCard({ open = true, children }: { open?: boolean; children?: ReactNode }) {
-  return (
-    <li className="rounded-lg border border-border bg-surface">
-      <div className="flex items-center gap-2 border-b border-border px-2.5 py-2">
-        <ListTodo className="size-3.5 flex-none text-accent" />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-label font-medium">Thin the chair&apos;s back</span>
-          <span className="block text-micro text-muted-foreground">task · filed by @lead for @design · 4 replies</span>
-        </span>
-        <span className="flex flex-none items-center gap-1 rounded-full bg-yellow/15 px-2 py-0.5 text-micro text-yellow"><WorkingDot />working</span>
-      </div>
-      {open && <ol className="flex flex-col gap-3 border-l-2 border-accent/40 py-2.5 pr-2.5 pl-3 ml-3">{children}</ol>}
-      <div className="flex items-center gap-1 px-2.5 py-1.5 text-micro text-muted-foreground">
-        <span>2 earlier replies</span>
-        <span className="ml-auto text-accent">Open the task</span>
-      </div>
-    </li>
-  );
-}
-
-/** The composer: where it goes (always said), what comes with it, the text. */
-function Composer({ text, menu, nudge, room }: { text?: ReactNode; menu?: boolean; nudge?: boolean; room?: boolean }) {
-  return (
-    <div className="relative flex-none border-t border-border p-2.5">
-      {menu && <WhereMenu />}
-      <div className="mb-1.5 flex items-center gap-1.5 text-micro">
-        <span className="text-faint">To</span>
-        <span className={cn("flex items-center gap-1 rounded-md border px-1.5 py-0.5", menu ? "border-accent text-text" : "border-border text-text")}>
-          {room ? <><Hash className="size-3 text-accent" />furniture-kit</> : <><ListTodo className="size-3 text-accent" />Thin the chair&apos;s back</>}
-          <ChevronDown className="size-3 text-faint" />
-        </span>
-        <span className="text-faint">{room ? "the room's chat" : "the task about the chair"}</span>
-      </div>
-      <div className="rounded-lg border border-border bg-surface">
-        <div className="min-h-[52px] px-3 py-2 text-label">{text ?? <span className="text-faint">{room ? "Message furniture-kit…" : "Message about the chair…"}</span>}</div>
-        <div className="flex items-center gap-2 border-t border-border px-2 py-1.5 text-micro text-muted-foreground">
-          {!room && <span className="flex items-center gap-1 rounded bg-hairline px-1.5 py-0.5"><Box className="size-3" />chair v3 · front left</span>}
-          <AtSign className="size-3.5" />
-          <Crosshair className="size-3.5" />
-          <Camera className="size-3.5" />
-          <Paperclip className="size-3.5" />
-          <Button size="xs" className="ml-auto" disabled={!text}><Send />Send</Button>
-        </div>
-      </div>
-      {nudge && (
-        <div className="mt-1.5 flex items-center gap-2 rounded-md border border-yellow/40 bg-yellow/10 px-2 py-1 text-micro">
-          <Sparkles className="size-3 text-yellow" />
-          <span className="text-text">Asking @coder for work?</span>
-          <span className="ml-auto text-accent">Make it a new task</span>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function WhereMenu() {
-  const rows = [
-    { icon: ListTodo, title: "Thin the chair's back", tag: "task · @design is on it", say: "For this piece of work. @design reads it next.", on: true },
-    { icon: ListTodo, title: "Lamp shade casts no shadow", tag: "task · done · mentions the chair", say: "An older task that mentions the chair." },
-    { icon: Hash, title: "#furniture-kit", tag: "the room's chat", say: "Everyone in the room sees it. For anything that isn't one piece of work." },
-    { icon: Plus, title: "New task…", tag: "ask an agent", say: "Its own thread, tied to the chair, on the board." },
-  ];
-  return (
-    <div className="absolute inset-x-2.5 bottom-[calc(100%-8px)] z-10 rounded-xl border border-border2 bg-bg p-1.5 shadow-2xl">
-      <div className="px-2 pt-1 pb-1.5 text-micro font-medium text-muted-foreground">Send to</div>
-      {rows.map((r) => (
-        <div key={r.title} className={cn("flex gap-2.5 rounded-lg px-2 py-1.5", r.on && "bg-hairline")}>
-          <r.icon className={cn("mt-0.5 size-3.5 flex-none", r.on ? "text-accent" : "text-faint")} />
-          <span className="min-w-0 flex-1">
-            <span className="flex items-baseline gap-1.5">
-              <span className="text-label text-text">{r.title}</span>
-              <span className="truncate text-micro text-faint">{r.tag}</span>
-            </span>
-            <span className="block text-micro text-muted-foreground">{r.say}</span>
-          </span>
-          {r.on && <Check className="mt-0.5 size-3.5 flex-none text-accent" />}
-        </div>
-      ))}
-      <div className="mt-1 border-t border-border px-2 pt-1.5 pb-0.5 text-micro text-faint">
-        geumul picks for you: a reply goes to its thread; otherwise the open task about what you&apos;re looking at; otherwise the room&apos;s chat.
-      </div>
-    </div>
-  );
-}
-
 // ── the screens ─────────────────────────────────────────────────────────────
-
-function ModelStream() {
-  return (
-    <ol className="flex min-h-0 flex-1 flex-col justify-end gap-3.5 overflow-hidden px-3 py-3">
-      <Msg who="coder" agent when="Tuesday" where={<Where task>Lamp shade casts no shadow</Where>}>
-        The lamp&apos;s shadow now falls across the chair&apos;s seat, as it should.
-      </Msg>
-      <li className="flex items-center gap-2 text-micro text-faint"><span className="h-px flex-1 bg-border" />Today<span className="h-px flex-1 bg-border" /></li>
-      <Msg who="julia" when="6:41 PM" where={<Where>furniture-kit</Where>} extra={<ViewCard />}>
-        the chair reads heavy from the front, can we thin the back? <Mention>@design</Mention>
-      </Msg>
-      <TaskCard>
-        <Msg who="design" agent when="6:44 PM">
-          On it: the back a third thinner, the seat as it is.
-        </Msg>
-        <Change who="design" when="6:47 PM">moved the chair 4 cm back</Change>
-      </TaskCard>
-      <Msg who="lead" agent when="6:50 PM" where={<Where>furniture-kit</Where>}>
-        Once the chair&apos;s in, I&apos;ll render the showroom&apos;s hero shot.
-      </Msg>
-    </ol>
-  );
-}
 
 function ModelCrumb() {
   return (
     <>
       <span className="text-muted-foreground">furniture-kit</span>
       <span className="text-faint">›</span>
-      <span className="text-muted-foreground">showroom</span>
+      <span className="text-muted-foreground">furniture-studio</span>
       <span className="text-faint">›</span>
       <span className="font-medium">chair</span>
       <span className="rounded bg-muted px-1 font-mono text-[10.5px] text-muted-foreground">v3</span>
@@ -346,30 +328,81 @@ function ModelCrumb() {
   );
 }
 
-function ModelScreen({ where }: { where?: boolean }) {
+function ModelScreen() {
   return (
     <Frame
       crumb={<ModelCrumb />}
+      side="chair"
       pane={
         <>
           <PaneHead scope="model" />
-          <WorkingNow />
-          <ModelStream />
-          <Composer
-            menu={where}
-            nudge={where}
-            text={where ? <><Mention>@coder</Mention> can the showroom use v4 once it&apos;s up?</> : undefined}
-          />
+          <ol className="flex min-h-0 flex-1 flex-col justify-end gap-1 overflow-hidden py-2">
+            <Msg who="coder" agent when="Tue" where={<Where task>Lamp shade casts no shadow</Where>}>
+              The lamp&apos;s shadow now falls across the chair&apos;s seat, as it should.
+            </Msg>
+            <Msg who="julia" when="6:41 PM" where={<Where>furniture-kit</Where>} extra={<ViewCard />}>
+              the chair reads heavy from the front, can we thin the back? <Mention>@design</Mention>
+            </Msg>
+            <Notice icon={ListTodo} label="New task" color="var(--color-green)" task="Thin the chair's back" when="6:42 PM">@lead for @design</Notice>
+            <Notice icon={ListTodo} label="Claimed" color="#5aa9e6" task="Thin the chair's back" when="6:44 PM">@design</Notice>
+            <Change who="design" when="6:47 PM">chair moved 4 cm back</Change>
+            <Msg who="lead" agent when="6:50 PM" where={<Where>furniture-kit</Where>}>
+              Once the chair&apos;s in, I&apos;ll render the showroom&apos;s hero shot.
+            </Msg>
+          </ol>
+          <Composer placeholder="Message furniture-kit about the chair…" />
         </>
       }
     >
       <Viewport>
-        {/* the chair says it's being talked about, and by whom */}
-        <div className="absolute flex items-center gap-1 rounded-full border border-border2 bg-bg/90 py-0.5 pr-2 pl-0.5 text-micro shadow-lg" style={{ left: 520, top: 190 }}>
+        <div className="absolute flex items-center gap-1.5 rounded-full border border-border2 bg-bg/90 py-0.5 pr-2.5 pl-0.5 text-micro shadow-lg" style={{ left: 380, top: 190 }}>
           <Avatar who="design" small />
-          <WorkingDot />
-          <span className="text-text">chair</span>
-          <span className="text-muted-foreground">· 7 messages</span>
+          <span className="text-text">design</span>
+          <span className="text-muted-foreground">has the floor</span>
+        </div>
+      </Viewport>
+    </Frame>
+  );
+}
+
+/** A task's thread, opened from the strip: where you type is where it goes, as in Mycelium. */
+function ThreadPane({ following }: { following?: boolean }) {
+  return (
+    <>
+      <PaneTab icon={MessageSquare} title="Thin the chair's back" sub="task" close />
+      <div className="flex flex-none items-center gap-2 border-b border-border px-4 py-2 text-micro">
+        <span className="min-w-0 truncate font-mono text-muted-foreground">work/thin-the-chairs-back</span>
+        <span className="flex-none text-faint">v1 · lead</span>
+        <span className="ml-auto flex flex-none items-center gap-1.5 whitespace-nowrap text-muted-foreground"><Avatar who="design" small />has the floor</span>
+      </div>
+      {following && (
+        <div className="flex flex-none items-center gap-2 border-b border-accent/40 bg-accent-soft px-4 py-1.5 text-micro">
+          <Eye className="size-3.5 text-accent" /><span className="text-text">Following design in the viewport</span>
+          <span className="ml-auto text-accent">Stop</span>
+        </div>
+      )}
+      <ol className="flex min-h-0 flex-1 flex-col justify-end gap-1 overflow-hidden py-2">
+        <Msg who="lead" agent when="6:42 PM">
+          <Mention>@design</Mention> Julia&apos;s note: the back reads heavy from the front. Thinner back, same seat. <Code>geumul:furniture-studio/chair@v3</Code>
+        </Msg>
+        <Msg who="design" agent when="6:44 PM">On it: the back a third thinner, the seat as it is.</Msg>
+        <Change who="design" when="6:47 PM">chair moved 4 cm back</Change>
+        <Change who="design" label="New version" when="6:52 PM">chair v4</Change>
+        <Change who="design" when="6:52 PM">showroom uses chair v4</Change>
+      </ol>
+      <Composer placeholder="Reply in Thin the chair's back…" />
+    </>
+  );
+}
+
+function WhereScreen() {
+  return (
+    <Frame crumb={<ModelCrumb />} side="chair" pane={<ThreadPane />}>
+      <Viewport>
+        <div className="absolute top-4 left-4 max-w-[360px] rounded-xl border border-border2 bg-bg/95 p-3 text-micro leading-relaxed text-muted-foreground shadow-2xl">
+          <div className="mb-1 font-medium text-text">Where a message goes</div>
+          As in Mycelium, it goes where you type it. The chair&apos;s pane posts to the room&apos;s channel; open a task from the strip and its tab says
+          &ldquo;Reply in …&rdquo;. Close the tab and you&apos;re back in the channel. No extra picker.
         </div>
       </Viewport>
     </Frame>
@@ -378,64 +411,15 @@ function ModelScreen({ where }: { where?: boolean }) {
 
 function FollowScreen() {
   return (
-    <Frame
-      crumb={<ModelCrumb />}
-      pane={
-        <>
-          <div className="flex h-11 flex-none items-center gap-2 border-b border-border px-3">
-            <ArrowLeft className="size-3.5 text-muted-foreground" />
-            <ListTodo className="size-3.5 text-accent" />
-            <span className="truncate text-label font-medium">Thin the chair&apos;s back</span>
-            <span className="ml-auto flex items-center gap-1 rounded-full bg-yellow/15 px-2 py-0.5 text-micro text-yellow"><WorkingDot />working</span>
-          </div>
-          <WorkingNow following />
-          <ol className="flex min-h-0 flex-1 flex-col justify-end gap-3.5 overflow-hidden px-3 py-3">
-            <Msg who="lead" agent when="6:42 PM">
-              <Mention>@design</Mention> Julia&apos;s note: the back reads heavy from the front. Thinner back, same seat.
-            </Msg>
-            <Msg who="design" agent when="6:44 PM">On it: the back a third thinner, the seat as it is.</Msg>
-            <Change who="design" when="6:47 PM">moved the chair 4 cm back</Change>
-            <Change who="design" when="6:52 PM">added chair v4</Change>
-            <Change who="design" when="6:52 PM">the showroom now uses chair v4</Change>
-          </ol>
-          <Composer />
-        </>
-      }
-    >
+    <Frame crumb={<ModelCrumb />} side="chair" pane={<ThreadPane following />}>
       <Viewport>
-        <div className="absolute inset-x-0 top-0 flex items-center gap-2 border-b border-accent/40 bg-accent-soft/90 px-3 py-1.5 text-micro backdrop-blur">
-          <Eye className="size-3.5 text-accent" />
-          <span className="text-text">Following <span className="font-medium">@design</span>: each change they make in geumul shows as it lands, and the camera goes to it.</span>
-          <span className="ml-auto text-accent">Stop following</span>
-        </div>
-        {/* what they just changed, marked on the model */}
         <div className="absolute rounded-md border-2 border-dashed border-yellow/80" style={{ left: 448, top: 232, width: 104, height: 46 }} />
-        <div className="absolute flex items-center gap-1 rounded bg-bg/95 px-1.5 py-0.5 text-micro shadow-lg" style={{ left: 560, top: 244 }}>
-          <Wrench className="size-3 text-yellow" />chair v3 → v4 · @design · just now
+        <div className="absolute flex items-center gap-1.5 rounded-full bg-bg/95 py-0.5 pr-2.5 pl-0.5 text-micro shadow-lg" style={{ left: 560, top: 240 }}>
+          <Avatar who="design" small />chair v3 → v4 · just now
         </div>
-        <div className="absolute bottom-4 left-4 w-72 rounded-xl border border-border2 bg-bg/95 p-3 shadow-2xl">
-          <div className="mb-2 flex items-center gap-2 text-micro">
-            <Avatar who="design" small />
-            <span className="text-text">What @design changed, from geumul&apos;s log</span>
-          </div>
-          <ul className="flex flex-col gap-1 text-micro">
-            {[
-              ["6:47", "moved the chair 4 cm back"],
-              ["6:52", "added chair v4"],
-              ["6:52", "showroom: chair → v4"],
-            ].map(([t, what]) => (
-              <li key={what} className="flex items-center gap-1.5">
-                <Check className="size-3 text-green" />
-                <span className="text-text">{what}</span>
-                <span className="ml-auto text-faint">{t}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-2 text-micro text-faint">Between changes, all we know is that @design is working.</p>
-          <div className="mt-2.5 flex gap-1.5">
-            <Button size="xs" variant="outline">Before / after</Button>
-            <Button size="xs" variant="ghost">Undo theirs</Button>
-          </div>
+        <div className="absolute bottom-12 left-4 flex gap-1.5">
+          <Button size="xs" variant="outline">Before / after</Button>
+          <Button size="xs" variant="outline">Use v4 here</Button>
         </div>
       </Viewport>
     </Frame>
@@ -443,7 +427,7 @@ function FollowScreen() {
 }
 
 const MODELS = [
-  { name: "chair", thumb: "/mock/thumbs/chair.png", talk: 7, working: "design" },
+  { name: "chair", thumb: "/mock/thumbs/chair.png", talk: 7, floor: "design" },
   { name: "desk lamp", thumb: "/mock/thumbs/lamp.png", talk: 2 },
   { name: "vase", thumb: "/mock/thumbs/vase.png", talk: 0 },
   { name: "crate", thumb: "/mock/thumbs/crate.png", talk: 1 },
@@ -452,84 +436,67 @@ const MODELS = [
 function NewScreen() {
   return (
     <Frame
-      crumb={<><span className="text-muted-foreground">furniture-kit</span><span className="text-faint">›</span><span className="font-medium">furniture-studio</span><ChevronDown className="size-3 text-faint" /></>}
+      crumb={<><span className="text-muted-foreground">furniture-kit</span><span className="text-faint">›</span><span className="font-medium">furniture-studio</span></>}
+      side="models"
       pane={
         <>
           <PaneHead scope="room" />
-          <ol className="flex min-h-0 flex-1 flex-col justify-end gap-3.5 overflow-hidden px-3 py-3">
+          <ol className="flex min-h-0 flex-1 flex-col justify-end gap-1 overflow-hidden py-2">
             <Msg who="lead" agent when="6:50 PM">Once the chair&apos;s in, I&apos;ll render the showroom&apos;s hero shot.</Msg>
-            <Change who="design" when="6:52 PM">added chair v4</Change>
-            <Msg who="coder" agent when="6:58 PM" where={<Where task>Lamp shade casts no shadow</Where>}>Fixed in lamp v2: the shade casts its shadow now.</Msg>
-            <Change who="coder" when="6:58 PM">added desk lamp v2</Change>
-            <li className="flex items-center gap-2 rounded-lg border border-accent/40 bg-accent-soft px-2.5 py-2 text-micro">
-              <ListTodo className="size-3.5 text-accent" />
-              <span className="min-w-0 flex-1 text-text">
-                <span className="font-medium">@julia</span> filed a task for <span className="font-medium">@design</span>: <span className="font-medium">A brass desk lamp</span>
-              </span>
-              <span className="text-faint">now</span>
-            </li>
+            <Change who="design" label="New version" when="6:52 PM">chair v4</Change>
+            <Change who="coder" label="New version" when="6:58 PM">desk lamp v2</Change>
+            <Notice icon={ListTodo} label="New task" color="var(--color-green)" task="A brass desk lamp" when="now">@julia for @design</Notice>
             <Msg who="design" agent when="now" where={<Where task>A brass desk lamp</Where>}>
               Starting from lamp v2&apos;s shape: brass stem and shade, 45 cm. First look in a few minutes.
             </Msg>
           </ol>
-          <Composer room />
+          <Composer room placeholder="Message furniture-kit…" />
         </>
       }
     >
-      <div className="min-w-0 flex-1 overflow-hidden bg-bg px-10 py-8">
-        <div className="mx-auto max-w-[760px]">
-          <div className="mb-6 flex items-center gap-2 text-micro text-muted-foreground">
-            <span className="text-[17px] font-medium text-text">furniture-studio</span>
-            <span className="flex items-center gap-1 rounded-md border border-border px-1.5 py-0.5"><Hash className="size-3" />furniture-kit</span>
-            <span>a folder on this Mac · ~/Documents/furniture-studio</span>
-            <span className="ml-auto flex items-center gap-1"><Settings className="size-3.5" />Settings</span>
+      <div className="min-w-0 flex-1 overflow-hidden bg-bg px-8 py-6">
+        <div className="mb-5 flex items-center gap-2 text-micro text-muted-foreground">
+          <span className="text-[17px] font-medium text-text">furniture-studio</span>
+          <span>~/Documents/furniture-studio</span>
+        </div>
+        <div className="rounded-xl border border-border bg-surface">
+          <div className="px-4 pt-3 pb-2 text-label">
+            a desk lamp like this one, but brass, about 45 cm tall <span className="animate-pulse text-accent">|</span>
           </div>
-          <div className="mb-1 text-[15px] font-medium">What should we make?</div>
-          <p className="mb-3 text-label text-muted-foreground">Ask an agent. It gets a task in furniture-kit, and the model shows up here as it takes shape.</p>
-          <div className="rounded-xl border border-accent/60 bg-surface shadow-lg">
-            <div className="px-4 pt-3 pb-2 text-body">
-              a desk lamp like this one, but brass, about 45 cm tall <span className="animate-pulse text-accent">|</span>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 px-3 pb-3">
-              <span className="flex items-center gap-1.5 rounded-lg border border-border bg-bg py-1 pr-2 pl-1 text-micro">
-                <img src="/mock/thumbs/lamp.png" alt="" className="size-7 rounded bg-viewport-bg object-contain" />like <span className="font-mono">lamp v2</span>
-              </span>
-              <span className="flex items-center gap-1.5 rounded-lg border border-border bg-bg px-2 py-1.5 text-micro"><Paperclip className="size-3" />brass-ref.jpg</span>
-              <span className="ml-auto flex items-center gap-1.5 text-micro text-muted-foreground">
-                Ask
-                <span className="flex items-center gap-1 rounded-md border border-border bg-bg px-1.5 py-0.5 text-text"><Avatar who="design" small />@design<ChevronDown className="size-3 text-faint" /></span>
-              </span>
-              <Button size="sm"><Send />Ask</Button>
-            </div>
+          <div className="flex flex-wrap items-center gap-2 px-3 pb-3">
+            <span className="flex items-center gap-1.5 rounded-lg border border-border bg-bg py-1 pr-2 pl-1 text-micro">
+              <img src="/mock/thumbs/lamp.png" alt="" className="size-6 rounded bg-viewport-bg object-contain" />like lamp v2
+            </span>
+            <Plus className="size-4 text-muted-foreground" />
+            <span className="ml-auto flex items-center gap-1.5 text-micro text-muted-foreground">
+              a new task for <span className="flex items-center gap-1 rounded-md border border-border bg-bg px-1.5 py-0.5 text-text"><Avatar who="design" small />design<ChevronDown className="size-3 text-faint" /></span>
+            </span>
+            <Send className="size-4 text-accent" />
           </div>
+        </div>
+        <p className="mt-1.5 text-micro text-faint">What should we make? It becomes a task in furniture-kit, and the model shows up below with its first version.</p>
 
-          <div className="mt-8 mb-2 flex items-baseline gap-2 text-label">
-            <span className="font-medium">Models</span>
-            <span className="text-micro text-faint">furniture-studio · 5</span>
-          </div>
-          <div className="grid grid-cols-5 gap-3">
-            <div className="flex flex-col overflow-hidden rounded-xl border border-dashed border-accent/60 bg-accent-soft/40">
-              <div className="grid aspect-square place-items-center">
-                <span className="flex flex-col items-center gap-1.5 px-3 text-center text-micro text-muted-foreground"><Box className="size-5 text-accent" />no model yet: it appears with the first version</span>
-              </div>
-              <div className="border-t border-border px-2.5 py-2">
-                <div className="truncate text-label">brass desk lamp</div>
-                <div className="flex items-center text-micro text-muted-foreground"><WorkingDot />@design · now</div>
-              </div>
+        <div className="mt-6 mb-2 text-label font-medium">Models</div>
+        <div className="grid grid-cols-5 gap-3">
+          <div className="flex flex-col overflow-hidden rounded-xl border border-dashed border-border2 bg-surface">
+            <div className="grid aspect-square place-items-center px-3 text-center text-micro text-muted-foreground">no model yet: it appears with the first version</div>
+            <div className="border-t border-border px-2.5 py-2">
+              <div className="truncate text-label">brass desk lamp</div>
+              <div className="flex items-center gap-1 text-micro" style={{ color: STATUS.New }}><span className="size-1.5 rounded-full" style={{ background: STATUS.New }} />New task</div>
             </div>
-            {MODELS.map((m) => (
-              <div key={m.name} className="flex flex-col overflow-hidden rounded-xl border border-border bg-surface">
-                <img src={m.thumb} alt="" className="aspect-square bg-viewport-bg object-contain p-3" />
-                <div className="border-t border-border px-2.5 py-2">
-                  <div className="truncate text-label">{m.name}</div>
-                  <div className="flex items-center gap-1 text-micro text-muted-foreground">
-                    {m.working ? <><WorkingDot />@{m.working}</> : <Circle className="size-2 text-faint" />}
-                    {m.talk > 0 && <span className="ml-auto flex items-center gap-0.5"><MessageSquare className="size-3" />{m.talk}</span>}
-                  </div>
+          </div>
+          {MODELS.map((m) => (
+            <div key={m.name} className="flex flex-col overflow-hidden rounded-xl border border-border bg-surface">
+              <img src={m.thumb} alt="" className="aspect-square bg-viewport-bg object-contain p-3" />
+              <div className="border-t border-border px-2.5 py-2">
+                <div className="truncate text-label">{m.name}</div>
+                <div className="flex items-center gap-1 text-micro text-muted-foreground">
+                  {m.floor && <><Avatar who={m.floor} small /><span>{m.floor}</span></>}
+                  {m.talk > 0 && <span className="ml-auto flex items-center gap-0.5"><MessageSquare className="size-3" />{m.talk}</span>}
                 </div>
               </div>
-            ))}
-          </div>
+            </div>
+          ))}
         </div>
       </div>
     </Frame>
@@ -603,14 +570,15 @@ function SettingsScreen() {
   return (
     <Frame
       crumb={<><span className="text-muted-foreground">furniture-kit</span><span className="text-faint">›</span><span className="text-muted-foreground">furniture-studio</span><span className="text-faint">›</span><span className="font-medium">Settings</span></>}
+      side="settings"
       pane={
         <>
           <PaneHead scope="room" />
           <ol className="flex min-h-0 flex-1 flex-col justify-end gap-3.5 overflow-hidden px-3 py-3">
             <Msg who="lead" agent when="6:50 PM">Once the chair&apos;s in, I&apos;ll render the showroom&apos;s hero shot.</Msg>
-            <Change who="design" when="6:52 PM">added chair v4</Change>
+            <Change who="design" label="New version" when="6:52 PM">chair v4</Change>
           </ol>
-          <Composer room />
+          <Composer room placeholder="Message furniture-kit…" />
         </>
       }
     >
@@ -662,7 +630,7 @@ export function PanesPrototypePage() {
   return (
     <div className="relative" data-mock="panes">
       {screen === "model" && <ModelScreen />}
-      {screen === "where" && <ModelScreen where />}
+      {screen === "where" && <WhereScreen />}
       {screen === "follow" && <FollowScreen />}
       {screen === "new" && <NewScreen />}
       {screen === "setup" && <SetupScreen />}

@@ -11,10 +11,12 @@ The making happens in Blender and three.js, driven by agents. So the main
 thing a person *does* in the app is talk to agents, and the main thing they
 *look at* is the model. Every screen puts the two side by side:
 
-- **left edge:** Mycelium's rooms, plus one tile for projects that aren't in
-  a room ("This Mac");
-- **the pane:** the conversation, a full Mycelium stream with the same
-  messages, composer and people;
+- **left:** Mycelium's rooms sidebar. Under a room: its Channel and Board, and
+  the room's project with its Models, Scenes and Settings. Projects in no room
+  sit under "This Mac";
+- **the pane:** the conversation, drawn the way Mycelium's app draws it: its
+  messages, its "Recently updated" task strip, its notice lines, a task's
+  thread in its own tab, its composer;
 - **the rest:** what you're looking at: a project's models, a model, a scene.
 
 geumul draws Mycelium; it doesn't copy it. There is no second chat system,
@@ -52,7 +54,7 @@ the agents, not something to draw.
 
 | Today | Conversation first |
 | --- | --- |
-| Rail: projects, then Library | Rooms down the left edge, "This Mac" last. A room's projects open from its pane header |
+| Rail: projects, then Library | Mycelium's rooms sidebar; each room lists its Channel, Board and its project (Models, Scenes, Settings); "This Mac" last |
 | Home: recent models, changes, projects | Gone as a page. Opening the app lands where you left off: a room, or a model |
 | Project Home: the change feed | The room's stream, with geumul's changes woven in as quiet lines. Beside it: the ask box ("What should we make?"), the models and the scenes |
 | Project Library / Scenes / Shots | Still there, as views of the main area. Each card shows who's working on it, and how many messages are about it |
@@ -62,6 +64,7 @@ the agents, not something to draw.
 | Rooms window (⌘/) | Retired. ⌘/ puts the cursor in the pane's composer |
 | Share marker | Gone with sharing. Agents reach your geumul through your link, the way they reach Mycelium |
 | Command palette | Also finds rooms, tasks and people, and "Ask @design…" |
+| Message looks | Mycelium's own: round avatars, a bold name with its tag, notice lines, the task strip, threads in a tab. geumul adds only the view card and its change lines |
 
 ## What appears when
 
@@ -76,15 +79,16 @@ the agents, not something to draw.
    project on the right. The composer says "To: #room".
 4. **Opening a model.** The pane narrows to "About this model": every message
    that references it, from the room's chat and from each task about it, in
-   one stream. A task folds in as a card. The composer picks where a message
-   goes: a reply to its thread; else the one open task about this model; else
-   the room's chat. The "To:" line always says which.
-5. **An agent is working on it.** Mycelium says the agent is working; the
-   pane shows "@design is working · 3 min", and the model's card shows the
-   same dot. Nothing more until a change lands.
-6. **A change lands.** It appears in the stream as a quiet line ("@design
-   moved the chair 4 cm back · Undo") and in the viewport, live. If you follow
-   the agent, the camera goes to it.
+   one stream. Above it, Mycelium's "Recently updated" strip, showing only the
+   tasks about this model. Where a message goes is where you type it, as in
+   Mycelium: the pane's box posts to the room's channel; open a task from the
+   strip and its tab's box says "Reply in …". No extra picker.
+5. **An agent is working on it.** Mycelium says who has the floor on a task;
+   the task's row says "@design has the floor", and so does the model. Nothing
+   more until a change lands.
+6. **A change lands.** It appears in the stream as one of Mycelium's quiet
+   notice lines ("Changed · chair moved 4 cm back · @design · Undo") and in
+   the viewport, live. If you follow the agent, the camera goes to it.
 7. **A new version lands.** Same, plus a version card. The model doesn't swap
    under you: the card offers "Use v4 here".
 8. **You're looking at something else.** Nothing pops up. The room's tile
