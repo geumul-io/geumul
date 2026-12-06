@@ -126,11 +126,15 @@ function Studio({ project, scene }: { project: string; scene: string }) {
   const { preview, commit } = live;
   const io = useMemo(() => ({ preview, commit: (p: (string | number)[], v: unknown) => void commit(p, v) }), [preview, commit]);
 
+  // `/` filters the outliner
+  const filterRef = useRef<HTMLInputElement>(null);
+  useKeyAction("search.focus", () => filterRef.current?.focus());
+
   if (live.missing) return <NotFoundPage />;
 
   const outliner = (
     <Panel title="Outliner">
-      {live.data ? <OutlinerList data={live.data} selected={shownSelection} onSelect={setSelected} hidden={lookHidden} onHidden={setLookHidden} /> : <EmptyNote>Loading the scene…</EmptyNote>}
+      {live.data ? <OutlinerList data={live.data} selected={shownSelection} onSelect={setSelected} hidden={lookHidden} onHidden={setLookHidden} filterRef={filterRef} /> : <EmptyNote>Loading the scene…</EmptyNote>}
       {live.data && hasShots(scene) && <ShotsSection openShot={shotOpen} onOpen={openShot} />}
     </Panel>
   );
