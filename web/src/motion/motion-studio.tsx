@@ -6,31 +6,34 @@
 // a scene file.
 
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { Background, Handle, Position, ReactFlow, type NodeProps } from "@xyflow/react";
+import { Background, Handle, Position, ReactFlow, type Edge, type NodeProps } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import {
-  Box, Camera, ChevronDown, Clapperboard, Diamond, Film, Flag, KeyRound, Layers, Lightbulb, Pause, Play, Plus,
-  SkipBack, SkipForward, Spline, Waypoints,
+  Camera, ChevronDown, ChevronRight, Clapperboard, Diamond, Flag, KeyRound, Monitor, Palette, Pause, Play, Plus,
+  SkipBack, SkipForward, Spline, Waypoints, X as Close,
 } from "lucide-react";
 import { useHotkey } from "@/lib/hotkeys";
 import { cn } from "@/lib/utils";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import {
-  CAMERA_KEYS, EASES, EDGES, MARKERS, NODES, OWNERS, PREVIEW, SHOT,
-  fmt, isNumeric, rigAt, timecode, valueAt, type Ease, type GraphNode, type Owner, type Track,
+  CAMERA_KEYS, EASES, EDGES, GROUPS, MARKERS, NODES, OWNERS, PREVIEW, SHOT,
+  fmt, isNumeric, rigAt, timecode, valueAt, type Ease, type GraphNode, type GroupId, type Owner, type Track,
 } from "@/motion/data";
 
 const X = (t: number) => `${(t / SHOT.duration) * 100}%`;
-const OWNER_ICON = { camera: Camera, object: Box, node: Layers, light: Lightbulb } as const;
+const GROUP_ICON = { camera: Camera, screen: Monitor, look: Palette } as const;
+type Tracked = Track & { owner: Owner };
 const RIGS = ["dolly", "orbit", "crane", "handheld"] as const;
 
 export function MotionStudio() {
   const [t, setT] = useState(3.2);
   const [playing, setPlaying] = useState(false);
   const [owners, setOwners] = useState<Owner[]>(OWNERS);
-  const [sel, setSel] = useState("post.coc.aperture");
+  const [sel, setSel] = useState<string>();
   const [rig, setRig] = useState<(typeof RIGS)[number]>("dolly");
-  const tracks = useMemo(() => owners.flatMap((o) => o.tracks.map((tr) => ({ ...tr, owner: o }))), [owners]);
+  const [tab, setTab] = useState<"timeline" | "graph">("timeline");
+  const [open, setOpen] = useState<Record<GroupId, boolean>>({ camera: false, screen: false, look: false });
+  const tracks = useMemo<Tracked[]>(() => owners.flatMap((o) => o.tracks.map((tr) => ({ ...tr, owner: o }))), [owners]);
   const track = tracks.find((tr) => tr.path === sel);
   const video = useRef<HTMLVideoElement>(null);
 
@@ -63,53 +66,60 @@ export function MotionStudio() {
   useHotkey(" ", () => setPlaying((p) => !p));
   useHotkey("ArrowRight", () => scrub(t + 1 / SHOT.fps));
   useHotkey("ArrowLeft", () => scrub(t - 1 / SHOT.fps));
+  useHotkey("Escape", () => setSel(undefined));
 
+  // selecting a track, from anywhere, opens its group and shows the timeline
+  const select = (path: string) => {
+    setSel(path);
+    const g = GROUPS.find((g) => (g.owners as readonly string[]).includes(tracks.find((tr) => tr.path === path)?.owner.id ?? ""));
+    if (g) setOpen((o) => ({ ...o, [g.id]: true }));
+  };
   const setKeyValue = (path: string, i: number, v: number) =>
     setOwners((os) => os.map((o) => ({ ...o, tracks: o.tracks.map((tr) => (tr.path !== path ? tr : { ...tr, keys: tr.keys.map((k, j) => (j === i ? { ...k, v } : k)) })) })));
+  const curves = tab === "timeline" && track && isNumeric(track);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-studio-area="motion">
       <ResizablePanelGroup orientation="vertical" className="min-h-0 flex-1">
-        <ResizablePanel id="motion-upper" minSize="35%" className="flex min-h-0">
+        <ResizablePanel id="motion-upper" minSize="40%" className="flex min-h-0">
           <ResizablePanelGroup className="min-h-0 flex-1">
-            <ResizablePanel id="motion-outliner" defaultSize="220px" minSize="160px" maxSize="320px" groupResizeBehavior="preserve-pixel-size" className="flex flex-col">
-              <Shots owners={owners} sel={sel} onSelect={setSel} />
+            <ResizablePanel id="motion-outliner" defaultSize="190px" minSize="150px" maxSize="300px" groupResizeBehavior="preserve-pixel-size" className="flex flex-col">
+              <Shots />
             </ResizablePanel>
             <ResizableHandle withHandle />
-            <ResizablePanel id="motion-centre" minSize="30%" className="flex min-w-0 flex-col">
-              <ResizablePanelGroup orientation="vertical" className="min-h-0 flex-1">
-                <ResizablePanel id="motion-stage" minSize="25%" className="flex min-h-0">
-                  <Preview t={t} video={video} playing={playing} />
-                  <div className="flex w-[300px] flex-shrink-0 flex-col border-l border-border">
-                    <RigPanel t={t} rig={rig} setRig={setRig} tracks={tracks} onSelect={setSel} />
-                  </div>
-                </ResizablePanel>
+            <ResizablePanel id="motion-preview" minSize="40%" className="flex min-w-0">
+              <Preview t={t} video={video} tracks={tracks} rig={rig} setRig={setRig} onSelect={select} />
+            </ResizablePanel>
+            {track && (
+              <>
                 <ResizableHandle withHandle />
-                <ResizablePanel id="motion-graph" defaultSize="42%" minSize="20%" className="flex min-h-0 flex-col">
-                  <PanelFrame title="Graph" right={<span className="flex items-center gap-1.5 font-mono text-micro text-faint"><KeyRound className="size-3 text-yellow" />keyed params move with the playhead</span>}>
-                    <PassGraph t={t} tracks={tracks} sel={sel} onSelect={setSel} />
-                  </PanelFrame>
+                <ResizablePanel id="motion-properties" defaultSize="260px" minSize="220px" maxSize="380px" groupResizeBehavior="preserve-pixel-size" className="flex flex-col">
+                  <Properties t={t} track={track} onClose={() => setSel(undefined)} />
                 </ResizablePanel>
-              </ResizablePanelGroup>
-            </ResizablePanel>
-            <ResizableHandle withHandle />
-            <ResizablePanel id="motion-properties" defaultSize="280px" minSize="230px" maxSize="400px" groupResizeBehavior="preserve-pixel-size" className="flex flex-col">
-              <Properties t={t} track={track} />
-            </ResizablePanel>
+              </>
+            )}
           </ResizablePanelGroup>
         </ResizablePanel>
         <ResizableHandle withHandle />
-        <ResizablePanel id="motion-timeline" defaultSize="38%" minSize="22%" className="flex min-h-0 flex-col">
-          <TimelineBar t={t} playing={playing} toggle={() => setPlaying((p) => !p)} scrub={scrub} />
-          <ResizablePanelGroup className="min-h-0 flex-1">
-            <ResizablePanel id="motion-dopesheet" minSize="40%" className="flex min-w-0 flex-col">
-              <DopeSheet t={t} owners={owners} sel={sel} onSelect={setSel} scrub={scrub} />
-            </ResizablePanel>
-            <ResizableHandle withHandle />
-            <ResizablePanel id="motion-curves" defaultSize="36%" minSize="22%" className="flex min-w-0 flex-col">
-              <CurveEditor t={t} track={track} scrub={scrub} onKeyValue={setKeyValue} />
-            </ResizablePanel>
-          </ResizablePanelGroup>
+        <ResizablePanel id="motion-lower" defaultSize="34%" minSize="18%" className="flex min-h-0 flex-col">
+          <TimelineBar t={t} playing={playing} toggle={() => setPlaying((p) => !p)} scrub={scrub} tab={tab} setTab={setTab} />
+          {tab === "graph" ? (
+            <div className="relative min-h-0 flex-1"><PassGraph t={t} tracks={tracks} sel={sel} onSelect={(p) => { select(p); setTab("timeline"); }} /></div>
+          ) : (
+            <ResizablePanelGroup className="min-h-0 flex-1">
+              <ResizablePanel id="motion-dopesheet" minSize="40%" className="flex min-w-0 flex-col">
+                <DopeSheet t={t} tracks={tracks} open={open} setOpen={setOpen} sel={sel} onSelect={select} scrub={scrub} />
+              </ResizablePanel>
+              {curves && (
+                <>
+                  <ResizableHandle withHandle />
+                  <ResizablePanel id="motion-curves" defaultSize="38%" minSize="22%" className="flex min-w-0 flex-col">
+                    <CurveEditor t={t} track={track} scrub={scrub} onKeyValue={setKeyValue} />
+                  </ResizablePanel>
+                </>
+              )}
+            </ResizablePanelGroup>
+          )}
         </ResizablePanel>
       </ResizablePanelGroup>
     </div>
@@ -134,32 +144,16 @@ function PanelFrame({ title, right, children, className }: { title: string; righ
 const SECTION = "px-3 pt-3 pb-1 text-micro font-medium text-muted-foreground";
 const ROW = "flex h-7 w-full min-w-0 items-center gap-2 rounded px-1.5 text-label transition-colors";
 
-// ---------- left: shots and what's keyed ----------
+// ---------- left: the shots ----------
 
-function Shots({ owners, sel, onSelect }: { owners: Owner[]; sel: string; onSelect: (p: string) => void }) {
+function Shots() {
   return (
-    <PanelFrame title="Outliner">
-      <div className={SECTION}>Shots</div>
-      <div className="flex flex-col gap-px px-2">
+    <PanelFrame title="Shots">
+      <div className="flex flex-col gap-px px-2 py-2">
         <div className={cn(ROW, "bg-hairline font-medium text-text")}><Clapperboard className="size-3.5" />01 push-in<span className="ml-auto font-mono text-micro text-faint">8 s</span></div>
-        <div className={cn(ROW, "text-muted-foreground")}><Clapperboard className="size-3.5" />02 orbit the logo<span className="ml-auto font-mono text-micro text-faint">—</span></div>
-        <div className={cn(ROW, "text-muted-foreground")}><Clapperboard className="size-3.5" />03 title card<span className="ml-auto font-mono text-micro text-faint">—</span></div>
+        <div className={cn(ROW, "text-muted-foreground")}><Clapperboard className="size-3.5" />02 orbit the logo</div>
+        <div className={cn(ROW, "text-muted-foreground")}><Clapperboard className="size-3.5" />03 title card</div>
         <div className={cn(ROW, "text-faint")}><Plus className="size-3.5" />New shot</div>
-      </div>
-      <div className={SECTION}>Keyed in this shot</div>
-      <div className="flex flex-col gap-px px-2 pb-2">
-        {owners.map((o) => {
-          const Icon = OWNER_ICON[o.kind];
-          const on = o.tracks.some((tr) => tr.path === sel);
-          return (
-            <button key={o.id} type="button" onClick={() => onSelect(o.tracks[0].path)}
-              className={cn(ROW, on ? "bg-hairline font-medium text-text" : "text-muted-foreground hover:bg-hairline hover:text-text")}>
-              <Icon className="size-3.5 flex-shrink-0" />
-              <span className="truncate">{o.label}</span>
-              <span className="ml-auto font-mono text-micro text-faint">{o.tracks.length}</span>
-            </button>
-          );
-        })}
       </div>
     </PanelFrame>
   );
@@ -185,24 +179,21 @@ function usePreviewUrl() {
   return url;
 }
 
-function Preview({ t, video, playing }: { t: number; video: React.RefObject<HTMLVideoElement | null>; playing: boolean }) {
+function Preview({ t, video, tracks, rig, setRig, onSelect }: {
+  t: number; video: React.RefObject<HTMLVideoElement | null>; tracks: Tracked[];
+  rig: (typeof RIGS)[number]; setRig: (r: (typeof RIGS)[number]) => void; onSelect: (p: string) => void;
+}) {
   const src = usePreviewUrl();
+  const lens = valueAt(tracks.find((tr) => tr.path === "camera.lens")!, t) as number;
   return (
     <div className="relative min-w-0 flex-1 overflow-hidden bg-black">
       <video ref={video} src={src} muted playsInline preload="auto"
         onLoadedData={(e) => { e.currentTarget.currentTime = t; }} className="size-full object-contain" />
-      <div aria-hidden className="pointer-events-none absolute inset-0">
-        {[33.33, 66.66].map((p) => <span key={`v${p}`} className="absolute top-0 bottom-0 w-px bg-white/[0.07]" style={{ left: `${p}%` }} />)}
-        {[33.33, 66.66].map((p) => <span key={`h${p}`} className="absolute right-0 left-0 h-px bg-white/[0.07]" style={{ top: `${p}%` }} />)}
-      </div>
       <div className="absolute top-2 left-2 flex gap-1.5">
-        <Pill>shot 01 · push-in</Pill>
         <Pill>{timecode(t)}</Pill>
+        <Pill>{Math.round(lens)} mm</Pill>
       </div>
-      <div className="absolute top-2 right-2"><RigInset t={t} /></div>
-      <div className="absolute bottom-2 left-2 flex gap-1.5">
-        <Pill>{playing ? "playing" : "preview · final pass"}</Pill>
-      </div>
+      <div className="absolute top-2 right-2"><RigOverlay t={t} tracks={tracks} rig={rig} setRig={setRig} onSelect={onSelect} /></div>
     </div>
   );
 }
@@ -235,50 +226,48 @@ function TopView({ t, width, height, scale, origin }: { t: number; width: number
   );
 }
 
-function RigInset({ t }: { t: number }) {
-  return (
-    <div className="w-[176px] rounded-md border border-white/10 bg-black/60 p-1 text-white backdrop-blur">
-      <div className="px-1 font-mono text-[10px] tracking-widest text-white/50">CAMERA PATH · TOP</div>
-      <div className="h-[110px]"><TopView t={t} width={176} height={110} scale={66} origin={[96, 10]} /></div>
-    </div>
-  );
-}
-
-// ---------- the camera rig ----------
-
-function RigPanel({ t, rig, setRig, tracks, onSelect }: { t: number; rig: string; setRig: (r: (typeof RIGS)[number]) => void; tracks: (Track & { owner: Owner })[]; onSelect: (p: string) => void }) {
+/** The camera rig, over the preview: the path from above, and on click the rig's settings. */
+function RigOverlay({ t, tracks, rig, setRig, onSelect }: { t: number; tracks: Tracked[]; rig: (typeof RIGS)[number]; setRig: (r: (typeof RIGS)[number]) => void; onSelect: (p: string) => void }) {
+  const [expanded, setExpanded] = useState(false);
   const get = (p: string) => tracks.find((tr) => tr.path === p)!;
-  const lens = valueAt(get("camera.lens"), t) as number;
   const aperture = valueAt(get("post.coc.aperture"), t) as number;
   const focusD = get("camera.focus.distance");
   return (
-    <PanelFrame title="Camera rig">
-      <div className="flex flex-col gap-3 px-3 py-2.5">
-        <div className="flex h-7 items-center rounded-md border border-border bg-bg p-0.5">
-          {RIGS.map((r) => (
-            <button key={r} type="button" onClick={() => setRig(r)} aria-pressed={r === rig}
-              className={cn("flex h-full flex-1 items-center justify-center rounded text-micro capitalize transition-colors", r === rig ? "bg-surface font-medium text-text shadow-sm" : "text-muted-foreground hover:text-text")}>
-              {r}
-            </button>
-          ))}
-        </div>
-        <dl className="grid grid-cols-[96px_1fr] items-center gap-x-2 gap-y-1.5 text-label">
-          <dt className="text-muted-foreground">Focal length</dt>
-          <dd className="flex items-center gap-1.5 font-mono text-micro tabular-nums"><KeyButton onClick={() => onSelect("camera.lens")} />{Math.round(lens)} mm</dd>
-          <dt className="text-muted-foreground">Aperture</dt>
-          <dd className="flex items-center gap-1.5 font-mono text-micro tabular-nums"><KeyButton onClick={() => onSelect("post.coc.aperture")} />f/{fmt(1 / (aperture * 40), 1)}</dd>
-          <dt className="text-muted-foreground">Focus on</dt>
-          <dd className="flex items-center gap-1.5 text-micro"><KeyButton onClick={() => onSelect("camera.focus.target")} /><Waypoints className="size-3 text-red" />{valueAt(get("camera.focus.target"), t)}</dd>
-          <dt className="text-muted-foreground">Focus distance</dt>
-          <dd className="flex items-center gap-1.5 font-mono text-micro tabular-nums"><KeyButton onClick={() => onSelect("camera.focus.distance")} />{fmt(valueAt(focusD, t) as number, 2)} m</dd>
-        </dl>
-        <div>
-          <div className="mb-1 text-micro text-muted-foreground">Focus distance over the shot</div>
-          <Spark track={focusD} t={t} className="h-10 w-full" />
-        </div>
-        <p className="text-micro text-faint">The path, its keys and the frustum are drawn over the preview.</p>
+    <div className={cn("rounded-md border border-white/10 bg-black/65 text-white backdrop-blur transition-[width]", expanded ? "w-[248px]" : "w-[168px]")}>
+      <button type="button" onClick={() => setExpanded((e) => !e)} aria-expanded={expanded}
+        className="flex w-full items-center gap-1.5 px-2 pt-1.5 pb-0.5 text-left text-micro text-white/70 hover:text-white">
+        {expanded ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
+        <Camera className="size-3" />
+        Camera rig
+        <span className="ml-auto font-mono text-[10px] text-white/45 capitalize">{rig}</span>
+      </button>
+      <div className={expanded ? "h-[120px]" : "h-[96px]"}>
+        <TopView t={t} width={expanded ? 248 : 168} height={expanded ? 120 : 96} scale={expanded ? 72 : 58} origin={[expanded ? 140 : 96, 10]} />
       </div>
-    </PanelFrame>
+      {expanded && (
+        <div className="flex flex-col gap-2 border-t border-white/10 px-2 py-2">
+          <div className="flex h-6 items-center rounded border border-white/10 p-0.5">
+            {RIGS.map((r) => (
+              <button key={r} type="button" onClick={() => setRig(r)} aria-pressed={r === rig}
+                className={cn("flex h-full flex-1 items-center justify-center rounded-sm text-[11px] capitalize", r === rig ? "bg-white/15 text-white" : "text-white/55 hover:text-white")}>
+                {r}
+              </button>
+            ))}
+          </div>
+          <dl className="grid grid-cols-[88px_1fr] items-center gap-x-2 gap-y-1 text-micro">
+            <dt className="text-white/55">Focal length</dt>
+            <dd className="flex items-center gap-1.5 font-mono tabular-nums"><KeyButton onClick={() => onSelect("camera.lens")} />{Math.round(valueAt(get("camera.lens"), t) as number)} mm</dd>
+            <dt className="text-white/55">Aperture</dt>
+            <dd className="flex items-center gap-1.5 font-mono tabular-nums"><KeyButton onClick={() => onSelect("post.coc.aperture")} />f/{fmt(1 / (aperture * 40), 1)}</dd>
+            <dt className="text-white/55">Focus on</dt>
+            <dd className="flex items-center gap-1.5"><KeyButton onClick={() => onSelect("camera.focus.target")} /><Waypoints className="size-3 text-red" />{valueAt(get("camera.focus.target"), t)}</dd>
+            <dt className="text-white/55">Focus distance</dt>
+            <dd className="flex items-center gap-1.5 font-mono tabular-nums"><KeyButton onClick={() => onSelect("camera.focus.distance")} />{fmt(valueAt(focusD, t) as number, 2)} m</dd>
+          </dl>
+          <Spark track={focusD} t={t} className="h-7 w-full" />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -306,7 +295,7 @@ function Spark({ track, t, className }: { track: Track; t: number; className?: s
 
 // ---------- the pass graph ----------
 
-type PassData = { node: GraphNode; t: number; tracks: (Track & { owner: Owner })[]; sel: string; onSelect: (p: string) => void };
+type PassData = { node: GraphNode; t: number; tracks: Tracked[]; sel?: string; onSelect: (p: string) => void };
 
 function PassNode({ data }: NodeProps & { data: PassData }) {
   const { node, t, tracks, sel, onSelect } = data;
@@ -348,32 +337,48 @@ function PassNode({ data }: NodeProps & { data: PassData }) {
 }
 const nodeTypes = { pass: PassNode };
 
-function PassGraph({ t, tracks, sel, onSelect }: { t: number; tracks: (Track & { owner: Owner })[]; sel: string; onSelect: (p: string) => void }) {
-  const nodes = NODES.map((n) => ({ id: n.id, type: "pass", position: { x: n.x, y: n.y }, data: { node: n, t, tracks, sel, onSelect } }));
-  const edges = EDGES.map(([a, b]) => ({ id: `${a}-${b}`, source: a, target: b, animated: a === "output" }));
+function PassGraph({ t, tracks, sel, onSelect }: { t: number; tracks: Tracked[]; sel?: string; onSelect: (p: string) => void }) {
+  const [all, setAll] = useState(false);
+  const keyed = NODES.filter((n) => tracks.some((tr) => tr.node === n.id));
+  const shown = all ? NODES : keyed;
+  const nodes = shown.map((n, i) => ({ id: n.id, type: "pass", position: all ? { x: n.x, y: n.y } : { x: i * 240, y: 0 }, data: { node: n, t, tracks, sel, onSelect } }));
+  const edges: Edge[] = all
+    ? EDGES.map(([a, b]) => ({ id: `${a}-${b}`, source: a, target: b, animated: a === "output" }))
+    : keyed.slice(1).map((n, i) => ({ id: `${keyed[i].id}-${n.id}`, source: keyed[i].id, target: n.id, style: { strokeDasharray: "4 4" } }));
   return (
     <div className="motion-graph absolute inset-0">
-      <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView fitViewOptions={{ padding: 0.1 }} nodesConnectable={false}
+      <ReactFlow key={String(all)} nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView fitViewOptions={{ padding: 0.15, maxZoom: 1 }} nodesConnectable={false}
         proOptions={{ hideAttribution: true }} zoomOnScroll={false} panOnScroll minZoom={0.3}>
         <Background gap={20} size={1} color="var(--border)" />
       </ReactFlow>
+      <div className="absolute bottom-2 left-2 flex items-center gap-2 text-micro text-muted-foreground">
+        <button type="button" onClick={() => setAll((a) => !a)} className="rounded-md border border-border bg-bg px-2 py-0.5 hover:bg-hairline hover:text-text">
+          {all ? "Keyed nodes only" : `Show all ${NODES.length} nodes`}
+        </button>
+        {!all && <span className="text-faint">{keyed.length} nodes with keys · dashed lines skip the rest</span>}
+      </div>
     </div>
   );
 }
 
 // ---------- the timeline ----------
 
-function TimelineBar({ t, playing, toggle, scrub }: { t: number; playing: boolean; toggle: () => void; scrub: (t: number) => void }) {
+function TimelineBar({ t, playing, toggle, scrub, tab, setTab }: { t: number; playing: boolean; toggle: () => void; scrub: (t: number) => void; tab: "timeline" | "graph"; setTab: (t: "timeline" | "graph") => void }) {
   return (
     <div className="flex h-9 flex-shrink-0 items-center gap-1 border-y border-border bg-surface px-2 text-label">
+      <div className="mr-3 flex h-7 items-center rounded-md border border-border bg-bg p-0.5">
+        {(["timeline", "graph"] as const).map((v) => (
+          <button key={v} type="button" onClick={() => setTab(v)} aria-pressed={tab === v}
+            className={cn("flex h-full items-center rounded px-2.5 text-label capitalize transition-colors", tab === v ? "bg-surface font-medium text-text shadow-sm" : "text-muted-foreground hover:text-text")}>
+            {v}
+          </button>
+        ))}
+      </div>
       <button type="button" aria-label="To the start" onClick={() => scrub(0)} className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-hairline hover:text-text"><SkipBack className="size-3.5" /></button>
       <button type="button" aria-label={playing ? "Pause" : "Play"} onClick={toggle} className="btn-accent flex size-7 items-center justify-center rounded-md">{playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}</button>
       <button type="button" aria-label="To the end" onClick={() => scrub(SHOT.duration)} className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-hairline hover:text-text"><SkipForward className="size-3.5" /></button>
       <span className="ml-2 font-mono text-label font-semibold tabular-nums">{timecode(t)}</span>
-      <span className="ml-2 font-mono text-micro text-faint tabular-nums">frame {Math.round(t * SHOT.fps)} / {SHOT.duration * SHOT.fps} · {SHOT.fps} fps</span>
-      <span className="flex-1" />
-      <span className="mr-1 flex items-center gap-1.5 rounded bg-muted px-2 py-0.5 text-micro text-muted-foreground"><Film className="size-3" />shot 01 · push-in · 8 s</span>
-      <span className="flex items-center gap-1.5 text-micro text-muted-foreground"><kbd className="font-mono">space</kbd> play · <kbd className="font-mono">← →</kbd> a frame</span>
+      <span className="ml-2 font-mono text-micro text-faint tabular-nums">{Math.round(t * SHOT.fps)} / {SHOT.duration * SHOT.fps}</span>
     </div>
   );
 }
@@ -421,24 +426,42 @@ function Playhead({ t }: { t: number }) {
   );
 }
 
-function DopeSheet({ t, owners, sel, onSelect, scrub }: { t: number; owners: Owner[]; sel: string; onSelect: (p: string) => void; scrub: (t: number) => void }) {
+function KeyDiamond({ k, label, on, onDown }: { k: { t: number; v: number | string; ease: Ease }; label: string; on: boolean; onDown: () => void }) {
+  return (
+    <button type="button" aria-label={`${label} key at ${k.t} s`} title={`${k.t} s · ${k.v} · ${k.ease}`}
+      onPointerDown={(e) => { e.stopPropagation(); onDown(); }}
+      className={cn("absolute top-1/2 z-[1] -mt-[5px] -ml-[5px] size-2.5 rotate-45 border-[1.5px] border-bg", on ? "bg-accent" : "bg-yellow")}
+      style={{ left: X(k.t) }} />
+  );
+}
+
+function DopeSheet({ t, tracks, open, setOpen, sel, onSelect, scrub }: {
+  t: number; tracks: Tracked[]; open: Record<GroupId, boolean>; setOpen: (f: (o: Record<GroupId, boolean>) => Record<GroupId, boolean>) => void;
+  sel?: string; onSelect: (p: string) => void; scrub: (t: number) => void;
+}) {
   const laneRef = useRef<HTMLDivElement>(null);
   const onLaneDown = useScrubber(laneRef, scrub);
+  const groups = GROUPS.map((g) => ({ ...g, tracks: tracks.filter((tr) => (g.owners as readonly string[]).includes(tr.owner.id)) }));
+  const toggle = (id: GroupId) => setOpen((o) => ({ ...o, [id]: !o[id] }));
+  const height = (tr: Track) => (tr.keys[0].thumb ? "h-10" : "h-7");
   return (
     <div className="flex min-h-0 flex-1 overflow-y-auto bg-bg">
-      <div className="w-[200px] flex-shrink-0 border-r border-border">
-        <div className="h-7 border-b border-border px-3 text-micro leading-7 text-muted-foreground">Dope sheet</div>
-        {owners.map((o) => {
-          const Icon = OWNER_ICON[o.kind];
+      <div className="w-[190px] flex-shrink-0 border-r border-border">
+        <div className="h-7 border-b border-border" />
+        {groups.map((g) => {
+          const Icon = GROUP_ICON[g.id];
           return (
-            <div key={o.id}>
-              <div className="flex h-6 items-center gap-1.5 bg-surface/60 px-2 text-micro font-medium text-muted-foreground">
-                <ChevronDown className="size-3" /><Icon className="size-3" />{o.label}
-              </div>
-              {o.tracks.map((tr) => (
+            <div key={g.id}>
+              <button type="button" onClick={() => toggle(g.id)} aria-expanded={open[g.id]}
+                className="flex h-8 w-full items-center gap-1.5 border-b border-hairline px-2 text-label font-medium text-text hover:bg-hairline">
+                {open[g.id] ? <ChevronDown className="size-3.5 text-muted-foreground" /> : <ChevronRight className="size-3.5 text-muted-foreground" />}
+                <Icon className="size-3.5 text-muted-foreground" />{g.label}
+                <span className="ml-auto font-mono text-micro font-normal text-faint">{g.tracks.length}</span>
+              </button>
+              {open[g.id] && g.tracks.map((tr) => (
                 <button key={tr.path} type="button" onClick={() => onSelect(tr.path)}
-                  className={cn("flex w-full items-center justify-between pr-2.5 pl-7 text-label", tr.keys[0].thumb ? "h-10" : "h-6", tr.path === sel ? "bg-accent-soft text-text" : "hover:bg-hairline")}>
-                  <span className="truncate">{tr.label}</span>
+                  className={cn("flex w-full items-center justify-between gap-2 pr-2.5 pl-8 text-label", height(tr), tr.path === sel ? "bg-accent-soft text-text" : "text-muted-foreground hover:bg-hairline hover:text-text")}>
+                  <span className="truncate">{g.owners.length > 1 && <span className="text-faint">{tr.owner.label} · </span>}{tr.label}</span>
                   <span className={cn("font-mono text-[11px] tabular-nums", tr.path === sel ? "text-accent" : "text-faint")}>{fmt(valueAt(tr, t), 3)}{tr.unit && isNumeric(tr) ? ` ${tr.unit}` : ""}</span>
                 </button>
               ))}
@@ -448,31 +471,36 @@ function DopeSheet({ t, owners, sel, onSelect, scrub }: { t: number; owners: Own
       </div>
       <div ref={laneRef} onPointerDown={onLaneDown} className="relative min-w-[420px] flex-1 cursor-ew-resize select-none">
         <Ruler />
-        {owners.map((o) => (
-          <div key={o.id}>
-            <div className="relative h-6 bg-surface/60">
-              {o.tracks.flatMap((tr) => tr.keys).map((k, i) => <span key={i} className="absolute top-2 -ml-[3px] size-1.5 rotate-45 bg-faint/70" style={{ left: X(k.t) }} />)}
-            </div>
-            {o.tracks.map((tr) => (
-              <div key={tr.path} className={cn("relative border-b border-hairline", tr.keys[0].thumb ? "h-10" : "h-6", tr.path === sel && "bg-accent-soft")}>
-                {tr.keys.map((k, i) => {
-                  const next = tr.keys[i + 1];
-                  const held = !isNumeric(tr) || k.ease === "hold";
-                  return (
-                    <span key={i}>
-                      {next && <span className={cn("absolute top-1/2", held ? "border-t-2 border-dotted border-yellow/40" : "-mt-px h-0.5 bg-yellow/35")} style={{ left: X(k.t), width: `calc(${X(next.t)} - ${X(k.t)})` }} />}
-                      {k.thumb && <img src={k.thumb} alt="" className="absolute top-1 ml-2.5 h-8 rounded-sm border border-border" style={{ left: X(k.t) }} />}
-                      <button type="button" aria-label={`${tr.label} key at ${k.t} s`} title={`${k.t} s · ${k.v} · ${k.ease}`}
-                        onPointerDown={(e) => { e.stopPropagation(); onSelect(tr.path); scrub(k.t); }}
-                        className={cn("absolute top-1/2 z-[1] -mt-[5px] -ml-[5px] size-2.5 rotate-45 border-[1.5px] border-bg", tr.path === sel ? "bg-accent" : "bg-yellow")}
-                        style={{ left: X(k.t) }} />
-                    </span>
-                  );
-                })}
+        {groups.map((g) => {
+          // the group's summary row: one diamond per moment anything in it is keyed
+          const times = [...new Set(g.tracks.flatMap((tr) => tr.keys.map((k) => k.t)))].sort((a, b) => a - b);
+          return (
+            <div key={g.id}>
+              <div className="relative h-8 border-b border-hairline">
+                {times.slice(0, -1).map((s, i) => <span key={s} className="absolute top-1/2 -mt-px h-0.5 bg-border2" style={{ left: X(s), width: `calc(${X(times[i + 1])} - ${X(s)})` }} />)}
+                {times.map((s) => (
+                  <KeyDiamond key={s} k={{ t: s, v: `${g.tracks.filter((tr) => tr.keys.some((k) => k.t === s)).length} keys`, ease: "smooth" }} label={g.label} on={false}
+                    onDown={() => { setOpen((o) => ({ ...o, [g.id]: true })); scrub(s); }} />
+                ))}
               </div>
-            ))}
-          </div>
-        ))}
+              {open[g.id] && g.tracks.map((tr) => (
+                <div key={tr.path} className={cn("relative border-b border-hairline", height(tr), tr.path === sel && "bg-accent-soft")}>
+                  {tr.keys.map((k, i) => {
+                    const next = tr.keys[i + 1];
+                    const held = !isNumeric(tr) || k.ease === "hold";
+                    return (
+                      <span key={i}>
+                        {next && <span className={cn("absolute top-1/2", held ? "border-t-2 border-dotted border-yellow/40" : "-mt-px h-0.5 bg-yellow/35")} style={{ left: X(k.t), width: `calc(${X(next.t)} - ${X(k.t)})` }} />}
+                        {k.thumb && <img src={k.thumb} alt="" className="absolute top-1 ml-2.5 h-8 rounded-sm border border-border" style={{ left: X(k.t) }} />}
+                        <KeyDiamond k={k} label={tr.label} on={tr.path === sel} onDown={() => { onSelect(tr.path); scrub(k.t); }} />
+                      </span>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          );
+        })}
         <Playhead t={t} />
       </div>
     </div>
@@ -481,17 +509,10 @@ function DopeSheet({ t, owners, sel, onSelect, scrub }: { t: number; owners: Own
 
 // ---------- the curve editor ----------
 
-function CurveEditor({ t, track, scrub, onKeyValue }: { t: number; track?: Track & { owner: Owner }; scrub: (t: number) => void; onKeyValue: (path: string, i: number, v: number) => void }) {
+function CurveEditor({ t, track, scrub, onKeyValue }: { t: number; track: Tracked; scrub: (t: number) => void; onKeyValue: (path: string, i: number, v: number) => void }) {
   const laneRef = useRef<HTMLDivElement>(null);
   const onLaneDown = useScrubber(laneRef, scrub);
   const svg = useRef<SVGSVGElement>(null);
-  if (!track || !isNumeric(track)) {
-    return (
-      <PanelFrame title="Curves">
-        <p className="px-3 py-2 text-label text-faint">{track ? `${track.label} holds values, so it has no curve. Pick a number track.` : "Select a track."}</p>
-      </PanelFrame>
-    );
-  }
   const W = 1000, H = 200, pad = 18;
   const nums = track.keys.map((k) => k.v as number);
   const span = Math.max(...nums) - Math.min(...nums) || 1;
@@ -568,12 +589,13 @@ const EASE_ICON: Record<Ease, string> = Object.fromEntries(
   (Object.keys(EASES) as Ease[]).map((e) => [e, e === "hold" ? "2,18 26,18 26,4 34,4" : Array.from({ length: 11 }, (_, i) => `${2 + i * 3.2},${18 - EASES[e](i / 10) * 14}`).join(" ")]),
 ) as Record<Ease, string>;
 
-function Properties({ t, track }: { t: number; track?: Track & { owner: Owner } }) {
-  if (!track) return <PanelFrame title="Properties"><p className="px-3 py-2 text-label text-faint">Select a track, a key or a keyed param.</p></PanelFrame>;
+function Properties({ t, track, onClose }: { t: number; track: Tracked; onClose: () => void }) {
   const v = valueAt(track, t);
   const json = `"${track.path}": [\n${track.keys.map((k) => `  { "t": ${k.t}, "value": ${JSON.stringify(k.v)}, "ease": "${k.ease}" }`).join(",\n")}\n]`;
   return (
-    <PanelFrame title="Properties" right={<span className="truncate font-mono text-micro text-faint">{track.path}</span>}>
+    <PanelFrame title="Properties" right={
+      <button type="button" aria-label="Close" onClick={onClose} className="-mr-1 flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-hairline hover:text-text"><Close className="size-3.5" /></button>
+    }>
       <div className={SECTION}>{track.owner.label}</div>
       <div className="flex items-baseline justify-between px-3 py-1">
         <span className="text-label font-medium">{track.label}</span>
@@ -593,20 +615,24 @@ function Properties({ t, track }: { t: number; track?: Track & { owner: Owner } 
         </tbody>
       </table>
       <div className={SECTION}>Ease</div>
-      <div className="flex flex-wrap gap-1.5 px-3">
+      <div className="grid grid-cols-5 gap-1 px-3">
         {(Object.keys(EASES) as Ease[]).map((e) => (
-          <span key={e} className={cn("flex w-[44px] flex-col items-center gap-0.5 rounded-md border py-1 text-[10px]", track.keys.some((k) => k.ease === e) ? "border-accent text-accent" : "border-border text-faint")}>
+          <span key={e} className={cn("flex flex-col items-center gap-0.5 rounded-md border py-1 text-[10px]", track.keys.some((k) => k.ease === e) ? "border-accent text-accent" : "border-border text-faint")}>
             <svg viewBox="0 0 36 22" className="h-5 w-9"><polyline points={EASE_ICON[e]} fill="none" stroke="currentColor" strokeWidth={1.5} /></svg>
             {e}
           </span>
         ))}
       </div>
-      <div className={SECTION}>In the scene file</div>
-      <pre className="mx-2 rounded-md bg-surface p-2 font-mono text-[10.5px] leading-snug whitespace-pre-wrap text-muted-foreground">{json}</pre>
-      <p className="px-3 py-2 text-micro text-faint">
-        An agent would key it from the shell, e.g.{" "}
-        <code className="font-mono text-muted-foreground">geumul set trailer {track.path}@{t.toFixed(2)}s={typeof v === "number" ? fmt(v) : JSON.stringify(v)}</code>
-      </p>
+      <details className="group mx-2 mt-3 mb-2 rounded-md border border-border">
+        <summary className="flex cursor-pointer list-none items-center gap-1.5 px-2 py-1.5 text-micro text-muted-foreground hover:text-text">
+          <ChevronRight className="size-3 flex-shrink-0 transition-transform group-open:rotate-90" /><span className="whitespace-nowrap">In the scene file</span>
+        </summary>
+        <pre className="border-t border-border p-2 font-mono text-[10.5px] leading-snug whitespace-pre-wrap text-muted-foreground">{json}</pre>
+        <p className="border-t border-border px-2 py-1.5 text-micro text-faint">
+          An agent would key it from the shell, e.g.{" "}
+          <code className="font-mono text-muted-foreground">geumul set trailer {track.path}@{t.toFixed(2)}s={typeof v === "number" ? fmt(v) : JSON.stringify(v)}</code>
+        </p>
+      </details>
     </PanelFrame>
   );
 }

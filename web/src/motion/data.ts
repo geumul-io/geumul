@@ -98,6 +98,15 @@ export const OWNERS: Owner[] = [
   },
 ];
 
+// The timeline's groups: what moves (Camera), what the display shows
+// (Screen), and how it's graded (Look).
+export const GROUPS = [
+  { id: "camera", label: "Camera", owners: ["camera"] },
+  { id: "screen", label: "Screen", owners: ["display"] },
+  { id: "look", label: "Look", owners: ["coc", "bloom", "final", "pool"] },
+] as const;
+export type GroupId = (typeof GROUPS)[number]["id"];
+
 // The pass graph, from the spike: the display material, then the post passes.
 export interface GraphNode {
   id: string;
