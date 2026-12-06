@@ -42,7 +42,7 @@ import { NoBrowserError } from "../render/browser.ts";
 import { RenderEngine } from "../render/engine.ts";
 import { render as runRender, RenderInputError, type RenderOptions, type RenderTarget } from "../render/jobs.ts";
 import { registerProject } from "../registry.ts";
-import { BadRequest, json, readBody, send, sendFile } from "./http.ts";
+import { BadRequest, isJson, json, readBody, send, sendFile } from "./http.ts";
 import { assetRoutes, type AssetPush } from "./asset-routes.ts";
 
 export { parseRange } from "./http.ts";
@@ -109,6 +109,7 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
   let engine: RenderEngine | undefined;
   const assets = assetRoutes({
     localOk: (req) => localOk(req),
+    cliOk: (req) => cliOk(req),
     engine: () => (engine ??= new RenderEngine(`http://${HOST}:${port}/`)),
     baseUrl: () => `http://${HOST}:${port}/`,
   });
@@ -118,13 +119,22 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
     const host = req.headers.host ?? "";
     return host === `${HOST}:${port}` || host === `localhost:${port}`;
   };
+  // The app's own page: its exact origin ("null", from a sandboxed frame or a
+  // file, never matches), and, when the browser says, from the same origin.
   const originOk = (req: IncomingMessage) => {
     const origin = req.headers.origin;
-    return origin === `http://${HOST}:${port}` || origin === `http://localhost:${port}`;
+    const site = req.headers["sec-fetch-site"];
+    return (origin === `http://${HOST}:${port}` || origin === `http://localhost:${port}`) && (site === undefined || site === "same-origin");
   };
-  // The CLI sends no Origin; a browser always does on a POST, so a request with
-  // none comes from a program on this machine, which could run geumul anyway.
-  const localOk = (req: IncomingMessage) => req.headers.origin === undefined || originOk(req);
+  // The CLI: no Origin and no Sec-Fetch-Site (or "none", a typed URL). A browser
+  // sends Sec-Fetch-Site on every request and Origin on every POST, so no page
+  // (a form, a fetch, a sandboxed iframe) passes as the CLI. What does is a
+  // program on this machine, which could run geumul anyway.
+  const cliOk = (req: IncomingMessage) => {
+    const site = req.headers["sec-fetch-site"];
+    return req.headers.origin === undefined && (site === undefined || site === "none");
+  };
+  const localOk = (req: IncomingMessage) => cliOk(req) || originOk(req);
 
   // Idle: no page connected and no request for opts.idleMs.
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -149,6 +159,7 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
     // Only a server `geumul render` started in the background stops on request; Julia's own runs until she stops it.
     if (route === "POST /api/stop") {
       if (!localOk(req) || !background) return json(res, 403, { error: "only a background server stops on request" });
+      if (!isJson(req)) return json(res, 415, { error: "send JSON" });
       json(res, 200, { ok: true });
       setTimeout(() => opts.onIdle!(), 10);
       return;
@@ -178,7 +189,7 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
     }
     if (route === "POST /api/render") {
       if (!localOk(req)) return json(res, 403, { error: "renders are asked for by the geumul CLI only" });
-      if (!String(req.headers["content-type"]).startsWith("application/json")) return json(res, 415, { error: "send JSON" });
+      if (!isJson(req)) return json(res, 415, { error: "send JSON" });
       return renderRoute(req, res);
     }
     const scene = url.pathname.match(/^\/api\/projects\/([^/]+)\/scenes\/([^/]+)(\/set)?$/);
@@ -189,10 +200,10 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
         if (scene[3] && req.method === "POST") {
           // The studio (Julia) or the CLI (an agent's `geumul set`): never another site.
           if (!localOk(req)) return json(res, 403, { error: "writes come from the geumul app or CLI only" });
-          if (!String(req.headers["content-type"]).startsWith("application/json")) return json(res, 415, { error: "send JSON" });
+          if (!isJson(req)) return json(res, 415, { error: "send JSON" });
           const edits = parseEdits(await readBody(req));
           try {
-            return json(res, 200, hub.write(slug, name, edits, req.headers.origin === undefined ? "agent" : "julia"));
+            return json(res, 200, hub.write(slug, name, edits, cliOk(req) ? "agent" : "julia"));
           } catch (e) {
             if (e instanceof SceneError || e instanceof SceneNotFound) throw e;
             // The writer couldn't place an edit (an index into a missing list).

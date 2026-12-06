@@ -218,7 +218,7 @@ describe.skipIf(!(built && browser))("geumul render", () => {
       expect(stopAsked).toBe(false);
     } finally {
       theirs.close();
-      if (privatePort) await fetch(`http://${HOST}:${privatePort}/api/stop`, { method: "POST" }).catch(() => {});
+      if (privatePort) await fetch(`http://${HOST}:${privatePort}/api/stop`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).catch(() => {});
     }
   }, 90_000);
 });

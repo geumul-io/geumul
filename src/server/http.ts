@@ -31,6 +31,11 @@ export const TYPES: Record<string, string> = {
 
 export class BadRequest extends Error {}
 
+/** A JSON body, by its Content-Type: a form or text/plain (which a page can send without asking) never is. */
+export function isJson(req: IncomingMessage): boolean {
+  return /^application\/json\s*(;|$)/i.test(req.headers["content-type"] ?? "");
+}
+
 /** The most a request body may be by default: edits are small. */
 const MAX_BODY = 64 * 1024;
 

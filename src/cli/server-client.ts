@@ -110,7 +110,7 @@ function readNote(): number | null {
 
 /** Asks a background server to stop (only those stop on request) and waits for it to go. */
 async function stop(port: number): Promise<void> {
-  await fetch(`http://${HOST}:${port}/api/stop`, { method: "POST" }).catch(() => {});
+  await fetch(`http://${HOST}:${port}/api/stop`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).catch(() => {});
   const gone = Date.now() + 5_000;
   while ((await findRunningServer(port, 300)) && Date.now() < gone) await pause(100);
 }

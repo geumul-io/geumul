@@ -28,7 +28,7 @@ import { AssetError, AssetStore } from "../assets/store.ts";
 import { NoBrowserError } from "../render/browser.ts";
 import type { RenderEngine } from "../render/engine.ts";
 import { renderThumb } from "../render/jobs.ts";
-import { BadRequest, json, readBody, send, sendFile, TYPES } from "./http.ts";
+import { BadRequest, isJson, json, readBody, send, sendFile, TYPES } from "./http.ts";
 
 /** Asset writes carry file lists: bigger than a scene edit. */
 const MAX_BODY = 8 * 1024 * 1024;
@@ -42,8 +42,10 @@ export interface AssetPush {
 }
 
 export interface AssetRoutesOptions {
-  /** Whether a request comes from the app's own page or the CLI (no Origin). */
+  /** Whether a request comes from the app's own page or the CLI. */
   localOk(req: IncomingMessage): boolean;
+  /** Whether it comes from the CLI: no Origin, nothing a browser sends. */
+  cliOk(req: IncomingMessage): boolean;
   /** The render engine, started when a thumbnail is first needed. */
   engine(): RenderEngine;
   /** The server's own base URL, for the render page to fetch objects from. */
@@ -91,13 +93,13 @@ export function assetRoutes(opts: AssetRoutesOptions) {
 
   /** Who a write is by: the CLI says (an agent, or the person at the machine); the app is the person. */
   function whoOf(req: IncomingMessage, by: unknown): string {
-    if (req.headers.origin === undefined && typeof by === "string" && WHO.test(by)) return by;
+    if (opts.cliOk(req) && typeof by === "string" && WHO.test(by)) return by;
     return person();
   }
 
   async function write(req: IncomingMessage, res: ServerResponse, slug: string, op: string) {
     if (!opts.localOk(req)) return json(res, 403, { error: "writes come from the geumul app or CLI only" });
-    if (!String(req.headers["content-type"]).startsWith("application/json")) return json(res, 415, { error: "send JSON" });
+    if (!isJson(req)) return json(res, 415, { error: "send JSON" });
     const store = storeFor(slug);
     if (!store) return json(res, 404, { error: `no project "${slug}"` });
     let b: Record<string, unknown>;
