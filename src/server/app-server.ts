@@ -9,14 +9,17 @@
 //   POST /api/projects/:slug/scenes/:scene/set    { edits: [{ path, value }] }, as Julia
 //   GET  /api/projects/:slug/files/<path>         a GLB, texture or HDRI from the project
 //   GET  /api/theme                               ~/.mycelium/theme.json, or 204 if there's none
+//   POST /api/render                              `geumul render`'s work (see render/jobs.ts)
 //   WS   /api/live                                { type: "hello", version } on connect; then
-//        send { type: "watch", project, scene } to get ScenePush and LogPush messages
+//        send { type: "watch", project, scene } to get ScenePush and LogPush messages, and
+//        { type: "camera", project, scene, position, target, fov } as Julia's camera moves
 //
 // Any web page can send requests to 127.0.0.1, so the server checks who is
 // asking: the Host header must name this server (stops DNS rebinding), and a
 // write or a WebSocket must come from the app's own origin.
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { existsSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -26,6 +29,13 @@ import { forgetProject, listProjects, readRegistry } from "../registry.ts";
 import { parsePath } from "../scene/paths.ts";
 import { inside, SceneError } from "../scene/files.ts";
 import { SceneHub, SceneNotFound, type HubMessage } from "./scene-hub.ts";
+import { sourceStamp } from "./stamp.ts";
+import { NoBrowserError } from "../render/browser.ts";
+import { RenderEngine } from "../render/engine.ts";
+import { render as runRender, RenderInputError, type RenderOptions, type RenderTarget } from "../render/jobs.ts";
+import { registerProject } from "../registry.ts";
+import { resolveScene as findScene } from "../scene/files.ts";
+import type { StudioCamera } from "../scene/render-types.ts";
 
 export const HOST = "127.0.0.1";
 export const DEFAULT_PORT = 5180;
@@ -81,6 +91,12 @@ export interface AppServerOptions {
   version?: string;
   /** For tests: how often to ping each page. */
   pingMs?: number;
+  /**
+   * Calls `onIdle` once no page has been open and no request has come for this
+   * long. A server `geumul render` started in the background uses it to go away.
+   */
+  idleMs?: number;
+  onIdle?: () => void;
 }
 
 /** Thrown when the web app hasn't been built, so there is nothing to serve. */
@@ -95,7 +111,12 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
     throw new NotBuiltError(`the web app isn't built (no ${index}); run \`npm run build\` first`);
   }
   const version = opts.version ?? null;
+  const stamp = sourceStamp(root);
+  const background = !!opts.onIdle;
   const hub = new SceneHub();
+  /** Julia's camera in each scene the studio has open, by "<slug>/<scene>". */
+  const cameras = new Map<string, StudioCamera>();
+  let engine: RenderEngine | undefined;
 
   let port = 0; // known once listening; the request checks below read it
   const hostOk = (req: IncomingMessage) => {
@@ -106,8 +127,21 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
     const origin = req.headers.origin;
     return origin === `http://${HOST}:${port}` || origin === `http://localhost:${port}`;
   };
+  // The CLI sends no Origin; a browser always does on a POST, so a request with
+  // none comes from a program on this machine, which could run geumul anyway.
+  const localOk = (req: IncomingMessage) => req.headers.origin === undefined || originOk(req);
+
+  // Idle: no page connected and no request for opts.idleMs.
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
+  const touch = () => {
+    if (!opts.idleMs || !opts.onIdle) return;
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => (wss.clients.size ? touch() : opts.onIdle!()), opts.idleMs);
+    idleTimer.unref?.();
+  };
 
   const server = createServer(async (req, res) => {
+    touch();
     if (!hostOk(req)) return send(res, 421, "text", "wrong host\n");
     const url = new URL(req.url ?? "/", `http://${HOST}`);
     if (url.pathname.startsWith("/api/")) return api(req, res, url);
@@ -116,7 +150,14 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
 
   async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     const route = `${req.method} ${url.pathname}`;
-    if (route === "GET /api/health") return json(res, 200, { ok: true, name: "geumul", version });
+    if (route === "GET /api/health") return json(res, 200, { ok: true, name: "geumul", version, stamp, background });
+    // Only a server `geumul render` started in the background stops on request; Julia's own runs until she stops it.
+    if (route === "POST /api/stop") {
+      if (!localOk(req) || !background) return json(res, 403, { error: "only a background server stops on request" });
+      json(res, 200, { ok: true });
+      setTimeout(() => opts.onIdle!(), 10);
+      return;
+    }
     if (route === "GET /api/projects") {
       try {
         return json(res, 200, { projects: listProjects() });
@@ -139,6 +180,11 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
       return forgetProject(decodeURIComponent(forget[1]))
         ? json(res, 200, { ok: true })
         : json(res, 404, { error: "no such project" });
+    }
+    if (route === "POST /api/render") {
+      if (!localOk(req)) return json(res, 403, { error: "renders are asked for by the geumul CLI only" });
+      if (!String(req.headers["content-type"]).startsWith("application/json")) return json(res, 415, { error: "send JSON" });
+      return renderRoute(req, res);
     }
     const scene = url.pathname.match(/^\/api\/projects\/([^/]+)\/scenes\/([^/]+)(\/set)?$/);
     if (scene) {
@@ -166,6 +212,48 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
     const file = url.pathname.match(/^\/api\/projects\/([^/]+)\/files\/(.+)$/);
     if (file && (req.method === "GET" || req.method === "HEAD")) return serveProjectFile(req, res, file[1], file[2]);
     return json(res, 404, { error: `no route ${route}` });
+  }
+
+  /**
+   * `{ root, target, cwd, options }`: the project's folder, the scene (a name or
+   * path) or model to render, the folder `geumul render` ran in, and its flags.
+   */
+  async function renderRoute(req: IncomingMessage, res: ServerResponse) {
+    const t0 = performance.now();
+    let body: { root?: unknown; target?: unknown; cwd?: unknown; options?: RenderOptions };
+    try {
+      body = JSON.parse(await readBody(req));
+    } catch (e) {
+      return json(res, 400, { error: e instanceof BadRequest ? e.message : "the body isn't JSON" });
+    }
+    const { root, target, cwd, options } = body;
+    if (typeof root !== "string" || typeof target !== "string" || typeof cwd !== "string" || !options) {
+      return json(res, 400, { error: "send { root, target, cwd, options }" });
+    }
+    const project = registerProject(root);
+    if (!project) return json(res, 422, { error: `${root} isn't in a project (no git repository above it)` });
+    let what: RenderTarget;
+    if (/\.(glb|gltf)$/i.test(target)) {
+      const file = path.resolve(cwd, target);
+      if (!inside(project.path, file)) return json(res, 422, { error: `${target} is outside the project; copy it in first` });
+      if (!existsSync(file)) return json(res, 422, { error: `no such file ${target}` });
+      what = { kind: "model", root: project.path, slug: project.slug, file };
+    } else {
+      const ref = findScene(project.path, target, cwd);
+      if (!ref) return json(res, 422, { error: `no scene "${target}" in ${project.slug}` });
+      what = { kind: "scene", root: project.path, slug: project.slug, ref };
+    }
+    engine ??= new RenderEngine(`http://${HOST}:${port}/`);
+    try {
+      const studio = what.kind === "scene" ? cameras.get(`${project.slug}/${what.ref.name}`) : undefined;
+      const out = await runRender(engine, what, options, studio);
+      return json(res, 200, { ...out, ms: Math.round(performance.now() - t0), browser: engine.status().which });
+    } catch (e) {
+      if (e instanceof SceneError) return json(res, 422, { errors: e.message.split("\n") });
+      if (e instanceof RenderInputError) return json(res, 422, { error: e.message });
+      if (e instanceof NoBrowserError) return json(res, 503, { error: e.message });
+      return json(res, 500, { error: `the renderer failed: ${(e as Error).message.split("\n")[0]}` });
+    }
   }
 
   async function serveProjectFile(req: IncomingMessage, res: ServerResponse, slugPart: string, relPart: string) {
@@ -243,6 +331,7 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
   // A socket that hasn't answered the last ping by the next one is dead.
   const alive = new WeakSet<object>();
   wss.on("connection", (ws) => {
+    touch();
     alive.add(ws);
     ws.on("pong", () => alive.add(ws));
     ws.send(JSON.stringify({ type: "hello", version }));
@@ -252,7 +341,7 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
       if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m));
     };
     ws.on("message", (data) => {
-      let msg: { type?: string; project?: unknown; scene?: unknown };
+      let msg: { type?: string; project?: unknown; scene?: unknown; position?: unknown; target?: unknown; fov?: unknown };
       try {
         msg = JSON.parse(String(data));
       } catch {
@@ -266,6 +355,9 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
         } catch (e) {
           sendJson({ type: "scene-missing", project: msg.project, scene: msg.scene, error: (e as Error).message });
         }
+      } else if (msg.type === "camera" && typeof msg.project === "string" && typeof msg.scene === "string") {
+        const cam = parseCamera(msg);
+        if (cam) cameras.set(`${msg.project}/${msg.scene}`, cam);
       } else if (msg.type === "unwatch") {
         unwatch?.();
         unwatch = undefined;
@@ -286,6 +378,7 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
   pinger.unref();
 
   await listen(server, opts.port ?? DEFAULT_PORT);
+  touch();
   const address = server.address();
   port = typeof address === "object" && address ? address.port : (opts.port ?? DEFAULT_PORT);
   return {
@@ -293,7 +386,9 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
     port,
     close: async () => {
       clearInterval(pinger);
+      clearTimeout(idleTimer);
       hub.close();
+      await engine?.close();
       for (const ws of wss.clients) ws.terminate();
       wss.close();
       server.closeAllConnections();
@@ -303,6 +398,13 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
 }
 
 class BadRequest extends Error {}
+
+const isVec3 = (v: unknown): v is [number, number, number] => Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === "number" && Number.isFinite(n));
+
+function parseCamera(m: { position?: unknown; target?: unknown; fov?: unknown }): StudioCamera | undefined {
+  if (!isVec3(m.position) || !isVec3(m.target) || typeof m.fov !== "number" || !(m.fov > 1 && m.fov < 179)) return undefined;
+  return { position: m.position, target: m.target, fov: m.fov };
+}
 
 function readBody(req: IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -367,11 +469,19 @@ function listen(server: Server, port: number): Promise<void> {
  * Asks whether a geumul server already answers on `port`. Resolves to its
  * health reply, or null when nothing answers or something else does.
  */
-export async function findRunningServer(port: number, timeoutMs = 800): Promise<{ version: string | null } | null> {
+export interface RunningServer {
+  version: string | null;
+  /** Which build it runs (see stamp.ts); null for a server too old to say. */
+  stamp: string | null;
+  /** Started by `geumul render`, so it may be restarted on newer code. */
+  background: boolean;
+}
+
+export async function findRunningServer(port: number, timeoutMs = 800): Promise<RunningServer | null> {
   try {
     const res = await fetch(`http://${HOST}:${port}/api/health`, { signal: AbortSignal.timeout(timeoutMs) });
-    const body = (await res.json()) as { name?: string; version?: string | null };
-    return res.ok && body.name === "geumul" ? { version: body.version ?? null } : null;
+    const body = (await res.json()) as { name?: string; version?: string | null; stamp?: string; background?: boolean };
+    return res.ok && body.name === "geumul" ? { version: body.version ?? null, stamp: body.stamp ?? null, background: !!body.background } : null;
   } catch {
     return null;
   }

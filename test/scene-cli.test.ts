@@ -107,7 +107,8 @@ describe("geumul changes", () => {
     ]);
     const all = await run(root, "changes", "logo");
     expect(all.stdout).toEqual([
-      expect.stringMatching(/^agent {2}\d\d:\d\d {2}materials\.clay\.roughness 0\.6 → 0\.2$/),
+      // An hour ago may be yesterday (run just after midnight), and then it carries the date.
+      expect.stringMatching(/^agent {2}(\d{1,2} \w{3} )?\d\d:\d\d {2}materials\.clay\.roughness 0\.6 → 0\.2$/),
       expect.stringMatching(/^Julia {2}\d\d:\d\d {2}lights\.key\.intensity 3 → 5$/),
     ]);
     expect((await run(root, "changes", "logo", "--since", "10m")).stdout).toHaveLength(1);

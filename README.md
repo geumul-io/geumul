@@ -20,7 +20,8 @@ way: one line in, a file out, ready to read back.
 ## Status
 
 Early. The app runs, and opens scene files live: an agent edits the file, and
-the studio shows the change. geumul doesn't render or talk to Blender yet.
+the studio shows the change. An agent can render a scene and read it as text.
+geumul doesn't talk to Blender yet.
 
 ```bash
 npm install
@@ -61,6 +62,34 @@ screen with the error over it. Edits in the studio's properties panel are
 written to the same file. Every change is logged in
 `.geumul/studio/<scene>.log.jsonl`, as Julia's or the agent's, and shown in
 words in the studio's log.
+
+### Seeing it: render and inspect
+
+An agent sees what it built without Julia, one line in and a path out:
+
+```bash
+npx geumul render logo                       # .geumul/renders/logo.iso.png
+npx geumul render logo --sheet               # front, right, top and iso, light and dark, one scale
+npx geumul render logo --view front --view 30,20 --clean --background transparent --size 1024
+npx geumul render logo --variants            # every variant side by side, then one PNG each
+npx geumul render logo --turntable 8 --swing 35 --gif
+npx geumul render logo --camera studio       # from where Julia has the studio's camera now
+npx geumul inspect logo                      # the scene as text: warnings, objects, sizes, materials, lights
+npx geumul inspect parts/chair.glb           # a model, the same way
+```
+
+A render comes from the studio's own scene code, run in a headless Chromium
+that the geumul server keeps open. The agent's PNG and Julia's viewport
+are drawn by the same code. If no server is running, `render` starts one in
+the background, and it stops after 15 quiet minutes. The first render pays for
+the browser to start; the timing line says `cold` or `warm`. A working
+render carries the floor grid, an axis triad, a scale bar and a caption;
+`--clean` leaves them out. A background colour is laid under the picture
+after tone mapping, so it comes out exactly as given.
+
+`geumul doctor` checks for the browser. Without one:
+`npx playwright install chromium-headless-shell`, or point `GEUMUL_CHROMIUM` at
+a Chromium.
 
 ### Working on it
 

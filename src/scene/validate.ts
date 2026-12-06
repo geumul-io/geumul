@@ -53,6 +53,18 @@ export function checkScene(raw: unknown, opts: ReadOptions = {}): ReadResult {
   return { raw, scene: c.problems.some((p) => p.level === "error") ? undefined : scene, problems: c.problems };
 }
 
+/**
+ * A variant as a scene of its own: its overrides laid over the base file, and
+ * read like any scene. Undefined when the base has no such variant.
+ */
+export function variantScene(raw: unknown, name: string, opts: ReadOptions = {}): ReadResult | undefined {
+  const overrides = isObj(raw) && isObj(raw.variants) ? raw.variants[name] : undefined;
+  if (!isObj(overrides)) return undefined;
+  let merged: unknown = raw;
+  for (const [p, value] of leaves(overrides)) merged = setAt(merged, p, value);
+  return checkScene({ ...(merged as Obj), variants: undefined }, opts);
+}
+
 function position(text: string, offset: number): string {
   const before = text.slice(0, offset).split("\n");
   return `line ${before.length}, column ${before[before.length - 1].length + 1}`;

@@ -19,6 +19,8 @@ export default defineConfig({
     // Served from this machine, not over a network, so a 500 kB chunk costs
     // little. three.js is split into the studio chunk.
     chunkSizeWarningLimit: 800,
+    // Two pages: the app, and the page `geumul render` drives (render.html).
+    rollupOptions: { input: { main: path.join(here, "index.html"), render: path.join(here, "render.html") } },
   },
   server: {
     host: "127.0.0.1",

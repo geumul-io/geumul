@@ -18,6 +18,8 @@ jobs:
           node-version: 22.22
           cache: npm
       - run: npm ci
+      # `geumul render` drives a headless Chromium; its tests need one.
+      - run: npx playwright-core install --with-deps chromium-headless-shell
       - run: npm run lint
       - run: npm run build
       - run: npm test

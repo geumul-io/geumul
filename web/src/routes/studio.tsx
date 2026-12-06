@@ -250,7 +250,7 @@ function Centre({
         {mode === "edit" && (
           <div className="relative min-h-0 flex-1">
             <SceneErrors errors={live.push?.errors ?? []} kept={!!live.push?.data} />
-            <Viewport data={live.data} files={live.push?.files} selected={selected} onSelect={onSelect} />
+            <Viewport data={live.data} files={live.push?.files} selected={selected} onSelect={onSelect} onCamera={live.reportCamera} />
           </div>
         )}
         {mode === "pick" && <PickArea />}

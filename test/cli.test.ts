@@ -44,6 +44,7 @@ describe("parseArgs", () => {
     expect(parseArgs(["a", "--port", "80", "b", "--json"], known)).toEqual({
       args: ["a", "b"],
       flags: new Map<string, string | true>([["port", "80"], ["json", true]]),
+      lists: new Map([["port", ["80"]]]),
     });
     expect(parseArgs(["--port=81"], known).flags.get("port")).toBe("81");
   });
