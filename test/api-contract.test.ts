@@ -330,8 +330,12 @@ describe(EXTERNAL ? `the server at ${EXTERNAL} against the spec` : "the server a
     const frames: unknown[] = [];
     ws.on("message", (d) => frames.push(JSON.parse(String(d))));
     await new Promise((r) => ws.once("open", r));
-    ws.send(JSON.stringify({ type: "watch", project: params.slug, scene: params.scene }));
+    // watch-assets first: the server reads a socket's messages in order and answers
+    // watch-assets with nothing, so the scene frame (watch's answer) is what says both are
+    // in place. The other way round, a tag could land before watch-assets is read, and
+    // push no assets frame.
     ws.send(JSON.stringify({ type: "watch-assets", project: params.slug }));
+    ws.send(JSON.stringify({ type: "watch", project: params.slug, scene: params.scene }));
     const until = async (type: string) => {
       const end = Date.now() + 5000;
       while (!frames.some((x) => (x as { type: string }).type === type)) {
