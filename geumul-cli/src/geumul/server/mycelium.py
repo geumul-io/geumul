@@ -7,8 +7,8 @@ whoever that CLI is (the person, on their own machine). geumul keeps no
 Mycelium state of its own and holds no token.
 
   GET  /api/mycelium/rooms            the rooms, most recently active first, with their members
-  GET  /api/mycelium/threads?ref=     where an asset is discussed: each room's channel, then each
-                                      thread with a message naming it (any version), newest first
+  GET  /api/mycelium/threads?ref=     where an asset or a scene is discussed: each room's channel,
+                                      then each thread with a message naming it (any version), newest first
   POST /api/mycelium/post             { room, thread?, text, context, snapshot? }: posts as the person
 
 Shapes are schema/openapi.json's MyceliumRoom, MyceliumThread and
@@ -53,7 +53,8 @@ THREADS_S = 30.0
 PAGES = 5
 LIMIT = 200
 
-_TOKEN = re.compile(r"^geumul:[0-9a-hjkmnp-tv-z]{8}(@v\d+)?$")
+#: An asset's token, or a scene's ("geumul:scene/kitchen"), with or without a version.
+_TOKEN = re.compile(r"^geumul:(?:[0-9a-hjkmnp-tv-z]{8}|scene/[A-Za-z0-9][A-Za-z0-9_-]*)(@v\d+)?$")
 _UPLOAD = re.compile(r"\[\[uploads/[^\]\s]+\]\]")
 _DATA_PNG = re.compile(r"^data:image/png;base64,([A-Za-z0-9+/=\s]+)$")
 
@@ -207,7 +208,7 @@ class Relay:
 
     async def threads(self, ref: str) -> list[dict[str, Any]]:
         if not _TOKEN.match(ref):
-            raise RelayError(400, "send ?ref=geumul:<id>")
+            raise RelayError(400, "send ?ref=geumul:<id> or geumul:scene/<name>")
         asset = ref.split("@", 1)[0]
         now = time.monotonic()
         if (kept := self._found.get(asset)) and now - kept[0] < THREADS_S:
@@ -249,6 +250,10 @@ class Relay:
 
         found = await asyncio.gather(*(hits(r["name"]) for r in listed))
         messages = [(r["name"], m) for r, ms in zip(listed, found, strict=True) for m in ms]
+        if asset.startswith("geumul:scene/"):
+            # a scene's name can begin another's (campus-hq, campus-hq-floor-1): only the scene itself
+            named = re.compile(re.escape(asset) + r"(?:@v\d+)?(?![A-Za-z0-9_/-])")
+            messages = [(n, m) for n, m in messages if named.search(str(m.get("content") or ""))]
         # every thread's title at once: each is a CLI call, and the CLI takes a second to start
         wanted = sorted({(name, t) for name, m in messages if (t := _thread_of(m.get("episode")))})
         titles = dict(
