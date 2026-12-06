@@ -319,6 +319,12 @@ def changes(
     since: str | None = typer.Option(
         None, "--since", help="Only since: 10m, 2h, 1d, a time, or last."
     ),
+    after: int | None = typer.Option(
+        None,
+        "--after",
+        min=0,
+        help='Only the changes after the Nth: a message from the app says which as "change N".',
+    ),
     project: Path | None = None,
 ) -> None:
     """A scene's change log: who changed what, and when."""
@@ -343,6 +349,8 @@ def changes(
         ref = _scene_arg(project, args[0] if args else None, "changes")
         log, shown, rel = read_log(project, ref), str(ref.file), ref.rel
     now = datetime.now().astimezone()
+    if after is not None:
+        log = log[after:]
     if since is not None:
         cut = since_time(since, log, now.timestamp() * 1000)
         log = [e for e in log if parse_time_ms(e.get("at")) > cut]

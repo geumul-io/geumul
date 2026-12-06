@@ -183,10 +183,10 @@ export function versions(p: MockProject, ref: string): { asset: Folded["asset"];
   };
 }
 
-/** An asset by id, token (geumul:<body>[@vN]) or path, as the store resolves a ref. */
+/** An asset by id, token (geumul:[<project>/]<body>[@vN]) or path, as the store resolves a ref. */
 export function resolve(p: MockProject, ref: string, removedToo = false): Folded {
   const folded = fold(p);
-  const body = ref.match(/^(?:geumul:|a_)?([0-9a-hjkmnp-tv-z]{8})(?:@v\d+)?$/)?.[1];
+  const body = ref.match(/^(?:geumul:(?:[a-z0-9-]+\/)?|a_)?([0-9a-hjkmnp-tv-z]{8})(?:@v\d+)?$/)?.[1];
   const f = body ? folded.get(`a_${body}`) : [...folded.values()].find((x) => x.asset.path === ref && !x.asset.removed);
   if (!f || (f.asset.removed && !removedToo)) throw new MockError(404, `no asset ${ref} in ${p.project.slug}`);
   return f;

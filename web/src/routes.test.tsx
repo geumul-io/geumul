@@ -326,6 +326,31 @@ describe("the studio", () => {
 });
 
 describe("other pages", () => {
+  it("opens a reference from a Mycelium link: a model in the viewer at its version, a scene in the studio", async () => {
+    const shelfAssets = { shelf: [apiAsset("a_00000003", "models/desk.glb", { versions: 3 })] };
+    const projects = [project("older"), project("shelf", { scenes: ["desk"] })];
+    // as Mycelium's [links] puts it in the address: everything after "geumul:", encoded
+    let { router } = renderApp(`/a/${encodeURIComponent("shelf/00000003@v2")}`, { projects, assets: shelfAssets });
+    await waitFor(() => expect(router.state.location.pathname).toBe("/view/shelf"));
+    expect(router.state.location.search).toBe("?asset=a_00000003&v=2");
+    // from before the project was named: looked for in every project
+    ({ router } = renderApp(`/a/00000003`, { projects, assets: shelfAssets }));
+    await waitFor(() => expect(router.state.location.search).toBe("?asset=a_00000003"));
+    // as a browser hands it over, with its "/" decoded
+    ({ router } = renderApp("/a/shelf/scene/desk", { projects }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/studio/shelf/desk"));
+    ({ router } = renderApp(`/a/${encodeURIComponent("scene/desk")}`, { projects }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/studio/shelf/desk"));
+  });
+
+  it("says plainly when a reference isn't here", async () => {
+    renderApp(`/a/${encodeURIComponent("elsewhere/00000003@v2")}`, { projects: [project("shelf")] });
+    expect(await screen.findByText("Nothing here is geumul:elsewhere/00000003@v2")).toBeInTheDocument();
+    expect(screen.getByText(/someone else's computer/)).toBeInTheDocument();
+    renderApp("/a/chair", { projects: [project("shelf")] });
+    expect(await screen.findByText("That isn't a geumul reference.")).toBeInTheDocument();
+  });
+
   it("the Scenes page says what each scene is: its file, what's in it, its checks and its last edit (dev:mock's furniture studio)", async () => {
     localStorage.removeItem("geumul:scenes-layout");
     renderApp("/p/furniture-studio/scenes", { mock: true });
@@ -471,7 +496,7 @@ describe("other pages", () => {
     const bar = screen.getByRole("toolbar", { name: "Selected assets" });
     expect(within(bar).getByText("2 selected")).toBeInTheDocument();
     await userEvent.click(within(bar).getByRole("button", { name: /Copy tokens/ }));
-    expect(writeText).toHaveBeenCalledWith("geumul:00000001@v3\ngeumul:00000002@v1");
+    expect(writeText).toHaveBeenCalledWith("geumul:shelf/00000001@v3\ngeumul:shelf/00000002@v1");
   });
 
   it("a project's Library is its assets only, and where says so", async () => {
@@ -601,7 +626,8 @@ describe("the command palette", () => {
     await userEvent.keyboard("{Control>}k{/Control}");
     const dialog = await palette();
     await userEvent.click(within(dialog).getByRole("combobox"));
-    await userEvent.paste("v1 is up, see geumul:00000009@v1 before the review");
+    // either form: with its project, as the app now writes it
+    await userEvent.paste("v1 is up, see geumul:shelf/00000009@v1 before the review");
     const jump = within(dialog).getByText("wood.png at v1");
     // shown, not merely mounted: cmdk hides a group none of whose rows match
     expect(jump.closest("[hidden]")).toBeNull();
@@ -670,7 +696,7 @@ describe("the command palette", () => {
     expect(await screen.findByRole("img", { name: "v2" })).toBeInTheDocument();
     await userEvent.keyboard("{Control>}k{/Control}");
     const dialog = await palette();
-    expect(within(dialog).getByText("Copy geumul:00000009@v2")).toBeInTheDocument();
+    expect(within(dialog).getByText("Copy geumul:shelf/00000009@v2")).toBeInTheDocument();
     await userEvent.keyboard("version v1");
     await userEvent.click(within(dialog).getByText("v1"));
     expect(await screen.findByRole("img", { name: "v1" })).toBeInTheDocument();

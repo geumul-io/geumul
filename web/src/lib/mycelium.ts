@@ -46,12 +46,14 @@ export interface Thread {
 
 /** What a message carries besides its text: what was on screen. */
 export interface PostContext {
-  /** "geumul:chair@v3", or a scene's "geumul:scene/kitchen". */
+  /** "geumul:furniture-studio/7k2p9qxm@v3", or a scene's "geumul:furniture-studio/scene/kitchen" (lib/context-line.ts). */
   token: string;
   camera?: { position: number[]; target: number[]; fov: number };
   selection?: string[];
   clip?: { name: string; time: number };
   point?: number[];
+  /** Pins put on the scene, in order: ① is the first. */
+  pins?: { label: string; point: number[] }[];
 }
 
 export interface PostBody {

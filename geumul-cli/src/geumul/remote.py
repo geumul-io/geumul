@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode, urlsplit
 
+from geumul.assets.ref import parse_ref
 from geumul.exceptions import GeumulError, UsageError
 from geumul.server.base import encode_uri_component
 from geumul.share import Remote, read_remotes
@@ -231,12 +232,9 @@ class Client:
 
     def versions(self, asset: str) -> dict[str, Any]:
         rows = self.assets(None, [], None, None)
+        named = parse_ref(asset)  # a token in either form
         a = next(
-            (
-                r
-                for r in rows
-                if asset in (r["id"], r["path"]) or asset.startswith(f"geumul:{r['id'][2:]}")
-            ),
+            (r for r in rows if asset in (r["id"], r["path"]) or (named and named[0] == r["id"])),
             None,
         )
         if not a:

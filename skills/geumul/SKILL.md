@@ -58,15 +58,22 @@ it. Nothing is versioned by itself.
 
 ## Naming an asset in a message
 
-Every asset has an opaque id, `a_7k2p9qxm`. Its **token** is `geumul:7k2p9qxm`,
-or `geumul:7k2p9qxm@v3` for one version. Put the token in a message or note
-(including Mycelium) when you mean that asset, so the link survives renames:
+Every asset has an opaque id, `a_7k2p9qxm`. Its **token** names it in its
+project, `geumul:shelf/7k2p9qxm`, or `geumul:shelf/7k2p9qxm@v3` for one version;
+a scene's is `geumul:shelf/scene/desk`. Older messages say `geumul:7k2p9qxm`,
+without the project. Put the token in a message or note (including Mycelium)
+when you mean that asset, so the link survives renames:
 
 ```bash
-geumul ref models/chair.glb --version         # geumul:7k2p9qxm@v2
+geumul ref models/chair.glb --version         # geumul:shelf/7k2p9qxm@v2
 ```
 
-Any command that names an asset takes its path, its id or its token.
+Any command that names an asset takes its path, its id or its token, in either form.
+
+A message sent from the app ends with a line saying what the person was looking at:
+the token, the scene's change number, what was selected, then the camera and
+the point they clicked. `change 12` means the scene had 12 changes then; see
+what changed since with `geumul changes desk --after 12`.
 
 ## Working on someone else's geumul
 
