@@ -13,7 +13,6 @@ Exit codes: 0 ok, 1 a check failed, 2 usage or input error, 3 engine error.
 
 from __future__ import annotations
 
-import json
 import sys
 import time
 from typing import Any
@@ -27,7 +26,10 @@ def out(line: str = "") -> None:
 
 
 def out_json(obj: Any) -> None:
-    out(json.dumps(obj, ensure_ascii=False, separators=(",", ":")))
+    """One JSON object on stdout, written as JSON.stringify writes it (1 not 1.0, null for Infinity)."""
+    from geumul.js import stringify
+
+    out(stringify(obj))
 
 
 def err(line: str) -> None:

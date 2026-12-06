@@ -36,11 +36,14 @@ jobs:
         working-directory: geumul-cli
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # For tests/test_ts_compat.py: the TypeScript store's own .ts, run by
-      # Node's type stripping, against the Python one (until phase 4).
+      # For tests/test_ts_compat.py and test_mixed.py: the TypeScript store and
+      # CLI, run by Node's type stripping, against the Python ones (until phase 4).
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.22
+          cache: npm
+      - run: npm ci --ignore-scripts
+        working-directory: .
       - name: Install uv
         uses: ./.github/actions/setup-uv
       - run: uv sync --frozen --python 3.12
