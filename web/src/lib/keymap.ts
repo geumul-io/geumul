@@ -116,8 +116,8 @@ export const KEYMAP: Binding[] = [
   // ── Look ──────────────────────────────────────────────────────────────────
   { id: "look.style", keys: ["z"], label: "Shaded, wireframe, normals, UV", group: "Look", scope: "viewer" },
   { id: "look.grid", keys: ["g"], label: "Show / hide the grid", group: "Look", scope: "viewer" },
-  { id: "look.xray", keys: ["x"], label: "X-ray", group: "Look", scope: VIEWS, planned: true },
-  { id: "look.background", keys: ["b"], label: "Background light / dark", group: "Look", scope: VIEWS, planned: true },
+  { id: "look.xray", keys: ["x"], label: "X-ray: see through every surface", group: "Look", scope: VIEWS },
+  { id: "look.background", keys: ["b"], label: "Background: the theme's, light, dark", group: "Look", scope: VIEWS },
 
   // ── Model ─────────────────────────────────────────────────────────────────
   { id: "version.prev", keys: ["["], label: "Previous version", group: "Model", scope: "viewer" },

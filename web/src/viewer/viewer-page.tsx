@@ -27,6 +27,7 @@ import type { PaletteCommand } from "@/lib/commands";
 import { usePaletteCommands } from "@/lib/palette";
 import { useHeldKeys, useKeyAction, useKeyScope } from "@/components/keymap-provider";
 import { OPPOSITE_ANGLES, VIEW_ANGLES } from "@/viewer/camera-rig";
+import { backdropProps, useBackdrop, type Backdrop } from "@/viewer/backdrop";
 import { ModelView, type Measure, type ModelStats, type ViewStyle } from "@/viewer/model-view";
 import { useProvideScreenContext, type ScreenContext } from "@/lib/room-context";
 
@@ -82,6 +83,8 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
   const [compare, setCompare] = useState<number | undefined>(compareFirst);
   const [style, setStyle] = useState<ViewStyle>("shaded");
   const [measuring, setMeasuring] = useState(false);
+  const [xray, setXrayOn] = useState(false);
+  const [backdrop, cycleBackdrop] = useBackdrop();
   const [stats, setStats] = useState<ModelStats>();
   // images and video show as themselves, flat; everything else is a model
   const media: Media | null = isImage(asset) ? "image" : isVideo(asset) ? "video" : null;
@@ -142,7 +145,7 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
   };
 
   const frameModel = useCallback(() => leader.current?.frame(), []);
-  useViewerKeys({ leader, model: !image, setV, count, compare, startCompare, endCompare: () => setCompare(undefined), setMeasuring, setTab, setStyle });
+  useViewerKeys({ leader, model: !image, setV, count, compare, startCompare, endCompare: () => setCompare(undefined), setMeasuring, setTab, setStyle, setXray: setXrayOn, cycleBackdrop });
   // what the rooms window's message is about: this asset at this version, as the camera and clip are when it asks
   const screen = useCallback((): ScreenContext => {
     const view = leader.current;
@@ -225,12 +228,12 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
               </>
             ) : other ? (
               <>
-                <Stage key={`c${other.v}`} src={other.src} style={style} label={<VersionLabel ver={other} />} follow={getLeader} />
+                <Stage key={`c${other.v}`} src={other.src} style={style} xray={xray} backdrop={backdrop} label={<VersionLabel ver={other} />} follow={getLeader} />
                 <div className="w-px bg-border" />
-                <Stage key={`m${v}`} src={version.src} style={style} label={<VersionLabel ver={version} />} onView={setLeader} onStats={setStats} />
+                <Stage key={`m${v}`} src={version.src} style={style} xray={xray} backdrop={backdrop} label={<VersionLabel ver={version} />} onView={setLeader} onStats={setStats} />
               </>
             ) : (
-              <Stage key={`m${v}`} src={version.src} style={style} measuring={measuring} onStats={setStats} onView={setLeader}
+              <Stage key={`m${v}`} src={version.src} style={style} xray={xray} backdrop={backdrop} measuring={measuring} onStats={setStats} onView={setLeader}
                 poster={v === asset.head.v ? asset.thumb ?? undefined : undefined} />
             )}
             {/* view styles */}
@@ -312,9 +315,9 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
 }
 
 /** One canvas and its ModelView. `onView` receives the view; `follow` gives the view this one's camera moves with. */
-function Stage({ src, style, measuring = false, label, onStats, onView, follow, poster }: {
+function Stage({ src, style, xray = false, backdrop = "theme", measuring = false, label, onStats, onView, follow, poster }: {
   /** Null when this machine doesn't have the version's bytes. */
-  src: string | null; style: ViewStyle; measuring?: boolean; label?: ReactNode; onStats?: (s: ModelStats) => void;
+  src: string | null; style: ViewStyle; xray?: boolean; backdrop?: Backdrop; measuring?: boolean; label?: ReactNode; onStats?: (s: ModelStats) => void;
   onView?: (v: ModelView) => void; follow?: () => ModelView | null;
   /** A still to show until the model has loaded. */
   poster?: string;
@@ -352,10 +355,12 @@ function Stage({ src, style, measuring = false, label, onStats, onView, follow, 
     if (follow) view.current?.follow(follow());
   });
   useEffect(() => view.current?.setStyle(style), [style, loaded]);
+  useEffect(() => view.current?.setXray(xray), [xray, loaded]);
+  useEffect(() => view.current?.refreshColors(), [backdrop]);
   useEffect(() => view.current?.setMeasuring(measuring), [measuring]);
 
   return (
-    <div className="relative min-w-0 flex-1 bg-viewport-bg">
+    <div {...backdropProps(backdrop)} className={cn("relative min-w-0 flex-1 bg-viewport-bg", backdropProps(backdrop).className)}>
       <canvas ref={canvas} className="size-full" data-viewer-canvas />
       {poster && !loaded && !error && <img src={poster} alt="" data-viewer-poster className="pointer-events-none absolute inset-0 size-full object-contain p-6" />}
       {label && <div className="pointer-events-none absolute bottom-3 left-3">{label}</div>}
@@ -703,10 +708,11 @@ function Action({ icon, label, hint, onClick }: { icon: ReactNode; label: string
 }
 
 /** The viewer's keys (lib/keymap.ts): the camera, the look, the versions, the panel. */
-function useViewerKeys({ leader, model, setV, count, compare, startCompare, endCompare, setMeasuring, setTab, setStyle }: {
+function useViewerKeys({ leader, model, setV, count, compare, startCompare, endCompare, setMeasuring, setTab, setStyle, setXray, cycleBackdrop }: {
   leader: { current: ModelView | null }; model: boolean; setV: (f: (v: number) => number) => void; count: number; compare?: number;
   startCompare: () => void; endCompare: () => void; setMeasuring: (f: (m: boolean) => boolean) => void;
   setTab: (t: "inspect" | "versions") => void; setStyle: (f: (s: ViewStyle) => ViewStyle) => void;
+  setXray: (f: (on: boolean) => boolean) => void; cycleBackdrop: () => void;
 }) {
   useKeyScope("viewer");
   // [ and ] step through versions, as a page flips
@@ -718,6 +724,8 @@ function useViewerKeys({ leader, model, setV, count, compare, startCompare, endC
   useKeyAction("look.style", () => setStyle((s) => STYLES[(STYLES.findIndex((x) => x.id === s) + 1) % STYLES.length].id), { enabled: model });
   const m = () => leader.current;
   useKeyAction("look.grid", () => m()?.setGrid(!m()!.gridShown), { enabled: model });
+  useKeyAction("look.xray", () => setXray((on) => !on), { enabled: model });
+  useKeyAction("look.background", cycleBackdrop, { enabled: model });
   // held: the rig reads which are down each frame; registering says the viewer takes them
   useKeyAction("camera.move", () => {}, { enabled: model });
   useKeyAction("camera.rise", () => {}, { enabled: model });
