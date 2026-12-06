@@ -555,7 +555,7 @@ CASES = [
     http(
         "file-geumul-dir",
         "GET",
-        "/api/projects/{slug}/files/.geumul/renders/example.iso.png",
+        "/api/projects/{slug}/files/.geumul/renders/robot-arm.iso.png",
         bytes_as="image",
     ),
     http("file-dotdot", "GET", "/api/projects/{slug}/files/models/%2e%2e/%2e%2e/x.glb"),
