@@ -313,13 +313,13 @@ const SPEEDS = [0.25, 0.5, 1, 2];
 const secs = (s: number) => `${s.toFixed(2)} s`;
 
 /** Clip, play/pause, scrub, speed and loop for the model's glTF clips. Space plays and pauses. */
-function ClipBar({ clips, view }: { clips: { name: string; seconds: number }[]; view: () => ModelView | null }) {
+function ClipBar({ clips, view }: { clips: { name: string; duration: number }[]; view: () => ModelView | null }) {
   const [clip, setClip] = useState(clips[0].name);
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState(1);
   const [loop, setLoop] = useState(true);
   const [t, setT] = useState(0);
-  const length = clips.find((c) => c.name === clip)?.seconds ?? 1;
+  const length = clips.find((c) => c.name === clip)?.duration ?? 1;
   const scrubbing = useRef(false);
 
   // one effect per setting: changing the speed mustn't restart the clip
@@ -360,7 +360,7 @@ function ClipBar({ clips, view }: { clips: { name: string; seconds: number }[]; 
     <div className="flex h-11 flex-shrink-0 items-center gap-2 border-t border-border bg-surface px-3" data-clip-bar>
       <select aria-label="Clip" value={clip} onChange={(e) => { setClip(e.target.value); setPlaying(true); }}
         className="h-7 rounded-md border border-border bg-bg px-1.5 text-label">
-        {clips.map((c) => <option key={c.name} value={c.name}>{c.name} · {c.seconds.toFixed(1)} s</option>)}
+        {clips.map((c) => <option key={c.name} value={c.name}>{c.name} · {c.duration.toFixed(1)} s</option>)}
       </select>
       <button type="button" aria-label={playing ? "Pause" : "Play"} onClick={() => setPlaying((p) => !p)}
         className="flex size-7 items-center justify-center rounded-md border border-border bg-bg hover:bg-hairline">
@@ -392,7 +392,7 @@ function ClipBar({ clips, view }: { clips: { name: string; seconds: number }[]; 
 function AnimationSection({ a }: { a: NonNullable<ModelStats["animation"]> }) {
   return (
     <Section title={`Animation · ${a.clips.length} clip${a.clips.length === 1 ? "" : "s"}`}>
-      {a.clips.map((c) => <Row key={c.name} k={c.name}>{secs(c.seconds)}</Row>)}
+      {a.clips.map((c) => <Row key={c.name} k={c.name}>{secs(c.duration)}</Row>)}
       <Row k="Animated nodes">{a.nodes}</Row>
     </Section>
   );

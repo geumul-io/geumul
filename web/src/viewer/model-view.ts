@@ -23,7 +23,7 @@ export interface ModelStats {
   hasUVs: boolean;
   hasNormals: boolean;
   /** Its glTF animations, if it has any. */
-  animation?: { clips: { name: string; seconds: number }[]; nodes: number };
+  animation?: { clips: { name: string; duration: number; channels: number }[]; nodes: number };
 }
 
 export interface Measure {
@@ -349,7 +349,7 @@ export class ModelView {
     });
     const animated = new Set(this.clipList.flatMap((c) => c.tracks.map((tr) => tr.name.split(".")[0])));
     return {
-      animation: this.clipList.length ? { clips: this.clipList.map((c) => ({ name: c.name, seconds: c.duration })), nodes: animated.size } : undefined,
+      animation: this.clipList.length ? { clips: this.clipList.map((c) => ({ name: c.name, duration: c.duration, channels: c.tracks.length })), nodes: animated.size } : undefined,
       bytes, triangles, vertices, meshes, hasUVs, hasNormals, textures: textures.size,
       size: [size.x, size.y, size.z],
       materials: [...mats].map(([name, m]) => ({ name, color: `#${m.color?.getHexString() ?? "888888"}`, metal: m.metalness ?? 0, rough: m.roughness ?? 1 })),

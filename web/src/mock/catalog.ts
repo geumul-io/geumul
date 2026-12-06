@@ -42,9 +42,13 @@ export interface Asset {
   strip?: { src: string; frames: number };
 }
 
+/** As the list API's stats give it: `clips: [{name, duration, channels}]`. */
 export interface Clip {
   name: string;
-  seconds: number;
+  /** Seconds. */
+  duration: number;
+  /** Animated properties (glTF channels). */
+  channels: number;
 }
 
 export const FORMATS = ["glb", "fbx", "obj", "usdz", "stl"] as const;
@@ -115,7 +119,7 @@ const hand = (id: Base, name: string, path: string, project: string, tags: strin
 const ARM: Asset = {
   id: "robot-arm", name: "Robot arm", path: "assets/robot-arm/robot-arm.glb", project: "geumul", format: "glb", tags: ["rig", "mechanical", "hero"],
   thumb: thumb("robot-arm"), threads: 1, to: mockTo("robot-arm"), strip: { src: "/mock/thumbs/robot-arm.strip.png", frames: 24 },
-  clips: [{ name: "Idle", seconds: 4.04 }, { name: "Wave", seconds: 2.04 }, { name: "Pick", seconds: 4.71 }],
+  clips: [{ name: "Idle", duration: 4.04, channels: 18 }, { name: "Wave", duration: 2.04, channels: 18 }, { name: "Pick", duration: 4.71, channels: 18 }],
   versions: [
     { v: 1, hash: "07a3e91fd2b4", by: "design", agent: true, note: "the rig: turret, shoulder, elbow, gripper", at: 75, src: "/mock/models/robot-arm.glb", bytes: 93288, triangles: 900 },
     { v: 2, hash: "b85c2e40a1f7", by: "design", agent: true, note: "clips: Idle, Wave, Pick", at: 6, src: "/mock/models/robot-arm.glb", bytes: 93288, triangles: 900 },
@@ -124,7 +128,7 @@ const ARM: Asset = {
 const BALL: Asset = {
   id: "ball", name: "Bouncing ball", path: "anim/ball.glb", project: "game-props", format: "glb", tags: ["toy", "props"],
   thumb: thumb("ball"), threads: 0, to: mockTo("ball"), strip: { src: "/mock/thumbs/ball.strip.png", frames: 24 },
-  clips: [{ name: "Bounce", seconds: 1.29 }, { name: "Squash", seconds: 1.04 }, { name: "Roll", seconds: 2.04 }],
+  clips: [{ name: "Bounce", duration: 1.29, channels: 2 }, { name: "Squash", duration: 1.04, channels: 1 }, { name: "Roll", duration: 2.04, channels: 2 }],
   versions: [{ v: 1, hash: "4d61b0c39ae2", by: "julia", agent: false, note: "imported", at: 140, src: "/mock/models/ball.glb", bytes: 29448, triangles: 960 }],
 };
 
@@ -197,7 +201,7 @@ function animate(assets: Asset[]): Asset[] {
       path: a.path.replace(/assets\/\w+\/[^.]+/, `anim/${kind}/${a.id}`),
       thumb: a.thumb && thumb(kind === "arm" ? "robot-arm" : "ball"),
       strip: { src: `/mock/thumbs/${kind === "arm" ? "robot-arm" : "ball"}.strip.png`, frames: 24 },
-      clips: pool.map((name) => ({ name, seconds: Math.round((0.8 + r() * 5) * 100) / 100 })),
+      clips: pool.map((name) => ({ name, duration: Math.round((0.8 + r() * 5) * 100) / 100, channels: kind === "arm" ? 18 : 1 + Math.floor(r() * 3) })),
       versions: a.versions.map((v) => ({ ...v, src: model(kind === "arm" ? "robot-arm" as Base : "ball" as Base), bytes: Math.round(k.bytes * scale), triangles: Math.round(k.triangles * scale) })),
     };
   });
