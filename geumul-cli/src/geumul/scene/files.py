@@ -248,7 +248,7 @@ def _write_locked(
     changes = diff_scenes(read_scene(before).raw, after.raw)
 
     warnings: list[str] = []
-    if who == "agent":
+    if who == "agent" or who.startswith("agent:"):
         log = read_log(root, ref)
         now_ms = now.timestamp() * 1000
         for c in changes:

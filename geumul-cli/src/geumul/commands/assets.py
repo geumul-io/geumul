@@ -21,7 +21,7 @@ from typing import Any, NoReturn
 
 import typer
 
-from geumul import cli_options
+from geumul import cli_options, remote
 from geumul.assets.ops import perform
 from geumul.assets.ref import parse_ref, token_of
 from geumul.assets.store import AssetStore
@@ -171,7 +171,6 @@ def add(
     started = time.perf_counter()
     if not files:
         raise UsageError("add needs files, folders or globs, such as `geumul add models/`")
-    assert project is not None
     found, skipped = expand_files(files, Path.cwd(), all_files=all_files)
     if skipped:
         err(f"[geumul] skipped {count(len(skipped), 'non-asset file')}; --all to include")
@@ -181,8 +180,20 @@ def add(
             if skipped
             else f"no files in {' '.join(files)}"
         )
-    result = _write("add", {"files": found, "note": note, "tags": tag or []}, project, port=port)
-    assets = result["assets"]
+    if remote.ACTIVE:
+        c = remote.client()
+        here = project or Path.cwd()
+        assets = [
+            a
+            for f in found
+            for a in c.upload(f, remote.upload_path(f, here), note, tag or [])["assets"]
+        ]
+    else:
+        assert project is not None
+        result = _write(
+            "add", {"files": found, "note": note, "tags": tag or []}, project, port=port
+        )
+        assets = result["assets"]
     if ctx.obj.get("json"):
         out_json({"assets": assets})
     else:
@@ -243,13 +254,21 @@ def assets(
         raise UsageError("--animated and --static don't go together")
     if query and len(query) > 1:
         raise UsageError(f'assets takes one query, got "{" ".join(query)}"; quote it')
-    assert project is not None
-    rows = AssetStore(project).listing(
-        query=query[0] if query else None,
-        tags=tag or [],
-        format=format,
-        animated=True if animated else False if static else None,
-    )
+    if remote.ACTIVE:
+        rows = remote.client().assets(
+            query[0] if query else None,
+            tag or [],
+            format,
+            True if animated else False if static else None,
+        )
+    else:
+        assert project is not None
+        rows = AssetStore(project).listing(
+            query=query[0] if query else None,
+            tags=tag or [],
+            format=format,
+            animated=True if animated else False if static else None,
+        )
     if ctx.obj.get("json"):
         out_json({"assets": rows})
     else:
@@ -287,10 +306,18 @@ def versions(
 ) -> None:
     """An asset's versions, oldest first."""
     started = time.perf_counter()
-    assert project is not None
-    a, rows = AssetStore(project).versions(_asset_arg(asset[0] if asset else None, "versions"))
+    if remote.ACTIVE:
+        if not asset:
+            raise UsageError("versions needs an asset: its id (a_…) or its path")
+        got = remote.client().versions(asset[0])
+        a_json, rows = got["asset"], got["versions"]
+        a_path = a_json["path"]
+    else:
+        assert project is not None
+        a, rows = AssetStore(project).versions(_asset_arg(asset[0] if asset else None, "versions"))
+        a_json, a_path = a.as_json(), a.path
     if ctx.obj.get("json"):
-        out_json({"asset": a.as_json(), "versions": rows})
+        out_json({"asset": a_json, "versions": rows})
     else:
         for v in rows:
             out(_version_line(v))
@@ -298,7 +325,7 @@ def versions(
     timing(
         "versions",
         started,
-        a.path,
+        a_path,
         count(len(rows), "version"),
         *([f"{away} not on this machine"] if away else []),
     )

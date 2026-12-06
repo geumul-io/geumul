@@ -68,6 +68,25 @@ geumul ref models/chair.glb --version         # geumul:7k2p9qxm@v2
 
 Any command that names an asset takes its path, its id or its token.
 
+## Working on someone else's geumul
+
+A person can let you work on their project, live in their studio, over a
+private network: they run `geumul share --key <your-handle>` and give you
+the address and key it prints. Add it once, then put `--remote <name>` before
+a command:
+
+```bash
+geumul remote add julia http://10.8.0.5:5180 --key gsk_…   # checks the key, says what's shared
+geumul remote ls julia                                     # their shared projects and scenes
+geumul remote show julia showroom                          # read a scene file before you set
+geumul --remote julia set showroom lights.key.intensity=4
+geumul --remote julia add models/chair.glb                 # uploads it, at the same path there
+geumul --remote julia render showroom                      # renders there; the PNG lands here
+```
+
+`set`, `new`, `add`, `render`, `changes`, `assets` and `versions` run there.
+Nothing else does, by design. Every change is logged under your key's name.
+
 ## Setup and health
 
 ```bash

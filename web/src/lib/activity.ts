@@ -10,6 +10,7 @@
 // useActivity reads them, for one project or for all of them.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { Who } from "@/scene/changes.ts";
 
 export type AssetOp = "add" | "version" | "tag" | "untag" | "rename" | "move" | "remove";
 
@@ -146,7 +147,7 @@ export type ApiEvent =
       tag?: string;
       thumb: string | null;
     }
-  | { kind: "scene"; scene: string; file: string; at: string; who: "agent" | "julia"; path: string; from: unknown; to: unknown };
+  | { kind: "scene"; scene: string; file: string; at: string; who: Who; path: string; from: unknown; to: unknown };
 
 export interface ActivityPageBody {
   events: ApiEvent[];
@@ -157,7 +158,7 @@ export interface ActivityPageBody {
 /** An event from the server, as the feed takes it. */
 export function fromApi(e: ApiEvent, project: string): ActivityEvent {
   const at = Date.parse(e.at);
-  if (e.kind === "scene") return { kind: "scene", project, scene: e.scene, at, by: e.who, agent: e.who === "agent", path: e.path, from: e.from, to: e.to };
+  if (e.kind === "scene") return { kind: "scene", project, scene: e.scene, at, by: e.who.startsWith("agent:") ? e.who.slice(6) : e.who, agent: e.who !== "julia", path: e.path, from: e.from, to: e.to };
   const agent = e.by.startsWith("agent:");
   return {
     kind: "asset",

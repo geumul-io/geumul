@@ -20,9 +20,20 @@ import typer
 from typer._click import exceptions as click_exc
 
 from geumul import __version__
-from geumul.commands import assets, config, doctor, inspect, install, render, scenes, serve, update
+from geumul.commands import (
+    assets,
+    config,
+    doctor,
+    inspect,
+    install,
+    render,
+    scenes,
+    serve,
+    share,
+    update,
+)
 from geumul.error_handler import exit_code, format_error
-from geumul.exceptions import GeumulError
+from geumul.exceptions import GeumulError, UsageError
 from geumul.output import err
 
 #: The top of `geumul --help`. Coding agents often start a new tool by reading
@@ -72,11 +83,30 @@ def main(
     ),
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Say more when something fails."),
     json_output: bool = typer.Option(False, "--json", help="Print one JSON object."),
+    remote_name: str | None = typer.Option(
+        None,
+        "--remote",
+        help="Run the command on a shared geumul (`geumul remote ls`); GEUMUL_REMOTE too.",
+    ),
 ) -> None:
+    from geumul import remote
+
     ctx.ensure_object(dict)
     ctx.obj["verbose"] = verbose
     ctx.obj["json"] = json_output
-    if ctx.invoked_subcommand and ctx.invoked_subcommand != "help":
+    remote.ACTIVE = (
+        remote.choose(remote_name)
+        if ctx.invoked_subcommand not in (None, "remote", "share")
+        else None
+    )
+    if remote.ACTIVE and ctx.invoked_subcommand not in remote.REMOTE_COMMANDS:
+        raise UsageError(
+            f"`geumul {ctx.invoked_subcommand}` doesn't run on a remote; "
+            f"these do: {', '.join(remote.REMOTE_COMMANDS)}"
+        )
+    if remote_name and ctx.invoked_subcommand in ("remote", "share"):
+        raise UsageError(f"`geumul {ctx.invoked_subcommand}` doesn't run on a remote")
+    if ctx.invoked_subcommand and ctx.invoked_subcommand != "help" and not remote.ACTIVE:
         _register_here()
 
 
@@ -104,6 +134,8 @@ app.command(name="app")(serve.app)
 app.command(name="render")(render.render)
 for _name in ("new", "set", "changes"):
     app.command(name=_name)(getattr(scenes, _name))
+app.command(name="share")(share.share)
+app.add_typer(share.app, name="remote")
 
 
 def run(argv: list[str] | None = None) -> int:
