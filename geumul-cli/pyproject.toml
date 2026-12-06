@@ -28,6 +28,7 @@ dependencies = [
     "pydantic>=2.14.4",
     # Drives the headless Chromium that renders (and that doctor checks starts).
     "playwright>=1.65.3,<1.66",
+    "aiohttp>=3.13",
 ]
 
 [dependency-groups]

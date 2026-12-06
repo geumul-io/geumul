@@ -65,8 +65,6 @@ SOURCES = (
 #: entry left is a finding: nothing answers those commands any more.
 TS_CLI = "src/cli/main.ts"
 NOT_PORTED: dict[str, str] = {
-    "app": "phase 3 (the server)",
-    "server": "phase 3 (the server)",
     "render": "phase 3 (render)",
 }
 
