@@ -4,7 +4,7 @@ import reactHooks from "eslint-plugin-react-hooks";
 import globals from "globals";
 
 export default tseslint.config(
-  { ignores: ["dist/", "node_modules/", "spikes/", ".shotkit/", "coverage/", "geumul-cli/"] },
+  { ignores: ["dist/", "node_modules/", "spikes/", ".shotkit/", "coverage/", "geumul-cli/", "geumul-desktop/"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
