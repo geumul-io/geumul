@@ -22,6 +22,8 @@ export interface SceneObject {
   scale: Vec3;
   material?: string;
   visible: boolean;
+  /** Where it sits in the outliner: "Floor 2/Kitchen". Organisation only. Read it with groupPath. */
+  group?: string;
 }
 
 export interface Material {
@@ -81,4 +83,9 @@ export interface Problem {
   path: string;
   message: string;
   level: "error" | "warn";
+}
+
+/** An object's group as its parts, spaces round each trimmed: "Floor 2 / Kitchen" → ["Floor 2", "Kitchen"]. */
+export function groupPath(group: string | undefined): string[] {
+  return group ? group.split("/").map((p) => p.trim()) : [];
 }
