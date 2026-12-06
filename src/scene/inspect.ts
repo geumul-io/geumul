@@ -6,7 +6,7 @@
 import path from "node:path";
 import { eulerXYZ, compose, emptyBox, expandByBox, expandByCorners, readGltf, type Box, type GltfInfo, type GltfMesh } from "./gltf.ts";
 import { loadScene, problemLine, type SceneRef } from "./files.ts";
-import type { Primitive, Scene } from "./types.ts";
+import { groupPath, type Primitive, type Scene } from "./types.ts";
 import { LENGTH_UNITS, isLengthUnit } from "./units.ts";
 
 export interface InspectReport {
@@ -47,6 +47,54 @@ function origin(b: Box, unit: string): string {
   const cz = (b.min[2] + b.max[2]) / 2;
   const centred = Math.abs(cx) <= tol && Math.abs(cz) <= tol;
   return `${y}, ${centred ? "centred" : `off centre by ${len(cx, unit)}, ${len(cz, unit)} ${unit} (x, z)`}`;
+}
+
+interface GroupNode {
+  name: string;
+  /** In file order: an object's row, or a group under this one. */
+  items: ({ row: number } | { group: GroupNode })[];
+  groups: Map<string, GroupNode>;
+  objects: number;
+  tris: number;
+}
+
+/**
+ * The objects' rows as a tree of their groups ("Floor 2/Kitchen"): a group's row says how many objects it holds
+ * and their triangles (the visible ones'), and what's in it is indented under it, in file order.
+ */
+function groupRows(rows: string[][], counted: { group?: string; tris: number; visible: boolean }[]): string[][] {
+  const root: GroupNode = { name: "", items: [], groups: new Map(), objects: 0, tris: 0 };
+  counted.forEach((c, row) => {
+    let node = root;
+    for (const part of groupPath(c.group)) {
+      let next = node.groups.get(part);
+      if (!next) {
+        next = { name: part, items: [], groups: new Map(), objects: 0, tris: 0 };
+        node.groups.set(part, next);
+        node.items.push({ group: next });
+      }
+      next.objects++;
+      if (c.visible) next.tris += c.tris;
+      node = next;
+    }
+    node.items.push({ row });
+  });
+  const out: string[][] = [];
+  const walk = (node: GroupNode, depth: number) => {
+    const pad = "  ".repeat(depth);
+    for (const item of node.items) {
+      if ("row" in item) {
+        const r = rows[item.row];
+        out.push([pad + r[0], ...r.slice(1)]);
+      } else {
+        const g = item.group;
+        out.push([`${pad}${g.name}/`, `${num(g.objects)} ${g.objects === 1 ? "object" : "objects"}`, `${num(g.tris)} tris`, "", "", "", ""]);
+        walk(g, depth + 1);
+      }
+    }
+  };
+  walk(root, 0);
+  return out;
 }
 
 /** Lines in aligned columns. */
@@ -189,6 +237,7 @@ export function inspectScene(root: string, ref: SceneRef): InspectReport {
   const total = emptyBox();
   let triangles = 0;
   const rows: string[][] = [];
+  const counted: { group?: string; tris: number; visible: boolean }[] = [];
   const models: { name: string; info: GltfInfo }[] = [];
   const objectData: Record<string, unknown>[] = [];
 
@@ -226,7 +275,8 @@ export function inspectScene(root: string, ref: SceneRef): InspectReport {
       triangles += tris;
     }
     rows.push([name, what, `${num(tris)} tris`, Number.isFinite(box.min[0]) ? dims(box, unit) : "", `at ${point(o.at, unit)}`, mat ? `mat: ${mat}` : "", o.visible ? "" : "hidden"]);
-    objectData.push({ name, source: o.source, build: o.build, triangles: tris, size: sizeOf(box), at: o.at, rotate: o.rotate, scale: o.scale, material: o.material, visible: o.visible });
+    counted.push({ group: o.group, tris, visible: o.visible });
+    objectData.push({ name, source: o.source, build: o.build, triangles: tris, size: sizeOf(box), at: o.at, rotate: o.rotate, scale: o.scale, material: o.material, visible: o.visible, group: o.group });
   }
 
   // Scene materials that replace a GLB's by name.
@@ -257,7 +307,7 @@ export function inspectScene(root: string, ref: SceneRef): InspectReport {
     `triangles  ${num(triangles)}`,
   ];
   if (warns.length) lines.push("", ...warns.map((w) => `warn  ${w}`));
-  lines.push("", "objects", ...table(rows));
+  lines.push("", "objects", ...table(counted.some((c) => c.group) ? groupRows(rows, counted) : rows));
   for (const m of models) {
     if (m.info.nodes.length > 1) lines.push(`  ${m.name} holds`, ...modelTree(m.info, unit, "    "));
   }

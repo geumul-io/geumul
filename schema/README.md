@@ -14,7 +14,7 @@
 `parity/run.py --only schema` checks it in two ways:
 
 - Every fixture scene validates.
-- For each of the 81 scenes in `parity/schema-cases/`, the schema agrees with `geumul inspect`. `valid-*` must pass both, and `invalid-*` must fail both. `beyond-*` must pass the schema and fail geumul: they are the cases below.
+- For each of the 88 scenes in `parity/schema-cases/`, the schema agrees with `geumul inspect`. `valid-*` must pass both, and `invalid-*` must fail both. `beyond-*` must pass the schema and fail geumul: they are the cases below.
 
 ## What a schema can't say
 
