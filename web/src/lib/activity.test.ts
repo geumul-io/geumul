@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+import { fromApi, groupActivity, type ActivityEvent } from "@/lib/activity";
+
+const T = new Date(2026, 11, 6, 10, 0).getTime();
+const min = 60_000;
+const v = (id: string, n: number, at: number, by = "coder", extra: Partial<ActivityEvent> = {}): ActivityEvent =>
+  ({ kind: "asset", op: n === 1 ? "add" : "version", project: "p", id, path: `models/${id}.glb`, v: n, at, by, agent: true, ...extra }) as ActivityEvent;
+
+describe("groupActivity", () => {
+  it("merges one person's versions of one asset into one card, newest first, even with other changes between", () => {
+    const cards = groupActivity([v("chair", 2, T), v("lamp", 2, T + 5 * min, "design"), v("chair", 3, T + 10 * min), v("chair", 4, T + 40 * min)]);
+    expect(cards.map((c) => [c.kind, c.by, c.events.length])).toEqual([
+      ["versions", "coder", 3],
+      ["versions", "design", 1],
+    ]);
+    expect(cards[0].events.map((e) => (e as { v: number }).v)).toEqual([4, 3, 2]);
+  });
+
+  it("starts a new card after a gap, and on another day", () => {
+    expect(groupActivity([v("chair", 2, T), v("chair", 3, T + 3 * 60 * min)])).toHaveLength(2);
+    const late = new Date(2026, 11, 6, 23, 50).getTime();
+    expect(groupActivity([v("chair", 2, late), v("chair", 3, late + 20 * min)])).toHaveLength(2);
+  });
+
+  it("keeps people, and projects, apart", () => {
+    expect(groupActivity([v("chair", 2, T), v("chair", 3, T + min, "julia")])).toHaveLength(2);
+    expect(groupActivity([v("chair", 2, T), v("chair", 3, T + min, "coder", { project: "q" })])).toHaveLength(2);
+  });
+
+  it("gathers new assets by folder, and makes a restore, rename or removal its own line", () => {
+    const cards = groupActivity([
+      v("a", 1, T),
+      v("b", 1, T + min),
+      v("c", 1, T + 2 * min, "coder", { path: "props/c.glb" }),
+      v("a", 3, T + 3 * min, "coder", { from: "v1" }),
+      { kind: "asset", op: "rename", project: "p", id: "b", path: "models/bee.glb", was: "models/b.glb", at: T + 4 * min, by: "julia", agent: false },
+      { kind: "asset", op: "remove", project: "p", id: "c", path: "props/c.glb", at: T + 5 * min, by: "julia", agent: false },
+    ]);
+    expect(cards.map((c) => [c.kind, c.events.length])).toEqual([
+      ["line", 1],
+      ["line", 1],
+      ["line", 1],
+      ["added", 1],
+      ["added", 2],
+    ]);
+  });
+
+  it("merges one person's edits to one scene", () => {
+    const edit = (at: number, path: string): ActivityEvent => ({ kind: "scene", project: "p", scene: "kitchen", at, by: "coder", agent: true, path, from: 1, to: 2 });
+    const cards = groupActivity([edit(T, "lights.key.intensity"), edit(T + min, "objects.net.at")]);
+    expect(cards).toHaveLength(1);
+    expect(cards[0].kind).toBe("scene");
+  });
+});
+
+describe("fromApi", () => {
+  it("splits an agent's handle out of `by`, and takes a scene's who as its author", () => {
+    const v = fromApi(
+      { kind: "asset", id: "a_7k2p9qxm", op: "version", at: "2026-12-06T10:00:00Z", by: "agent:design", path: "models/chair.glb", v: 3, size: 1200, note: "", thumb: null },
+      "studio",
+    );
+    expect(v).toMatchObject({ kind: "asset", project: "studio", by: "design", agent: true, at: Date.parse("2026-12-06T10:00:00Z"), bytes: 1200, note: undefined });
+    expect(fromApi({ kind: "asset", id: "a_7k2p9qxm", op: "tag", at: "2026-12-06T10:00:00Z", by: "Julia", path: "x.glb", tag: "hero", thumb: null }, "studio")).toMatchObject({ by: "Julia", agent: false });
+    const s = fromApi({ kind: "scene", scene: "showroom", file: "scenes/showroom.scene.json", at: "2026-12-06T10:00:00Z", who: "julia", path: "objects.chair.rotate", from: [0, 0, 0], to: [0, 20, 0] }, "studio");
+    expect(s).toMatchObject({ kind: "scene", scene: "showroom", by: "julia", agent: false, path: "objects.chair.rotate" });
+  });
+});

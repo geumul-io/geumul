@@ -14,10 +14,13 @@
   },
   "scripts": {
     "dev": "vite --config web/vite.config.ts",
+    "dev:mock": "GEUMUL_UI_MOCK=1 vite --config web/vite.config.ts",
     "build": "vite build --config web/vite.config.ts",
     "app": "node bin/geumul.mjs app",
     "lint": "tsc -p tsconfig.json && tsc -p web/tsconfig.json && eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "screenshots": "node web/screenshots/capture.ts",
+    "optimize-png": "node web/screenshots/optimize.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -42,6 +45,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@jsquash/oxipng": "^2.3.0",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
@@ -56,6 +60,8 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.15.0",
     "jsdom": "^31.0.1",
+    "sharp": "^0.35.6",
+    "shotkit": "github:juliarvalenti/shotkit#81e13cbd144391e799874a56a9d59ce9f3936a57",
     "tailwindcss": "^4.3.5",
     "tw-animate-css": "^1.4.0",
     "typescript": "~6.0.3",

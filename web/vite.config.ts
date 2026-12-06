@@ -3,6 +3,8 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { geumulMock } from "./src/mocks/vite-plugin.ts";
+import { isMockMode } from "./src/mocks/index.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -11,7 +13,9 @@ const GEUMUL = "http://127.0.0.1:5180";
 
 export default defineConfig({
   root: here,
-  plugins: [react(), tailwindcss()],
+  // `npm run dev:mock` (GEUMUL_UI_MOCK=1): the API comes from src/mocks, and
+  // what it doesn't know still goes to the proxy below.
+  plugins: [react(), tailwindcss(), ...(isMockMode() ? [geumulMock()] : [])],
   resolve: { alias: { "@": path.join(here, "src"), "@scene": path.join(here, "..", "src", "scene") } },
   build: {
     outDir: path.join(here, "..", "dist", "web"),

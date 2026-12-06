@@ -26,6 +26,29 @@ jobs:
       # The install story: the bin package.json names, on PATH.
       - run: npm link && geumul --version
 
+  # The screenshots' dry run (web/screenshots): every shot in the manifest is
+  # taken on dev:mock, in light and dark, into a temp folder; it fails on a
+  # shot that can't be taken, one that isn't committed in docs/screenshots/,
+  # or a committed PNG oxipng would still shrink by more than 10%. Offline:
+  # the check is that a shot can be taken, not what fonts it has.
+  screenshots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright-core install --with-deps chromium-headless-shell
+      - run: npm run screenshots -- --check --offline
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: screenshots-check
+          path: /tmp/geumul-screenshots-*
+          retention-days: 7
+
   # geumul-cli, the Python CLI (phase 1 of the port): its tests, the flag
   # audit and the prose check (python -m geumul.cli_audit / cli_prose), lint
   # and types. The prose check reads the README and skill.
