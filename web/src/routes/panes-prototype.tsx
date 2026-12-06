@@ -246,8 +246,8 @@ function Sidebar({ on }: { on: "channel" | "models" | "chair" | "settings" }) {
         <SideItem icon={MessageSquare} label="Channel" on={on === "channel"} />
         <SideItem icon={SquareKanban} label="Board" />
         <div className="mt-1 ml-3 flex h-6 items-center gap-1.5 px-2 text-micro text-faint"><Box className="size-3" />furniture-studio</div>
-        <SideItem icon={Box} label="Models" n={5} indent on={on === "models"} />
-        {on === "chair" && <SideItem icon={Box} label="chair" indent on />}
+        {/* Places only: an open model is said by the title bar and the pane's tab, and lights up the place it's in */}
+        <SideItem icon={Box} label="Models" n={5} indent on={on === "models" || on === "chair"} />
         <SideItem icon={Clapperboard} label="Scenes" n={2} indent />
         <SideItem icon={Settings} label="Settings" indent on={on === "settings"} />
         {["geumul", "factory-sim", "showroom-web"].map((r, i) => (
