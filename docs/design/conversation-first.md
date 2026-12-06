@@ -1,0 +1,120 @@
+# geumul, conversation first: the whole app
+
+A design proposal (draft, for discussion). The screens are at
+`/prototype/panes` (web/src/routes/panes-prototype.tsx). Nothing here is
+built.
+
+## The shape
+
+geumul is a viewer, a CLI and a memory: versions, change history, renders.
+The making happens in Blender and three.js, driven by agents. So the main
+thing a person *does* in the app is talk to agents, and the main thing they
+*look at* is the model. Every screen puts the two side by side:
+
+- **left edge:** Mycelium's rooms, plus one tile for projects that aren't in
+  a room ("This Mac");
+- **the pane:** the conversation, a full Mycelium stream with the same
+  messages, composer and people;
+- **the rest:** what you're looking at: a project's models, a model, a scene.
+
+geumul draws Mycelium; it doesn't copy it. There is no second chat system,
+no inbox, no asking-and-waiting inside geumul. What geumul adds is the one
+thing Mycelium can't do: tie the talk to a model.
+
+## What we can show, and where it comes from
+
+| Shown | Comes from |
+| --- | --- |
+| messages, threads, tasks, the board, who's in a room | Mycelium |
+| an agent is working, and for how long | Mycelium (nothing finer: no steps, no plans) |
+| which messages are about a model | Mycelium's search for `geumul:<project>/<id>` references |
+| what an agent changed, when, undo | geumul's change log, signed with the agent's name |
+| a new version, and what it replaced | geumul's versions |
+| what someone was looking at | the line geumul adds under a message (#87) |
+
+If a screen needs something not in this table, it's an ask of Mycelium or of
+the agents, not something to draw.
+
+## How things are tied together
+
+- **A project lives in one room.** A room can hold several projects (this
+  room has geumul's logo and the example). A project with no room is just
+  yours: the "This Mac" tile.
+- **A thread is about a model when its messages reference the model.** No new
+  link to store: a task made from geumul starts with the model's reference,
+  and the search finds it. Talk in *other* rooms still shows up under the
+  model; only new messages default to the project's room.
+- **A version knows the change that made it,** and the change knows who made
+  it. When the agent's message announcing it references it, the version card
+  links back to the message.
+
+## Every page, before and after
+
+| Today | Conversation first |
+| --- | --- |
+| Rail: projects, then Library | Rooms down the left edge, "This Mac" last. A room's projects open from its pane header |
+| Home: recent models, changes, projects | Gone as a page. Opening the app lands where you left off: a room, or a model |
+| Project Home: the change feed | The room's stream, with geumul's changes woven in as quiet lines. Beside it: the ask box ("What should we make?"), the models and the scenes |
+| Project Library / Scenes / Shots | Still there, as views of the main area. Each card shows who's working on it, and how many messages are about it |
+| Viewer (one model) | The pane shows "About this model", and the model fills the rest. Versions sit in a strip under it, each linked to the message that announced it |
+| Studio (a scene) | Same as the viewer. The outliner and properties fold to the right edge: you still edit by hand, it's just not the main thing |
+| Activity (all changes) | Folded into each room's stream. A plain change log stays under ⌘K, for digging |
+| Rooms window (⌘/) | Retired. ⌘/ puts the cursor in the pane's composer |
+| Share marker | Gone with sharing. Agents reach your geumul through your link, the way they reach Mycelium |
+| Command palette | Also finds rooms, tasks and people, and "Ask @design…" |
+
+## What appears when
+
+1. **First launch, no Mycelium.** Today's app: a viewer and a CLI for one
+   agent in your terminal. No pane, and no fake chat. One line at the foot of
+   the rail: "Talk to agents here: connect Mycelium".
+2. **First launch, Mycelium found.** A setup screen: who you are in Mycelium,
+   and each of your projects with a room suggested for it (same name, or the
+   room whose messages already reference it). Pick, make a new room, or leave
+   it to "This Mac". "Not now" keeps the app as in 1.
+3. **Opening a project in a room.** The room's stream on the left, the
+   project on the right. The composer says "To: #room".
+4. **Opening a model.** The pane narrows to "About this model": every message
+   that references it, from the room's chat and from each task about it, in
+   one stream. A task folds in as a card. The composer picks where a message
+   goes: a reply to its thread; else the one open task about this model; else
+   the room's chat. The "To:" line always says which.
+5. **An agent is working on it.** Mycelium says the agent is working; the
+   pane shows "@design is working · 3 min", and the model's card shows the
+   same dot. Nothing more until a change lands.
+6. **A change lands.** It appears in the stream as a quiet line ("@design
+   moved the chair 4 cm back · Undo") and in the viewport, live. If you follow
+   the agent, the camera goes to it.
+7. **A new version lands.** Same, plus a version card. The model doesn't swap
+   under you: the card offers "Use v4 here".
+8. **You're looking at something else.** Nothing pops up. The room's tile
+   shows the working dot; the stream is there when you open it. Mycelium's own
+   app already notifies you of mentions, so geumul doesn't.
+9. **Mycelium goes away** (hub down, link down). The pane says so in one line
+   and keeps what it has, read-only. Everything geumul-side keeps working.
+
+## How it's configured
+
+Three places, each with one owner:
+
+- **This machine** (`~/.geumul/config.toml`, `[mycelium]`): on or off. The hub
+  and your handle are read from Mycelium's own config, never copied.
+- **The project** (`.geumul/project.toml`, `room = "furniture-kit"`): its
+  room. It travels with the project, so an agent working in the folder knows
+  the room too. Set from the setup screen, the project's settings, or
+  `geumul room furniture-kit`.
+- **Your view** (the app's own storage): pane width, filters, following.
+
+There is nothing to configure about *who* can reach your geumul. It listens
+only on your machine; whoever you've linked (the SSH line next to
+Mycelium's) can reach it. The project's settings show who has changed things,
+from the change log, so you can see it.
+
+## Open questions
+
+1. Does a project live in exactly one room? (The proposal says yes, with talk
+   from other rooms still shown under its models.)
+2. "This Mac" projects: should they offer an agent in your terminal (today's
+   CLI flow), or nothing until they join a room?
+3. Is Project Home's "Library / Scenes / Shots" still worth three views, or
+   one models-and-scenes view beside the stream?

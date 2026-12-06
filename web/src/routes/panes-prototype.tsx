@@ -19,7 +19,7 @@
 import type { ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import {
-  ArrowLeft, AtSign, MessageSquare, Box, Camera, Check, ChevronDown, Circle, Crosshair, Eye, Hash, ListTodo, Paperclip, Plus, Send, Sparkles, SquareKanban, Wrench,
+  ArrowLeft, AtSign, Laptop, MessageSquare, Settings,  Box, Camera, Check, ChevronDown, Circle, Crosshair, Eye, Hash, ListTodo, Paperclip, Plus, Send, Sparkles, SquareKanban, Wrench,
 } from "lucide-react";
 import { Wordmark } from "@/components/brand";
 import { WorkingDot } from "@/components/composer-hints";
@@ -29,10 +29,12 @@ import { cn } from "@/lib/utils";
 
 const SHOT = "/mock/prototype-studio.jpg";
 const SCREENS = [
-  { id: "model", label: "1 · The talk about this model" },
-  { id: "where", label: "2 · Where a message goes" },
-  { id: "follow", label: "3 · Following an agent" },
-  { id: "new", label: "4 · New model = ask" },
+  { id: "setup", label: "1 · First launch" },
+  { id: "new", label: "2 · A project" },
+  { id: "model", label: "3 · A model" },
+  { id: "where", label: "4 · Where it goes" },
+  { id: "follow", label: "5 · Following" },
+  { id: "settings", label: "6 · Settings" },
 ] as const;
 type Screen = (typeof SCREENS)[number]["id"];
 
@@ -133,10 +135,10 @@ function ViewCard() {
 // ── the frame: title bar, rooms rail, the pane, the model, status bar ─────────
 
 const ROOMS = [
-  { room: "furniture-kit", unread: 0, working: true },
-  { room: "geumul", unread: 3, working: true },
-  { room: "factory-sim", unread: 0, working: false },
-  { room: "showroom-web", unread: 0, working: false },
+  { room: "furniture-kit", working: true },
+  { room: "geumul", working: true },
+  { room: "factory-sim", working: false },
+  { room: "showroom-web", working: false },
 ];
 
 function Frame({ crumb, pane, children }: { crumb: ReactNode; pane: ReactNode; children: ReactNode }) {
@@ -153,11 +155,12 @@ function Frame({ crumb, pane, children }: { crumb: ReactNode; pane: ReactNode; c
           {ROOMS.map((r, i) => (
             <span key={r.room} className={cn("relative grid size-9 place-items-center rounded-lg", i === 0 && "bg-hairline ring-1 ring-border2")}>
               <RoomAvatar name={r.room} className="size-7 rounded-md text-[10px]" />
-              {r.unread > 0 && <span className="absolute -top-0.5 -right-0.5 grid size-4 place-items-center rounded-full bg-accent text-[9px] font-semibold text-bg">{r.unread}</span>}
-              {!r.unread && r.working && <span className="absolute right-0.5 bottom-0.5 size-2 rounded-full bg-yellow ring-2 ring-surface" />}
+              {r.working && <span className="absolute right-0.5 bottom-0.5 size-2 rounded-full bg-yellow ring-2 ring-surface" />}
             </span>
           ))}
-          <span className="mt-1 grid size-9 place-items-center rounded-lg text-muted-foreground"><Plus className="size-4" /></span>
+          <span className="my-1 h-px w-7 bg-border" />
+          <span title="This Mac: projects in no room" className="grid size-9 place-items-center rounded-lg text-muted-foreground"><Laptop className="size-4" /></span>
+          <span className="grid size-9 place-items-center rounded-lg text-muted-foreground"><Plus className="size-4" /></span>
         </nav>
         <aside className="flex w-[430px] flex-none flex-col border-r border-border bg-bg">{pane}</aside>
         {children}
@@ -449,13 +452,15 @@ const MODELS = [
 function NewScreen() {
   return (
     <Frame
-      crumb={<span className="font-medium">furniture-kit</span>}
+      crumb={<><span className="text-muted-foreground">furniture-kit</span><span className="text-faint">›</span><span className="font-medium">furniture-studio</span><ChevronDown className="size-3 text-faint" /></>}
       pane={
         <>
           <PaneHead scope="room" />
           <ol className="flex min-h-0 flex-1 flex-col justify-end gap-3.5 overflow-hidden px-3 py-3">
             <Msg who="lead" agent when="6:50 PM">Once the chair&apos;s in, I&apos;ll render the showroom&apos;s hero shot.</Msg>
+            <Change who="design" when="6:52 PM">added chair v4</Change>
             <Msg who="coder" agent when="6:58 PM" where={<Where task>Lamp shade casts no shadow</Where>}>Fixed in lamp v2: the shade casts its shadow now.</Msg>
+            <Change who="coder" when="6:58 PM">added desk lamp v2</Change>
             <li className="flex items-center gap-2 rounded-lg border border-accent/40 bg-accent-soft px-2.5 py-2 text-micro">
               <ListTodo className="size-3.5 text-accent" />
               <span className="min-w-0 flex-1 text-text">
@@ -473,7 +478,13 @@ function NewScreen() {
     >
       <div className="min-w-0 flex-1 overflow-hidden bg-bg px-10 py-8">
         <div className="mx-auto max-w-[760px]">
-          <div className="mb-1 text-[17px] font-medium">What should we make?</div>
+          <div className="mb-6 flex items-center gap-2 text-micro text-muted-foreground">
+            <span className="text-[17px] font-medium text-text">furniture-studio</span>
+            <span className="flex items-center gap-1 rounded-md border border-border px-1.5 py-0.5"><Hash className="size-3" />furniture-kit</span>
+            <span>a folder on this Mac · ~/Documents/furniture-studio</span>
+            <span className="ml-auto flex items-center gap-1"><Settings className="size-3.5" />Settings</span>
+          </div>
+          <div className="mb-1 text-[15px] font-medium">What should we make?</div>
           <p className="mb-3 text-label text-muted-foreground">Ask an agent. It gets a task in furniture-kit, and the model shows up here as it takes shape.</p>
           <div className="rounded-xl border border-accent/60 bg-surface shadow-lg">
             <div className="px-4 pt-3 pb-2 text-body">
@@ -494,7 +505,7 @@ function NewScreen() {
 
           <div className="mt-8 mb-2 flex items-baseline gap-2 text-label">
             <span className="font-medium">Models</span>
-            <span className="text-micro text-faint">furniture-kit · 5</span>
+            <span className="text-micro text-faint">furniture-studio · 5</span>
           </div>
           <div className="grid grid-cols-5 gap-3">
             <div className="flex flex-col overflow-hidden rounded-xl border border-dashed border-accent/60 bg-accent-soft/40">
@@ -525,15 +536,137 @@ function NewScreen() {
   );
 }
 
+/** Mycelium found at first launch: a room for each project, or none. */
+function SetupScreen() {
+  const rows = [
+    { name: "furniture-studio", thumb: "/mock/thumbs/chair.png", room: "furniture-kit", why: "its models are talked about there" },
+    { name: "geumul-logo", thumb: "/mock/thumbs/geumul-logo.png", room: "geumul", why: "same name" },
+    { name: "3d-playground", thumb: "/mock/thumbs/robot-arm.png", room: "New room “3d-playground”", why: "no room talks about it yet", fresh: true },
+    { name: "scratch", thumb: "/mock/thumbs/rock.png", room: "No room: just this Mac", why: "", none: true },
+  ];
+  return (
+    <div className="grid h-screen w-screen place-items-center bg-bg text-text">
+      <div className="w-[680px]">
+        <Wordmark />
+        <div className="mt-6 text-[19px] font-medium">geumul found Mycelium on this Mac</div>
+        <p className="mt-1.5 text-label leading-relaxed text-muted-foreground">
+          You&apos;re <span className="text-text">@julia</span>, in 4 rooms. Put a project in a room and everyone there can talk about its models next to them, and its
+          agents can work on them. The files stay in this Mac&apos;s folders; agents reach them through your link, the way they reach Mycelium.
+        </p>
+        <div className="mt-5 rounded-xl border border-border bg-surface">
+          <div className="flex items-center border-b border-border px-4 py-2 text-micro text-muted-foreground">
+            <span className="flex-1">Your projects</span>
+            <span className="w-[260px]">Room</span>
+          </div>
+          {rows.map((r) => (
+            <div key={r.name} className="flex items-center gap-3 border-b border-border px-4 py-2.5 last:border-b-0">
+              <img src={r.thumb} alt="" className="size-9 rounded-md bg-viewport-bg object-contain" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-label">{r.name}</span>
+                {r.why && <span className="block text-micro text-faint">{r.why}</span>}
+              </span>
+              <span className={cn("flex w-[260px] items-center gap-2 rounded-md border px-2 py-1.5 text-label", r.none ? "border-border text-muted-foreground" : "border-border2 text-text")}>
+                {r.none ? <Laptop className="size-4" /> : r.fresh ? <Plus className="size-4 text-accent" /> : <RoomAvatar name={r.room} className="size-5 rounded text-[8px]" />}
+                <span className="min-w-0 flex-1 truncate">{r.room}</span>
+                <ChevronDown className="size-3.5 text-faint" />
+              </span>
+            </div>
+          ))}
+        </div>
+        <div className="mt-5 flex items-center gap-2">
+          <Button size="lg">Put them in their rooms</Button>
+          <Button size="lg" variant="ghost">Not now: use geumul on its own</Button>
+          <span className="ml-auto text-micro text-faint">Change it any time in a project&apos;s settings.</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="border-b border-border py-5">
+      <h3 className="mb-2.5 text-label font-medium">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+/** A project's settings: its room, Mycelium, who has changed things. Nothing about keys. */
+function SettingsScreen() {
+  const who = [
+    { h: "julia", n: 31, last: "now", person: true },
+    { h: "lead", n: 14, last: "2 min" },
+    { h: "design", n: 6, last: "20 min" },
+    { h: "coder", n: 2, last: "1 h" },
+  ];
+  return (
+    <Frame
+      crumb={<><span className="text-muted-foreground">furniture-kit</span><span className="text-faint">›</span><span className="text-muted-foreground">furniture-studio</span><span className="text-faint">›</span><span className="font-medium">Settings</span></>}
+      pane={
+        <>
+          <PaneHead scope="room" />
+          <ol className="flex min-h-0 flex-1 flex-col justify-end gap-3.5 overflow-hidden px-3 py-3">
+            <Msg who="lead" agent when="6:50 PM">Once the chair&apos;s in, I&apos;ll render the showroom&apos;s hero shot.</Msg>
+            <Change who="design" when="6:52 PM">added chair v4</Change>
+          </ol>
+          <Composer room />
+        </>
+      }
+    >
+      <div className="min-w-0 flex-1 overflow-hidden bg-bg px-10 py-6">
+        <div className="max-w-[640px]">
+          <div className="text-[17px] font-medium">furniture-studio</div>
+          <p className="text-micro text-muted-foreground">~/Documents/furniture-studio · settings kept in its .geumul folder, so they travel with it</p>
+          <Section title="Room">
+            <div className="flex items-center gap-2">
+              <span className="flex w-64 items-center gap-2 rounded-md border border-border2 px-2 py-1.5 text-label"><RoomAvatar name="furniture-kit" className="size-5 rounded text-[8px]" />furniture-kit<ChevronDown className="ml-auto size-3.5 text-faint" /></span>
+              <span className="text-micro text-muted-foreground">or <span className="font-mono">geumul room furniture-kit</span> in the folder</span>
+            </div>
+            <p className="mt-2 text-micro leading-relaxed text-muted-foreground">
+              New messages from this project go here, and agents working in its folder know it too. Talk about its models in other rooms still shows next to them.
+            </p>
+          </Section>
+          <Section title="Mycelium">
+            <div className="flex items-center gap-2 text-label">
+              <span className="size-1.5 rounded-full bg-green" />Connected as <span className="font-medium">@julia</span>
+              <span className="text-micro text-faint">read from Mycelium&apos;s own settings</span>
+              <Button size="xs" variant="ghost" className="ml-auto">Use this project without Mycelium</Button>
+            </div>
+            <p className="mt-2 text-micro text-muted-foreground">Mycelium&apos;s app tells you when someone mentions you, so geumul doesn&apos;t.</p>
+          </Section>
+          <Section title="Who has changed things here">
+            <ul className="flex flex-col gap-1.5">
+              {who.map((w) => (
+                <li key={w.h} className="flex items-center gap-2 text-label">
+                  <Avatar who={w.h} small />
+                  <span className="w-24">@{w.h}</span>
+                  <span className="text-micro text-muted-foreground">{w.n} changes today</span>
+                  <span className="ml-auto text-micro text-faint">last {w.last}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2.5 text-micro leading-relaxed text-muted-foreground">
+              From the change log. Agents reach this geumul through your own link, the same one that brings them Mycelium, so there are no keys or codes to manage here.
+            </p>
+          </Section>
+        </div>
+      </div>
+    </Frame>
+  );
+}
+
 export function PanesPrototypePage() {
   const [params] = useSearchParams();
-  const screen = (SCREENS.find((s) => s.id === params.get("screen"))?.id ?? "model") as Screen;
+  const screen = (SCREENS.find((s) => s.id === params.get("screen"))?.id ?? "setup") as Screen;
   return (
     <div className="relative" data-mock="panes">
       {screen === "model" && <ModelScreen />}
       {screen === "where" && <ModelScreen where />}
       {screen === "follow" && <FollowScreen />}
       {screen === "new" && <NewScreen />}
+      {screen === "setup" && <SetupScreen />}
+      {screen === "settings" && <SettingsScreen />}
       <nav aria-label="Screens" className="absolute top-1 right-3 flex items-center gap-1 rounded-lg border border-yellow/40 bg-bg/95 p-0.5 text-micro shadow-lg">
         <span className="px-1.5 font-mono text-yellow">mock</span>
         {SCREENS.map((s) => (
