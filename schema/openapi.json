@@ -1549,7 +1549,7 @@
     "/api/mycelium/threads": {
       "get": {
         "operationId": "myceliumThreads",
-        "description": "Where the asset is discussed: every room's channel, and each task and board item with a message that mentions it, newest first. geumul never shows the messages; each opens in Mycelium.",
+        "description": "Where an asset or a scene is discussed: every room's channel, and each task and board item with a message that names it, newest first. geumul never shows the messages; each opens in Mycelium.",
         "parameters": [
           {
             "name": "ref",
@@ -1558,7 +1558,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "geumul:<id>, any version."
+            "description": "geumul:<id>, or a scene's geumul:scene/<name>; any version."
           }
         ],
         "responses": {
@@ -1577,7 +1577,7 @@
             }
           },
           "400": {
-            "description": "No ref, or not a token.",
+            "description": "No ref, or not an asset's or a scene's token.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3000,7 +3000,7 @@
           "mentions": {
             "type": "integer",
             "minimum": 0,
-            "description": "How many of its messages mention the asset asked about."
+            "description": "How many of its messages name the asset or scene asked about."
           },
           "url": {
             "type": "string",
