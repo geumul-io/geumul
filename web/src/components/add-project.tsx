@@ -31,7 +31,7 @@ export function useAddProject() {
         const p = await act();
         if (p) navigate(to(p));
       } catch (e) {
-        setProblem(e instanceof AddProjectError ? { kind: e.kind, message: e.message } : { kind: "failed", message: "geumul didn't answer. Is it still running?" });
+        setProblem(e instanceof AddProjectError ? { kind: e.kind, message: e.message } : { kind: "failed", message: "The geumul app didn't answer. Is it still running?" });
       } finally {
         setBusy(null);
       }
