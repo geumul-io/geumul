@@ -281,7 +281,7 @@ describe("other pages", () => {
     expect(screen.getAllByRole("button", { name: /^Preview / })).toHaveLength(60);
     expect(screen.getByText("40 more")).toBeInTheDocument();
     // versions stay inside an asset: some have dozens, none is a row of its own
-    expect(screen.getAllByRole("link", { name: /^v\d\d of \d\d/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: /^v\d\d of \d\d/ }).length).toBeGreaterThan(0);
     search.focus();
     await userEvent.type(search, "desk lamp", { skipClick: true });
     expect(await screen.findByText("Desk lamp")).toBeInTheDocument();
@@ -310,7 +310,7 @@ describe("other pages", () => {
     expect(await screen.findByText("chair.glb")).toBeInTheDocument();
     expect(screen.getByText("3 assets")).toBeInTheDocument();
     expect(screen.getByText("changed on disk")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /^v3 of 3/ })).toHaveAttribute("href", "/view/shelf?asset=a_00000001");
+    expect(screen.getByRole("button", { name: /^v3 of 3/ })).toBeInTheDocument();
     expect(screen.getByText(/@design ·/)).toBeInTheDocument();
     // the prototype chip is sample data's
     expect(screen.queryByText(/prototype/)).toBeNull();
@@ -329,14 +329,26 @@ describe("other pages", () => {
     ] } });
     await userEvent.click(await screen.findByRole("button", { name: "Preview chair.glb" }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByRole("heading", { name: "chair.glb" })).toBeInTheDocument();
-    expect(within(dialog).getByRole("link", { name: "Open in the viewer" })).toHaveAttribute("href", "/view/shelf?asset=a_00000001");
+    expect(within(dialog).getByRole("heading", { name: /^chair\.glb/ })).toBeInTheDocument();
+    // the window is the viewer: the model live, its tools and its versions, with nowhere else to go
+    expect(await within(dialog).findByRole("button", { name: "Frame the model" })).toBeInTheDocument();
+    expect(dialog.querySelector("[data-viewer-canvas]")).not.toBeNull();
+    expect(within(dialog).getByRole("tab", { name: /Versions/ })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("link", { name: /viewer/i })).toBeNull();
     expect(within(dialog).getByText("1 of 2")).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Next asset" }));
-    expect(within(dialog).getByRole("heading", { name: "lamp.glb" })).toBeInTheDocument();
-    // ← and → step too, wrapping at the ends
+    expect(await within(dialog).findByRole("heading", { name: /^lamp\.glb/ })).toBeInTheDocument();
+    // ← and → step too, wrapping at the ends; one viewer at a time
     await userEvent.keyboard("{ArrowRight}");
-    expect(within(dialog).getByRole("heading", { name: "chair.glb" })).toBeInTheDocument();
+    expect(await within(dialog).findByRole("heading", { name: /^chair\.glb/ })).toBeInTheDocument();
+    await waitFor(() => expect(dialog.querySelectorAll("[data-viewer-canvas]")).toHaveLength(1));
+  });
+
+  it("opens the window on an asset's versions from its card's versions line", async () => {
+    renderApp("/library", { projects: [project("shelf")], assets: { shelf: [apiAsset("a_00000001", "models/chair.glb", { versions: 3 })] } });
+    await userEvent.click(await screen.findByRole("button", { name: /^v3 of 3/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByRole("tab", { name: /Versions/, selected: true })).toBeInTheDocument();
   });
 
   it("selects several assets to copy their tokens", async () => {
@@ -362,7 +374,7 @@ describe("other pages", () => {
     expect(await screen.findByText("chair.glb")).toBeInTheDocument();
     expect(screen.queryByText("lamp.glb")).toBeNull();
     expect(screen.getByLabelText("In")).toHaveValue("project:shelf");
-    expect(screen.getByRole("link", { name: "1 version" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "1 version" })).toBeInTheDocument();
   });
 
   it("plays a real model's clip strip on hover, once it has loaded, over the clip's length", async () => {
