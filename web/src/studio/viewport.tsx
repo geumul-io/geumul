@@ -5,7 +5,8 @@
 // It renders on demand (when the camera moves, the scene changes, the panel
 // resizes or the theme changes), not every frame, so an idle studio costs
 // nothing. The camera is Julia's: the scene's own camera frames the first
-// view, and after that a reload never moves it.
+// view, and after that a reload never moves it. The keys move it too (the
+// keymap's Camera and Views, through the same CameraRig as the viewer's).
 
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
@@ -17,6 +18,8 @@ import { EmptyNote } from "@/components/empty-state";
 import { AxisTriad, type AxisTriadHandle } from "@/studio/axis-triad";
 import { SceneView, type FileUrls, type SelectKey } from "@/studio/scene-view";
 import { readViewportColors, watchTheme, type ViewportColors } from "@/studio/viewport-colors";
+import { useHeldKeys, useKeyAction } from "@/components/keymap-provider";
+import { CameraRig, OPPOSITE_ANGLES, VIEW_ANGLES } from "@/viewer/camera-rig";
 
 /** A press that moves less than this many pixels is a click, not an orbit. */
 const CLICK_SLOP = 4;
@@ -36,10 +39,13 @@ interface Stage {
   view: SceneView;
   camera: THREE.PerspectiveCamera;
   controls: OrbitControls;
+  rig: CameraRig;
+  canvas: HTMLCanvasElement;
   outline: THREE.BoxHelper;
   request: () => void;
   framed: boolean;
   reportCamera: () => void;
+  measure: () => void;
 }
 
 export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 0, onCamera }: ViewportProps) {
@@ -50,6 +56,15 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
   const onCameraRef = useRef(onCamera);
   const [failed, setFailed] = useState(false);
   const [drawn, setDrawn] = useState(0);
+  const held = useHeldKeys();
+  const heldRef = useRef(held);
+  const dataRef = useRef(data);
+  const selectedRef = useRef(selected);
+  useEffect(() => {
+    dataRef.current = data;
+    selectedRef.current = selected;
+  });
+  useStudioCameraKeys(stage, dataRef, selectedRef, !failed);
 
   useEffect(() => {
     onSelectRef.current = onSelect;
@@ -83,6 +98,15 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
     controls.target.set(0, 0.3, 0);
     controls.maxPolarAngle = Math.PI * 0.495; // stay above the floor
     controls.update();
+
+    // The scene's extent, for the keys' speed and the clip planes: measured again when something new is drawn.
+    let bounds: THREE.Sphere | null = null;
+    const measure = () => {
+      const box = new THREE.Box3().setFromObject(view.root);
+      bounds = box.isEmpty() ? null : box.getBoundingSphere(new THREE.Sphere());
+    };
+    const rig = new CameraRig(camera, controls, { bounds: () => bounds, minElevation: 90 - (controls.maxPolarAngle * 180) / Math.PI });
+    rig.held = heldRef.current;
 
     const grid = new FloorGrid();
     grid.addTo(scene);
@@ -118,10 +142,26 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
     controls.addEventListener("end", reportCamera);
 
     const view = new SceneView(scene, renderer, () => {
+      measure();
       request();
       setDrawn((n) => n + 1);
     });
-    stage.current = { view, camera, controls, outline, request, framed: false, reportCamera };
+    rig.onSettle = reportCamera;
+    stage.current = { view, camera, controls, rig, canvas: renderer.domElement, outline, request, framed: false, reportCamera, measure };
+
+    // The keys' camera runs on frames only while it moves; an idle studio still draws nothing.
+    let last = performance.now();
+    let keysFrame = 0;
+    const keysLoop = (now: number) => {
+      keysFrame = requestAnimationFrame(keysLoop);
+      const dt = (now - last) / 1000;
+      last = now;
+      if (rig.tick(dt)) {
+        controls.update();
+        request();
+      }
+    };
+    keysFrame = requestAnimationFrame(keysLoop);
 
     const applyColors = () => {
       const c: ViewportColors = readViewportColors(el);
@@ -162,6 +202,8 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
 
     return () => {
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(keysFrame);
+      rig.dispose();
       unwatch();
       resize.disconnect();
       renderer.domElement.removeEventListener("pointerdown", onDown);
@@ -182,6 +224,7 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
     const s = stage.current;
     if (!s || !data) return;
     s.view.apply(data, files);
+    s.measure();
     if (!s.framed) {
       s.framed = frameCamera(s, data.camera);
       if (s.framed) s.reportCamera();
@@ -236,6 +279,7 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
 function frameCamera(s: Stage, cam: Camera): boolean {
   const dir = viewDirection(viewAngles(cam.view));
   s.camera.fov = cam.fov;
+  s.rig.setBaseFov(cam.fov);
   const f = fitPoints(worldPoints(s.view.root), dir, cam.fov, s.camera.aspect, cam.fit);
   if (!f) return false;
   placeCamera(s.camera, f, dir);
@@ -245,3 +289,52 @@ function frameCamera(s: Stage, cam: Camera): boolean {
   return true;
 }
 
+
+/** Where the camera would stand to fit `root` (or the whole scene) looking along `dir`, the target to camera direction. */
+function fitTo(s: Stage, root: THREE.Object3D, dir: THREE.Vector3, fov = s.camera.fov, fit = 0.85): { position: THREE.Vector3; target: THREE.Vector3 } | null {
+  const f = fitPoints(worldPoints(root), dir, fov, s.camera.aspect, fit);
+  if (!f) return null;
+  return { position: f.target.clone().addScaledVector(dir.clone().normalize(), f.distance), target: f.target };
+}
+
+/** The studio's camera keys (lib/keymap.ts): fly, walk, frame, the scene's camera and the views. */
+function useStudioCameraKeys(
+  stage: { current: Stage | null },
+  data: { current: Scene | undefined },
+  selected: { current: SelectKey | undefined },
+  enabled: boolean,
+) {
+  const rig = () => stage.current?.rig;
+  const here = () => stage.current!.camera.position.clone().sub(stage.current!.controls.target).normalize();
+  const glideTo = (root: THREE.Object3D | undefined, fov?: number) => {
+    const s = stage.current;
+    if (!s || !root) return false;
+    const to = fitTo(s, root, here());
+    if (!to) return false;
+    s.rig.flyTo(to.position, to.target, fov);
+  };
+  useKeyAction("camera.move", () => {}, { enabled });
+  useKeyAction("camera.rise", () => {}, { enabled });
+  useKeyAction("camera.faster", () => {}, { enabled });
+  useKeyAction("camera.walk", () => stage.current && stage.current.rig.toggleWalk(stage.current.canvas), { enabled });
+  useKeyAction("camera.frame", () => {
+    const s = stage.current;
+    const picked = selected.current && selected.current !== "camera" ? s?.view.objectFor(selected.current) : undefined;
+    return glideTo(picked ?? s?.view.root);
+  }, { enabled });
+  useKeyAction("camera.frameAll", () => glideTo(stage.current?.view.root), { enabled });
+  // 0: through the scene's own camera, as the first view is framed
+  useKeyAction("camera.scene", () => {
+    const s = stage.current;
+    const cam = data.current?.camera;
+    if (!s || !cam) return false;
+    const dir = viewDirection(viewAngles(cam.view));
+    const f = fitPoints(worldPoints(s.view.root), dir, cam.fov, s.camera.aspect, cam.fit);
+    if (!f) return false;
+    s.rig.setBaseFov(cam.fov);
+    s.rig.flyTo(f.target.clone().addScaledVector(dir, f.distance), f.target, cam.fov);
+  }, { enabled });
+  useKeyAction("camera.view", (chord) => rig()?.view(VIEW_ANGLES[Number(chord) - 1]), { enabled });
+  useKeyAction("camera.viewOpposite", (chord) => rig()?.view(OPPOSITE_ANGLES[Number(chord.slice(-1)) - 1]), { enabled });
+  useKeyAction("camera.ortho", () => rig()?.toggleOrtho(), { enabled });
+}

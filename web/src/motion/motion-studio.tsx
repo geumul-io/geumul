@@ -13,7 +13,7 @@ import {
   Camera, ChevronDown, ChevronRight, Clapperboard, Diamond, Flag, KeyRound, Monitor, Palette, Pause, Play, Plus,
   SkipBack, SkipForward, Spline, Waypoints, X as Close,
 } from "lucide-react";
-import { useHotkey } from "@/lib/hotkeys";
+import { useKeyAction } from "@/components/keymap-provider";
 import { cn } from "@/lib/utils";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import {
@@ -72,10 +72,11 @@ export function useShot(active: boolean) {
     setPlaying(false);
     setT(Math.min(SHOT.duration - 1 / SHOT.fps, Math.max(0, Math.round(x * SHOT.fps) / SHOT.fps)));
   };
-  useHotkey(" ", () => setPlaying((p) => !p), active);
-  useHotkey("ArrowRight", () => scrub(t + 1 / SHOT.fps), active);
-  useHotkey("ArrowLeft", () => scrub(t - 1 / SHOT.fps), active);
-  useHotkey("Escape", () => setSel(undefined), active && !!sel);
+  // Space plays; , . and ← → step a frame; Esc lets go of the track (lib/keymap.ts)
+  useKeyAction("anim.play", () => setPlaying((p) => !p), { enabled: active });
+  useKeyAction("anim.stepForward", () => scrub(t + 1 / SHOT.fps), { enabled: active });
+  useKeyAction("anim.stepBack", () => scrub(t - 1 / SHOT.fps), { enabled: active });
+  useKeyAction("selection.clear", () => setSel(undefined), { enabled: active && !!sel });
 
   // selecting a track, from anywhere, opens its group and shows the timeline
   const select = (path: string) => {
