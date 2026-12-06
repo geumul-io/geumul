@@ -19,6 +19,7 @@ and the camera ends close enough to see the RGB stripes in "2.5 → 6".
 | `render.html`, `record.mjs` | The renderer page, and the recorder that steps it on a virtual clock. Frame *n* is drawn at *t = n / 24* and read back as a PNG. |
 | `index.html`, `src/editor.jsx` | The graph in React Flow: every param editable, the preview and per-pass thumbnails re-rendering as you type. |
 | `sheet.py` | Lays the six passes out as one sheet. |
+| `motion.html`, `src/motion.jsx`, `src/tracks.js` | **Motion mode, a shell:** the studio's frame with a fourth mode. It has a shot's timeline of keyframes (camera rig, twin frames, pass params), the pass graph with keyed params moving as you scrub, the camera rig from above and from the side, and a property panel with the keys, the eases and the scene-file JSON. The preview is the trailer's own MP4, scrubbed in sync. Space plays, ← → step a frame. The data is mock data; nothing is wired to geumul. |
 
 **The display.** Each display pixel is `floor(uv · 2880×1800) + 0.5`, and it is
 split into R, G and B stripes with a gap and lit rows. The stripes fade out as
@@ -48,6 +49,7 @@ ffmpeg -framerate 24 -i out/f%04d.png -c:v libx264 -pix_fmt yuv420p -crf 23 trai
 node record.mjs http://127.0.0.1:5196/render.html out/sheet --sheet 5.0
 uv run --with pillow --with fonttools --with brotli python3 sheet.py out/sheet out/passes.png
 # the graph editor: http://127.0.0.1:5196/
+# Motion mode, the shell: http://127.0.0.1:5196/motion.html
 ```
 
 `capture.mjs` needs a geumul server (`geumul app --port 5190`), and runs
