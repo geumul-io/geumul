@@ -308,3 +308,35 @@ def test_each_edits_the_scene_the_other_edited(tmp_path: Path) -> None:
     ]
     code, out, _ = py("changes", "demo", "--since", "last", "--json")
     assert json.loads(out)["changes"] == []
+
+
+def test_inspect_says_the_same(tmp_path: Path) -> None:
+    root = _project(tmp_path / "proj")
+    ts, py = Cli("ts", root, tmp_path / "home"), Cli("py", root, tmp_path / "home")
+    assert py("new", "demo", "--from", "models/logo.glb")[0] == 0
+    walker = 'objects.walker={"source": "models/walker.gltf", "at": [0.2, 0, 0], "rotate": [0, 45, 0], "scale": 2}'
+    assert (
+        py(
+            "set",
+            "demo",
+            walker,
+            'lights.rim={"type": "spot", "intensity": 40, "at": [1, 2, 1], "target": "walker"}',
+        )[0]
+        == 0
+    )
+    (root / "scenes/bad.scene.json").write_text(
+        '{ "geumul": 1, "materials": { "m": { "roughness": 7 } } }'
+    )
+    for target in (
+        "demo",
+        "bad",
+        "nope",
+        "models/logo.glb",
+        "models/walker.gltf",
+        "scenes/demo.scene.json",
+    ):
+        for json_flag in ([], ["--json"]):
+            t, p = ts("inspect", target, *json_flag), py("inspect", target, *json_flag)
+            assert p[0] == t[0], target
+            assert p[1] == t[1], target
+            assert [_kind(e) for e in p[2]] == [_kind(e) for e in t[2]], target

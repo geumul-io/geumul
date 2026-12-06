@@ -66,7 +66,6 @@ SOURCES = (
 TS_CLI = "src/cli/main.ts"
 NOT_PORTED: dict[str, str] = {
     "render": "phase 3 (render)",
-    "inspect": "phase 3 (render)",
 }
 
 #: Commands written on purpose in a shape the CLI does not take, with why.

@@ -276,3 +276,60 @@ def _short(v: Any) -> str:
     if v is MISSING:
         return "undefined"  # as the template string writes JSON.stringify(undefined)
     return v if isinstance(v, str) else stringify(v)
+
+
+# ── loading ──────────────────────────────────────────────────────────────────
+
+
+def scene_files(raw: Any) -> list[str]:
+    """The files a scene names, as written: sources, textures, the HDRI."""
+
+    def obj(v: Any) -> dict[str, Any]:
+        return v if isinstance(v, dict) else {}
+
+    out: dict[str, None] = {}
+    r = obj(raw)
+    for o in obj(r.get("objects")).values():
+        if isinstance(obj(o).get("source"), str):
+            out[o["source"]] = None
+    for m in obj(r.get("materials")).values():
+        if isinstance(obj(m).get("baseColorTexture"), str):
+            out[m["baseColorTexture"]] = None
+    hdri = obj(r.get("environment")).get("hdri")
+    if isinstance(hdri, str) and hdri not in ("studio", "none"):
+        out[hdri] = None
+    return list(out)
+
+
+@dataclass
+class LoadedScene:
+    ref: SceneRef
+    text: str
+    raw: Any
+    scene: dict[str, Any] | None
+    problems: list[dict[str, Any]]
+    #: Each file the scene names, resolved, with its mtime in ms (0 if missing).
+    files: list[dict[str, Any]]
+
+
+def _mtime_ms(file: Path) -> float:
+    from geumul.assets.disk import mtime_ms
+
+    try:
+        return mtime_ms(file.stat())
+    except OSError:
+        return 0
+
+
+def load_scene(root: Path, ref: SceneRef) -> LoadedScene:
+    from geumul.scene.validate import read_scene
+
+    root = Path(root)
+    text = ref.file.read_bytes().decode("utf-8", "replace")
+    result = read_scene(text, exists=lambda f: exists_file(resolve_ref(root, ref.file, f)))
+    files = []
+    for r in scene_files(result.raw):
+        file = resolve_ref(root, ref.file, r)
+        if file is not None:
+            files.append({"ref": r, "file": file, "mtime": _mtime_ms(file)})
+    return LoadedScene(ref, text, result.raw, result.scene, result.problems, files)

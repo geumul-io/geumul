@@ -20,7 +20,7 @@ import typer
 from typer._click import exceptions as click_exc
 
 from geumul import __version__
-from geumul.commands import assets, config, doctor, install, scenes, serve, update
+from geumul.commands import assets, config, doctor, inspect, install, scenes, serve, update
 from geumul.error_handler import exit_code, format_error
 from geumul.exceptions import GeumulError
 from geumul.output import err
@@ -99,6 +99,7 @@ app.command(name="update")(update.update)
 app.add_typer(config.app, name="config")
 for _name in ("add", "assets", "versions", "ref", "restore", "tag", "untag", "mv", "rm", "gc"):
     app.command(name=_name)(getattr(assets, _name))
+app.command(name="inspect")(inspect.inspect)
 app.command(name="app")(serve.app)
 for _name in ("new", "set", "changes"):
     app.command(name=_name)(getattr(scenes, _name))
