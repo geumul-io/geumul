@@ -1,6 +1,6 @@
 // The Viewer: one asset, no scene, no modes. Any GLB in a project opens here
 // (/view/:project?file=<path>), and so does a Library asset
-// (/view/mock?asset=<id>), at a version with &v=<n>. The path is a query because the server serves
+// (/view/:project?asset=<id>), at a version with &v=<n>. The path is a query because the server serves
 // anything ending in an extension as a file, not as the app.
 //
 // Orbit, four view styles, a measure tool, and the inspect panel. Along the
@@ -8,8 +8,9 @@
 // compare two side by side with their cameras linked. When Mycelium is on
 // this machine, the panel lists the threads that mention the asset.
 //
-// The models, their stats and the measure are real. The versions, threads
-// and actions are mock (src/mock/catalog.ts).
+// The models, their stats, the measure and the versions are the server's. The
+// threads come from /api/mycelium/threads (answered by the mock today:
+// web/src/mocks); the actions are placeholders.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useParams, useSearchParams } from "react-router";
@@ -21,7 +22,7 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/componen
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { ago, bytes, clock, findAsset, isImage, isVideo, latest, tokenOf, useAssets, useVersions, type Asset, type Version } from "@/lib/asset-model";
-import { threadsFor, useMycelium } from "@/mock/catalog";
+import { useThreads, type Thread } from "@/lib/mycelium";
 import type { PaletteCommand } from "@/lib/commands";
 import { usePaletteCommands } from "@/lib/palette";
 import { ModelView, type Measure, type ModelStats, type ViewStyle } from "@/viewer/model-view";
@@ -38,15 +39,14 @@ export function ViewerPage() {
   const { project = "" } = useParams();
   const [search] = useSearchParams();
   const file = search.get("file") ?? undefined;
-  // /view/mock is the sample data; any other project is its real assets
-  const { assets, loading } = useAssets({ sample: project === "mock" });
+  const { assets, loading } = useAssets();
   const asset = findAsset(assets, project, file, search.get("asset") ?? undefined);
   // a file in the project that no asset names: one version, itself, read from the folder
   const bare: Asset | undefined = !asset && file && !loading
     ? (() => {
         const head: Version = { v: 1, hash: "", by: "", agent: false, note: "on disk, not added", at: 0, src: `/api/projects/${encodeURIComponent(project)}/files/${file}`, bytes: 0 };
         const format = file.split(".").pop()?.toLowerCase() ?? "";
-        return { id: file, name: file.split("/").pop()!, path: file, project, slug: project, place: project, format, tags: [], threads: 0, to: "", head, count: 1, versions: [head], source: "api" };
+        return { id: file, name: file.split("/").pop()!, path: file, project, slug: project, place: project, format, tags: [], to: "", head, count: 1, versions: [head] };
       })()
     : undefined;
   const a = asset ?? bare;
@@ -112,7 +112,8 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
   }, [videos]);
   const [note, setNote] = useState<string>();
   const [tab, setTab] = useState<"inspect" | "versions">(startTab);
-  const mycelium = useMycelium();
+  // where it's discussed in Mycelium, the places that mention it; none while Mycelium is off here
+  const threads = (useThreads(/^a_/.test(asset.id) ? tokenOf(asset) : null).threads ?? []).filter((t) => t.mentions > 0);
   const count = asset.count;
   const history = useVersions(asset);
   // until the history arrives, the head is all there is
@@ -283,7 +284,7 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
               ))}
             </header>
             {tab === "versions" ? (
-              <Versions asset={asset} versions={versions} loading={!history.versions && !history.error} v={v} setV={setV} compare={compare} setCompare={(c) => { setMeasuring(false); setCompare(c); }} mycelium={mycelium} />
+              <Versions versions={versions} loading={!history.versions && !history.error} v={v} setV={setV} compare={compare} setCompare={(c) => { setMeasuring(false); setCompare(c); }} />
             ) : (
             <div className="min-h-0 flex-1 overflow-y-auto">
               {image ? (
@@ -295,7 +296,7 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
                 </>
               )}
               {/* only when Mycelium is on this machine; otherwise there's no section at all */}
-              {mycelium && asset.threads > 0 && <Threads asset={asset} current={v} onPick={setV} />}
+              {threads.length > 0 && <Threads threads={threads} />}
               <Section title="Actions">
                 <div className="flex flex-col gap-1 px-2 pb-3">
                   {!image && <Action icon={<Images className="size-3.5" />} label="Render a sheet" hint="6 angles, light and dark" onClick={() => act(`Prototype: geumul render ${asset.path} --sheet, saved as a new file next to it.`)} />}
@@ -439,10 +440,9 @@ function VersionLabel({ ver }: { ver: Version }) {
 // ---------- versions ----------
 
 /** Every version, newest first, on a rail: click one to view it, or compare it with the one you're on. */
-function Versions({ asset, versions, loading, v, setV, compare, setCompare, mycelium }: {
-  asset: Asset; versions: Version[]; loading: boolean; v: number; setV: (v: number) => void; compare?: number; setCompare: (v?: number) => void; mycelium: boolean;
+function Versions({ versions, loading, v, setV, compare, setCompare }: {
+  versions: Version[]; loading: boolean; v: number; setV: (v: number) => void; compare?: number; setCompare: (v?: number) => void;
 }) {
-  const threads = mycelium ? threadsFor(asset) : [];
   const list = [...versions].reverse();
   return (
     <div className="min-h-0 flex-1 overflow-y-auto py-2">
@@ -452,7 +452,6 @@ function Versions({ asset, versions, loading, v, setV, compare, setCompare, myce
       <ol>
         {list.map((ver, i) => {
           const isMain = ver.v === v, isOther = ver.v === compare;
-          const about = threads.filter((t) => t.v === ver.v).length;
           return (
             <li key={ver.v} className="group relative">
               {/* the rail */}
@@ -476,7 +475,6 @@ function Versions({ asset, versions, loading, v, setV, compare, setCompare, myce
                     <span className="font-mono">{ver.hash.slice(0, 7)}</span>
                     {ver.bytes > 0 && <span className="tabular-nums">{bytes(ver.bytes)}</span>}
                     {!ver.src && <span className="text-yellow">not on this machine</span>}
-                    {about > 0 && <span className="flex items-center gap-0.5"><MessageSquare className="size-3" />{about}</span>}
                     {!isMain && !isOther && (
                       <button type="button" onClick={(e) => { e.stopPropagation(); setCompare(ver.v); }}
                         className="ml-auto hidden items-center gap-1 rounded px-1 text-muted-foreground group-hover:flex hover:text-text">
@@ -587,29 +585,26 @@ function AnimationSection({ a }: { a: NonNullable<ModelStats["animation"]> }) {
 
 // ---------- threads ----------
 
-function Threads({ asset, current, onPick }: { asset: Asset; current: number; onPick: (v: number) => void }) {
-  const threads = threadsFor(asset);
-  const newest = latest(asset).v;
+/** Where it's discussed: a room's channel, a task's thread, a board item's, each opening in Mycelium. */
+function Threads({ threads }: { threads: Thread[] }) {
   return (
     <Section title={`Threads · ${threads.length}`}>
       <ul className="flex flex-col gap-1 px-2">
-        {threads.map((t, i) => (
-          <li key={i} className="rounded-md border border-border px-2.5 py-2">
-            <div className="flex items-center gap-1.5 text-micro">
-              <MessageSquare className="size-3 text-muted-foreground" />
-              <span className="font-medium text-text">#{t.room}</span>
-              <span className="text-muted-foreground">@{t.author}</span>
-              <span className="ml-auto text-faint">{ago(t.at)}</span>
-            </div>
-            <p className="mt-1 line-clamp-2 text-label text-muted-foreground">{t.snippet}</p>
-            <div className="mt-1.5 flex items-center gap-2 text-micro">
-              <button type="button" onClick={() => onPick(t.v)}
-                className={cn("rounded px-1.5 py-px font-mono", t.v === current ? "bg-accent-soft text-accent" : "bg-muted text-muted-foreground hover:text-text")}>
-                about v{t.v}
-              </button>
-              {t.v < newest && <span className="text-faint">{newest - t.v} version{newest - t.v === 1 ? "" : "s"} behind</span>}
-              <a href="#mycelium" onClick={(e) => e.preventDefault()} className="ml-auto flex items-center gap-1 text-accent hover:underline">Open<ExternalLink className="size-3" /></a>
-            </div>
+        {threads.map((t) => (
+          <li key={`${t.room}/${t.thread_id ?? ""}`}>
+            <a href={t.url} target="_blank" rel="noreferrer" className="block rounded-md border border-border px-2.5 py-2 hover:bg-hairline">
+              <span className="flex items-center gap-1.5 text-micro">
+                <MessageSquare className="size-3 text-muted-foreground" />
+                <span className="font-medium text-text">#{t.room}</span>
+                <span className="text-muted-foreground">{t.kind}</span>
+                <span className="ml-auto text-faint">{ago(Date.parse(t.last_activity))}</span>
+              </span>
+              <span className="mt-1 flex items-center gap-2 text-label">
+                <span className="truncate text-text">{t.title}</span>
+                <span className="ml-auto flex-none text-micro text-muted-foreground tabular-nums">{t.mentions} mention{t.mentions === 1 ? "" : "s"}</span>
+                <ExternalLink className="size-3 flex-none text-accent" />
+              </span>
+            </a>
           </li>
         ))}
       </ul>

@@ -1,0 +1,288 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Mycelium Contributors
+//
+// From mycelium-frontend/src/mocks/openapi-contract.test.ts. Changed for
+// geumul: the spec is hand-written (schema/openapi.json), and it is checked
+// against both sides, the mock the UI is designed on and the real server,
+// over HTTP and over /api/live.
+
+/**
+ * The API's shapes, held to one spec from both sides.
+ *
+ * `web/src/mocks/` is what the UI is designed against (`npm run dev:mock` and
+ * every screenshot), so a mock that drifts from the server means the app is
+ * built against a fiction. This checks every route the mock answers against
+ * `schema/openapi.json`, and every route the TypeScript server answers against
+ * the same file, unknown properties included. A field one side has and the
+ * spec lacks fails here, in the PR that added it.
+ *
+ * Routes marked `x-geumul-status` (the activity feed, the Mycelium relay) are
+ * spec only: the mock answers them and the server doesn't yet. They are the
+ * spec the Python server builds to.
+ *
+ * GEUMUL_CONTRACT_URL=http://127.0.0.1:5180 checks a server already running
+ * instead of starting the TypeScript one, the Python server for instance: it
+ * reads that server's first project with a scene and an asset, and checks the
+ * spec-only routes too when it answers them. Its writes run only with
+ * GEUMUL_CONTRACT_WRITES=1, since they change that project.
+ */
+
+import { cpSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import WebSocket from "ws";
+import { main } from "../src/cli/main.ts";
+import type { Io } from "../src/cli/output.ts";
+import { registerProject } from "../src/registry.ts";
+import { startAppServer, type AppServer } from "../src/server/app-server.ts";
+import { statusSchema, validate, type Schema, type Spec } from "../web/src/lib/openapi-schema.ts";
+import { STUDIO } from "../web/src/mocks/fixtures.ts";
+import { handleMock, mockState, resetMock } from "../web/src/mocks/handlers.ts";
+import { mockSocket } from "../web/src/mocks/socket.ts";
+
+const ROOT = path.resolve(import.meta.dirname, "..");
+const SPEC: Spec = JSON.parse(readFileSync(path.join(ROOT, "schema", "openapi.json"), "utf8"));
+const OPTIONS = { rejectUnknownProperties: true };
+const ref = (name: string): Schema => ({ $ref: `#/components/schemas/${name}` });
+
+type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
+
+/** The values a side's requests are made with. */
+interface Params {
+  slug: string;
+  scene: string;
+  /** An asset with two versions or more. */
+  id: string;
+  /** A tag the asset has. */
+  tag: string;
+  /** The project's folder. */
+  root: string;
+  /** A file in the project to add (and later remove), from its top. */
+  file: string;
+  room: string;
+}
+
+interface Route {
+  path: string;
+  method: "get" | "post";
+  url: string;
+  body?: unknown;
+  /** The status a correct server answers. */
+  status?: number;
+}
+
+const json = (body: unknown): RequestInit => ({ method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+/** Every request to check, in an order that leaves each one something to act on. */
+function routes(p: Params, writes: boolean): Route[] {
+  const s = encodeURIComponent(p.slug);
+  const token = `geumul:${p.id.slice(2)}`;
+  const reads: Route[] = [
+    { path: "/api/health", method: "get", url: "/api/health" },
+    { path: "/api/projects", method: "get", url: "/api/projects" },
+    { path: "/api/projects/{slug}/scenes/{scene}", method: "get", url: `/api/projects/${s}/scenes/${p.scene}` },
+    { path: "/api/projects/{slug}/scenes/{scene}", method: "get", url: `/api/projects/${s}/scenes/no-such-scene`, status: 404 },
+    { path: "/api/projects/{slug}/assets", method: "get", url: `/api/projects/${s}/assets` },
+    { path: "/api/projects/{slug}/assets", method: "get", url: `/api/projects/${s}/assets?tag=${p.tag}&animated=0` },
+    { path: "/api/projects/{slug}/assets", method: "get", url: `/api/projects/${s}/assets?animated=maybe`, status: 400 },
+    { path: "/api/projects/{slug}/assets", method: "get", url: "/api/projects/no-such-project/assets", status: 404 },
+    { path: "/api/projects/{slug}/assets/{id}/versions", method: "get", url: `/api/projects/${s}/assets/${p.id}/versions` },
+    { path: "/api/projects/{slug}/assets/{id}/versions", method: "get", url: `/api/projects/${s}/assets/a_00000000/versions`, status: 404 },
+    { path: "/api/projects/{slug}/activity", method: "get", url: `/api/projects/${s}/activity?limit=3` },
+    { path: "/api/mycelium/rooms", method: "get", url: "/api/mycelium/rooms" },
+    { path: "/api/mycelium/threads", method: "get", url: `/api/mycelium/threads?ref=${token}` },
+    { path: "/api/mycelium/threads", method: "get", url: "/api/mycelium/threads", status: 400 },
+  ];
+  if (!writes) return reads;
+  const a = (op: string) => `/api/projects/{slug}/assets/${op}`;
+  const at = (op: string) => `/api/projects/${s}/assets/${op}`;
+  return [
+    ...reads,
+    { path: "/api/projects/{slug}/scenes/{scene}/set", method: "post", url: `/api/projects/${s}/scenes/${p.scene}/set`, body: { edits: [{ path: "camera.fov", value: 31 }] } },
+    { path: "/api/projects/{slug}/scenes/{scene}/set", method: "post", url: `/api/projects/${s}/scenes/${p.scene}/set`, body: { edits: [{ path: "camera.fov", value: "wide" }] }, status: 422 },
+    { path: a("add"), method: "post", url: at("add"), body: { files: [`${p.root}/${p.file}`], note: "from the contract test", tags: ["contract"] } },
+    { path: a("tag"), method: "post", url: at("tag"), body: { asset: p.id, tags: ["contract-tag"] } },
+    { path: a("untag"), method: "post", url: at("untag"), body: { asset: p.id, tags: ["contract-tag"] } },
+    { path: a("restore"), method: "post", url: at("restore"), body: { asset: p.id, v: "v1", force: true } },
+    { path: a("restore"), method: "post", url: at("restore"), body: { asset: p.id, v: "v999" }, status: 422 },
+    { path: a("mv"), method: "post", url: at("mv"), body: { asset: p.id, to: `${p.root}/moved/${p.id}.glb` } },
+    { path: a("tag"), method: "post", url: at("tag"), body: {}, status: 400 },
+    { path: a("rm"), method: "post", url: at("rm"), body: { asset: p.file } },
+    { path: a("gc"), method: "post", url: at("gc"), body: { dryRun: true } },
+    { path: "/api/mycelium/post", method: "post", url: "/api/mycelium/post", body: { room: p.room, text: `about ${token}`, context: { token: `${token}@v1`, camera: { position: [0, 1, 3], target: [0, 0.4, 0], fov: 35 }, clip: { name: "Wave", time: 0.5 } } } },
+    { path: "/api/mycelium/post", method: "post", url: "/api/mycelium/post", body: { room: p.room, thread: "t_chair", text: "in the chair's task", context: { token } } },
+    { path: "/api/mycelium/post", method: "post", url: "/api/mycelium/post", body: { room: p.room, text: "no context" }, status: 400 },
+  ];
+}
+
+const specOnly = (r: Route) => "x-geumul-status" in ((SPEC.paths[r.path] as Record<string, Record<string, unknown>>)[r.method] ?? {});
+
+/** Runs each route and returns its problems: an undocumented status, or a body off the spec. */
+async function check(f: Fetch, list: Route[], opts: { skipSpecOnly: boolean }): Promise<{ checked: string[]; problems: string[] }> {
+  const checked: string[] = [];
+  const problems: string[] = [];
+  for (const r of list) {
+    const res = await f(r.url, r.method === "post" ? json(r.body) : undefined);
+    if (specOnly(r) && opts.skipSpecOnly && res.status === 404) continue;
+    const label = `${r.method.toUpperCase()} ${r.url} → ${res.status}`;
+    checked.push(label);
+    const text = await res.text();
+    if (res.status !== (r.status ?? 200)) problems.push(`${label}: expected ${r.status ?? 200}: ${text.slice(0, 200)}`);
+    const operation = (SPEC.paths[r.path] as Record<string, unknown>)[r.method];
+    const schema = statusSchema(operation, res.status);
+    if (!schema) {
+      problems.push(`${label}: no ${res.status} in the spec`);
+      continue;
+    }
+    const errors = validate(JSON.parse(text), schema, SPEC, OPTIONS);
+    if (errors.length) problems.push(`${label}\n    ${errors.join("\n    ")}`);
+  }
+  return { checked, problems };
+}
+
+/** Checks each frame against the spec's LiveFrame. */
+function frameProblems(frames: unknown[]): string[] {
+  return frames.flatMap((f) => validate(f, ref("LiveFrame"), SPEC, OPTIONS).map((e) => `${(f as { type?: string }).type}: ${e}`));
+}
+
+// ---------- the mock ----------
+
+describe("the mock against the spec", () => {
+  beforeAll(() => resetMock());
+  afterAll(() => resetMock());
+  const f: Fetch = async (url, init) => (await handleMock(new Request(`http://mock${url}`, init)))!;
+  // the fixtures name their assets once the mock's world is made
+  const mock = (): Params => {
+    mockState();
+    return { slug: "furniture-studio", scene: "showroom", id: STUDIO.chair, tag: "hero", root: "/home/julia/work/furniture-studio", file: "models/side-table.glb", room: "furniture-kit" };
+  };
+
+  it("answers every route, reads and writes, in the spec's shapes", async () => {
+    const list = routes(mock(), true);
+    const { checked, problems } = await check(f, list, { skipSpecOnly: false });
+    expect(problems).toEqual([]);
+    expect(checked.length).toBe(list.length);
+  });
+
+  it("covers every JSON route in the spec", () => {
+    const listed = new Set(routes(mock(), true).map((r) => `${r.method} ${r.path}`));
+    const json = Object.entries(SPEC.paths).flatMap(([p, ops]) =>
+      Object.entries(ops as Record<string, unknown>).filter(([, op]) => statusSchema(op, 200)).map(([m]) => `${m} ${p}`),
+    );
+    // forget and the theme are the only ones without a case: one drops a story, the other is a 204
+    expect(json.filter((r) => !listed.has(r)).sort()).toEqual(["get /api/theme", "post /api/projects/{slug}/forget"]);
+  });
+
+  it("pushes the spec's frames on /api/live", async () => {
+    resetMock();
+    const frames: unknown[] = [];
+    const socket = mockSocket((fr) => frames.push(fr));
+    for (const m of [
+      { type: "watch", project: "furniture-studio", scene: "showroom" },
+      { type: "watch-assets", projects: "*" },
+    ]) socket.receive(JSON.stringify(m));
+    await f("/api/projects/furniture-studio/scenes/showroom/set", json({ edits: [{ path: "camera.fov", value: 29 }] }));
+    await f("/api/projects/furniture-studio/assets/tag", json({ asset: STUDIO.lamp, tags: ["live"] }));
+    socket.receive(JSON.stringify({ type: "watch", project: "furniture-studio", scene: "nope" }));
+    socket.close();
+    expect(new Set(frames.map((x) => (x as { type: string }).type))).toEqual(new Set(["hello", "scene", "log", "assets", "scene-missing"]));
+    expect(frameProblems(frames)).toEqual([]);
+  });
+});
+
+// ---------- the server ----------
+
+function capture(): Io {
+  return { out: () => {}, err: () => {} };
+}
+
+/** A project made from parity's fixture, its models and the swatch added (the chair twice), and a server on it. */
+async function typescriptServer(): Promise<{ server: AppServer; params: Params }> {
+  const root = mkdtempSync(path.join(tmpdir(), "geumul-contract-"));
+  cpSync(path.join(ROOT, "parity", "project"), root, { recursive: true });
+  mkdirSync(path.join(root, ".git"));
+  const { slug } = registerProject(root)!;
+  process.env.GEUMUL_WRITER = "local";
+  const add = (...files: string[]) => main(["add", ...files, "--tag", "fixture"], { io: capture(), cwd: root });
+  expect(await add("models/robot-arm.glb", "models/chair.glb", "textures/swatch.png")).toBe(0);
+  cpSync(path.join(ROOT, "parity", "inputs", "chair-v2.glb"), path.join(root, "models", "chair.glb"));
+  expect(await add("models/chair.glb")).toBe(0);
+  cpSync(path.join(root, "models", "ball.glb"), path.join(root, "models", "ball-copy.glb"));
+  const server = await startAppServer({ webDir: path.join(ROOT, "web"), port: 0 });
+  const res = await fetch(new URL(`/api/projects/${slug}/assets?q=chair.glb`, server.url));
+  const id = ((await res.json()) as { assets: { id: string }[] }).assets[0].id;
+  return { server, params: { slug, scene: "lineup", id, tag: "fixture", root, file: "models/ball-copy.glb", room: "geumul" } };
+}
+
+/** The first project of a running server with a scene and an asset of two versions or more. */
+async function discover(f: Fetch): Promise<Params> {
+  const { projects } = (await (await f("/api/projects")).json()) as { projects: { slug: string; path: string; scenes: string[]; missing: boolean }[] };
+  for (const p of projects.filter((x) => !x.missing && x.scenes.length)) {
+    const res = await f(`/api/projects/${encodeURIComponent(p.slug)}/assets`);
+    if (!res.ok) continue;
+    const { assets } = (await res.json()) as { assets: { id: string; versions: number; tags: string[]; path: string }[] };
+    const a = assets.find((x) => x.versions > 1) ?? assets[0];
+    // its writes add and remove a copy of the asset's own file, which needs GEUMUL_CONTRACT_WRITES=1
+    if (a) return { slug: p.slug, scene: p.scenes[0], id: a.id, tag: a.tags[0] ?? "none", root: p.path, file: a.path, room: "geumul" };
+  }
+  throw new Error("no project with a scene and an asset on that server");
+}
+
+const EXTERNAL = process.env.GEUMUL_CONTRACT_URL;
+
+describe(EXTERNAL ? `the server at ${EXTERNAL} against the spec` : "the TypeScript server against the spec", () => {
+  let server: AppServer | undefined;
+  let base = EXTERNAL ?? "";
+  let params: Params;
+  const f: Fetch = (url, init) => fetch(new URL(url, base), init);
+
+  beforeAll(async () => {
+    if (EXTERNAL) params = await discover(f);
+    else {
+      ({ server, params } = await typescriptServer());
+      base = server.url;
+    }
+  }, 30_000);
+  afterAll(async () => {
+    await server?.close();
+    process.env.GEUMUL_WRITER = "local";
+  });
+
+  it("answers its routes in the spec's shapes", async () => {
+    const writes = !EXTERNAL || process.env.GEUMUL_CONTRACT_WRITES === "1";
+    const { checked, problems } = await check(f, routes(params, writes), { skipSpecOnly: true });
+    expect(problems).toEqual([]);
+    // the spec-only routes are the ones a server may not answer yet
+    expect(checked.length).toBeGreaterThanOrEqual(routes(params, writes).filter((r) => !specOnly(r)).length);
+  }, 30_000);
+
+  it("pushes the spec's frames on /api/live", async () => {
+    const url = new URL("/api/live", base);
+    url.protocol = "ws:";
+    const ws = new WebSocket(url, { origin: base.replace(/\/$/, "") });
+    const frames: unknown[] = [];
+    ws.on("message", (d) => frames.push(JSON.parse(String(d))));
+    await new Promise((r) => ws.once("open", r));
+    ws.send(JSON.stringify({ type: "watch", project: params.slug, scene: params.scene }));
+    ws.send(JSON.stringify({ type: "watch-assets", project: params.slug }));
+    const until = async (type: string) => {
+      const end = Date.now() + 5000;
+      while (!frames.some((x) => (x as { type: string }).type === type)) {
+        if (Date.now() > end) throw new Error(`no ${type} frame`);
+        await new Promise((r) => setTimeout(r, 20));
+      }
+    };
+    await until("scene");
+    if (!EXTERNAL || process.env.GEUMUL_CONTRACT_WRITES === "1") {
+      await f(`/api/projects/${encodeURIComponent(params.slug)}/scenes/${params.scene}/set`, json({ edits: [{ path: "camera.fov", value: 33 }] }));
+      await f(`/api/projects/${encodeURIComponent(params.slug)}/assets/tag`, json({ asset: params.id, tags: ["live"] }));
+      await until("log");
+      await until("assets");
+    }
+    ws.send(JSON.stringify({ type: "watch", project: params.slug, scene: "no-such-scene" }));
+    await until("scene-missing");
+    ws.close();
+    expect(frameProblems(frames)).toEqual([]);
+  }, 20_000);
+});
