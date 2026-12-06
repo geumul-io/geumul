@@ -22,11 +22,12 @@ from typing import Any
 import typer
 
 from geumul.cli_options import emits_json, in_project
-from geumul.exceptions import UsageError
+from geumul.exceptions import GeumulError, UsageError
+from geumul.home import register_project
 from geumul.lock import LockedError
-from geumul.output import OK, out, out_json, timing, warn
+from geumul.output import OK, note, out, out_json, timing, warn
 from geumul.scene.changes import describe_change, who_name
-from geumul.scene.edit import parse_assignment
+from geumul.scene.edit import Edit, parse_assignment
 from geumul.scene.files import (
     SCENE_SUFFIX,
     SceneError,
@@ -38,6 +39,8 @@ from geumul.scene.files import (
     resolve_scene,
     write_scene,
 )
+from geumul.server.base import encode_uri_component
+from geumul.server.client import call, choose_server, port_from, write_locally
 
 NAME = re.compile(r"[a-z0-9][a-z0-9_-]*", re.I)
 MONTHS = [
@@ -162,7 +165,7 @@ def new(
 def set(  # noqa: A001 - the command's name
     ctx: typer.Context,
     args: list[str] | None = typer.Argument(None, help="The scene, then path=value edits."),
-    port: str | None = typer.Option(None, "--port", hidden=True),  # noqa: ARG001 - the server's, in phase 3
+    port: str | None = typer.Option(None, "--port", hidden=True, help="The geumul server's port."),
     project: Path | None = None,
 ) -> None:
     """Change values in a scene file, keeping its comments and layout."""
@@ -181,26 +184,62 @@ def set(  # noqa: A001 - the command's name
             edits.append(parse_assignment(a))
         except ValueError as e:
             raise UsageError(str(e)) from None
-    try:
-        result = write_scene(project, ref, edits, "agent")
-    except SceneError as e:
-        raise ScenesProblems([problem_line(ref, p) for p in e.problems]) from None
-    except LockedError:
-        raise
-    except (ValueError, OSError) as e:
-        raise UsageError(f"{ref.rel}: {e}") from None
+    said_note, answer = _set_through_server(project, ref, edits, port)
+    if answer is not None:
+        changes, warnings = answer.get("changes", []), answer.get("warnings", [])
+    else:
+        try:
+            result = write_scene(project, ref, edits, "agent")
+        except SceneError as e:
+            raise ScenesProblems([problem_line(ref, p) for p in e.problems]) from None
+        except LockedError:
+            raise
+        except (ValueError, OSError) as e:
+            raise UsageError(f"{ref.rel}: {e}") from None
+        changes, warnings = result.changes, result.warnings
     if ctx.obj.get("json"):
-        out_json({"path": str(ref.file), "changes": result.changes, "warnings": result.warnings})
+        out_json({"path": str(ref.file), "changes": changes, "warnings": warnings})
     else:
         out(str(ref.file))
-    n = len(result.changes)
-    said = (
-        "no change" if n == 0 else describe_change(result.changes[0]) if n == 1 else f"{n} changes"
-    )
+    n = len(changes)
+    said = "no change" if n == 0 else describe_change(changes[0]) if n == 1 else f"{n} changes"
     timing("set", started, said, ref.rel)
-    for w in result.warnings:
+    if said_note:
+        note(said_note)
+    for w in warnings:
         warn(w)
     raise typer.Exit(OK)
+
+
+def _set_through_server(
+    root: Path, ref: SceneRef, edits: list[Edit], port: str | None
+) -> tuple[str | None, dict[str, Any] | None]:
+    """Sends the edits to the geumul server, the scenes' one writer: (its note,
+    its answer), or (None, None) to write here instead, under the lock."""
+    if write_locally():
+        return None, None
+    proj = register_project(root)
+    if not proj:
+        return None, None
+    try:
+        chosen = choose_server(port_from(port))
+    except UsageError as e:
+        # No server could be had: write here instead, under the lock.
+        warn(f"{e}; writing {ref.rel} directly")
+        return None, None
+    status, answer = call(
+        chosen.port,
+        f"/api/projects/{encode_uri_component(proj['slug'])}/scenes/{encode_uri_component(ref.name)}/set",
+        {"edits": [{"path": e.path, "value": e.value} for e in edits]},
+    )
+    if status == 422:
+        raise ScenesProblems(
+            answer.get("errors") or [answer.get("error") or f"{ref.rel}: the write was refused"]
+        )
+    if status != 200:
+        why = answer.get("error") or "; ".join(answer.get("errors") or [])
+        raise GeumulError(f"the geumul server answered {status}: {why}")
+    return chosen.note, answer
 
 
 def since_time(value: str, log: list[dict[str, Any]], now_ms: float) -> float:

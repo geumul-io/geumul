@@ -1,8 +1,7 @@
 // The live studio's server side: a page watching a scene hears about every
 // change to it, from an agent's save, `geumul set` or the studio itself.
 
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
@@ -11,13 +10,14 @@ import { registerProject } from "../src/registry.ts";
 import { readLog, resolveScene } from "../src/scene/files.ts";
 import { HOST, startAppServer, type AppServer } from "../src/server/app-server.ts";
 import type { HubMessage, ScenePush } from "../src/server/scene-hub.ts";
+import { tempDir } from "./temp.ts";
 
 let webDir: string;
 let server: AppServer | undefined;
 const sockets: WebSocket[] = [];
 
 beforeAll(() => {
-  webDir = mkdtempSync(path.join(tmpdir(), "geumul-web-"));
+  webDir = tempDir("geumul-web-");
   writeFileSync(path.join(webDir, "index.html"), "<!doctype html><title>geumul</title>");
 });
 
@@ -41,7 +41,7 @@ const SCENE = `// the test scene
 
 /** A registered project with one scene, and the scene file's path. */
 function project() {
-  const root = mkdtempSync(path.join(tmpdir(), "geumul-live-"));
+  const root = tempDir("geumul-live-");
   mkdirSync(path.join(root, ".git"));
   mkdirSync(path.join(root, "scenes"));
   mkdirSync(path.join(root, "parts"));

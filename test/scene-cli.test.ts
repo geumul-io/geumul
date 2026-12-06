@@ -1,11 +1,11 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { main } from "../src/cli/main.ts";
 import type { Io } from "../src/cli/output.ts";
 import { appendLog, findScenes, readLog, resolveScene, unlogged, writeScene } from "../src/scene/files.ts";
 import { listProjects } from "../src/registry.ts";
+import { tempDir } from "./temp.ts";
 
 function capture(): Io & { stdout: string[]; stderr: string[] } {
   const stdout: string[] = [];
@@ -14,7 +14,7 @@ function capture(): Io & { stdout: string[]; stderr: string[] } {
 }
 
 function project(): string {
-  const root = mkdtempSync(path.join(tmpdir(), "geumul-scene-"));
+  const root = tempDir("geumul-scene-");
   mkdirSync(path.join(root, ".git"));
   return root;
 }

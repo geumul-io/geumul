@@ -64,12 +64,7 @@ SOURCES = (
 #: shrinks. Once the TypeScript CLI is gone (TS_CLI, at the cut-over), any
 #: entry left is a finding: nothing answers those commands any more.
 TS_CLI = "src/cli/main.ts"
-NOT_PORTED: dict[str, str] = {
-    "app": "phase 3 (the server)",
-    "server": "phase 3 (the server)",
-    "render": "phase 3 (render)",
-    "inspect": "phase 3 (render)",
-}
+NOT_PORTED: dict[str, str] = {}
 
 #: Commands written on purpose in a shape the CLI does not take, with why.
 #: Keyed by (path relative to the root, the command as written).
@@ -260,7 +255,8 @@ def _commands_in(text: str, *, shell: bool = False) -> list[str]:
 
 
 def _code_spans(text: str) -> list[str]:
-    return [a or b for a, b in _IN_CODE.findall(text)]
+    # A code span in a TypeScript template string is escaped (\`geumul …\`): its closing backslash isn't the command's.
+    return [(a or b).removesuffix("\\") for a, b in _IN_CODE.findall(text)]
 
 
 def from_markdown(text: str) -> list[tuple[int, str, bool]]:
@@ -335,7 +331,8 @@ def from_typescript(text: str) -> list[tuple[int, str, bool]]:
     out: list[tuple[int, str, bool]] = []
     for n, line in enumerate(text.splitlines(), 1):
         for m in _TS_STRING.finditer(line):
-            out.extend((n, c, True) for c in _commands_in(m.group(1)))
+            # (an escaped backtick, \`geumul …\`, ends the string with a backslash that isn't the command's)
+            out.extend((n, c, True) for c in _commands_in(m.group(1).removesuffix("\\")))
     return out
 
 

@@ -1,0 +1,499 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Julia Valenti
+
+"""`geumul render`'s work once the server has it, as src/render/jobs.ts does
+it: which pictures to make, in what order, and where they go. Each picture
+comes from the render page (the studio's own scene code); this file decides
+the cameras, the themes and the layout, and writes the files to
+<project>/.geumul/renders/.
+
+  one view     <scene>.<view>.png                  (and one per --view)
+  --sheet      <scene>.sheet.png                   front, right, top, iso at one scale
+  --variants   <scene>.variants.png, then <scene>.<variant>.png each
+  --turntable  <scene>.turntable.gif with --gif, else <scene>.turntable.<i>.png
+
+--sheet light+dark (the default for --sheet) puts a row in each theme.
+"""
+
+from __future__ import annotations
+
+import base64
+import math
+import os
+import re
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from geumul.js import to_fixed
+from geumul.render.engine import PageCalls, RenderEngine
+from geumul.scene.files import SceneError, SceneRef, load_scene, problem_line, resolve_ref
+from geumul.scene.validate import check_scene, variant_scene
+from geumul.server.hub import file_url
+
+NAMED: dict[str, list[float]] = {
+    "front": [0, 0],
+    "back": [180, 0],
+    "left": [-90, 0],
+    "right": [90, 0],
+    "top": [0, 89.9],
+    "iso": [45, 30],
+}
+_VIEW = re.compile(r"^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$")
+
+#: A view: a name, or [azimuth, elevation] in degrees.
+View = str | list[float]
+
+
+class RenderInputError(Exception):
+    """Something about what was asked that can't be rendered: said to the person (422)."""
+
+
+def _num(text: str) -> float:
+    n = float(text)
+    return int(n) if n.is_integer() else n
+
+
+def parse_view(text: str) -> View:
+    """ "front", "3/4" (= iso), or "<azimuth>,<elevation>" in degrees. Raises ValueError with a message for a person."""
+    t = text.strip().lower()
+    if t == "3/4":
+        return "iso"
+    if t in NAMED:
+        return t
+    if m := _VIEW.match(t):
+        el = _num(m.group(2))
+        if el < -89.9 or el > 89.9:
+            raise ValueError(f"elevation {el} is out of range; use -89.9 to 89.9 degrees")
+        return [_num(m.group(1)), el]
+    raise ValueError(
+        f'"{text}" isn\'t a view; use front, back, left, right, top, iso (or 3/4), or <azimuth>,<elevation> in degrees'
+    )
+
+
+def angles(v: View) -> list[float]:
+    return NAMED[v] if isinstance(v, str) else list(v)
+
+
+def _js_num(n: float) -> str:
+    from geumul.js import js_str
+
+    return js_str(n)
+
+
+def view_label(v: View) -> str:
+    return v if isinstance(v, str) else f"{_js_num(v[0])},{_js_num(v[1])}"
+
+
+def file_label(v: View) -> str:
+    return v if isinstance(v, str) else f"az{_js_num(v[0])}el{_js_num(v[1])}"
+
+
+@dataclass
+class Target:
+    kind: str  # "scene" or "model"
+    root: Path
+    slug: str
+    ref: SceneRef | None = None
+    file: Path | None = None
+
+
+@dataclass
+class Loaded:
+    name: str
+    #: For the caption.
+    file: str
+    data: dict[str, Any]
+    raw: Any
+    files: dict[str, dict[str, Any]]
+    key: str
+    warnings: list[str]
+
+
+def _mtime(file: Path) -> float:
+    from geumul.assets.disk import mtime_ms
+
+    try:
+        return mtime_ms(file.stat())
+    except OSError:
+        return 0
+
+
+def _file_map(root: Path, slug: str, files: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    return {
+        f["ref"]: {"url": file_url(slug, os.path.relpath(f["file"], root)), "mtime": f["mtime"]}
+        for f in files
+    }
+
+
+def model_scene(rel: str, *, rim: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
+    """A model on its own: a scene of just it, lit as the studio lights a new scene."""
+    lights: dict[str, Any] = {
+        "key": {
+            "type": "directional",
+            "intensity": 2.5,
+            "direction": [-0.5, -1, -0.6],
+            "shadow": True,
+        }
+    }
+    if rim:
+        # From behind and above, toward the iso camera: a bright edge, so a near-black model still shows on a dark card.
+        lights["rim"] = {"type": "directional", "intensity": 7, "direction": [0.61, -0.6, 0.61]}
+    raw = {
+        "geumul": 1,
+        "units": "m",
+        "objects": {"model": {"source": rel}},
+        "lights": lights,
+        "environment": {"hdri": "studio", "intensity": 0.8},
+        "camera": {"view": "iso", "fit": 0.85, "fov": 30, "size": [1024, 1024]},
+    }
+    scene = check_scene(raw, lambda _p: True).scene
+    assert scene is not None
+    return raw, scene
+
+
+def _load(target: Target) -> Loaded:
+    if target.kind == "scene":
+        assert target.ref is not None
+        loaded = load_scene(target.root, target.ref)
+        if not loaded.scene:
+            raise SceneError(target.ref, [p for p in loaded.problems if p["level"] == "error"])
+        return Loaded(
+            name=target.ref.name,
+            file=target.ref.file.name,
+            data=loaded.scene,
+            raw=loaded.raw,
+            files=_file_map(target.root, target.slug, loaded.files),
+            key=f"{target.slug}/{target.ref.rel}",
+            warnings=[problem_line(target.ref, p) for p in loaded.problems if p["level"] == "warn"],
+        )
+    assert target.file is not None
+    rel = "/".join(Path(os.path.relpath(target.file, target.root)).parts)
+    raw, data = model_scene(rel)
+    return Loaded(
+        name=re.sub(r"\.(glb|gltf)$", "", target.file.name, flags=re.I),
+        file=target.file.name,
+        data=data,
+        raw=raw,
+        files=_file_map(
+            target.root,
+            target.slug,
+            [{"ref": rel, "file": target.file, "mtime": _mtime(target.file)}],
+        ),
+        key=f"{target.slug}/{rel}",
+        warnings=[],
+    )
+
+
+def _with_variant(base: Loaded, target: Target, variant: str) -> Loaded:
+    """The base scene, or one variant of it, ready for the page."""
+    read = variant_scene(base.raw, variant)
+    if read is None:
+        names = list(base.data.get("variants") or {})
+        has = f"; it has {', '.join(names)}" if names else ""
+        raise RenderInputError(f'{base.file} has no variant "{variant}"{has}')
+    if read.scene is None:
+        first = next((p for p in read.problems if p["level"] == "error"), {})
+        raise RenderInputError(f'variant "{variant}": {first.get("message")}')
+    files = base.files
+    if target.kind == "scene":
+        assert target.ref is not None
+        # A variant may point a source somewhere else.
+        for o in read.scene["objects"].values():
+            r = o.get("source")
+            if r and r not in files:
+                file = resolve_ref(target.root, target.ref.file, r)
+                if file:
+                    url = file_url(target.slug, os.path.relpath(file, target.root))
+                    files = {**files, r: {"url": url, "mtime": _mtime(file)}}
+    return replace(base, data=read.scene, raw=read.raw, files=files)
+
+
+def _thumb_job(key: str, data: dict[str, Any], ref: str, url: str, size: int) -> dict[str, Any]:
+    return {
+        "key": key,
+        "data": data,
+        "files": {ref: {"url": url, "mtime": 0}},
+        "theme": "dark",
+        "size": [size, size],
+        "view": angles("iso"),
+        "fit": 0.85,
+        "fov": data["camera"]["fov"],
+        "clean": True,
+        "background": "transparent",
+        "viewName": "iso",
+        "units": data["units"],
+        "format": "webp",
+    }
+
+
+async def render_thumb(engine: RenderEngine, *, hash: str, url: str, size: int) -> bytes:  # noqa: A002 - the TypeScript's name
+    """A model version's thumbnail, as WebP: the model on its own from the iso
+    view, clean, on a transparent background. ``url`` is where the page fetches
+    the bytes: the server's object route."""
+    ref = f"{hash}.glb"
+    _raw, data = model_scene(ref, rim=True)
+    value, _cold, _ms = await engine.run(
+        lambda page: page.render(_thumb_job(f"thumb/{hash}", data, ref, url, size))
+    )
+    return base64.b64decode(value["png"])
+
+
+async def render_strip(
+    engine: RenderEngine,
+    *,
+    hash: str,
+    url: str,
+    size: int,
+    clip: str,
+    frames: int,
+    still: bool = False,  # noqa: A002
+) -> tuple[dict[str, Any], bytes]:
+    """A model version's hover strip, as WebP: ``clip`` posed at ``frames``
+    times across it, each drawn as the thumbnail is, from one camera that
+    frames every pose, laid left to right."""
+    ref = f"{hash}.glb"
+    _raw, data = model_scene(ref, rim=True)
+    job = {
+        "clip": clip,
+        "frames": frames,
+        "still": still,
+        "view": _thumb_job(f"strip/{hash}", data, ref, url, size),
+    }
+    value, _cold, _ms = await engine.run(lambda page: page.strip(job))
+    return value, base64.b64decode(value["image"])
+
+
+def _drop_none(d: dict[str, Any]) -> dict[str, Any]:
+    """What JSON.stringify sends of an object with undefined values: without them."""
+    return {k: v for k, v in d.items() if v is not None}
+
+
+async def render(
+    engine: RenderEngine,
+    target: Target,
+    opts: dict[str, Any],
+    studio_camera: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Makes the pictures ``opts`` asks for: { paths, cold, startMs, size, what, warnings }."""
+    base = _load(target)
+    out_dir = target.root / ".geumul" / "renders"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    stamp = ""
+    if opts.get("unique"):
+        stamp = "." + datetime.now(UTC).strftime("%Y%m%dT%H%M%S")
+
+    def out(name: str) -> str:
+        return str(out_dir / f"{name}{stamp}")
+
+    def write(file: str, b64: str) -> str:
+        # Written whole and renamed into place, so a reader never sees half a PNG.
+        tmp = f"{file}.{os.getpid()}.tmp"
+        Path(tmp).write_bytes(base64.b64decode(b64))
+        os.replace(tmp, file)
+        return file
+
+    camera = opts.get("camera", "scene")
+    if camera == "studio" and not studio_camera:
+        raise RenderInputError(
+            f"the studio doesn't have {base.name} open, so there's no camera to render from; "
+            "open it, or leave out --camera studio"
+        )
+    views: list[View] = opts.get("views") or []
+    sheet: list[str] | None = opts.get("sheet")
+    variants_opt: list[str] | None = opts.get("variants")
+    turn: dict[str, Any] | None = opts.get("turntable")
+    variant: str | None = opts.get("variant")
+    size = opts.get("size") or (
+        [800, 600] if sheet or variants_opt is not None else base.data["camera"]["size"]
+    )
+    fit = opts.get("fit") if opts.get("fit") is not None else base.data["camera"]["fit"]
+
+    def job(scene: Loaded, view: Any, theme: str, **extra: Any) -> dict[str, Any]:
+        is_view = isinstance(view, str | list)
+        j = {
+            "key": scene.key,
+            "data": scene.data,
+            "files": scene.files,
+            "theme": theme,
+            "size": size,
+            "view": angles(view) if is_view else view,
+            "fit": fit,
+            "fov": base.data["camera"]["fov"],
+            "clean": bool(opts.get("clean")),
+            "background": opts.get("background", "theme"),
+            "caption": scene.file,
+            "viewName": view_label(view) if is_view else "studio camera",
+            "units": base.data["units"],
+            **extra,
+        }
+        return _drop_none(j)
+
+    notes: list[str] = []
+
+    def note(r: dict[str, Any]) -> None:
+        for n in r.get("notes") or []:
+            if n not in notes:
+                notes.append(n)
+
+    name = f"{base.name}.{variant}" if variant else base.name
+    scene = _with_variant(base, target, variant) if variant else base
+
+    def cam_view(v: View) -> Any:
+        return studio_camera if camera == "studio" else v
+
+    async def work(page: PageCalls) -> tuple[list[str], str]:
+        if turn:
+            return await _turntable(page, scene, opts, job, out(f"{name}.turntable"), write, note)
+
+        if variants_opt is not None:
+            names = variants_opt or list(base.data.get("variants") or {})
+            if not names:
+                raise RenderInputError(f"{base.file} declares no variants")
+            loaded = [_with_variant(base, target, v) for v in names]
+            themes = sheet or [opts.get("theme", "dark")]
+
+            # Each variant from its own camera (a variant may be a camera angle), unless --view says.
+            def view_of(v: Loaded) -> View:
+                return views[0] if views else v.data["camera"]["view"]
+
+            # One scale for the whole lineup: the farthest any variant needs.
+            distance = await _shared_distance(
+                page, [job(v, cam_view(view_of(v)), themes[0]) for v in loaded]
+            )
+            tiles: list[str] = []
+            singles: list[str] = []
+            for theme in themes:
+                for i, v in enumerate(loaded):
+                    r = await page.render(
+                        job(
+                            v,
+                            cam_view(view_of(v)),
+                            theme,
+                            distance=distance,
+                            label=names[i],
+                            caption=None,
+                        )
+                    )
+                    note(r)
+                    tiles.append(r["png"])
+                    if theme == themes[0]:
+                        one = await page.render(
+                            job(
+                                v,
+                                cam_view(view_of(v)),
+                                theme,
+                                size=opts.get("size") or base.data["camera"]["size"],
+                            )
+                        )
+                        note(one)
+                        singles.append(write(f"{out(f'{base.name}.{names[i]}')}.png", one["png"]))
+            composed = await page.compose(
+                {"tiles": tiles, "cols": len(loaded), "gap": 2, "gapColor": "#808080"}
+            )
+            return [write(f"{out(f'{base.name}.variants')}.png", composed), *singles], (
+                f"variants {','.join(names)} · {'+'.join(themes)}"
+            )
+
+        if sheet:
+            # Front, right, top and iso at true relative scale, a row per theme.
+            sheet_views: list[View] = views if len(views) > 1 else ["front", "right", "top", "iso"]
+            distance = await _shared_distance(page, [job(scene, v, sheet[0]) for v in sheet_views])
+            tiles = []
+            for theme in sheet:
+                for v in sheet_views:
+                    r = await page.render(
+                        job(
+                            scene,
+                            v,
+                            theme,
+                            distance=distance,
+                            label=f"{view_label(v)} · {theme}",
+                            caption=None,
+                        )
+                    )
+                    note(r)
+                    tiles.append(r["png"])
+            composed = await page.compose(
+                {"tiles": tiles, "cols": len(sheet_views), "gap": 2, "gapColor": "#808080"}
+            )
+            return [write(f"{out(f'{name}.sheet')}.png", composed)], f"sheet {'+'.join(sheet)}"
+
+        # With no --view, the scene's own camera.
+        shown: list[Any] = (
+            ["studio"] if camera == "studio" else views or [scene.data["camera"]["view"]]
+        )
+        paths = []
+        for v in shown:
+            r = await page.render(
+                job(scene, studio_camera if v == "studio" else v, opts.get("theme", "dark"))
+            )
+            note(r)
+            label = "studio" if v == "studio" else file_label(v)
+            paths.append(write(f"{out(f'{name}.{label}')}.png", r["png"]))
+        return paths, ", ".join("studio camera" if v == "studio" else view_label(v) for v in shown)
+
+    (paths, what), cold, start_ms = await engine.run(work)
+    return {
+        "paths": paths,
+        "cold": cold,
+        "startMs": start_ms,
+        "size": size,
+        "what": what,
+        "warnings": [*scene.warnings, *(f"the render page {n}" for n in notes)],
+    }
+
+
+async def _shared_distance(page: PageCalls, jobs: list[dict[str, Any]]) -> float | None:
+    """The farthest distance any of the jobs needs, so they all show at one scale."""
+    d = 0.0
+    for j in jobs:
+        if not isinstance(j["view"], list):
+            return None  # a studio camera keeps its own distance
+        f = await page.frame(j)
+        if f:
+            d = max(d, f["distance"])
+    return d or None
+
+
+async def _turntable(
+    page: PageCalls, scene: Loaded, opts: dict[str, Any], job: Any, stem: str, write: Any, note: Any
+) -> tuple[list[str], str]:
+    turn = opts["turntable"]
+    frames, swing, gif = turn["frames"], turn.get("swing"), bool(turn.get("gif"))
+    views = opts.get("views") or []
+    az, el = angles(views[0] if views else "iso")
+    theme = opts.get("theme", "dark")
+    # Swinging: a sine either side of the view, so the loop has no jump. Else all the way round.
+    azimuths = [
+        az + swing * math.sin((2 * math.pi * i) / frames) if swing else az + (360 * i) / frames
+        for i in range(frames)
+    ]
+    # One target and one distance for every frame, so the model doesn't pump.
+    framed = None
+    distance = 0.0
+    for a in azimuths:
+        f = await page.frame(job(scene, [a, el], theme))
+        if f:
+            framed = framed or f
+            distance = max(distance, f["distance"])
+    pngs = []
+    for a in azimuths:
+        r = await page.render(
+            job(
+                scene,
+                [float(to_fixed(a, 2)), el],
+                theme,
+                distance=distance or None,
+                target=framed["target"] if framed else None,
+            )
+        )
+        note(r)
+        pngs.append(r["png"])
+    what = f"turntable {frames}{f' ±{_js_num(swing)}°' if swing else ''}"
+    if gif:
+        data = await page.gif({"frames": pngs, "delayMs": 120 if swing else 80})
+        return [write(f"{stem}.gif", data)], what
+    width = len(str(frames - 1))
+    return [write(f"{stem}.{str(i).zfill(width)}.png", p) for i, p in enumerate(pngs)], what

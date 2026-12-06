@@ -1,0 +1,116 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Julia Valenti
+
+"""GET /api/projects/:slug/activity: the project's record, for the project
+home's feed (schema/openapi.json's Activity). Every line of the asset log and
+every entry of each scene's change log, one event each, newest first, a page at
+a time. ``before`` is the cursor: the oldest time on the last page, every event
+at that time being on that page. Grouping events into cards is the page's.
+
+  ?before=<iso>   events strictly older
+  ?limit=<n>      up to 200; 50 by default
+  ?kinds=asset,scene (the default), or one of them
+  ?who=<name>     a person, or an agent's handle (with or without agent:)
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs
+
+from geumul.assets.derived import MODEL, THUMB_REV
+from geumul.assets.log import parse_line
+from geumul.assets.objects import has_object
+from geumul.assets.store import AssetStore
+from geumul.scene.files import find_scenes, read_log
+from geumul.server.base import encode_uri_component
+
+IMAGE = re.compile(r"\.(png|jpe?g|webp|gif|avif)$", re.I)
+OPS = {"add", "version", "tag", "untag", "rename", "move", "remove"}
+SCENE_KEYS = ("at", "who", "path", "from", "to")
+
+
+def _limit(text: str | None) -> int:
+    """Math.min(Math.max(Number(limit) || 50, 1), 200)."""
+    try:
+        n = float(text) if text not in (None, "") else 0.0
+    except ValueError:
+        n = 0.0
+    if math.isnan(n) or n == 0:
+        n = 50
+    return int(min(max(n, 1), 200))
+
+
+def _asset_events(store: AssetStore, slug: str, who: str | None) -> list[dict[str, Any]]:
+    base = f"/api/projects/{encode_uri_component(slug)}"
+    store.log.refresh()
+    out = []
+    try:
+        lines = store.log.file.read_bytes().split(b"\n")
+    except OSError:
+        return []
+    for raw in lines:
+        if not raw.strip():
+            continue
+        try:
+            e = parse_line(raw)
+        except ValueError:
+            continue
+        if not isinstance(e, dict) or e.get("op") not in OPS:
+            continue
+        if not isinstance(e.get("at"), str) or not isinstance(e.get("by"), str):
+            continue
+        if who and e["by"] not in (who, f"agent:{who}"):
+            continue
+        asset = store.log.get(e["id"]) if isinstance(e.get("id"), str) else None
+        if not asset:
+            continue
+        h = e.get("hash") if e["op"] in ("add", "version") else None
+        present = isinstance(h, str) and has_object(store.root, h)
+        path = asset.path
+        thumb = None
+        if present and MODEL.search(path):
+            thumb = f"{base}/thumbs/{h}.webp?r={THUMB_REV}"
+        elif present and IMAGE.search(path):
+            thumb = f"{base}/assets/{e['id']}/v/{e.get('v')}"
+        # { kind, ...line, path, thumb }: the line's own keys keep their places
+        out.append({"kind": "asset", **e, "path": path, "thumb": thumb})
+    return out
+
+
+def _scene_events(root: Path, who: str | None) -> list[dict[str, Any]]:
+    out = []
+    for ref in find_scenes(root):
+        for entry in read_log(root, ref):
+            if who and entry.get("who") != who:
+                continue
+            event: dict[str, Any] = {"kind": "scene", "scene": ref.name, "file": ref.rel}
+            event |= {k: entry[k] for k in SCENE_KEYS if k in entry}
+            out.append(event)
+    return out
+
+
+def activity(store: AssetStore, slug: str, search: str) -> dict[str, Any]:
+    q = parse_qs(search[1:], keep_blank_values=True)
+    first = {k: v[0] for k, v in q.items()}
+    kinds = {k for k in (first.get("kinds") or "asset,scene").split(",") if k}
+    who = re.sub(r"^@", "", first["who"]) if "who" in first else None
+    before = first.get("before")
+    limit = _limit(first.get("limit"))
+    events: list[dict[str, Any]] = []
+    if "asset" in kinds:
+        events += _asset_events(store, slug, who)
+    if "scene" in kinds:
+        events += _scene_events(store.root, who)
+    # Newest first; lines written at the same moment, the last written first.
+    kept = [e for e in events if not before or e["at"] < before]
+    # (reversed() sets the order of ties: a reverse sort keeps equal items in input order)
+    ordered = sorted(reversed(kept), key=lambda e: e["at"], reverse=True)  # noqa: C414
+    end = min(limit, len(ordered))
+    while end < len(ordered) and ordered[end]["at"] == ordered[end - 1]["at"]:
+        end += 1
+    page = ordered[:end]
+    return {"events": page, "before": page[-1]["at"] if end < len(ordered) else None}

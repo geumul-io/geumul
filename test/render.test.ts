@@ -2,9 +2,8 @@
 // and the PNGs it writes. Needs a browser and the built web app; without them
 // these skip here, and fail in CI, where both must be present.
 
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import http from "node:http";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
@@ -15,6 +14,7 @@ import type { RenderOptions } from "../src/render/jobs.ts";
 import { main } from "../src/cli/main.ts";
 import { geumulHome, registerProject } from "../src/registry.ts";
 import { defaultWebDir, HOST, startAppServer, type AppServer } from "../src/server/app-server.ts";
+import { tempDir } from "./temp.ts";
 
 const LOGO_GLB = fileURLToPath(new URL("../assets/logo/geumul-logo.glb", import.meta.url));
 const ARM_GLB = fileURLToPath(new URL("../assets/robot-arm/robot-arm.glb", import.meta.url));
@@ -78,7 +78,7 @@ describe.skipIf(!(built && browser))("geumul render", () => {
   const base: RenderOptions = { views: [], camera: "scene", background: "theme", theme: "dark", clean: false, unique: false };
 
   beforeAll(async () => {
-    root = mkdtempSync(path.join(tmpdir(), "geumul-render-"));
+    root = tempDir("geumul-render-");
     mkdirSync(path.join(root, ".git"));
     mkdirSync(path.join(root, "scenes"));
     mkdirSync(path.join(root, "parts"));
@@ -141,7 +141,7 @@ describe.skipIf(!(built && browser))("geumul render", () => {
   }, 60_000);
 
   it("renders from the scene's own camera when no --view is given, and a variant from its own", async () => {
-    const own = mkdtempSync(path.join(tmpdir(), "geumul-render-cam-"));
+    const own = tempDir("geumul-render-cam-");
     mkdirSync(path.join(own, ".git"));
     mkdirSync(path.join(own, "scenes"));
     writeFileSync(
@@ -238,7 +238,7 @@ describe.skipIf(!(built && browser))("geumul render", () => {
 describe.skipIf(!(built && browser))("asset thumbnails", () => {
   it("are rendered as WebP the first time they're asked for, from the stored bytes, then served from .geumul/thumbs", async () => {
     const { AssetStore } = await import("../src/assets/store.ts");
-    const root = mkdtempSync(path.join(tmpdir(), "geumul-thumb-"));
+    const root = tempDir("geumul-thumb-");
     mkdirSync(path.join(root, ".git"));
     mkdirSync(path.join(root, "models"));
     copyFileSync(LOGO_GLB, path.join(root, "models", "logo.glb"));
@@ -267,7 +267,7 @@ describe.skipIf(!(built && browser))("asset thumbnails", () => {
 
   it("give an animated model a hover strip of one clip, 24 frames left to right, and a still one none", async () => {
     const { AssetStore } = await import("../src/assets/store.ts");
-    const root = mkdtempSync(path.join(tmpdir(), "geumul-strip-"));
+    const root = tempDir("geumul-strip-");
     mkdirSync(path.join(root, ".git"));
     mkdirSync(path.join(root, "models"));
     copyFileSync(ARM_GLB, path.join(root, "models", "arm.glb"));
