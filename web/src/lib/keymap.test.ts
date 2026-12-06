@@ -93,11 +93,12 @@ describe("keymap", () => {
   });
 
   it("reserves a planned key, but never fires it or lists it", () => {
-    const planned = KEYMAP.filter((b) => b.planned).map((b) => b.id);
-    expect(planned).toEqual(["tool.move", "tool.rotate", "tool.scale"]);
+    // None is planned now (T/R/Y were, until the handles came): the rule still holds for the next.
+    expect(KEYMAP.filter((b) => b.planned)).toEqual([]);
     expect(matchBinding("x", ["global", "viewer"])?.id).toBe("look.xray");
     expect(matchBinding("b", ["global", "studio"])?.id).toBe("look.background");
-    expect(matchBinding("t", ["global", "studio"])).toBeUndefined();
+    expect(matchBinding("t", ["global", "studio"])?.id).toBe("tool.move");
+    expect(matchBinding("t", ["global", "viewer"])).toBeUndefined();
     expect(bindingsInScope(["global", "viewer", "studio", "preview"]).some((b) => b.planned)).toBe(false);
   });
 

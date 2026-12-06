@@ -50,6 +50,7 @@ import { LogList, OutlinerList, PropertiesFor, SceneErrors } from "@/studio/pane
 import type { SelectKey } from "@/studio/scene-view";
 import { useScene, type SceneState } from "@/studio/use-scene";
 import { Viewport } from "@/studio/viewport";
+import { handleEdit } from "@/studio/handles";
 import { useKeyAction, useKeyScope } from "@/components/keymap-provider";
 import { COMPACT_DOCK, EmptyShotDock, ShotDock, ShotPreview, ShotsSection, TrackProperties, hasShots, useShot, type Shot } from "@/motion/motion-studio";
 
@@ -334,7 +335,12 @@ function Centre({
       <ResizablePanel id={PANEL_VIEWPORT} minSize={VIEWPORT_PANEL.min} className="flex min-h-0 flex-col">
         <div className="relative min-h-0 flex-1">
           <SceneErrors errors={live.push?.errors ?? []} kept={!!live.push?.data} />
-          <Viewport data={live.data} files={live.push?.files} selected={selected} onSelect={onSelect} lookHidden={lookHidden} onCamera={(c) => {
+          <Viewport data={live.data} files={live.push?.files} selected={selected} onSelect={onSelect} lookHidden={lookHidden}
+            onTransform={(name, tool, now, before) => {
+              const e = live.data && handleEdit(live.push?.raw, live.data.units, name, tool, now, before);
+              if (e) void live.commit(e.path, e.value);
+            }}
+            onCamera={(c) => {
             cameraRef.current = c;
             live.reportCamera(c);
           }} />

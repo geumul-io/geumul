@@ -259,6 +259,10 @@ describe("the studio", () => {
     const log = within(screen.getByRole("list", { name: "Changes" }));
     expect(log.getByText("agent")).toBeInTheDocument();
     expect(log.getByText("lights.key.intensity 3 → 5")).toBeInTheDocument();
+    // The same lines again as a log message (the server sends both after a write): shown once.
+    server.push({ type: "log", project: "shelf", scene: "logo", entries: [{ who: "agent", path: "lights.key.intensity", from: 3, to: 5, at: "2026-12-05T14:03:00Z" }] });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(log.getAllByText("lights.key.intensity 3 → 5")).toHaveLength(1);
   });
 
   it("keeps the last good scene, and says what's wrong, when the file breaks", async () => {

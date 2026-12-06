@@ -77,7 +77,12 @@ export function useScene(project: string, scene: string): SceneState {
             return Object.keys(left).length === Object.keys(o).length ? o : left;
           });
         } else if (m.type === "log") {
-          setLog((l) => [...l, ...(m.entries as LogEntry[])].slice(-LOG_KEEP));
+          // After Julia's write the push's own log already has these lines, then they come again: keep one of each.
+          setLog((l) => {
+            const have = new Set(l.map((e) => JSON.stringify(e)));
+            const fresh = (m.entries as LogEntry[]).filter((e) => !have.has(JSON.stringify(e)));
+            return fresh.length ? [...l, ...fresh].slice(-LOG_KEEP) : l;
+          });
         } else if (m.type === "scene-missing") {
           setMissing(String(m.error));
         }

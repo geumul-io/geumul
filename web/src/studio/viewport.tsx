@@ -11,6 +11,10 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { TransformControls } from "three/addons/controls/TransformControls.js";
+import { Move3d, Rotate3d, Scaling } from "lucide-react";
+import { cn } from "@/lib/utils";
+import type { Tool } from "@/studio/handles";
 import type { Camera, Scene } from "@/scene/types.ts";
 import { fitPoints, placeCamera, viewAngles, viewDirection, worldPoints } from "@/studio/framing";
 import { FloorGrid, rgb } from "@/studio/grid";
@@ -39,6 +43,11 @@ export interface ViewportProps {
   lookHidden?: ReadonlySet<string>;
   /** Bumped to frame the scene again from its own camera ("look through"). */
   frameRequest?: number;
+  /**
+   * A handle let go: the object's new position (metres), rotation (XYZ
+   * radians) or scale, and what it was before the drag (metres, degrees, scale).
+   */
+  onTransform?: (name: string, tool: Tool, now: [number, number, number], before: [number, number, number]) => void;
   /** Julia's camera, each time she stops moving it (and once it's first framed): `geumul render --camera studio` uses it. */
   onCamera?: (camera: { position: [number, number, number]; target: [number, number, number]; fov: number }) => void;
 }
@@ -52,6 +61,8 @@ interface Stage {
   /** The selection's box, round every object selected (a group selects many). */
   outline: THREE.Box3Helper;
   outlined: THREE.Object3D[];
+  /** The move, rotate and scale handles, on the selected object. */
+  transform: TransformControls;
   request: () => void;
   framed: boolean;
   /** Framed again once every model had loaded (the first framing saw only those that came first). */
@@ -63,12 +74,16 @@ interface Stage {
   applyColors: () => void;
 }
 
-export function Viewport({ data, files = {}, selected, onSelect, lookHidden, frameRequest = 0, onCamera }: ViewportProps) {
+const MODES = { move: "translate", rotate: "rotate", scale: "scale" } as const;
+const DEG = Math.PI / 180;
+
+export function Viewport({ data, files = {}, selected, onSelect, lookHidden, frameRequest = 0, onCamera, onTransform }: ViewportProps) {
   const host = useRef<HTMLDivElement>(null);
   const triad = useRef<AxisTriadHandle>(null);
   const stage = useRef<Stage | null>(null);
   const onSelectRef = useRef(onSelect);
   const onCameraRef = useRef(onCamera);
+  const onTransformRef = useRef(onTransform);
   const [failed, setFailed] = useState(false);
   const [drawn, setDrawn] = useState(0);
   /** How the scene's models are loading, as of the last change. */
@@ -101,7 +116,15 @@ export function Viewport({ data, files = {}, selected, onSelect, lookHidden, fra
   useEffect(() => {
     onSelectRef.current = onSelect;
     onCameraRef.current = onCamera;
-  }, [onSelect, onCamera]);
+    onTransformRef.current = onTransform;
+  }, [onSelect, onCamera, onTransform]);
+
+  // T, R, Y: the handles on the selected object move, turn or scale it; letting go writes it.
+  const [tool, setTool] = useState<Tool>("move");
+  const handled = !failed && !!selected && selected.startsWith("objects.");
+  useKeyAction("tool.move", () => setTool("move"), { enabled: handled });
+  useKeyAction("tool.rotate", () => setTool("rotate"), { enabled: handled });
+  useKeyAction("tool.scale", () => setTool("scale"), { enabled: handled });
 
   useEffect(() => {
     const el = host.current;
@@ -149,6 +172,32 @@ export function Viewport({ data, files = {}, selected, onSelect, lookHidden, fra
     outline.renderOrder = 10;
     scene.add(outline);
 
+    // The handles. Orbiting stops while one is dragged; a release writes the object's new values, one step.
+    const transform = new TransformControls(camera, renderer.domElement);
+    scene.add(transform.getHelper());
+    transform.addEventListener("change", () => request());
+    transform.addEventListener("dragging-changed", (e) => {
+      controls.enabled = !e.value;
+    });
+    let grabbed: { name: string; tool: Tool; before: [number, number, number] } | null = null;
+    const toolOf = (mode: string): Tool => (mode === "translate" ? "move" : (mode as Tool));
+    transform.addEventListener("mouseDown", () => {
+      const o = transform.object;
+      if (!o) return;
+      const tool = toolOf(transform.mode);
+      const before = (tool === "move" ? o.position.toArray() : tool === "rotate" ? [o.rotation.x / DEG, o.rotation.y / DEG, o.rotation.z / DEG] : o.scale.toArray()) as [number, number, number];
+      grabbed = { name: o.name, tool, before };
+    });
+    transform.addEventListener("mouseUp", () => {
+      const o = transform.object;
+      const g = grabbed;
+      grabbed = null;
+      if (!o || !g || o.name !== g.name) return;
+      const now = (g.tool === "move" ? o.position.toArray() : g.tool === "rotate" ? [o.rotation.x, o.rotation.y, o.rotation.z] : o.scale.toArray()) as [number, number, number];
+      onTransformRef.current?.(g.name, g.tool, now, g.before);
+      measure();
+    });
+
     let frame = 0;
     let drawnCount = 0;
     const render = () => {
@@ -188,7 +237,7 @@ export function Viewport({ data, files = {}, selected, onSelect, lookHidden, fra
       setLoads(view.progress());
     });
     rig.onSettle = reportCamera;
-    stage.current = { view, camera, controls, rig, canvas: renderer.domElement, outline, outlined: [], request, framed: false, settled: false, touched: false, reportCamera, measure, applyColors: () => applyColors() };
+    stage.current = { view, camera, controls, rig, canvas: renderer.domElement, outline, outlined: [], transform, request, framed: false, settled: false, touched: false, reportCamera, measure, applyColors: () => applyColors() };
 
     // The keys' camera runs on frames only while it moves; an idle studio still draws nothing.
     let last = performance.now();
@@ -228,7 +277,8 @@ export function Viewport({ data, files = {}, selected, onSelect, lookHidden, fra
     // A click (not a drag) picks what's under it; a click on nothing clears.
     let down: { x: number; y: number } | null = null;
     const onDown = (e: PointerEvent) => {
-      down = { x: e.clientX, y: e.clientY };
+      // A press on a handle is the handle's, not a pick.
+      down = transform.dragging || transform.axis ? null : { x: e.clientX, y: e.clientY };
     };
     const onUp = (e: PointerEvent) => {
       if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > CLICK_SLOP) return;
@@ -266,6 +316,8 @@ export function Viewport({ data, files = {}, selected, onSelect, lookHidden, fra
       renderer.domElement.removeEventListener("pointerdown", onDown);
       renderer.domElement.removeEventListener("pointerup", onUp);
       renderer.domElement.removeEventListener("dblclick", onDoubleClick);
+      transform.detach();
+      transform.dispose();
       controls.dispose();
       view.dispose();
       outline.geometry.dispose();
@@ -334,6 +386,22 @@ export function Viewport({ data, files = {}, selected, onSelect, lookHidden, fra
     s.request();
   }, [selected, data, drawn, lookHidden]);
 
+  // The handles sit on one selected object that's in view; not on a group, a light or the camera.
+  useEffect(() => {
+    const s = stage.current;
+    if (!s) return;
+    const o = selected?.startsWith("objects.") ? s.view.objectFor(selected) : undefined;
+    if (o && o.visible) {
+      if (s.transform.object !== o) s.transform.attach(o);
+      s.transform.setMode(MODES[tool]);
+      // A move goes along the floor's axes; a turn and a scale along the object's own.
+      s.transform.setSpace(tool === "move" ? "world" : "local");
+    } else if (s.transform.object) {
+      s.transform.detach();
+    }
+    s.request();
+  }, [selected, data, drawn, lookHidden, tool]);
+
   if (failed) {
     return (
       <div className="flex size-full items-center justify-center bg-viewport-bg p-6">
@@ -345,7 +413,28 @@ export function Viewport({ data, files = {}, selected, onSelect, lookHidden, fra
     <div {...backdropProps(backdrop)} className={`relative size-full overflow-hidden bg-viewport-bg ${backdropProps(backdrop).className}`}>
       <div ref={host} className="absolute inset-0" data-viewport="host" />
       <AxisTriad ref={triad} className="pointer-events-none absolute bottom-2 left-2" />
+      {handled && <ToolBar tool={tool} onTool={setTool} />}
       {loads && <SceneLoading {...loads} onRetry={() => { const v = stage.current?.view; if (!v) return; v.retry(); setLoads(v.progress()); }} />}
+    </div>
+  );
+}
+
+const TOOLS: { tool: Tool; label: string; key: string; Icon: typeof Move3d }[] = [
+  { tool: "move", label: "Move", key: "T", Icon: Move3d },
+  { tool: "rotate", label: "Rotate", key: "R", Icon: Rotate3d },
+  { tool: "scale", label: "Scale", key: "Y", Icon: Scaling },
+];
+
+/** Which handles the selected object has: move, rotate or scale (T, R, Y). */
+function ToolBar({ tool, onTool }: { tool: Tool; onTool: (t: Tool) => void }) {
+  return (
+    <div role="toolbar" aria-label="Handles" className="absolute top-2 left-2 flex gap-px rounded-md border border-hairline bg-surface/90 p-0.5">
+      {TOOLS.map(({ tool: t, label, key, Icon }) => (
+        <button key={t} type="button" aria-pressed={tool === t} aria-label={label} title={`${label} (${key})`} onClick={() => onTool(t)}
+          className={cn("rounded p-1 transition-colors", tool === t ? "bg-accent-soft text-accent" : "text-muted-foreground hover:bg-hairline hover:text-text")}>
+          <Icon className="size-3.5" />
+        </button>
+      ))}
     </div>
   );
 }
