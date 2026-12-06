@@ -48,7 +48,7 @@ def _show(v: Any) -> str:
     if v is None:
         return "(not set)"
     return (
-        json.dumps(v) if isinstance(v, str) else str(v).lower() if isinstance(v, bool) else str(v)
+        json.dumps(v, ensure_ascii=False) if isinstance(v, str) else str(v).lower() if isinstance(v, bool) else str(v)
     )
 
 

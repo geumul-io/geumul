@@ -79,3 +79,26 @@ def test_a_bad_line_in_a_file_is_skipped_and_reported(
     assert (code, out) == (0, "http://ok.test\n")
     code, out, _ = geumul("config", "get", "update.check", "--json")
     assert json.loads(out)["source"] == "default"
+
+
+def test_quotes_backslashes_and_accents_are_written_as_the_typescript_cli_writes_them(
+    geumul: Run, home: Path, project: Path
+) -> None:
+    assert geumul("config", "set", "mycelium.cli", '/opt/my "cli"\\back')[0] == 0
+    assert geumul("config", "set", "server.public_url", "http://x.test/ü")[0] == 0
+    text = (home / ".geumul/config.toml").read_text()
+    assert (
+        text
+        == '[mycelium]\ncli = "/opt/my \\"cli\\"\\\\back"\n\n[server]\npublic_url = "http://x.test/ü"\n'
+    )
+    code, out, _ = geumul("config", "--sources")
+    assert 'server.public_url = "http://x.test/ü"   # user ' in out
+
+
+def test_the_writer_round_trips_what_it_does_not_know() -> None:
+    import tomllib
+
+    from geumul.config import dump_toml
+
+    doc = {"top": 1, "user": {"name": "a"}, "extra": {"list": [1, "x"], "deep": {"on": True}}}
+    assert tomllib.loads(dump_toml(doc)) == doc

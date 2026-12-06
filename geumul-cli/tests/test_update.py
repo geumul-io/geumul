@@ -7,50 +7,16 @@ small script: the download, the checksum, trying it, the swap, rollback."""
 
 from __future__ import annotations
 
-import hashlib
-import io
 import json
 import os
-import sys
-import tarfile
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
 from conftest import Run
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-from serve_release import serve  # noqa: E402
-
-from geumul.commands import update as update_cmd  # noqa: E402
-from geumul.setup.release import asset_name, host_target  # noqa: E402
-
-TARGET = host_target()
-
-
-def _program(version: str, *, broken: bool = False) -> bytes:
-    if broken:
-        return b"#!/bin/sh\nexit 7\n"
-    return f'#!/bin/sh\ncase "$1" in --version) echo {version} ;; doctor) echo "{{}}" ;; esac\n'.encode()
-
-
-def publish(releases: Path, version: str, *, broken: bool = False, bad_sum: bool = False) -> None:
-    buf = io.BytesIO()
-    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
-        for name, data, mode in (
-            ("geumul/geumul", _program(version, broken=broken), 0o755),
-            ("geumul/VERSION", f"{version}\n".encode(), 0o644),
-            ("geumul/skills/geumul/SKILL.md", b"# geumul\n", 0o644),
-        ):
-            info = tarfile.TarInfo(name)
-            info.size, info.mode = len(data), mode
-            tar.addfile(info, io.BytesIO(data))
-    d = releases / f"v{version}"
-    d.mkdir(parents=True)
-    (d / asset_name(TARGET)).write_bytes(buf.getvalue())
-    digest = "0" * 64 if bad_sum else hashlib.sha256(buf.getvalue()).hexdigest()
-    (d / "checksums.txt").write_text(f"{digest}  {asset_name(TARGET)}\n")
+from geumul.commands import update as update_cmd
+from release_fakes import program, publish, serve
 
 
 @pytest.fixture
@@ -69,7 +35,7 @@ def installed(home: Path) -> Path:
     g = home / ".geumul"
     v = g / "versions/0.1.0"
     (v / "skills/geumul").mkdir(parents=True)
-    (v / "geumul").write_bytes(_program("0.1.0"))
+    (v / "geumul").write_bytes(program("0.1.0"))
     (v / "geumul").chmod(0o755)
     (v / "VERSION").write_text("0.1.0\n")
     (g / "current").symlink_to("versions/0.1.0")
@@ -147,6 +113,27 @@ def test_a_pinned_older_version(geumul: Run, releases: Path, installed: Path) ->
     code, out, _ = geumul("update", "--version", "0.0.9")
     assert (code, out) == (0, "0.0.9\n")
     assert geumul("update", "--version", "../x")[0] == 2
+
+
+def test_a_release_whose_checksums_do_not_name_it_changes_nothing(
+    geumul: Run, releases: Path, installed: Path
+) -> None:
+    publish(releases, "0.1.1", no_entry=True)
+    code, _, err = geumul("update")
+    assert code == 3
+    assert "checksums.txt for v0.1.1 has no entry for geumul-" in err
+    assert os.readlink(installed / "current") == "versions/0.1.0"
+
+
+def test_rollback_goes_back_and_forward_again(geumul: Run, releases: Path, installed: Path) -> None:
+    code, _, err = geumul("update", "--rollback")
+    assert code == 2 and "no earlier version" in err
+    publish(releases, "0.1.1")
+    geumul("update")
+    assert geumul("update", "--rollback")[1] == "0.1.0\n"
+    assert geumul("update", "--rollback")[1] == "0.1.1\n"
+    assert os.readlink(installed / "current") == "versions/0.1.1"
+    assert geumul("update", "--rollback", "--check")[0] == 2
 
 
 def test_the_daily_notice(
