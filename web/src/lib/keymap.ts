@@ -53,6 +53,9 @@ export interface Binding {
   /** Reserved for a feature that doesn't exist yet: never fires, and stays out
    *  of the cheatsheet and the palette, but a conflict with it still fails. */
   planned?: boolean;
+  /** A mouse gesture ("dblclick"), listed with the keys: the view it acts on
+   *  handles the gesture itself, and registering the action says the page does. */
+  mouse?: boolean;
 }
 
 /** The modifier that, held on its own, reveals every navigation key as a badge
@@ -100,6 +103,8 @@ export const KEYMAP: Binding[] = [
   { id: "camera.faster", keys: ["Shift"], hold: true, label: "Hold to move faster", group: "Camera", scope: VIEWS, palette: false },
   { id: "camera.walk", keys: ["o"], label: "Walk: look with the mouse (Esc to stop)", group: "Camera", scope: VIEWS },
   { id: "camera.frame", keys: ["f"], label: "Frame the selection, or the model", group: "Camera", scope: VIEWS },
+  // Julia, via lead (bfbf3dfc): a smooth move that frames the thing and orbits about it; in the studio it selects it too
+  { id: "camera.focus", keys: ["dblclick"], mouse: true, label: "Double-click a part or an object: focus it", group: "Camera", scope: VIEWS, palette: false },
   { id: "camera.frameAll", keys: ["Home"], label: "Frame everything", group: "Camera", scope: VIEWS },
   { id: "camera.scene", keys: ["0"], label: "Look through the scene's camera", group: "Camera", scope: "studio" },
 
@@ -195,6 +200,7 @@ const CHORD_LABELS: Record<string, string> = {
   ArrowRight: "→",
   ArrowUp: "↑",
   ArrowDown: "↓",
+  dblclick: "Double-click",
 };
 
 /** True for a chord the reveal modifier fires — the only kind a badge can
@@ -228,7 +234,7 @@ export function formatChord(chord: string, mac: boolean): string {
 
 /** Actions whose keys can't be changed: a run of keys (⌥1–9) that only makes
  *  sense whole, and those whose order means something (W A S D). */
-export const FIXED_BINDINGS: ReadonlySet<string> = new Set(["projects.digit", "camera.view", "camera.viewOpposite"]);
+export const FIXED_BINDINGS: ReadonlySet<string> = new Set(["projects.digit", "camera.view", "camera.viewOpposite", "camera.focus"]);
 
 let overrides: Readonly<Record<string, readonly string[]>> = {};
 let active: Binding[] = KEYMAP;
@@ -287,7 +293,7 @@ export function paletteBindings(scopes: readonly KeyScope[]): Binding[] {
 
 /** The binding a pressed chord fires, if any. Held bindings are matched by `heldBinding`. */
 export function matchBinding(chord: string, scopes: readonly KeyScope[]): Binding | undefined {
-  return active.find((b) => !b.planned && !b.hold && inScope(b, scopes) && b.keys.includes(chord));
+  return active.find((b) => !b.planned && !b.hold && !b.mouse && inScope(b, scopes) && b.keys.includes(chord));
 }
 
 /** The held binding a physical key belongs to ("w", "Shift"), if any. */

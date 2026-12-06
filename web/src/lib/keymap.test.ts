@@ -70,6 +70,15 @@ describe("keymap", () => {
     expect(chordFor("tool.scale")).toBe("y");
   });
 
+  it("lists double-click focus beside F, as a mouse gesture no key can fire or take", () => {
+    const camera = bindingsInScope(["viewer"]).filter((b) => b.group === "Camera").map((b) => b.id);
+    expect(camera.indexOf("camera.focus")).toBe(camera.indexOf("camera.frame") + 1);
+    expect(formatChord("dblclick", true)).toBe("Double-click");
+    expect(matchBinding("dblclick", ["global", "viewer", "studio"])).toBeUndefined();
+    expect(paletteBindings(["global", "viewer"]).map((b) => b.id)).not.toContain("camera.focus");
+    expect(applyOverrides(KEYMAP, { "camera.focus": ["v"] }).find((b) => b.id === "camera.focus")?.keys).toEqual(["dblclick"]);
+  });
+
   it("leaves the camera alone outside the 3D views", () => {
     expect(heldBinding("w", ["global"])).toBeUndefined();
     expect(matchBinding("f", ["global"])).toBeUndefined();

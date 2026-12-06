@@ -77,7 +77,9 @@ export const SCENES: Scene[] = [
     id: "scenes",
     route: "/p/furniture-studio/scenes",
     viewport: "desktop",
-    caption: "The furniture studio's scenes: the showroom and the chair's catalogue shot.",
+    // each card's picture is drawn in the page, one scene after another
+    actions: ["wait:css=main li:nth-child(2) img", "wait:500"],
+    caption: "The furniture studio's scenes, each with its picture, what's in it, its checks and its last edit.",
   },
   {
     id: "viewer",
