@@ -10,7 +10,7 @@ afterEach(() => {
 });
 
 /** The title bar, once the page (a lazy one, for the studio) has drawn it. */
-function apiAsset(id: string, path: string, o: { at?: string; versions?: number; by?: string; note?: string; thumb?: string | null; disk?: ApiAsset["disk"]; clips?: ApiAsset["stats"] extends infer S ? S extends { clips: infer C } ? C : never : never } = {}): ApiAsset {
+function apiAsset(id: string, path: string, o: { at?: string; versions?: number; by?: string; note?: string; thumb?: string | null; disk?: ApiAsset["disk"]; strip?: ApiAsset["strip"]; clips?: ApiAsset["stats"] extends infer S ? S extends { clips: infer C } ? C : never : never } = {}): ApiAsset {
   const v = o.versions ?? 1;
   const head = { v, hash: id.padEnd(64, "0"), size: 40960, at: o.at ?? "2026-12-06T09:00:00Z", by: o.by ?? "julia", note: o.note };
   return {
@@ -18,6 +18,7 @@ function apiAsset(id: string, path: string, o: { at?: string; versions?: number;
     createdAt: head.at, updatedAt: head.at, updatedBy: head.by, disk: o.disk ?? "ok",
     stats: { clips: o.clips ?? [], triangles: 1200, vertices: 800, size: [1, 1, 1], materials: 1, textures: 0 },
     url: `/api/projects/shelf/assets/${id}/v/${v}`, thumb: o.thumb === undefined ? `/api/projects/shelf/thumbs/${head.hash}.webp` : o.thumb,
+    strip: o.strip ?? null,
   };
 }
 
@@ -258,6 +259,37 @@ describe("other pages", () => {
     await userEvent.click(screen.getByRole("button", { name: /Animated/ }));
     expect(screen.getByText("1 of 3 assets")).toBeInTheDocument();
     expect(screen.getByText("lamp.glb")).toBeInTheDocument();
+  });
+
+  it("plays a real model's clip strip on hover, once it has loaded, over the clip's length", async () => {
+    // jsdom loads no images: this one loads when asked
+    const loads: string[] = [];
+    vi.stubGlobal("Image", class {
+      onload: (() => void) | null = null;
+      set src(v: string) {
+        loads.push(v);
+        setTimeout(() => this.onload?.(), 0);
+      }
+    });
+    const src = "/api/projects/shelf/thumbs/a.strip.webp";
+    renderApp("/library", { projects: [project("shelf")], assets: { shelf: [
+      apiAsset("a_00000005", "rigs/arm.glb", { clips: [{ name: "Idle", duration: 4, channels: 6 }, { name: "Wave", duration: 2, channels: 6 }], strip: { src, frames: 24, clip: "Wave", duration: 2 } }),
+    ] } });
+    const card = (await screen.findByText("arm.glb")).closest("div.group")!.querySelector("a")!;
+    expect(card.querySelector("[data-strip]")).toBeNull();
+    await userEvent.hover(card.firstElementChild!);
+    const strip = await waitFor(() => {
+      const s = card.querySelector<HTMLElement>("[data-strip]");
+      expect(s).not.toBeNull();
+      return s!;
+    });
+    expect(loads).toEqual([src]);
+    expect(strip).toHaveAttribute("title", "Wave");
+    expect(strip.style.backgroundImage).toContain(src);
+    expect(strip.style.aspectRatio).toBe("1 / 1");
+    await userEvent.unhover(card.firstElementChild!);
+    expect(card.querySelector("[data-strip]")).toBeNull();
+    vi.unstubAllGlobals();
   });
 
   it("opens an image as itself, 2D, with its size and format, and no model tools", async () => {

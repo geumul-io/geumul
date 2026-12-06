@@ -54,8 +54,12 @@ export interface Asset {
   threads: number;
   to: string;
   clips?: Clip[];
-  /** A looping strip of a clip, for the card's hover. Sample data only for now. */
-  strip?: { src: string; frames: number };
+  /**
+   * A looping strip of a clip, for the card's hover: `frames` frames left to
+   * right, `aspect` wide each (4:3 in the sample data, square from the
+   * server), played over `duration` seconds (else at 12 fps).
+   */
+  strip?: { src: string; frames: number; clip?: string; duration?: number; aspect?: number };
   /** The file on disk against the head version. */
   disk?: "ok" | "changed" | "missing";
   source: "api" | "sample";
@@ -86,6 +90,7 @@ export function fromApi(r: ApiAsset, p: Project): Asset {
     threads: 0,
     to: `/view/${encodeURIComponent(p.slug)}?asset=${encodeURIComponent(r.id)}`,
     clips: r.stats?.clips.length ? r.stats.clips : undefined,
+    strip: r.strip ? { src: r.strip.src, frames: r.strip.frames, clip: r.strip.clip, duration: r.strip.duration, aspect: 1 } : undefined,
     disk: r.disk,
     source: "api",
   };

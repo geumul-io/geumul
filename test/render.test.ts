@@ -17,6 +17,18 @@ import { geumulHome, registerProject } from "../src/registry.ts";
 import { defaultWebDir, HOST, startAppServer, type AppServer } from "../src/server/app-server.ts";
 
 const LOGO_GLB = fileURLToPath(new URL("../assets/logo/geumul-logo.glb", import.meta.url));
+const ARM_GLB = fileURLToPath(new URL("../assets/robot-arm/robot-arm.glb", import.meta.url));
+
+/** A WebP's canvas size, from its VP8X (extended: alpha) or VP8/VP8L header. */
+function webpSize(b: Buffer): [number, number] {
+  const kind = b.toString("latin1", 12, 16);
+  if (kind === "VP8X") return [b.readUIntLE(24, 3) + 1, b.readUIntLE(27, 3) + 1];
+  if (kind === "VP8L") {
+    const bits = b.readUInt32LE(21);
+    return [(bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1];
+  }
+  return [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff];
+}
 const built = existsSync(path.join(defaultWebDir(), "render.html"));
 const browser = await launchChromium().then(
   async ({ browser }) => (await browser.close(), true),
@@ -243,7 +255,7 @@ describe.skipIf(!(built && browser))("asset thumbnails", () => {
       const b = Buffer.from(await res.arrayBuffer());
       expect(b.toString("latin1", 0, 4)).toBe("RIFF");
       expect(b.toString("latin1", 8, 12)).toBe("WEBP");
-      const cached = path.join(root, ".geumul", "thumbs", `${a.hash}.webp`);
+      const cached = path.join(root, ".geumul", "thumbs", `${a.hash}.r2.webp`);
       expect(readFileSync(cached).equals(b)).toBe(true);
       const t1 = performance.now();
       expect((await fetch(new URL(assets[0].thumb, server.url))).status).toBe(200);
@@ -252,4 +264,42 @@ describe.skipIf(!(built && browser))("asset thumbnails", () => {
       await server.close();
     }
   }, 60_000);
+
+  it("give an animated model a hover strip of one clip, 24 frames left to right, and a still one none", async () => {
+    const { AssetStore } = await import("../src/assets/store.ts");
+    const root = mkdtempSync(path.join(tmpdir(), "geumul-strip-"));
+    mkdirSync(path.join(root, ".git"));
+    mkdirSync(path.join(root, "models"));
+    copyFileSync(ARM_GLB, path.join(root, "models", "arm.glb"));
+    copyFileSync(LOGO_GLB, path.join(root, "models", "logo.glb"));
+    const { slug } = registerProject(root)!;
+    const added = await new AssetStore(root).add([path.join(root, "models", "arm.glb"), path.join(root, "models", "logo.glb")], { by: "agent:tester" });
+    const server = await startAppServer({ webDir: defaultWebDir(), port: 0 });
+    try {
+      type Strip = { src: string; frames: number; clip: string; duration: number } | null;
+      const { assets } = (await (await fetch(new URL(`/api/projects/${slug}/assets`, server.url))).json()) as { assets: { name: string; strip: Strip }[] };
+      const arm = assets.find((a) => a.name === "arm.glb")!;
+      // Idle shows little on a card: the first clip that isn't a rest pose
+      expect(arm.strip).toMatchObject({ frames: 24, clip: "Wave" });
+      expect(arm.strip!.duration).toBeGreaterThan(1);
+      expect(assets.find((a) => a.name === "logo.glb")!.strip).toBeNull();
+
+      const t0 = performance.now();
+      const res = await fetch(new URL(arm.strip!.src, server.url));
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toBe("image/webp");
+      const b = Buffer.from(await res.arrayBuffer());
+      expect(b.toString("latin1", 8, 12)).toBe("WEBP");
+      expect(webpSize(b)).toEqual([192 * 24, 192]);
+      expect(existsSync(path.join(root, ".geumul", "thumbs", `${added[0].hash}.strip.webp`))).toBe(true);
+      console.log(`[assets] strip: ${Math.round(performance.now() - t0)}ms to render 24 frames, ${(b.length / 1024).toFixed(0)} KB`);
+      // its still is the strip's first frame, at the still's size
+      const still = Buffer.from(await (await fetch(new URL(`/api/projects/${slug}/thumbs/${added[0].hash}.webp`, server.url))).arrayBuffer());
+      expect(webpSize(still)).toEqual([256, 256]);
+            // a model with no clips has no strip to make
+      expect((await fetch(new URL(`/api/projects/${slug}/thumbs/${added[1].hash}.strip.webp`, server.url))).status).toBe(404);
+    } finally {
+      await server.close();
+    }
+  }, 120_000);
 });

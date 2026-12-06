@@ -311,7 +311,7 @@ export function AssetCard({ a, selected, selecting, onSelect, mycelium, compact 
     <div className={cn("group relative flex h-full flex-col overflow-hidden rounded-lg border bg-bg transition-colors", selected ? "border-accent ring-2 ring-accent-soft" : "border-border hover:border-border2")}>
       <Link to={a.to} className="relative block min-h-0 flex-1 bg-viewport-bg">
         {a.thumb && a.strip ? (
-          <StripThumb src={a.thumb} strip={a.strip} />
+          <StripThumb key={a.strip.src} strip={a.strip}>{a.source === "api" ? <Thumb key={a.thumb} src={a.thumb} /> : <img src={a.thumb} alt="" loading="lazy" className="size-full object-contain" />}</StripThumb>
         ) : a.thumb ? (
           <Thumb key={a.thumb} src={a.thumb} />
         ) : a.thumb === null ? (
@@ -364,21 +364,41 @@ export function AssetCard({ a, selected, selecting, onSelect, mycelium, compact 
 }
 
 /** The thumbnail, and on hover a looping strip of the first clip in its place. */
-function StripThumb({ src, strip }: { src: string; strip: { src: string; frames: number } }) {
-  const [frame, setFrame] = useState<number>();
+/**
+ * The still, and on hover the clip's strip, played over the clip's length. A
+ * real strip is rendered the first time it's asked for (a second or two), so
+ * the still stays until it has arrived.
+ */
+function StripThumb({ strip, children }: { strip: NonNullable<Asset["strip"]>; children: ReactNode }) {
+  const [hover, setHover] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [frame, setFrame] = useState(0);
   useEffect(() => {
-    if (frame === undefined) return;
-    const id = window.setTimeout(() => setFrame((f) => (f === undefined ? f : (f + 1) % strip.frames)), 1000 / 12);
+    if (!hover || ready) return;
+    let live = true;
+    const img = new Image();
+    img.onload = () => live && setReady(true);
+    img.src = strip.src;
+    return () => {
+      live = false;
+    };
+  }, [hover, ready, strip.src]);
+  const step = strip.duration ? (strip.duration * 1000) / strip.frames : 1000 / 12;
+  const playing = hover && ready;
+  useEffect(() => {
+    if (!playing) return;
+    const id = window.setTimeout(() => setFrame((f) => (f + 1) % strip.frames), step);
     return () => window.clearTimeout(id);
-  }, [frame, strip.frames]);
+  }, [playing, frame, step, strip.frames]);
   return (
-    <span className="block size-full" onPointerEnter={() => setFrame(0)} onPointerLeave={() => setFrame(undefined)}>
-      {frame === undefined ? (
-        <img src={src} alt="" loading="lazy" className="size-full object-contain" />
+    <span className="block size-full" onPointerEnter={() => { setFrame(0); setHover(true); }} onPointerLeave={() => setHover(false)}>
+      {!playing ? (
+        children
       ) : (
         <span className="flex size-full items-center justify-center">
-          <span aria-hidden className="block w-full bg-no-repeat" data-strip
-            style={{ aspectRatio: "4 / 3", maxHeight: "100%", backgroundImage: `url(${strip.src})`, backgroundSize: `${strip.frames * 100}% 100%`, backgroundPosition: `${(frame / (strip.frames - 1)) * 100}% 0` }} />
+          {/* square frames fit the card's height (it's wider than tall); the sample's 4:3 fit its width */}
+          <span aria-hidden className={cn("block bg-no-repeat", strip.aspect === 1 ? "h-full max-w-full" : "max-h-full w-full")} data-strip title={strip.clip}
+            style={{ aspectRatio: String(strip.aspect ?? 4 / 3), backgroundImage: `url(${strip.src})`, backgroundSize: `${strip.frames * 100}% 100%`, backgroundPosition: `${(frame / (strip.frames - 1)) * 100}% 0` }} />
         </span>
       )}
     </span>
