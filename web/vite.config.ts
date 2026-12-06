@@ -16,7 +16,7 @@ export default defineConfig({
   // `npm run dev:mock` (GEUMUL_UI_MOCK=1): the API comes from src/mocks, and
   // what it doesn't know still goes to the proxy below.
   plugins: [react(), tailwindcss(), ...(isMockMode() ? [geumulMock()] : [])],
-  resolve: { alias: { "@": path.join(here, "src"), "@scene": path.join(here, "..", "src", "scene") } },
+  resolve: { alias: { "@": path.join(here, "src") } },
   build: {
     outDir: path.join(here, "..", "dist", "web"),
     emptyOutDir: true,

@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Julia Valenti
 
-"""inspect's pieces without Node (test_mixed.py and the parity suite hold the
-whole report to the TypeScript's)."""
+"""inspect's pieces (the parity suite holds the whole report to its goldens)."""
 
 from __future__ import annotations
 

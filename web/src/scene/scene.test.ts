@@ -1,9 +1,13 @@
+// The scene format as the studio and the mock read and write it: lengths,
+// paths, reading and checking a file, writing a value into one, and describing
+// a change. geumul-cli has the same writer, held to the same cases
+// (tests/test_edit.py).
 import { describe, expect, it } from "vitest";
-import { describeChange, diffScenes } from "../src/scene/changes.ts";
-import { applySceneEdits, parseAssignment } from "../src/scene/edit.ts";
-import { formatPath, parsePath } from "../src/scene/paths.ts";
-import { toMetres } from "../src/scene/units.ts";
-import { readScene } from "../src/scene/validate.ts";
+import { describeChange, diffScenes } from "./changes.ts";
+import { applySceneEdits, parseAssignment } from "./edit.ts";
+import { formatPath, parsePath } from "./paths.ts";
+import { toMetres } from "./units.ts";
+import { readScene } from "./validate.ts";
 
 const errors = (text: string, exists?: (f: string) => boolean) =>
   readScene(text, { exists })

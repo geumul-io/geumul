@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Julia Valenti
 
-"""The object store: the layout the TypeScript store writes (src/assets/objects.ts)."""
+"""The object store: the layout the TypeScript store wrote, so its projects read the same."""
 
 from __future__ import annotations
 

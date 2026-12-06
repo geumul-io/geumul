@@ -10,7 +10,7 @@ taken within 2 s of the file's mtime is "racy" (the file could change again in
 the same mtime tick) and isn't kept, so it is hashed again next time.
 
 The cache is derived: .geumul/stat-cache.json, the same file and keys the
-TypeScript store keeps (mtime in Node's mtimeMs), so either reuses the other's.
+TypeScript store kept (mtime in Node's mtimeMs), so its cache is reused.
 """
 
 from __future__ import annotations

@@ -12,29 +12,26 @@
  * `web/src/mocks/` is what the UI is designed against (`npm run dev:mock` and
  * every screenshot), so a mock that drifts from the server means the app is
  * built against a fiction. This checks every route the mock answers against
- * `schema/openapi.json`, and every route the TypeScript server answers against
- * the same file, unknown properties included. A field one side has and the
+ * `schema/openapi.json`, and every route the server (the Python geumul's,
+ * `geumul app`) answers against the same file, unknown properties included. A field one side has and the
  * spec lacks fails here, in the PR that added it.
  *
- * Routes marked `x-geumul-status` (the activity feed, the Mycelium relay) are
- * spec only: the mock answers them and the server doesn't yet. They are the
- * spec the Python server builds to.
+ * Routes marked `x-geumul-status` (the Mycelium relay, for one) are spec only:
+ * the mock answers them and the server may not yet, so they are checked only
+ * when it does.
  *
- * GEUMUL_CONTRACT_URL=http://127.0.0.1:5180 checks a server already running
- * instead of starting the TypeScript one, the Python server for instance: it
- * reads that server's first project with a scene and an asset, and checks the
- * spec-only routes too when it answers them. Its writes run only with
- * GEUMUL_CONTRACT_WRITES=1, since they change that project.
+ * The server is started from bin/geumul (uv runs geumul-cli), on a copy of
+ * parity's project. GEUMUL_CONTRACT_URL=http://127.0.0.1:5180 checks a server
+ * already running instead: it reads that server's first project with a scene
+ * and an asset. Its writes run only with GEUMUL_CONTRACT_WRITES=1, since they
+ * change that project.
  */
 
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { main } from "../src/cli/main.ts";
-import type { Io } from "../src/cli/output.ts";
-import { registerProject } from "../src/registry.ts";
-import { startAppServer, type AppServer } from "../src/server/app-server.ts";
 import { statusSchema, validate, type Schema, type Spec } from "../web/src/lib/openapi-schema.ts";
 import { STUDIO } from "../web/src/mocks/fixtures.ts";
 import { handleMock, mockState, resetMock } from "../web/src/mocks/handlers.ts";
@@ -193,26 +190,39 @@ describe("the mock against the spec", () => {
 
 // ---------- the server ----------
 
-function capture(): Io {
-  return { out: () => {}, err: () => {} };
+const GEUMUL = path.join(ROOT, "bin", "geumul");
+
+/** Runs geumul in a folder, writing locally (no server started for it). */
+function geumul(cwd: string, ...args: string[]): void {
+  const r = spawnSync(GEUMUL, args, { cwd, encoding: "utf8", env: { ...process.env, GEUMUL_WRITER: "local" } });
+  expect(r.status, `geumul ${args.join(" ")}: ${r.stderr}`).toBe(0);
 }
 
-/** A project made from parity's fixture, its models and the swatch added (the chair twice), and a server on it. */
-async function typescriptServer(): Promise<{ server: AppServer; params: Params }> {
+/** A project made from parity's fixture, its models and the swatch added (the chair twice), and `geumul app` on it. */
+async function pythonServer(): Promise<{ server: ChildProcess; url: string; params: Params }> {
   const root = tempDir("geumul-contract-");
   cpSync(path.join(ROOT, "parity", "project"), root, { recursive: true });
   mkdirSync(path.join(root, ".git"));
-  const { slug } = registerProject(root)!;
-  process.env.GEUMUL_WRITER = "local";
-  const add = (...files: string[]) => main(["add", ...files, "--tag", "fixture"], { io: capture(), cwd: root });
-  expect(await add("models/robot-arm.glb", "models/chair.glb", "textures/swatch.png")).toBe(0);
+  geumul(root, "add", "models/robot-arm.glb", "models/chair.glb", "textures/swatch.png", "--tag", "fixture");
   cpSync(path.join(ROOT, "parity", "inputs", "chair-v2.glb"), path.join(root, "models", "chair.glb"));
-  expect(await add("models/chair.glb")).toBe(0);
+  geumul(root, "add", "models/chair.glb", "--tag", "fixture");
   cpSync(path.join(root, "models", "ball.glb"), path.join(root, "models", "ball-copy.glb"));
-  const server = await startAppServer({ webDir: path.join(ROOT, "web"), port: 0 });
-  const res = await fetch(new URL(`/api/projects/${slug}/assets?q=chair.glb`, server.url));
+  const server = spawn(GEUMUL, ["--json", "app", "--port", "0"], { cwd: root, stdio: ["ignore", "pipe", "inherit"] });
+  // --json's first line is { url, port, reused, ms }
+  const first = await new Promise<string>((resolve, reject) => {
+    let got = "";
+    server.stdout!.on("data", (d: Buffer) => {
+      got += String(d);
+      if (got.includes("\n")) resolve(got.slice(0, got.indexOf("\n")));
+    });
+    server.once("exit", (code) => reject(new Error(`geumul app exited (${code}) before it listened`)));
+  });
+  const url = (JSON.parse(first) as { url: string }).url;
+  const { projects } = (await (await fetch(new URL("/api/projects", url))).json()) as { projects: { slug: string; path: string }[] };
+  const slug = projects.find((p) => p.path === root)!.slug;
+  const res = await fetch(new URL(`/api/projects/${slug}/assets?q=chair.glb`, url));
   const id = ((await res.json()) as { assets: { id: string }[] }).assets[0].id;
-  return { server, params: { slug, scene: "lineup", id, tag: "fixture", root, file: "models/ball-copy.glb", room: "geumul" } };
+  return { server, url, params: { slug, scene: "lineup", id, tag: "fixture", root, file: "models/ball-copy.glb", room: "geumul" } };
 }
 
 /** The first project of a running server with a scene that reads clean and an asset (of two versions or more, if any). */
@@ -246,8 +256,8 @@ async function discover(f: Fetch): Promise<Params> {
 const EXTERNAL = process.env.GEUMUL_CONTRACT_URL;
 const WRITES = process.env.GEUMUL_CONTRACT_WRITES === "1";
 
-describe(EXTERNAL ? `the server at ${EXTERNAL} against the spec` : "the TypeScript server against the spec", () => {
-  let server: AppServer | undefined;
+describe(EXTERNAL ? `the server at ${EXTERNAL} against the spec` : "the server against the spec", () => {
+  let server: ChildProcess | undefined;
   let base = EXTERNAL ?? "";
   let params: Params;
   const f: Fetch = (url, init) => fetch(new URL(url, base), init);
@@ -255,13 +265,17 @@ describe(EXTERNAL ? `the server at ${EXTERNAL} against the spec` : "the TypeScri
   beforeAll(async () => {
     if (EXTERNAL) params = await discover(f);
     else {
-      ({ server, params } = await typescriptServer());
-      base = server.url;
+      let url: string;
+      ({ server, url, params } = await pythonServer());
+      base = url;
     }
-  }, 30_000);
+  }, 60_000);
   afterAll(async () => {
-    await server?.close();
-    process.env.GEUMUL_WRITER = "local";
+    if (server && server.exitCode === null) {
+      const gone = new Promise((r) => server!.once("exit", r));
+      server.kill("SIGTERM");
+      await gone;
+    }
   });
 
   it("answers its routes in the spec's shapes", async () => {

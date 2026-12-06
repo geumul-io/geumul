@@ -2,7 +2,7 @@
 # Copyright 2026 Julia Valenti
 
 """Changes between two versions of a scene file, and how a change reads in
-words, as src/scene/changes.ts has them. A change is one leaf: a number, a
+words, as web/src/scene/changes.ts has them. A change is one leaf: a number, a
 string, a flag, or a whole list. Values are as the file wrote them.
 
 A change is a dict ``{"path", "from", "to"}``; "from" or "to" is left out when

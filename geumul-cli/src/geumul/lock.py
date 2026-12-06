@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Julia Valenti
 
-"""A write lock between processes, the same file the TypeScript CLI and server
-take (src/lock.ts), so the two never write a project at once while both exist.
+"""A write lock between processes: the CLI and the server take the same file, so
+no two of them write a project at once.
 
 The lock is a file created with O_EXCL holding ``{"pid":…,"at":…}``. Whoever
 writes a project's scenes or assets holds it for the length of the write. A lock

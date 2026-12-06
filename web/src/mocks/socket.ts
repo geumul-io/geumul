@@ -1,4 +1,4 @@
-// The mock's /api/live: the server's socket protocol (src/server/app-server.ts)
+// The mock's /api/live: the server's socket protocol (geumul-cli's server/app.py)
 // over the mock's state. One per connection; the Vite plugin feeds it the
 // socket's messages, and the tests do the same with a fake socket.
 //

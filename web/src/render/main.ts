@@ -13,7 +13,7 @@ import "@/styles/globals.css";
 import "@/styles/geumul.css";
 import { GIFEncoder, applyPalette, quantize } from "gifenc";
 import * as THREE from "three";
-import type { ComposeJob, Framed, GifJob, RenderPage, StripJob, StripResult, StudioCamera, ViewJob, ViewResult } from "@scene/render-types.ts";
+import type { ComposeJob, Framed, GifJob, RenderPage, StripJob, StripResult, StudioCamera, ViewJob, ViewResult } from "@/scene/render-types.ts";
 import { fitPoints, placeCamera, viewDirection, worldPoints } from "@/studio/framing";
 import { FloorGrid } from "@/studio/grid";
 import { SceneView } from "@/studio/scene-view";
