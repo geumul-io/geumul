@@ -4,10 +4,19 @@ name: release
 # builds a tarball per platform, checks each one runs and renders, and
 # publishes them with checksums.txt. The tag is the only version: nothing is
 # committed back. (Ported from Mycelium's release.yml.)
+#
+# Run by hand (Actions → release → Run workflow), it is a dry run: the same
+# matrix builds and tries each tarball and uploads it, with checksums.txt, as
+# run artefacts, and no release is made.
 on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version to stamp into the dry run's tarballs
+        default: 0.0.0-dryrun
 
 permissions:
   contents: read
@@ -28,15 +37,22 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: detect
+        env:
+          DRY_RUN_VERSION: ${{ inputs.version }}
         run: |
-          tag="${GITHUB_REF_NAME}"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            tag="v${DRY_RUN_VERSION#v}"
+            echo "→ dry run as $tag: nothing is published"
+          else
+            tag="${GITHUB_REF_NAME}"
+          fi
           version="${tag#v}"
           if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::$tag isn't vX.Y.Z or vX.Y.Z-<pre>"
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          if [[ "$tag" =~ (rc|alpha|beta|preview)[0-9.]* ]]; then
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [[ "$tag" =~ (rc|alpha|beta|preview)[0-9.]* ]]; then
             echo "is_prerelease=true" >> "$GITHUB_OUTPUT"
             echo "promote=false" >> "$GITHUB_OUTPUT"
             echo "→ $tag is a prerelease (not taking Latest)"
@@ -93,7 +109,30 @@ jobs:
           path: dist/release/geumul-${{ matrix.target }}.tar.gz
           if-no-files-found: error
 
+  # A dry run's checksums, kept with its tarballs, so install.sh can be tried against them.
+  dry-run-checksums:
+    if: github.event_name == 'workflow_dispatch'
+    needs: package
+    name: Checksums (dry run)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: geumul-*
+          merge-multiple: true
+          path: dist
+      - working-directory: dist
+        run: |
+          sha256sum geumul-*.tar.gz > checksums.txt
+          cat checksums.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: checksums
+          path: dist/checksums.txt
+          if-no-files-found: error
+
   release:
+    if: github.event_name == 'push'
     needs: [detect-release-type, package]
     name: Publish the release
     runs-on: ubuntu-latest
