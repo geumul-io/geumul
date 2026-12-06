@@ -27,14 +27,16 @@ Mycelium's agent handle (see ``caller``).
 from __future__ import annotations
 
 import getpass
+import json
 import os
 import re
+import tomllib
 from dataclasses import dataclass, field
+from datetime import date, datetime, time
 from pathlib import Path
 from typing import Annotated, Any, Literal, get_args, get_origin
 from urllib.parse import urlparse
 
-import toml
 from pydantic import BaseModel, Field, StrictBool, StrictStr, ValidationError, field_validator
 
 from geumul.home import geumul_home
@@ -225,8 +227,8 @@ def _read_layer(file: Path, label: str, problems: list[str]) -> _Layer:
     except OSError:
         return layer
     try:
-        doc = toml.loads(text)
-    except toml.TomlDecodeError as e:
+        doc = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as e:
         problems.append(f"{file}: {str(e).splitlines()[0]}")
         return layer
     for section, table in doc.items():
@@ -295,10 +297,10 @@ def set_value(file: Path, key: str, text: str) -> Any:
     value = parse_value(key, text)
     doc: dict[str, Any] = {}
     try:
-        doc = toml.loads(file.read_text(encoding="utf-8"))
+        doc = tomllib.loads(file.read_text(encoding="utf-8"))
     except FileNotFoundError:
         pass
-    except toml.TomlDecodeError as e:
+    except tomllib.TOMLDecodeError as e:
         raise ConfigError(
             f"{file} doesn't read as TOML, so it isn't changed: {str(e).splitlines()[0]}"
         ) from None
@@ -311,8 +313,8 @@ def set_value(file: Path, key: str, text: str) -> Any:
 def drop_value(file: Path, key: str) -> bool:
     """Removes one key from a config file; whether it was there."""
     try:
-        doc = toml.loads(file.read_text(encoding="utf-8"))
-    except (OSError, toml.TomlDecodeError):
+        doc = tomllib.loads(file.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError):
         return False
     section, name = key.split(".")
     if name not in doc.get(section, {}):
@@ -324,11 +326,58 @@ def drop_value(file: Path, key: str) -> bool:
     return True
 
 
+_BARE_KEY = re.compile(r"^[A-Za-z0-9_-]+$")
+
+
+def _toml_key(key: str) -> str:
+    return key if _BARE_KEY.match(key) else json.dumps(key, ensure_ascii=False)
+
+
+def _toml_value(v: Any) -> str:
+    """One value as TOML. A JSON string is a TOML basic string (the same escapes)."""
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, int | float):
+        return repr(v)
+    if isinstance(v, str):
+        return json.dumps(v, ensure_ascii=False)
+    if isinstance(v, list):
+        return "[" + ", ".join(_toml_value(x) for x in v) + "]"
+    if isinstance(v, dict):
+        return "{ " + ", ".join(f"{_toml_key(k)} = {_toml_value(x)}" for k, x in v.items()) + " }"
+    if isinstance(v, datetime | date | time):
+        return v.isoformat()
+    raise TypeError(f"no TOML for {type(v).__name__}")
+
+
+def dump_toml(doc: dict[str, Any]) -> str:
+    """A settings file as TOML: the plain keys, then one [table] each, a blank
+    line between. The same text smol-toml (the TypeScript CLI's) writes for
+    these files, so the two never fight over formatting. Comments don't survive
+    a write, in either CLI."""
+    blocks: list[str] = []
+
+    def table(path: list[str], t: dict[str, Any]) -> None:
+        plain = [
+            f"{_toml_key(k)} = {_toml_value(v)}" for k, v in t.items() if not isinstance(v, dict)
+        ]
+        if path and (plain or not any(isinstance(v, dict) for v in t.values())):
+            blocks.append("\n".join([f"[{'.'.join(_toml_key(p) for p in path)}]", *plain]))
+        elif plain:
+            blocks.append("\n".join(plain))
+        for k, v in t.items():
+            if isinstance(v, dict):
+                table([*path, k], v)
+
+    table([], doc)
+    return "\n\n".join(blocks) + "\n" if blocks else ""
+
+
 def _write_toml(file: Path, doc: dict[str, Any]) -> None:
     file.parent.mkdir(parents=True, exist_ok=True)
     tmp = file.with_name(f"{file.name}.{os.getpid()}.tmp")
     try:
-        tmp.write_text(toml.dumps(doc).rstrip() + "\n", encoding="utf-8")
+        tmp.write_text(dump_toml(doc), encoding="utf-8")
         tmp.replace(file)
     except BaseException:
         tmp.unlink(missing_ok=True)
