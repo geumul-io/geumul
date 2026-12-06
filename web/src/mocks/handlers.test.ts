@@ -179,17 +179,17 @@ describe("activity", () => {
 /** Where an asset is discussed, a line a place. */
 const where = async (id: string) =>
   ((await (await get(`/api/mycelium/threads?ref=geumul:${id.slice(2)}`)).json()) as { room: string; kind: string; title: string; mentions: number }[])
-    .map((t) => `${t.room} ${t.kind} ${t.title} ${t.mentions}`);
+    .map((t) => [t.room, t.kind, t.title, t.mentions].join(" | "));
 
 describe("Mycelium", () => {
   it("lists where an asset is discussed: every room's channel, and the threads that mention it", async () => {
     expect((await where(STUDIO.chair)).sort()).toEqual([
-      "factory-sim channel #factory-sim 0",
-      "furniture-kit channel #furniture-kit 3",
-      "furniture-kit task Chair: a back that reads at a glance 6",
-      "furniture-kit task Felt colours across the kit 1",
-      "geumul board Showroom scene: which chair? 2",
-      "geumul channel #geumul 2",
+      "factory-sim | channel | #factory-sim | 0",
+      "furniture-kit | channel | #furniture-kit | 3",
+      "furniture-kit | task | Chair: a back that reads at a glance | 6",
+      "furniture-kit | task | Felt colours across the kit | 1",
+      "geumul | board | Showroom scene: which chair? | 2",
+      "geumul | channel | #geumul | 2",
     ]);
     const rooms = (await (await get("/api/mycelium/rooms")).json()) as { room: string }[];
     expect(rooms.map((r) => r.room)).toEqual(["furniture-kit", "geumul", "factory-sim"]);
@@ -198,7 +198,7 @@ describe("Mycelium", () => {
   it("posts with what's on screen, and the thread counts it", async () => {
     const res = await postJson("/api/mycelium/post", { room: "furniture-kit", thread: "t_chair", text: "can the back rail go thinner?", context: { token: `geumul:${STUDIO.chair.slice(2)}@v3` } });
     expect(await res.json()).toMatchObject({ room: "furniture-kit", thread: "t_chair", url: expect.stringMatching(/\/rooms\/furniture-kit\/board\/t_chair#m_/) });
-    expect(await where(STUDIO.chair)).toContain("furniture-kit task Chair: a back that reads at a glance 7");
+    expect(await where(STUDIO.chair)).toContain("furniture-kit | task | Chair: a back that reads at a glance | 7");
     expect((await postJson("/api/mycelium/post", { room: "furniture-kit", thread: "t_nope", text: "x", context: { token: "geumul:x" } })).status).toBe(404);
   });
 });
@@ -212,6 +212,6 @@ describe("the in-progress story", () => {
     expect(assets.map((a) => [a.path, a.versions])).toEqual([["models/pendant.glb", 7], ["renders/pendant.png", 1]]);
     expect(p.got.filter((f) => f.type === "assets")).toHaveLength(4);
     // and posts each in the pendant's task: 2 mentions to start, then 4 more
-    expect(await where(PENDANT.id!)).toContain("furniture-kit task A pendant lamp for the dining set 6");
+    expect(await where(PENDANT.id!)).toContain("furniture-kit | task | A pendant lamp for the dining set | 6");
   });
 });
