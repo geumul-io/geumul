@@ -113,6 +113,9 @@ function routes(p: Params, writes: boolean): Route[] {
     : [];
   return [
     ...reads,
+    // the project's own folder is on the list already: added again, it answers its entry
+    { path: "/api/projects", method: "post", url: "/api/projects", body: { path: p.root } },
+    { path: "/api/projects", method: "post", url: "/api/projects", body: { path: "models" }, status: 400 },
     { path: "/api/projects/{slug}/scenes/{scene}/set", method: "post", url: `/api/projects/${s}/scenes/${p.scene}/set`, body: { edits: [{ path: "camera.fov", value: 31 }] } },
     { path: "/api/projects/{slug}/scenes/{scene}/set", method: "post", url: `/api/projects/${s}/scenes/${p.scene}/set`, body: { edits: [{ path: "camera.fov", value: "wide" }] }, status: 422 },
     { path: a("add"), method: "post", url: at("add"), body: { files: [`${p.root}/${p.file}`], note: "from the contract test", tags: ["contract"] } },
@@ -184,8 +187,25 @@ describe("the mock against the spec", () => {
     const json = Object.entries(SPEC.paths).flatMap(([p, ops]) =>
       Object.entries(ops as Record<string, unknown>).filter(([, op]) => statusSchema(op, 200)).map(([m]) => `${m} ${p}`),
     );
-    // forget and the theme are the only ones without a case: one drops a story, the other is a 204
-    expect(json.filter((r) => !listed.has(r)).sort()).toEqual(["get /api/theme", "post /api/projects/{slug}/forget"]);
+    // Without a case: forget drops a story, the theme is a 204, the picker opens a window on the machine,
+    // and the example writes into the real home folder (the mock's are checked below).
+    expect(json.filter((r) => !listed.has(r)).sort()).toEqual([
+      "get /api/theme",
+      "post /api/projects/example",
+      "post /api/projects/pick",
+      "post /api/projects/{slug}/forget",
+    ]);
+  });
+
+  it("adds the example and a picked folder in the spec's shapes", async () => {
+    process.env.GEUMUL_UI_MOCK_PICK_MS = "0";
+    const list: Route[] = [
+      { path: "/api/projects/example", method: "post", url: "/api/projects/example" },
+      { path: "/api/projects/pick", method: "post", url: "/api/projects/pick" },
+    ];
+    const { problems } = await check(f, list, { skipSpecOnly: false });
+    delete process.env.GEUMUL_UI_MOCK_PICK_MS;
+    expect(problems).toEqual([]);
   });
 
   it("pushes the spec's frames on /api/live", async () => {
