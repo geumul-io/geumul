@@ -231,7 +231,7 @@ export function PropertiesFor({ data, raw, selected, io }: { data: Scene; raw: u
         <ColorField label="Colour" path={[...base, "color"]} value={l.color} io={io} />
         <NumberField label="Intensity" path={[...base, "intensity"]} value={l.intensity} io={io} step={0.1} min={0} suffix={l.type === "directional" ? "lx" : "cd"} />
         {l.type === "directional" ? (
-          <Vec3Field label="Direction" path={[...base, "direction"]} value={l.direction} io={io} step={0.1} />
+          <Vec3Field label="Direction" path={[...base, "direction"]} value={l.direction} io={io} step={0.02} />
         ) : (
           <Vec3Field label="Position" path={[...base, "at"]} value={inUnits(l.at)} io={io} suffix={unit} toFile={(n, i) => length([...base, "at", i], n * perUnit)} />
         )}

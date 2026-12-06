@@ -1,9 +1,9 @@
 // The properties panel's inputs. Each shows a value from the scene and its
 // path in the file (hover it), previews while it moves, and writes on release:
-// a slider when let go, a number on Enter or leaving the field, a colour when
-// the picker closes.
+// a slider when let go, a number on Enter or leaving the field or when a drag
+// on it ends, a colour when the picker closes.
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { formatPath, type Path } from "@/scene/paths.ts";
 import { cn } from "@/lib/utils";
 
@@ -66,6 +66,139 @@ export function NumberField({
   );
 }
 
+/** How far the pointer moves for one step of a dragged number. */
+export const PIXELS_PER_STEP = 2;
+/** How far it moves before a press becomes a drag rather than a click. */
+export const DRAG_THRESHOLD = 3;
+/**
+ * More than this in one event is a glitch, not a hand: Chrome sends the odd
+ * huge jump while the pointer is locked (thousands of pixels, then back).
+ */
+const MAX_JUMP = 250;
+
+/** Shift is coarse (10 steps), Alt fine (a tenth of one). */
+const stepScale = (e: { shiftKey: boolean; altKey: boolean }) => (e.shiftKey ? 10 : e.altKey ? 0.1 : 1);
+
+/** A value snapped to the step it was dragged by, so a drag never shows float noise. */
+function snap(n: number, step: number): number {
+  const digits = Math.max(0, Math.min(6, Math.ceil(-Math.log10(step) - 1e-9)));
+  return Number((Math.round(n / step) * step).toFixed(digits));
+}
+
+/**
+ * Drag left or right on a number to change it, Blender and Figma style: the
+ * scene follows live, the pointer locks so the drag never runs out of screen,
+ * Shift is coarse and Alt fine, Esc puts it back, and it's written once, when
+ * let go, so the file (and anyone watching it) sees one change, not sixty. A
+ * plain click still types.
+ */
+function useScrub({
+  value,
+  step,
+  min,
+  max,
+  onMove,
+  onDone,
+  onClick,
+}: {
+  value: number;
+  step: number;
+  min?: number;
+  max?: number;
+  onMove: (n: number) => void;
+  /** `n` is what to write, or null to put it back; `from` is the value when pressed (the field's own value has followed the preview since). */
+  onDone: (n: number | null, from: number) => void;
+  onClick: () => void;
+}) {
+  const drag = useRef<{ from: number; n: number; shown: number; x: number; moved: number; active: boolean; el: HTMLElement; id: number } | null>(null);
+  const [scrubbing, setScrubbing] = useState(false);
+  // The latest callbacks, for the window listeners a drag adds.
+  const cb = useRef({ onMove, onDone, onClick });
+  useEffect(() => {
+    cb.current = { onMove, onDone, onClick };
+  });
+
+  const end = (n: number | null) => {
+    const d = drag.current;
+    if (!d) return;
+    drag.current = null;
+    d.el.releasePointerCapture?.(d.id);
+    if (document.pointerLockElement === d.el) document.exitPointerLock?.();
+    setScrubbing(false);
+    if (d.active) cb.current.onDone(n, d.from);
+  };
+
+  useEffect(() => {
+    if (!scrubbing) return;
+    const d = drag.current;
+    // Esc puts the value back. Caught before the keymap, so it doesn't also clear the selection.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      end(null);
+    };
+    // With the pointer locked the browser takes Esc itself, and lets go of the lock: that's the same Esc.
+    const onLock = () => {
+      if (d && document.pointerLockElement !== d.el && drag.current === d) end(null);
+    };
+    window.addEventListener("keydown", onKey, true);
+    document.addEventListener("pointerlockchange", onLock);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("pointerlockchange", onLock);
+    };
+  }, [scrubbing]);
+
+  return {
+    scrubbing,
+    onPointerDown(e: ReactPointerEvent<HTMLElement>) {
+      // Once it's being typed in, the pointer selects text as usual.
+      if (e.button !== 0 || document.activeElement === e.currentTarget) return;
+      e.preventDefault();
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      drag.current = { from: value, n: value, shown: value, x: e.clientX, moved: 0, active: false, el: e.currentTarget, id: e.pointerId };
+    },
+    onPointerMove(e: ReactPointerEvent<HTMLElement>) {
+      const d = drag.current;
+      if (!d) return;
+      const locked = document.pointerLockElement === d.el;
+      let dx = locked ? e.movementX : e.clientX - d.x;
+      d.x = e.clientX;
+      if (Math.abs(dx) > MAX_JUMP) return;
+      if (!d.active) {
+        d.moved += dx;
+        if (Math.abs(d.moved) < DRAG_THRESHOLD) return;
+        d.active = true;
+        dx = d.moved; // the drag counts from where it was pressed
+        setScrubbing(true);
+        try {
+          void (d.el.requestPointerLock?.() as Promise<void> | undefined)?.catch?.(() => {});
+        } catch {
+          // no lock (an iframe that forbids it): the drag still works, to the edge of the screen
+        }
+      }
+      const by = step * stepScale(e);
+      let n = d.n + (dx / PIXELS_PER_STEP) * by;
+      if (min !== undefined) n = Math.max(min, n);
+      if (max !== undefined) n = Math.min(max, n);
+      d.n = n;
+      d.shown = snap(n, by);
+      cb.current.onMove(d.shown);
+    },
+    onPointerUp() {
+      const d = drag.current;
+      if (!d) return;
+      if (d.active) return end(d.shown);
+      end(null);
+      cb.current.onClick();
+    },
+    onPointerCancel() {
+      end(null);
+    },
+  };
+}
+
 function NumberInput({
   path,
   value,
@@ -88,7 +221,29 @@ function NumberInput({
   const shown = round(value);
   // What's being typed; while there's none the field follows the file.
   const [draft, setDraft] = useState<string | null>(null);
-  const text = draft ?? String(shown);
+  // What a drag shows, until it's let go.
+  const [dragged, setDragged] = useState<number | null>(null);
+  const text = dragged !== null ? String(round(dragged)) : (draft ?? String(shown));
+  const input = useRef<HTMLInputElement>(null);
+  const scrub = useScrub({
+    value: shown,
+    step,
+    min,
+    max,
+    onMove: (n) => {
+      setDragged(n);
+      io.preview(path, toFile(n));
+    },
+    onDone: (n, from) => {
+      setDragged(null);
+      if (n === null) io.preview(path, toFile(from));
+      else if (round(n) !== from) io.commit(path, toFile(round(n)));
+    },
+    onClick: () => {
+      input.current?.focus();
+      input.current?.select();
+    },
+  });
   const write = () => {
     setDraft(null);
     const n = Number(text);
@@ -97,13 +252,19 @@ function NumberInput({
   };
   return (
     <input
+      ref={input}
       type="number"
       aria-label={label ?? formatPath(path)}
-      className={inputClass}
+      title="Drag to change: Shift for big steps, Alt for small, Esc to put it back"
+      className={cn(inputClass, "cursor-ew-resize focus:cursor-text", scrub.scrubbing && "border-accent")}
       value={text}
       step={step}
       min={min}
       max={max}
+      onPointerDown={scrub.onPointerDown}
+      onPointerMove={scrub.onPointerMove}
+      onPointerUp={scrub.onPointerUp}
+      onPointerCancel={scrub.onPointerCancel}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={write}
       onKeyDown={(e) => {
