@@ -1,3 +1,4 @@
+import type { ApiAsset } from "@/lib/assets";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +10,17 @@ afterEach(() => {
 });
 
 /** The title bar, once the page (a lazy one, for the studio) has drawn it. */
+function apiAsset(id: string, path: string, o: { at?: string; versions?: number; by?: string; note?: string; thumb?: string | null; disk?: ApiAsset["disk"]; clips?: ApiAsset["stats"] extends infer S ? S extends { clips: infer C } ? C : never : never } = {}): ApiAsset {
+  const v = o.versions ?? 1;
+  const head = { v, hash: id.padEnd(64, "0"), size: 40960, at: o.at ?? "2026-12-06T09:00:00Z", by: o.by ?? "julia", note: o.note };
+  return {
+    id, path, name: path.split("/").pop()!, format: path.split(".").pop()!, head, versions: v, tags: [], removed: false,
+    createdAt: head.at, updatedAt: head.at, updatedBy: head.by, disk: o.disk ?? "ok",
+    stats: { clips: o.clips ?? [], triangles: 1200, vertices: 800, size: [1, 1, 1], materials: 1, textures: 0 },
+    url: `/api/projects/shelf/assets/${id}/v/${v}`, thumb: o.thumb === undefined ? `/api/projects/shelf/thumbs/${head.hash}.webp` : o.thumb,
+  };
+}
+
 const banner = () => within(document.querySelector<HTMLElement>("[data-title-bar]")!);
 const projectsNav = () => screen.findByRole("navigation", { name: "Projects" });
 
@@ -200,7 +212,7 @@ describe("other pages", () => {
   });
 
   it("/library lists thousands of assets, drawing only what's on screen, with a search", async () => {
-    renderApp("/library");
+    renderApp("/library?sample=1");
     const search = await screen.findByPlaceholderText("Search names, paths, tags");
     expect(screen.getByText(/of 2,408 assets/)).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /\.glb|\.fbx|\.obj|\.usdz|\.stl|Chair/ }).length).toBeLessThan(200);
@@ -211,7 +223,7 @@ describe("other pages", () => {
   });
 
   it("/library finds animated models by facet and by clip name", async () => {
-    renderApp("/library");
+    renderApp("/library?sample=1");
     const search = await screen.findByPlaceholderText("Search names, paths, tags");
     const animated = screen.getByRole("button", { name: /Animated/ });
     const count = Number(animated.textContent!.replace(/\D/g, ""));
@@ -223,6 +235,34 @@ describe("other pages", () => {
     await userEvent.type(search, "pick", { skipClick: true });
     // the robot arm has a Pick clip; its name doesn't say so
     expect(await screen.findByText("Robot arm")).toBeInTheDocument();
+  });
+
+  it("/library shows a project's real assets, from the asset API", async () => {
+    renderApp("/library", { projects: [project("shelf")], assets: { shelf: [
+      apiAsset("a_00000001", "models/chair.glb", { at: "2026-12-06T09:00:00Z", versions: 3, by: "agent:design", note: "teal felt" }),
+      apiAsset("a_00000002", "models/old.fbx", { at: "2026-12-05T09:00:00Z", thumb: null }),
+      apiAsset("a_00000003", "models/lamp.glb", { at: "2026-12-06T08:00:00Z", disk: "changed", clips: [{ name: "Flicker", duration: 1.5, channels: 2 }] }),
+    ] } });
+    expect(await screen.findByText("chair.glb")).toBeInTheDocument();
+    expect(screen.getByText("3 of 3 assets")).toBeInTheDocument();
+    expect(screen.getByText("changed on disk")).toBeInTheDocument();
+    expect(screen.getByText("v3")).toBeInTheDocument();
+    const search = screen.getByPlaceholderText("Search names, paths, tags");
+    search.focus();
+    await userEvent.type(search, "fbx", { skipClick: true });
+    expect(await screen.findByText("no preview for .fbx")).toBeInTheDocument();
+    await userEvent.clear(search);
+    await userEvent.click(screen.getByRole("button", { name: /Animated/ }));
+    expect(screen.getByText("1 of 3 assets")).toBeInTheDocument();
+    expect(screen.getByText("lamp.glb")).toBeInTheDocument();
+  });
+
+  it("/library says how to add assets when a project has none, and offers sample data", async () => {
+    renderApp("/library", { projects: [project("shelf")] });
+    expect(await screen.findByText("No assets yet")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show sample data instead" }));
+    expect(await screen.findByText(/of 2,4\d\d assets/)).toBeInTheDocument();
+    localStorage.removeItem("geumul:sample-assets");
   });
 
   it("names the path it couldn't find, with a way home", async () => {
