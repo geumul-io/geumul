@@ -347,6 +347,16 @@ describe("other pages", () => {
     await waitFor(() => expect(dialog.querySelectorAll("[data-viewer-canvas]")).toHaveLength(1));
   });
 
+  it("says why a card has no picture: a format geumul doesn't picture, or bytes on another machine", async () => {
+    renderApp("/library", { projects: [project("shelf")], assets: { shelf: [
+      apiAsset("a_00000001", "models/rig.fbx", { thumb: null }),
+      apiAsset("a_00000002", "models/chair.glb", { thumb: null }),
+    ] } });
+    const fbx = await screen.findByRole("button", { name: "Preview rig.fbx" });
+    expect(fbx).toHaveTextContent("fbxno preview for this format");
+    expect(screen.getByRole("button", { name: "Preview chair.glb" })).toHaveTextContent("glbnot on this machine");
+  });
+
   it("opens the window on an asset's versions from its card's versions line", async () => {
     renderApp("/library", { projects: [project("shelf")], assets: { shelf: [apiAsset("a_00000001", "models/chair.glb", { versions: 3 })] } });
     await userEvent.click(await screen.findByRole("button", { name: /^v3 of 3/ }));
