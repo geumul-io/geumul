@@ -1,5 +1,5 @@
-// A project's assets, as the server's asset routes give them (src/server/
-// asset-routes.ts, src/assets/store.ts). The shapes are copied here because
+// A project's assets, as the server's asset routes give them (geumul-cli's
+// server/assets.py and assets/store.py). The shapes are copied here because
 // the store's types import Node; keep them in step.
 //
 // Every page shares one cache, keyed by project. A project is fetched the first

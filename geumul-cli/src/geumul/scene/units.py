@@ -3,7 +3,7 @@
 
 """Lengths in a scene file: a bare number in the file's ``units``, or a string
 with its unit written on, as "44cm" or "1.2m". Everything inside geumul is in
-metres, glTF's unit. A port of src/scene/units.ts.
+metres, glTF's unit. A port of web/src/scene/units.ts.
 """
 
 from __future__ import annotations

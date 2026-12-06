@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import type { Camera, Scene } from "@scene/types.ts";
+import type { Camera, Scene } from "@/scene/types.ts";
 import { fitPoints, placeCamera, viewAngles, viewDirection, worldPoints } from "@/studio/framing";
 import { FloorGrid, rgb } from "@/studio/grid";
 import { EmptyNote } from "@/components/empty-state";

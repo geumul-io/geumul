@@ -5,8 +5,8 @@
 # From mycelium-cli's mycelium/commands/doctor.py: one function per check, each
 # returning a result with its fix in words, then a verdict (errors exit 1,
 # warnings don't). geumul's: its own checks (the TypeScript `geumul doctor`'s,
-# plus what an install needs), and the TypeScript CLI's JSON shape, so both
-# answer `doctor --json` the same way. Like Mycelium's, there is no --fix: none
+# plus what an install needs), and the TypeScript CLI's JSON shape for
+# `doctor --json`. Like Mycelium's, there is no --fix: none
 # of these has one geumul should run unasked.
 
 """`geumul doctor`: what geumul needs, whether it's here, and the fix when it isn't.

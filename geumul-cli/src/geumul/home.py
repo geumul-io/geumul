@@ -3,8 +3,8 @@
 
 """geumul's folder (``~/.geumul``; GEUMUL_HOME moves it), and the project registry.
 
-A port of the TypeScript ``src/registry.ts``: the same ``projects.json``, byte
-for byte, so both CLIs share one registry while they live side by side.
+A port of the TypeScript CLI's registry: the same ``projects.json``, byte for
+byte, so the registry an older geumul wrote reads the same.
 """
 
 from __future__ import annotations

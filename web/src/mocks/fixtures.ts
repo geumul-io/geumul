@@ -14,7 +14,7 @@
 // start, with times counted back from when the server started.
 
 import type { Project } from "@/lib/api";
-import type { LogEntry } from "../../../src/scene/changes.ts";
+import type { LogEntry } from "../scene/changes.ts";
 import { ANIMATED, MODELS, SAMPLES, type SampleName } from "./samples.ts";
 import { fold, newHash, newId, type MockEvent, type MockProject, type MockScene } from "./store.ts";
 
@@ -338,7 +338,7 @@ export function makeWorld(): MockWorld {
   return { projects: new Map(list.map((p) => [p.project.slug, p])) };
 }
 
-/** The projects as GET /api/projects lists them: in the order they were registered (src/registry.ts). */
+/** The projects as GET /api/projects lists them: in the order they were registered (geumul-cli's home.py). */
 export function projectList(world: MockWorld): Project[] {
   return [...world.projects.values()].map((p) => p.project).sort((a, b) => a.addedAt.localeCompare(b.addedAt));
 }

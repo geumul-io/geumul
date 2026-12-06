@@ -1,0 +1,8 @@
+#!/bin/sh
+# geumul from a checkout: the Python CLI in geumul-cli/, run by uv (which syncs
+# its environment first when the lockfile has moved). `npm link` puts this on
+# PATH; a release installs the packaged binary instead (install.sh).
+here="$(dirname "$(realpath "$0")")"
+# Another environment's VIRTUAL_ENV (a uv script's, say) would make uv warn.
+unset VIRTUAL_ENV
+exec uv run --quiet --frozen --project "$here/../geumul-cli" geumul "$@"

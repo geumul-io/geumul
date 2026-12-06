@@ -1,5 +1,5 @@
-// What the server pushes to a page watching a scene, over /api/live. Shared by
-// the server (scene-hub.ts) and the studio, so it has no Node imports.
+// What the server pushes to a page watching a scene, over /api/live: the
+// studio's side of geumul-cli's server/hub.py, and the mock's.
 
 import type { LogEntry } from "./changes.ts";
 import type { Problem, Scene } from "./types.ts";

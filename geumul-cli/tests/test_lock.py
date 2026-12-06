@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Julia Valenti
 
-"""The write lock: the file the TypeScript store takes too (src/lock.ts)."""
+"""The write lock: the file the CLI and the server both take."""
 
 from __future__ import annotations
 

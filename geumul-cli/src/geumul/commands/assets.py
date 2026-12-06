@@ -5,10 +5,9 @@
 gc. Ported from src/cli/asset-commands.ts: the same arguments, output, messages
 and exit codes, so the parity suite (parity/run.py) reads them the same.
 
-Writes run here, under .geumul/assets.lock, the lock the TypeScript server
-takes too. (The TypeScript CLI sends its writes to a running geumul server
-first; the Python server, and that path, come in phase 3.) Reads (assets,
-versions, ref) read the log here: reading needs no writer.
+Writes go to a running geumul server, or run here under .geumul/assets.lock
+when there's none to send them to (server/client.py). Reads (assets, versions,
+ref) read the log here: reading needs no writer.
 """
 
 from __future__ import annotations

@@ -1,4 +1,5 @@
-// The one writer for scene files, used by the studio and by `geumul set`. An
+// The writer for scene files, as the mock uses it; `geumul set` has the same
+// one in Python (geumul-cli's scene/edit.py, held to the same cases). An
 // edit changes only the text of the value it names, so comments, key order and
 // formatting everywhere else stay as they were. A value that isn't in the file
 // yet is inserted, indented as the file is.

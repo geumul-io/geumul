@@ -25,20 +25,20 @@ and keep every version of a project's assets.
 geumul doesn't talk to Blender yet.
 
 ```bash
-npm install
-npm run build        # the web app, into dist/web
-npx geumul app       # prints http://127.0.0.1:5180/
-npx geumul doctor    # what geumul needs, and whether it's here
+curl -fsSL https://raw.githubusercontent.com/geumul-io/geumul/main/install.sh | bash
+geumul install       # the browser it renders with, and the skill for your agents
+geumul app           # prints http://127.0.0.1:5180/
+geumul doctor        # what geumul needs, and whether it's here
 ```
 
-geumul is moving from TypeScript to Python, Mycelium's way (`geumul-cli/`).
-The Python CLI has `--version`, `config`, `doctor`, `install`, `update` and
-`uninstall` so far, and is what a release installs; the TypeScript CLI keeps
-the rest until they are ported.
+geumul is Python (`geumul-cli/`), built the way Mycelium's CLI is, and a
+release is one folder with its own Python and the web app inside. From a
+checkout, `bin/geumul` runs it with [uv](https://docs.astral.sh/uv/):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/geumul-io/geumul/main/install.sh | bash
-cd geumul-cli && uv sync && uv run geumul doctor    # from a checkout
+npm ci && npm run build   # the web app, into dist/web
+npm link                  # bin/geumul on PATH
+geumul doctor
 ```
 
 There is one geumul server per user, at `127.0.0.1:5180`. `geumul app` opens
@@ -55,9 +55,9 @@ GLB or a primitive, glTF's PBR materials and lights, the camera, the look).
 [`scenes/logo.scene.json`](scenes/logo.scene.json) shows geumul's own logo.
 
 ```bash
-npx geumul new shelf --from assets/shelf.glb      # scenes/shelf.scene.json
-npx geumul set shelf lights.key.intensity=5 'objects.net.at.1=44cm'
-npx geumul changes shelf --since 10m              # who changed what, in words
+geumul new shelf --from assets/shelf.glb      # scenes/shelf.scene.json
+geumul set shelf lights.key.intensity=5 'objects.net.at.1=44cm'
+geumul changes shelf --since 10m              # who changed what, in words
 ```
 
 `set` changes only the values it names, keeping the file's comments and
@@ -79,14 +79,14 @@ words in the studio's log.
 An agent sees what it built without Julia, one line in and a path out:
 
 ```bash
-npx geumul render logo                       # from the scene's camera: .geumul/renders/logo.az20el12.png
-npx geumul render logo --sheet               # front, right, top and iso, light and dark, one scale
-npx geumul render logo --view front --view 30,20 --clean --background transparent --size 1024
-npx geumul render logo --variants            # every variant side by side, then one PNG each
-npx geumul render logo --turntable 8 --swing 35 --gif
-npx geumul render logo --camera studio       # from where Julia has the studio's camera now
-npx geumul inspect logo                      # the scene as text: warnings, objects, sizes, materials, lights
-npx geumul inspect parts/chair.glb           # a model, the same way
+geumul render logo                       # from the scene's camera: .geumul/renders/logo.az20el12.png
+geumul render logo --sheet               # front, right, top and iso, light and dark, one scale
+geumul render logo --view front --view 30,20 --clean --background transparent --size 1024
+geumul render logo --variants            # every variant side by side, then one PNG each
+geumul render logo --turntable 8 --swing 35 --gif
+geumul render logo --camera studio       # from where Julia has the studio's camera now
+geumul inspect logo                      # the scene as text: warnings, objects, sizes, materials, lights
+geumul inspect parts/chair.glb           # a model, the same way
 ```
 
 A render comes from the studio's own scene code, run in a headless Chromium
@@ -100,9 +100,8 @@ render carries the floor grid, an axis triad, a scale bar and a caption;
 `--clean` leaves them out. A background colour is laid under the picture
 after tone mapping, so it comes out exactly as given.
 
-`geumul doctor` checks for the browser. Without one:
-`npx playwright install chromium-headless-shell`, or point `GEUMUL_CHROMIUM` at
-a Chromium.
+`geumul doctor` checks for the browser. Without one, `geumul install` fetches
+one, or point `GEUMUL_CHROMIUM` at a Chromium.
 
 ### Assets and versions
 
@@ -110,17 +109,17 @@ Every file an agent or Julia makes can be kept, with all its versions, in plain
 files: no database.
 
 ```bash
-npx geumul add models/ 'textures/*.png' --tag chair --note "first pass"   # asset files only; --all for every file
-npx geumul assets chair --format glb           # id, version, path, size, clips, tags, "changed on disk"
-npx geumul assets walk --animated              # models with clips; the query matches clip names too
-npx geumul versions models/chair.glb           # v1, v2, … who, when, and the note
-npx geumul ref models/chair.glb --version      # geumul:7k2p9qxm@v2, the token for a Mycelium message
-npx geumul restore models/chair.glb v1         # v1's bytes back, recorded as v3
-npx geumul tag models/chair.glb hero           # and untag
-npx geumul mv models/chair.glb models/old/     # its history goes with it
-npx geumul rm models/chair.glb                 # stops tracking it; the file and its versions stay
-npx geumul rm models/chair.glb --delete        # deletes the file too; its versions still stay
-npx geumul gc                                  # deletes stored bytes no version names
+geumul add models/ 'textures/*.png' --tag chair --note "first pass"   # asset files only; --all for every file
+geumul assets chair --format glb           # id, version, path, size, clips, tags, "changed on disk"
+geumul assets walk --animated              # models with clips; the query matches clip names too
+geumul versions models/chair.glb           # v1, v2, … who, when, and the note
+geumul ref models/chair.glb --version      # geumul:7k2p9qxm@v2, the token for a Mycelium message
+geumul restore models/chair.glb v1         # v1's bytes back, recorded as v3
+geumul tag models/chair.glb hero           # and untag
+geumul mv models/chair.glb models/old/     # its history goes with it
+geumul rm models/chair.glb                 # stops tracking it; the file and its versions stay
+geumul rm models/chair.glb --delete        # deletes the file too; its versions still stay
+geumul gc                                  # deletes stored bytes no version names
 ```
 
 - **The log.** `.geumul/assets.jsonl` records events about an asset:
@@ -172,9 +171,9 @@ In TOML, as Mycelium keeps them. There are two files: `~/.geumul/config.toml`
 and wins). A setting that neither file gives takes its default.
 
 ```bash
-npx geumul config --sources                    # every setting, and where each came from
-npx geumul config set user.name julia          # yours; --scope project for the project's
-npx geumul config get server.public_url
+geumul config --sources                    # every setting, and where each came from
+geumul config set user.name julia          # yours; --scope project for the project's
+geumul config get server.public_url
 ```
 
 | Setting | Default | What it does |
@@ -186,8 +185,10 @@ npx geumul config get server.public_url
 ### Working on it
 
 ```bash
-npm run lint         # tsc for the CLI and the web app, then eslint
-npm test             # vitest: the CLI and server under node, the web app under jsdom
+npm run lint         # tsc and eslint, for the web app and the tests
+npm test             # vitest: the web app under jsdom, and the API contract against the server
+(cd geumul-cli && uv run pytest)   # the CLI and the server
+uv run parity/run.py # every command, route and picture against parity/golden/
 npm run dev          # the web app with hot reload (API calls need `geumul app` running)
 npm run dev:mock     # the web app on a fake backend: seeded projects, no server (web/src/mocks)
 npm run screenshots  # docs/screenshots/, every page in light and dark, from dev:mock
@@ -199,8 +200,7 @@ else running; `web/src/mocks/README.md` lists them. `schema/openapi.json` is
 the API, and `test/api-contract.test.ts` holds both the mock and the server to
 it. `docs/screenshots/contact-sheet.png` is every screenshot at once.
 
-Node 22.22 or newer. The CLI is TypeScript that Node runs as it is, so it has
-no build step; only the web app is built.
+Node 22.22 or newer builds the web app; uv runs everything else.
 
 ## Licence
 

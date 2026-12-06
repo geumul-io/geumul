@@ -2,7 +2,7 @@
 # Copyright 2026 Julia Valenti
 
 """Reads a scene file's text into a Scene, with one Problem per thing wrong.
-A port of src/scene/validate.ts: the same messages, in the same order, and the
+A port of web/src/scene/validate.ts: the same messages, in the same order, and the
 same Scene, as plain dicts and lists with the keys in the TypeScript's order.
 File checks (does ``parts/seat.glb`` exist?) come in as a callback.
 

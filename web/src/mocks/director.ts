@@ -13,7 +13,7 @@ import { PENDANT, PENDANT_SCRIPT } from "./fixtures.ts";
 import { mockState, writeScene } from "./handlers.ts";
 import { channel, publish } from "./live.ts";
 import { post } from "./mycelium.ts";
-import { parsePath } from "../../../src/scene/paths.ts";
+import { parsePath } from "../scene/paths.ts";
 import { perform } from "./store.ts";
 
 const g = globalThis as typeof globalThis & { __geumulDirector?: { started: boolean; timer?: ReturnType<typeof setTimeout> } };

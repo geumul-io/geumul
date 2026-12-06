@@ -5,9 +5,7 @@
 # From mycelium-cli's mycelium/cli_prose.py: the CLI read as a tree, each
 # command found in markdown, Python and TypeScript strings and parsed against
 # it, placeholders, EXEMPT and STALE. geumul's: its sources, no query grammar
-# (geumul has no `room search`), and NOT_PORTED: while the TypeScript CLI still
-# answers the commands phase 2 and 3 port, a command that starts with one of
-# them is the TypeScript CLI's and isn't checked here.
+# (geumul has no `room search`).
 
 """Check the ``geumul`` commands written in prose against the CLI itself.
 
@@ -53,18 +51,9 @@ SOURCES = (
     "docs/**/*.md",
     "skills/**/*.md",
     "geumul-cli/src/geumul/**/*.py",
-    "src/**/*.ts",
     "web/src/**/*.ts",
     "web/src/**/*.tsx",
 )
-
-#: The TypeScript CLI's commands that the Python CLI doesn't have yet, each with
-#: the phase that ports it. A command starting with one is left to the
-#: TypeScript CLI; one the Python CLI has since gained is reported, so this
-#: shrinks. Once the TypeScript CLI is gone (TS_CLI, at the cut-over), any
-#: entry left is a finding: nothing answers those commands any more.
-TS_CLI = "src/cli/main.ts"
-NOT_PORTED: dict[str, str] = {}
 
 #: Commands written on purpose in a shape the CLI does not take, with why.
 #: Keyed by (path relative to the root, the command as written).
@@ -147,8 +136,6 @@ def check(command: str, root: Node, *, code: bool) -> str | None:
     subcommand the CLI lacks is worth reporting; in looser text it is not.
     """
     words = [w.strip("[](),;|") for w in _tokens(command)][1:]
-    if words and words[0] in NOT_PORTED and words[0] not in root.children:
-        return None  # the TypeScript CLI's, until it is ported
     here = root
     i = 0
     # Walk subcommands while the words name them.
@@ -398,34 +385,8 @@ def repo_root() -> Path:
     raise RuntimeError(msg)
 
 
-def unported_now(
-    root: Node | None = None, repo: Path | None = None, not_ported: dict[str, str] | None = None
-) -> list[Finding]:
-    """NOT_PORTED entries the Python CLI has since gained, or, once the
-    TypeScript CLI is gone, every entry left."""
-    root = tree() if root is None else root
-    repo = repo_root() if repo is None else repo
-    not_ported = NOT_PORTED if not_ported is None else not_ported
-    here = "geumul-cli/src/geumul/cli_prose.py"
-    if not (repo / TS_CLI).exists():
-        return [
-            Finding(
-                here,
-                0,
-                f"geumul {w}",
-                f"listed in NOT_PORTED ({why}), but {TS_CLI} is gone: port it, or drop it and what names it",
-            )
-            for w, why in not_ported.items()
-        ]
-    return [
-        Finding(here, 0, f"geumul {w}", f"listed in NOT_PORTED ({why}) but the CLI has it now")
-        for w, why in not_ported.items()
-        if w in root.children
-    ]
-
-
 def main() -> int:
-    found = scan(repo_root()) + unported_now()
+    found = scan(repo_root())
     for f in found:
         print(f)  # noqa: T201
     print(f"{len(found)} finding{'s' if len(found) != 1 else ''}")  # noqa: T201

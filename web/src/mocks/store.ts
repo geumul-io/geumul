@@ -1,15 +1,15 @@
 // The mock's state: every project's asset log, scenes and scene logs, held in
 // memory for the life of the dev server (restart it to start over). The log
-// is folded the way src/assets/log.ts folds `.geumul/assets.jsonl`, and the
-// writes make the lines src/assets/store.ts makes, so a list, a history and
+// is folded the way geumul-cli's assets/log.py folds `.geumul/assets.jsonl`, and the
+// writes make the lines its assets/store.py makes, so a list, a history and
 // the activity feed all read from one record, as on the server.
 
 import type { Project } from "@/lib/api";
 import type { ApiAsset, ApiVersion, ApiVersionRow } from "@/lib/assets";
-import type { LogEntry } from "../../../src/scene/changes.ts";
+import type { LogEntry } from "../scene/changes.ts";
 import { SAMPLES, type SampleName } from "./samples.ts";
 
-/** One line of `.geumul/assets.jsonl` (AssetEvent in src/assets/log.ts). */
+/** One line of `.geumul/assets.jsonl` (an event in geumul-cli's assets/log.py). */
 export interface MockEvent {
   id: string;
   op: "add" | "version" | "tag" | "untag" | "rename" | "move" | "remove";
@@ -65,7 +65,7 @@ export class MockError extends Error {
 
 const MODEL = /\.(glb|gltf)$/i;
 const IMAGE = /\.(png|jpe?g|webp|gif|avif)$/i;
-/** src/assets/derived.ts: bumped when thumbnails are drawn differently. */
+/** geumul-cli's assets/derived.py: bumped when thumbnails are drawn differently. */
 const THUMB_REV = 3;
 const STRIP_FRAMES = 24;
 
@@ -135,7 +135,7 @@ export function sampleOf(p: MockProject, hash: string) {
 
 const present = (p: MockProject, hash: string) => p.samples.has(hash) && !p.absent.has(hash);
 
-/** A row of GET …/assets, as asset-routes.ts makes it. */
+/** A row of GET …/assets, as geumul-cli's server/assets.py makes it. */
 export function row(p: MockProject, f: Folded): ApiAsset {
   const a = f.asset;
   const slug = p.project.slug;
