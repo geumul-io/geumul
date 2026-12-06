@@ -105,6 +105,7 @@ def try_launch() -> Launched:
     from playwright.sync_api import sync_playwright
 
     t0 = time.perf_counter()
+    _same_browsers_as_install()
     errors: list[str] = []
     with sync_playwright() as pw:
         for which, opts in _tries():
@@ -125,6 +126,14 @@ def try_launch() -> Launched:
     raise NoBrowserError("; ".join(errors) or "no browser found")
 
 
+def _same_browsers_as_install() -> None:
+    """Frozen, playwright-python looks for browsers inside the package
+    (PLAYWRIGHT_BROWSERS_PATH=0, unless it's set), and geumul bundles none:
+    `geumul install` puts them in the user's cache. Point the launch there too."""
+    if getattr(sys, "frozen", False) and "PLAYWRIGHT_BROWSERS_PATH" not in os.environ:
+        os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(browsers_dir())
+
+
 def _tries() -> list[tuple[str, dict[str, Any]]]:
     env = os.environ.get("GEUMUL_CHROMIUM")
     return [
@@ -139,6 +148,7 @@ async def launch_chromium(chromium: Any) -> tuple[Any, str]:
     """(browser, which) from Playwright's async ``chromium``: the first that
     starts, or NoBrowserError saying how to get one. The server handles signals
     itself (closing the browser on the way out), so Playwright's are off."""
+    _same_browsers_as_install()
     errors: list[str] = []
     for which, opts in _tries():
         try:
