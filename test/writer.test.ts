@@ -115,7 +115,8 @@ describe("geumul set", () => {
       const code = await main(["set", "logo", "objects.o3.at.1=7", "--port", String(server.port)], { io, cwd: root });
       expect(code).toBe(0);
       expect(io.stdout).toEqual([path.join(root, "scenes", "logo.scene.json")]);
-      expect(io.stderr[0]).toMatch(/^\[geumul\] set · \d+ms · objects\.o3\.at \[0, 0, 0\] → \[0, 7, 0\] · scenes\/logo\.scene\.json$/);
+      // One line: this server took it (a private one would add a note).
+      expect(io.stderr).toEqual([expect.stringMatching(/^\[geumul\] set · \d+ms · objects\.o3\.at \[0, 0, 0\] → \[0, 7, 0\] · scenes\/logo\.scene\.json$/)]);
       expect(readLog(root, resolveScene(root, "logo")!)).toEqual([expect.objectContaining({ who: "agent", path: "objects.o3.at", to: [0, 7, 0] })]);
       // A value the scene can't take is refused by the server, one line per problem.
       const bad = capture();
