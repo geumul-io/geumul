@@ -51,7 +51,11 @@ const SCENE = `// a shelf
   "lights": { "key": { "type": "directional", "intensity": 3, "direction": [-0.4, -1, -0.6], "shadow": true } },
   "environment": { "hdri": "studio", "intensity": 0.8 },
   "camera": { "view": "iso", "fit": 0.85, "fov": 30, "size": [400, 300] },
-  "variants": { "gold": { "materials": { "stone": { "baseColor": "#d6a64f", "metallic": 1 } } }, "dark": { "look": { "exposure": -1 } } }
+  "variants": {
+    "gold": { "materials": { "stone": { "baseColor": "#d6a64f", "metallic": 1 } } },
+    "dark": { "look": { "exposure": -1 } },
+    "top": { "camera": { "view": "top" } }
+  }
 }
 `;
 
@@ -116,12 +120,35 @@ describe.skipIf(!(built && browser))("geumul render", () => {
     const views = await render("shelf", { views: ["front", [30, 20]], size: [120, 90] });
     expect(views.body.paths.map((p) => path.basename(p))).toEqual(["shelf.front.png", "shelf.az30el20.png"]);
     const lineup = await render("shelf", { variants: [], size: [120, 90] });
-    expect(lineup.body.paths.map((p) => path.basename(p))).toEqual(["shelf.variants.png", "shelf.gold.png", "shelf.dark.png"]);
-    expect(png(lineup.body.paths[0]).width).toBe(2 * 120 + 2);
+    expect(lineup.body.paths.map((p) => path.basename(p))).toEqual(["shelf.variants.png", "shelf.gold.png", "shelf.dark.png", "shelf.top.png"]);
+    expect(png(lineup.body.paths[0]).width).toBe(3 * 120 + 2 * 2);
     const one = await render("shelf", { variant: "gold", size: [120, 90] });
     expect(one.body.paths.map((p) => path.basename(p))).toEqual(["shelf.gold.iso.png"]);
     const missing = await render("shelf", { variant: "silver" });
-    expect(missing).toEqual({ status: 422, body: { error: "shelf.scene.json has no variant \"silver\"; it has gold, dark" } });
+    expect(missing).toEqual({ status: 422, body: { error: "shelf.scene.json has no variant \"silver\"; it has gold, dark, top" } });
+  }, 60_000);
+
+  it("renders from the scene's own camera when no --view is given, and a variant from its own", async () => {
+    const own = mkdtempSync(path.join(tmpdir(), "geumul-render-cam-"));
+    mkdirSync(path.join(own, ".git"));
+    mkdirSync(path.join(own, "scenes"));
+    writeFileSync(
+      path.join(own, "scenes", "box.scene.json"),
+      `{ "geumul": 1, "objects": { "a": { "build": { "primitive": "box", "size": [2, 1, 0.2] } } },
+         "camera": { "view": [20, 12] }, "variants": { "plan": { "camera": { "view": "top" } } } }`,
+    );
+    const ask = async (options: Partial<RenderOptions>) => {
+      const res = await fetch(new URL("/api/render", server.url), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ root: own, target: "box", cwd: own, options: { ...base, size: [96, 72], ...options } }),
+      });
+      return ((await res.json()) as { paths: string[]; what: string }).paths.map((p) => path.basename(p));
+    };
+    expect(await ask({})).toEqual(["box.az20el12.png"]);
+    expect(await ask({ views: ["front"] })).toEqual(["box.front.png"]);
+    expect(await ask({ variant: "plan" })).toEqual(["box.plan.top.png"]);
+    expect(await ask({ variant: "plan", views: ["iso"] })).toEqual(["box.plan.iso.png"]);
   }, 60_000);
 
   it("makes a turntable GIF, swinging either side of the view", async () => {

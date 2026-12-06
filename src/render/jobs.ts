@@ -219,18 +219,19 @@ export async function render(engine: RenderEngine, target: RenderTarget, opts: R
       if (!names.length) throw new RenderInputError(`${base.file} declares no variants`);
       const variants = names.map((v) => withVariant(base, target, v));
       const themes = opts.sheet ?? [opts.theme];
-      const view = opts.views[0] ?? "iso";
+      // Each variant from its own camera (a variant may be a camera angle), unless --view says.
+      const viewOf = (v: Loaded): ViewSpec => opts.views[0] ?? v.data.camera.view;
       // One scale for the whole lineup: the farthest any variant needs.
-      const distance = await sharedDistance(page, variants.map((v) => job(v, camView(view), themes[0])));
+      const distance = await sharedDistance(page, variants.map((v) => job(v, camView(viewOf(v)), themes[0])));
       const tiles: string[] = [];
       const singles: string[] = [];
       for (const theme of themes) {
         for (const [i, v] of variants.entries()) {
-          const r = await page.render(job(v, camView(view), theme, { distance, label: names[i], caption: undefined }));
+          const r = await page.render(job(v, camView(viewOf(v)), theme, { distance, label: names[i], caption: undefined }));
           note(r);
           tiles.push(r.png);
           if (theme === themes[0]) {
-            const one = await page.render(job(v, camView(view), theme, { size: opts.size ?? base.data.camera.size }));
+            const one = await page.render(job(v, camView(viewOf(v)), theme, { size: opts.size ?? base.data.camera.size }));
             note(one);
             singles.push(write(`${out(`${base.name}.${names[i]}`)}.png`, one.png));
           }
@@ -257,7 +258,8 @@ export async function render(engine: RenderEngine, target: RenderTarget, opts: R
       return { paths: [write(`${out(`${name}.sheet`)}.png`, sheet)], what: `sheet ${opts.sheet.join("+")}` };
     }
 
-    const views = opts.camera === "studio" ? ["studio" as const] : opts.views.length ? opts.views : (["iso"] as ViewSpec[]);
+    // With no --view, the scene's own camera.
+    const views = opts.camera === "studio" ? ["studio" as const] : opts.views.length ? opts.views : [scene.data.camera.view];
     const paths: string[] = [];
     for (const v of views) {
       const r = await page.render(job(scene, v === "studio" ? studioCamera! : v, opts.theme));
