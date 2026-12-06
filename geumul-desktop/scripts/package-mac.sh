@@ -5,8 +5,8 @@
 #
 # From mycelium-desktop's package-mac.sh: sign every program innermost first,
 # then the app; notarize the app and the disk image; the disk image by
-# dmgbuild. geumul's: its names, no background, no microphone entitlement,
-# and (until the updater, PR 3) no update archive.
+# dmgbuild; the update archive. geumul's: its names, no background, and no
+# microphone entitlement.
 #
 # Sign the built app, notarize it, and wrap it in the disk image people download.
 #
@@ -125,3 +125,15 @@ if [ "$notarizing" = 1 ]; then
   xcrun stapler staple "$out"
 fi
 echo "made $out"
+
+# The in-app updater's half: the signed app as an archive, signed with the
+# updater key, and its manifest (scripts/updater.sh). Without the key (a
+# local build, a dry run) this is skipped.
+source "$here/scripts/updater.sh"
+[ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ] || { echo "no TAURI_SIGNING_PRIVATE_KEY; skipping the update archive"; exit 0; }
+outdir="$(dirname "$out")"
+archive="$outdir/geumul-macos-arm64.app.tar.gz"
+echo "making the update archive…"
+rm -f "$archive"
+COPYFILE_DISABLE=1 tar -czf "$archive" -C "$(dirname "$app")" "$(basename "$app")"
+updater_manifest "$archive" darwin-aarch64

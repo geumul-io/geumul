@@ -5,8 +5,8 @@
 #
 # From mycelium-desktop's package-linux.sh: Tauri's AppImage built without
 # the PyInstaller program, which is then put in as it was built, and the
-# AppImage made again with appimagetool, pinned by hash. geumul's: one
-# program, and (until the updater, PR 3) no update manifest.
+# AppImage made again with appimagetool, pinned by hash; its update
+# manifest. geumul's: one program.
 #
 # Build geumul for Linux: one AppImage that runs on any recent distribution
 # without installing. Inside it, usr/bin/geumul-desktop (the app) sits beside
@@ -78,3 +78,8 @@ ARCH=x86_64 "$tmp/appimagetool" --no-appstream --runtime-file "$tmp/runtime" \
   "$tmp/squashfs-root" "$out" >/dev/null
 chmod +x "$out"
 echo "made $out"
+
+# The updater replaces the AppImage itself: it is signed as it is, and its
+# manifest written beside it. Without the key this says so and does nothing.
+source "$here/scripts/updater.sh"
+updater_manifest "$out" "linux-$arch"

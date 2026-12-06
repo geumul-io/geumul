@@ -17,7 +17,9 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["app"],
+    "targets": [
+      "app"
+    ],
     "category": "DeveloperTool",
     "shortDescription": "A 3D pipeline for coding agents",
     "icon": [
@@ -29,6 +31,14 @@
     ],
     "macOS": {
       "minimumSystemVersion": "13.0"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "endpoints": [
+        "https://github.com/geumul-io/geumul/releases/latest/download/latest.json"
+      ]
     }
   }
 }

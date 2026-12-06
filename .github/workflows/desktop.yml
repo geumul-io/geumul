@@ -8,7 +8,7 @@ name: desktop
 # notarizing and the disk image (scripts/package-mac.sh). geumul's: macOS
 # arm64 and a Linux AppImage, no Windows; what the app carries is this
 # machine's release build of geumul (scripts/stage.sh); a pull request that
-# changes the app runs it too; and no updater yet.
+# changes the app runs it too, signed ad hoc only.
 #
 # The desktop app, built for:
 #
@@ -19,10 +19,18 @@ name: desktop
 #   linux-x86_64   geumul-linux-x86_64.AppImage, a preview (a failure there is
 #                  reported but holds nothing back)
 #
+# release.yml calls this with the release's version, and attaches what it
+# builds under those fixed names, so releases/latest/download/<name> always
+# resolves. Each platform also writes its part of the updater's latest.json
+# (updater-<platform>.json), signed with the updater key; the release merges
+# them. A release refuses to build without that key, or with an app that
+# has no public key to check updates against.
+#
 # Run by hand (Actions → desktop → Run workflow), or by a pull request that
-# changes the app, it's a dry run: versioned 0.0.0-dev, and what it builds is
-# kept as the run's artifacts. release.yml will call it with a release's
-# version (PR 3).
+# changes the app, it's a dry run: versioned 0.0.0-dev, with no update
+# manifest, and what it builds is kept as the run's artifacts. A pull request
+# is always signed ad hoc: the Developer ID and notarizing are for a release
+# or a run by hand, never for a branch someone pushed.
 
 on:
   workflow_call:
@@ -84,7 +92,15 @@ jobs:
       - name: Set the version
         env:
           VERSION: ${{ inputs.version }}
+          HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
         run: |
+          if [ -n "$VERSION" ]; then
+            # A release: the app checks updates against its public key, and
+            # this build signs the next one's way in.
+            pubkey="$(node -p 'require("./geumul-desktop/src-tauri/tauri.conf.json").plugins.updater.pubkey')"
+            [ -n "$pubkey" ] || { echo "::error::tauri.conf.json has no updater pubkey"; exit 1; }
+            [ "$HAS_UPDATER_KEY" = true ] || { echo "::error::no TAURI_SIGNING_PRIVATE_KEY secret"; exit 1; }
+          fi
           VERSION="${VERSION:-0.0.0-dev}"
           VERSION="${VERSION#v}"
           sed -i.bak "s/\"version\": \"[^\"]*\"/\"version\": \"$VERSION\"/" geumul-desktop/src-tauri/tauri.conf.json
@@ -106,9 +122,10 @@ jobs:
 
       # The Developer ID certificate goes into a keychain that lives only for
       # this job, beside Apple's intermediate, and the notarization key into a
-      # file. Without the secrets the app is signed ad hoc.
+      # file. Without the secrets the app is signed ad hoc, and always on a
+      # pull request.
       - name: Set up signing and notarization
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && github.event_name != 'pull_request'
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -155,6 +172,11 @@ jobs:
       - name: Build and package
         working-directory: geumul-desktop
         env:
+          # Signs what the app's updater installs, for a release only: a dry
+          # run has no release for latest.json to point at.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.version != '' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.version != '' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+          RELEASE_TAG: ${{ inputs.version != '' && format('v{0}', inputs.version) || '' }}
           OUT: ${{ matrix.out }}
         run: |
           out="$PWD/../dist/desktop/$OUT"
@@ -169,6 +191,9 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: geumul-desktop-${{ matrix.platform }}
-          path: dist/desktop/geumul-*
+          # Not geumul-*: release.yml gathers the CLI's tarballs by that name.
+          name: desktop-${{ matrix.platform }}
+          path: |
+            dist/desktop/geumul-*
+            dist/desktop/updater-*.json
           if-no-files-found: error

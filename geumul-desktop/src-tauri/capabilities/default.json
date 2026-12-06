@@ -1,14 +1,19 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "local-pages",
-  "description": "The app's own page (the loading screen) and the commands it calls. Each command also refuses any page that isn't the app's own (local_only). The geumul server's pages, the studio, get no capability: they call nothing.",
-  "windows": ["main"],
+  "description": "The app's own pages (the loading screen, and an update's download window) and the commands they call. Each command also refuses any page that isn't the app's own (local_only). The geumul server's pages, the studio, get no capability: they call nothing.",
+  "windows": [
+    "main",
+    "update"
+  ],
   "permissions": [
     "core:default",
     "allow-get-state",
     "allow-retry",
     "allow-open-log",
     "allow-get-autostart",
-    "allow-set-autostart"
+    "allow-set-autostart",
+    "allow-update-progress",
+    "allow-update-retry"
   ]
 }

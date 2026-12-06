@@ -2,8 +2,9 @@ name: release
 
 # A release is a tag, and nothing else: push vX.Y.Z (or vX.Y.Z-rc.N) and this
 # builds a tarball per platform (a PyInstaller build of geumul-cli, the web app
-# inside), checks each one runs, and publishes them with checksums.txt. The tag
-# is the only version: nothing is committed back.
+# inside), checks each one runs, builds the desktop app (desktop.yml: the
+# .dmg, the AppImage and the updater's latest.json), and publishes them all
+# with checksums.txt. The tag is the only version: nothing is committed back.
 #
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Mycelium Contributors
@@ -11,11 +12,13 @@ name: release
 # From Mycelium's release.yml at 380f195: detect-release-type (prerelease and promote),
 # build-binaries (uv, Python 3.12, PyInstaller --collect-all, one runner per
 # platform) and the release job. geumul's: --onedir in a tarball, linux-arm64,
-# the dry run, and no Docker images, PyPI or desktop app.
+# the dry run, and no Docker images or PyPI. The desktop job and the updater
+# manifest's merge are from Mycelium's release.yml at 93221371.
 #
 # Run by hand (Actions → release → Run workflow), it is a dry run: the same
 # matrix builds and tries each tarball and uploads it, with checksums.txt, as
-# run artefacts, and no release is made.
+# run artefacts, and no release is made. The desktop app is built, signed and
+# notarized as a release's would be, and kept as artefacts too.
 on:
   push:
     tags:
@@ -122,6 +125,17 @@ jobs:
           path: dist/release/geumul-${{ matrix.target }}.tar.gz
           if-no-files-found: error
 
+  # The desktop app for macOS and Linux (desktop.yml), each attached to the
+  # release under a fixed name, with latest.json for the app's updater. A dry
+  # run builds and signs it too, as artifacts.
+  desktop:
+    needs: detect-release-type
+    name: Desktop app
+    uses: ./.github/workflows/desktop.yml
+    with:
+      version: ${{ needs.detect-release-type.outputs.version }}
+    secrets: inherit
+
   # A dry run's checksums, kept with its tarballs, so install.sh can be tried against them.
   dry-run-checksums:
     if: github.event_name == 'workflow_dispatch'
@@ -146,7 +160,7 @@ jobs:
 
   release:
     if: github.event_name == 'push'
-    needs: [detect-release-type, package]
+    needs: [detect-release-type, package, desktop]
     name: Publish the release
     runs-on: ubuntu-latest
     permissions:
@@ -164,6 +178,24 @@ jobs:
           sha256sum geumul-*.tar.gz > checksums.txt
           cat checksums.txt
 
+      # The Linux app may be missing while it's a preview (desktop.yml lets it fail).
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: desktop-*
+          merge-multiple: true
+          path: dist/desktop
+
+      # One latest.json for the app's updater, naming each platform built.
+      - name: Merge the updater manifest
+        working-directory: dist/desktop
+        run: |
+          ls updater-*.json
+          jq -s '{version: .[0].version, pub_date: .[0].pub_date, platforms: (map(.platforms) | add)}' \
+            updater-*.json > latest.json
+          rm updater-*.json
+          jq -r '.platforms | keys | join(", ")' latest.json
+          sha256sum geumul-* >> ../checksums.txt
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
@@ -178,12 +210,16 @@ jobs:
           body: |
             ## Install
 
-            One tarball per platform: `geumul-linux-x64.tar.gz`, `geumul-linux-arm64.tar.gz`, `geumul-darwin-arm64.tar.gz` (Apple silicon). Each holds geumul with its own Python; check it against `checksums.txt`. Install with `curl -fsSL https://raw.githubusercontent.com/geumul-io/geumul/main/install.sh | bash`.
+            **The app, on a Mac:** download [geumul for Mac](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/geumul-macos-arm64.dmg) (Apple silicon), drag it into Applications and open it. It updates itself; or choose Check for Updates… in its menu-bar menu. **On Linux (preview):** [the AppImage](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/geumul-linux-x86_64.AppImage) (x86-64; `chmod +x` it and run it).
+
+            **The CLI:** one tarball per platform: `geumul-linux-x64.tar.gz`, `geumul-linux-arm64.tar.gz`, `geumul-darwin-arm64.tar.gz` (Apple silicon). Each holds geumul with its own Python; check it against `checksums.txt`. Install with `curl -fsSL https://raw.githubusercontent.com/geumul-io/geumul/main/install.sh | bash`.
 
             ## What's changed
 
             See [the commits in this release](https://github.com/${{ github.repository }}/commits/${{ github.ref_name }}).
           files: |
             dist/geumul-*.tar.gz
+            dist/desktop/geumul-*
+            dist/desktop/latest.json
             dist/checksums.txt
           fail_on_unmatched_files: true

@@ -40,6 +40,17 @@ bash scripts/package-mac.sh            # signs (ad hoc without SIGN_IDENTITY), t
 
 On Linux, `bash scripts/stage.sh && bash scripts/package-linux.sh`.
 
+## Updates
+
+The app checks the latest release's `latest.json` ten seconds after it
+starts, then quietly every six hours, and Check for Updates… in the
+menu-bar menu asks. It downloads the update itself (a dropped connection
+resumes), installs it only if it is signed by the release's updater key (the
+public half is `plugins.updater.pubkey` in `tauri.conf.json`), and restarts.
+A release (release.yml → desktop.yml) signs each platform's update with the
+`TAURI_SIGNING_PRIVATE_KEY` secret and merges their manifests into
+`latest.json`; it refuses to build without that key or the public one.
+
 A packaged app always runs the geumul inside it, and links it into
 `~/.local/bin` when no other geumul is on the PATH.
 

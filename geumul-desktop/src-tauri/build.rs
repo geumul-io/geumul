@@ -7,7 +7,8 @@
 // Every command the app answers. Only the app's own page (the loading screen)
 // may call them: capabilities/default.json grants them to it, and no
 // capability names the geumul server's pages, so the studio can call none.
-const COMMANDS: &[&str] = &["get_state", "retry", "open_log", "get_autostart", "set_autostart"];
+const COMMANDS: &[&str] =
+    &["get_state", "retry", "open_log", "get_autostart", "set_autostart", "update_progress", "update_retry"];
 
 fn main() {
     tauri_build::try_build(
