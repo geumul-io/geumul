@@ -40,6 +40,8 @@ import { BadRequest, isJson, json, readBody, send, sendFile, TYPES } from "./htt
 /** Asset writes carry file lists: bigger than a scene edit. */
 const MAX_BODY = 8 * 1024 * 1024;
 const POLL_MS = Number(process.env.GEUMUL_ASSETS_POLL_MS ?? 1000);
+/** With a page watching "*", look for projects with a new log every this many polls. */
+const DISCOVER_EVERY = 5;
 const THUMB_PX = 256;
 /** The pause between two files the stats warm-up reads: it yields to requests. */
 const WARM_STEP_MS = 10;
@@ -116,7 +118,16 @@ export function assetRoutes(opts: AssetRoutesOptions) {
   for (const p of readRegistry()) if (existsSync(logPath(p.path))) storeFor(p.slug);
 
   // Then read on from where each stopped: a stat, and nothing more, when nothing changed.
+  // While a page watches "*", a project whose log first appears (a first
+  // `geumul add` made without the server, a git pull) is picked up too, every
+  // few polls, and pushed as read afresh.
+  let ticks = 0;
   const poll = setInterval(() => {
+    if (watchers.get("*")?.size && ++ticks % DISCOVER_EVERY === 0) {
+      for (const p of readRegistry()) {
+        if (!stores.has(p.slug) && existsSync(logPath(p.path)) && storeFor(p.slug)) push(p.slug, null);
+      }
+    }
     for (const [slug, store] of stores) {
       try {
         if (store.log.refresh()) {
