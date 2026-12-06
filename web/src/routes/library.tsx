@@ -6,7 +6,7 @@
 // while a thumbnail still renders. The data is mock (src/mock/catalog.ts).
 
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { Box, Check, FolderInput, Images, MessageSquare, Play, Plus, Search, Tag, Upload, X } from "lucide-react";
 import { ShellSlot } from "@/components/shell-slots";
 import { Crumb } from "@/components/title-bar";
@@ -54,6 +54,17 @@ export function LibraryPage() {
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<keyof typeof SORTS>("recent");
   const [f, setF] = useState<Filters>({ tags: new Set(), formats: new Set(), projects: new Set() });
+  // ?tag=hero and ?q=walk (the palette's tags, a shared link) set the filter each time they change
+  const [params] = useSearchParams();
+  const asked = `${params.get("tag") ?? ""}\n${params.get("q") ?? ""}`;
+  const [applied, setApplied] = useState<string>();
+  if (applied !== asked) {
+    setApplied(asked);
+    const tag = params.get("tag");
+    const query = params.get("q");
+    if (tag) setF((o) => ({ ...o, tags: new Set([tag]) }));
+    if (query !== null) setQ(query);
+  }
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [anchor, setAnchor] = useState<number>();
   const [dragging, setDragging] = useState(false);

@@ -11,7 +11,7 @@
 // The models, their stats and the measure are real. The versions, threads
 // and actions are mock (src/mock/catalog.ts).
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { Bot, Check, Pause, Play, Repeat, Clapperboard, Columns2, Download, ExternalLink, Focus, Images, MessageSquare, Ruler, TriangleAlert, User, X } from "lucide-react";
 import { useDocumentTitle } from "@/components/brand";
@@ -22,6 +22,8 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { ago, bytes, clock, findAsset, isImage, isVideo, latest, useAssets, useVersions, type Asset, type Version } from "@/lib/asset-model";
 import { threadsFor, useMycelium } from "@/mock/catalog";
+import type { PaletteCommand } from "@/lib/commands";
+import { usePaletteCommands } from "@/lib/palette";
 import { ModelView, type Measure, type ModelStats, type ViewStyle } from "@/viewer/model-view";
 
 const STYLES: { id: ViewStyle; label: string }[] = [
@@ -52,10 +54,10 @@ export function ViewerPage() {
   // ?v=2 opens a version, as a geumul:<id>@v2 link from a thread would
   const asked = Number(search.get("v"));
   const start = asked >= 1 && asked <= a.count ? asked : latest(a).v;
-  return <Viewer key={`${a.slug}/${a.id}`} asset={a} start={start} />;
+  return <Viewer key={`${a.slug}/${a.id}`} asset={a} start={start} clip={search.get("clip") ?? undefined} />;
 }
 
-function Viewer({ asset, start }: { asset: Asset; start: number }) {
+function Viewer({ asset, start, clip }: { asset: Asset; start: number; /** ?clip=Wave: the clip to play first. */ clip?: string }) {
   const [v, setV] = useState(start);
   const [compare, setCompare] = useState<number>();
   const [style, setStyle] = useState<ViewStyle>("shaded");
@@ -98,7 +100,7 @@ function Viewer({ asset, start }: { asset: Asset; start: number }) {
   const count = asset.count;
   const history = useVersions(asset);
   // until the history arrives, the head is all there is
-  const versions = history.versions ?? [asset.head];
+  const versions = useMemo(() => history.versions ?? [asset.head], [history.versions, asset.head]);
   // [ and ] step through versions, as a page flips
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -125,6 +127,37 @@ function Viewer({ asset, start }: { asset: Asset; start: number }) {
     setMeasuring(false);
     setCompare(v > 1 ? v - 1 : count > 1 ? 2 : undefined);
   };
+
+  const frameModel = useCallback(() => leader.current?.frameAll(), []);
+  // ⌘K, while this asset is open: its versions, and what the toolbar does
+  const token = `geumul:${asset.id.replace(/^a_/, "")}`;
+  const commands = useMemo<PaletteCommand[]>(() => {
+    const here = "This asset";
+    const list: PaletteCommand[] = [...versions].reverse().map((x) => ({
+      id: `version:${asset.slug}/${asset.id}/${x.v}`, title: `v${x.v}${x.note ? ` · ${x.note}` : ""}`, group: here,
+      hint: `${asset.name} · ${x.agent ? "@" : ""}${x.by || "someone"} · ${ago(x.at)}${x.v === v ? " · showing" : ""}`, keywords: ["version", `v${x.v}`, asset.name],
+      run: () => setV(x.v),
+    }));
+    if (count > 1) {
+      list.push(compare
+        ? { id: "viewer:end-compare", title: "End compare", group: here, keywords: ["compare", "side by side"], run: () => setCompare(undefined) }
+        : { id: "viewer:compare", title: `Compare v${v} with v${v > 1 ? v - 1 : 2}`, group: here, keywords: ["compare", "side by side", "diff"], run: () => { setMeasuring(false); setCompare(v > 1 ? v - 1 : 2); } });
+    }
+    const model: PaletteCommand[] = image ? [] : [
+      ...STYLES.map((s) => ({ id: `viewer:style:${s.id}`, title: `View: ${s.label}`, group: here, keywords: ["shading", "display"], run: () => setStyle(s.id) })),
+      { id: "viewer:frame", title: "Frame the model", group: here, keywords: ["fit", "zoom", "camera"], run: frameModel },
+      ...(compare ? [] : [{ id: "viewer:measure", title: measuring ? "Stop measuring" : "Measure", group: here, keywords: ["ruler", "distance"], run: () => setMeasuring((m) => !m) }]),
+    ];
+    return [...list, ...model, {
+      id: "viewer:copy-token", title: `Copy ${token}@v${v}`, group: here, hint: "this version's token, for a Mycelium message", keywords: ["link", "share", "reference"],
+      run: () => {
+        void navigator.clipboard?.writeText(`${token}@v${v}`);
+        setNote(`Copied ${token}@v${v}`);
+        window.setTimeout(() => setNote(undefined), 2400);
+      },
+    }];
+  }, [versions, asset, v, count, compare, image, measuring, token, frameModel]);
+  usePaletteCommands(commands);
 
   return (
     <>
@@ -203,7 +236,7 @@ function Viewer({ asset, start }: { asset: Asset; start: number }) {
             </div>
             {note && <div role="status" className="absolute bottom-3 left-3 max-w-md rounded-md border border-border bg-bg px-3 py-2 text-label shadow-md">{note}</div>}
           </div>
-          {stats?.animation && <ClipBar key={`${v}:${compare}`} clips={stats.animation.clips} view={getLeader} />}
+          {stats?.animation && <ClipBar key={`${v}:${compare}:${clip}`} clips={stats.animation.clips} first={clip} view={getLeader} />}
         </ResizablePanel>
         <ResizableHandle withHandle />
         <ResizablePanel id="viewer-inspect" defaultSize="290px" minSize="240px" maxSize="420px" groupResizeBehavior="preserve-pixel-size" className="flex flex-col">
@@ -421,8 +454,8 @@ const SPEEDS = [0.25, 0.5, 1, 2];
 const secs = (s: number) => `${s.toFixed(2)} s`;
 
 /** Clip, play/pause, scrub, speed and loop for the model's glTF clips. Space plays and pauses. */
-function ClipBar({ clips, view }: { clips: { name: string; duration: number }[]; view: () => ModelView | null }) {
-  const [clip, setClip] = useState(clips[0].name);
+function ClipBar({ clips, first, view }: { clips: { name: string; duration: number }[]; first?: string; view: () => ModelView | null }) {
+  const [clip, setClip] = useState(clips.find((c) => c.name === first)?.name ?? clips[0].name);
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState(1);
   const [loop, setLoop] = useState(true);

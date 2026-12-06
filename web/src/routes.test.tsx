@@ -10,11 +10,11 @@ afterEach(() => {
 });
 
 /** The title bar, once the page (a lazy one, for the studio) has drawn it. */
-function apiAsset(id: string, path: string, o: { at?: string; versions?: number; by?: string; note?: string; thumb?: string | null; disk?: ApiAsset["disk"]; strip?: ApiAsset["strip"]; clips?: ApiAsset["stats"] extends infer S ? S extends { clips: infer C } ? C : never : never } = {}): ApiAsset {
+function apiAsset(id: string, path: string, o: { at?: string; versions?: number; by?: string; note?: string; thumb?: string | null; disk?: ApiAsset["disk"]; strip?: ApiAsset["strip"]; tags?: string[]; clips?: ApiAsset["stats"] extends infer S ? S extends { clips: infer C } ? C : never : never } = {}): ApiAsset {
   const v = o.versions ?? 1;
   const head = { v, hash: id.padEnd(64, "0"), size: 40960, at: o.at ?? "2026-12-06T09:00:00Z", by: o.by ?? "julia", note: o.note };
   return {
-    id, path, name: path.split("/").pop()!, format: path.split(".").pop()!, head, versions: v, tags: [], removed: false,
+    id, path, name: path.split("/").pop()!, format: path.split(".").pop()!, head, versions: v, tags: o.tags ?? [], removed: false,
     createdAt: head.at, updatedAt: head.at, updatedBy: head.by, disk: o.disk ?? "ok",
     stats: { clips: o.clips ?? [], triangles: 1200, vertices: 800, size: [1, 1, 1], materials: 1, textures: 0 },
     url: `/api/projects/shelf/assets/${id}/v/${v}`, thumb: o.thumb === undefined ? `/api/projects/shelf/thumbs/${head.hash}.webp` : o.thumb,
@@ -344,3 +344,80 @@ describe("other pages", () => {
     expect(within(screen.getByRole("main")).getByRole("link", { name: /home/i })).toHaveAttribute("href", "/");
   });
 });
+
+describe("the command palette", () => {
+  const shelf = () => [
+    apiAsset("a_00000009", "textures/wood.png", { versions: 2, tags: ["hero", "wood"], note: "darker grain", thumb: "/api/projects/shelf/assets/a_00000009/v/2" }),
+    apiAsset("a_0000000v", "renders/turntable.webm", { thumb: null, tags: ["hero"] }),
+    apiAsset("a_00000005", "rigs/arm.glb", { clips: [{ name: "Wave", duration: 2, channels: 6 }] }),
+  ];
+  const palette = () => screen.findByRole("dialog", { name: "Command palette" });
+
+  it("opens on Ctrl+K, finds an asset by its path, opens it, and closes on Escape", async () => {
+    renderApp("/library", { projects: [project("shelf")], assets: { shelf: shelf() } });
+    await screen.findByText("wood.png");
+    await userEvent.keyboard("{Control>}k{/Control}");
+    const dialog = await palette();
+    await userEvent.keyboard("renders/turn");
+    expect(within(dialog).getByText("turntable.webm")).toBeInTheDocument();
+    await userEvent.keyboard("{Enter}");
+    expect(screen.queryByRole("dialog", { name: "Command palette" })).toBeNull();
+    expect((await screen.findByLabelText("v1")).tagName).toBe("VIDEO");
+
+    await userEvent.click(screen.getByRole("button", { name: "Search and commands" }));
+    await palette();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Command palette" })).toBeNull();
+  });
+
+  it("jumps to the asset and version a pasted geumul: token names, from inside a whole message", async () => {
+    renderApp("/", { projects: [project("shelf")], assets: { shelf: shelf() } });
+    await userEvent.keyboard("{Control>}k{/Control}");
+    const dialog = await palette();
+    await userEvent.click(within(dialog).getByRole("combobox"));
+    await userEvent.paste("v1 is up, see geumul:00000009@v1 before the review");
+    const jump = within(dialog).getByText("wood.png at v1");
+    // shown, not merely mounted: cmdk hides a group none of whose rows match
+    expect(jump.closest("[hidden]")).toBeNull();
+    expect(within(dialog).queryByText("No matches.")).toBeNull();
+    expect(within(dialog).getByText(/geumul:00000009@v1 · shelf · textures\/wood\.png/)).toBeInTheDocument();
+    await userEvent.click(jump);
+    expect(await screen.findByRole("img", { name: "v1" })).toHaveAttribute("src", "/api/projects/shelf/assets/a_00000009/v/1");
+  });
+
+  it("says when a token names nothing here", async () => {
+    renderApp("/", { projects: [project("shelf")], assets: { shelf: shelf() } });
+    await userEvent.keyboard("{Control>}k{/Control}");
+    const dialog = await palette();
+    await userEvent.click(within(dialog).getByRole("combobox"));
+    await userEvent.paste("geumul:zzzzzzzz");
+    expect(within(dialog).getByText("Nothing here is geumul:zzzzzzzz")).toBeInTheDocument();
+  });
+
+  it("filters the Library by a tag, and lists clips with what they belong to", async () => {
+    renderApp("/", { projects: [project("shelf")], assets: { shelf: shelf() } });
+    await userEvent.keyboard("{Control>}k{/Control}");
+    let dialog = await palette();
+    await userEvent.keyboard("wave");
+    expect(within(dialog).getByText("clip · arm.glb · 2.0 s")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await userEvent.keyboard("{Control>}k{/Control}");
+    dialog = await palette();
+    await userEvent.keyboard("#wood");
+    await userEvent.click(within(dialog).getByText("#wood"));
+    expect(await screen.findByText("1 of 3 assets")).toBeInTheDocument();
+    expect(screen.getByText("wood.png")).toBeInTheDocument();
+  });
+
+  it("offers the open asset's versions and its token while the viewer has it", async () => {
+    renderApp("/view/shelf?asset=a_00000009", { projects: [project("shelf")], assets: { shelf: shelf() } });
+    expect(await screen.findByRole("img", { name: "v2" })).toBeInTheDocument();
+    await userEvent.keyboard("{Control>}k{/Control}");
+    const dialog = await palette();
+    expect(within(dialog).getByText("Copy geumul:00000009@v2")).toBeInTheDocument();
+    await userEvent.keyboard("version v1");
+    await userEvent.click(within(dialog).getByText("v1"));
+    expect(await screen.findByRole("img", { name: "v1" })).toBeInTheDocument();
+  });
+});
+

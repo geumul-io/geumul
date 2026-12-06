@@ -19,3 +19,8 @@ window.matchMedia ??= ((query: string) => ({
   removeListener() {},
   dispatchEvent: () => false,
 })) as unknown as typeof window.matchMedia;
+
+// cmdk scrolls the selected row into view; jsdom has no layout to scroll (Mycelium's setup does the same).
+if (!Element.prototype.scrollIntoView) {
+  Element.prototype.scrollIntoView = () => {};
+}

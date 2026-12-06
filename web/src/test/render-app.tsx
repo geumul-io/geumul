@@ -89,6 +89,16 @@ export function renderApp(
       if (String(url) === "/api/projects") return new Response(JSON.stringify({ projects }), { headers: { "content-type": "application/json" } });
       const list = String(url).match(/^\/api\/projects\/([^/]+)\/assets$/);
       if (list) return new Response(JSON.stringify({ assets: assets[decodeURIComponent(list[1])] ?? [], offset: 0 }), { headers: { "content-type": "application/json" } });
+      // an asset's history: v1 up to its head, each by the same hand, the head's note on the head alone
+      const hist = String(url).match(/^\/api\/projects\/([^/]+)\/assets\/([^/]+)\/versions$/);
+      const owner = hist && (assets[decodeURIComponent(hist[1])] ?? []).find((x) => x.id === decodeURIComponent(hist[2]));
+      if (hist && owner) {
+        const versions = Array.from({ length: owner.head.v }, (_, i) => ({
+          ...owner.head, v: i + 1, hash: `${i + 1}`.padStart(64, "0"), note: i + 1 === owner.head.v ? owner.head.note : undefined,
+          present: true, url: `/api/projects/${hist[1]}/assets/${owner.id}/v/${i + 1}`,
+        }));
+        return new Response(JSON.stringify({ asset: owner, versions }), { headers: { "content-type": "application/json" } });
+      }
       if (String(url).endsWith("/set") && init?.method === "POST") {
         server.writes.push({ url: String(url), body: JSON.parse(String(init.body)) });
         return new Response(JSON.stringify({ changes: [], warnings: [] }), { headers: { "content-type": "application/json" } });
