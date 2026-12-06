@@ -26,6 +26,7 @@ import { useThreads, type Thread } from "@/lib/mycelium";
 import type { PaletteCommand } from "@/lib/commands";
 import { usePaletteCommands } from "@/lib/palette";
 import { useHeldKeys, useKeyAction, useKeyScope } from "@/components/keymap-provider";
+import { isToolbarLayout, ViewerToolbar, type ToolbarLayout } from "@/viewer/toolbar-sketch";
 import { OPPOSITE_ANGLES, VIEW_ANGLES } from "@/viewer/camera-rig";
 import { ModelView, type Measure, type ModelStats, type ViewStyle } from "@/viewer/model-view";
 import { useProvideScreenContext, type ScreenContext } from "@/lib/room-context";
@@ -57,7 +58,8 @@ export function ViewerPage() {
   // ?v=2 opens a version, as a geumul:<id>@v2 link from a thread would
   const asked = Number(search.get("v"));
   const start = asked >= 1 && asked <= a.count ? asked : latest(a).v;
-  return <AssetViewer key={`${a.slug}/${a.id}`} asset={a} start={start} clip={search.get("clip") ?? undefined} />;
+  const toolbar = search.get("toolbar");
+  return <AssetViewer key={`${a.slug}/${a.id}`} asset={a} start={start} clip={search.get("clip") ?? undefined} toolbar={isToolbarLayout(toolbar) ? toolbar : undefined} />;
 }
 
 /**
@@ -65,7 +67,7 @@ export function ViewerPage() {
  * (`embedded`), where the window draws the header and the shell's crumb and
  * status bar are left alone. Until the model has loaded, its still shows.
  */
-export function AssetViewer({ asset, start = asset.head.v, clip, embedded = false, header, startTab = "inspect", startCompare: compareFirst }: {
+export function AssetViewer({ asset, start = asset.head.v, clip, embedded = false, header, startTab = "inspect", startCompare: compareFirst, toolbar }: {
   asset: Asset;
   start?: number;
   /** ?clip=Wave: the clip to play first. */
@@ -77,6 +79,8 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
   startTab?: "inspect" | "versions";
   /** Open comparing `start` with this version. */
   startCompare?: number;
+  /** SKETCH: ?toolbar=a|b|c draws that toolbar layout in place of the corner buttons. */
+  toolbar?: ToolbarLayout;
 }) {
   const [v, setV] = useState(start);
   const [compare, setCompare] = useState<number | undefined>(compareFirst);
@@ -233,8 +237,11 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
               <Stage key={`m${v}`} src={version.src} style={style} measuring={measuring} onStats={setStats} onView={setLeader}
                 poster={v === asset.head.v ? asset.thumb ?? undefined : undefined} />
             )}
+            {toolbar && !image && (
+              <ViewerToolbar layout={toolbar} api={{ view: getLeader, style, styles: STYLES, setStyle, measuring, setMeasuring, canMeasure: !other, inspect: () => setTab("inspect") }} />
+            )}
             {/* view styles */}
-            {!image && <div className="absolute top-3 left-3 flex h-8 items-center rounded-md border border-border bg-bg/90 p-0.5 shadow-sm backdrop-blur">
+            {!image && !toolbar && <div className="absolute top-3 left-3 flex h-8 items-center rounded-md border border-border bg-bg/90 p-0.5 shadow-sm backdrop-blur">
               {STYLES.map((s) => (
                 <button key={s.id} type="button" onClick={() => setStyle(s.id)} aria-pressed={style === s.id}
                   className={cn("flex h-full items-center rounded px-2.5 text-label transition-colors", style === s.id ? "bg-surface font-medium text-text shadow-sm" : "text-muted-foreground hover:text-text")}>
@@ -242,13 +249,13 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
                 </button>
               ))}
             </div>}
-            <div className="absolute top-3 right-3 flex gap-1.5">
+            <div className={cn("absolute top-3 right-3 flex gap-1.5", toolbar && "top-14")}>
               {other && (
                 <button type="button" onClick={() => setCompare(undefined)} className="flex h-8 items-center gap-1.5 rounded-md border border-accent bg-bg/90 px-2.5 text-label shadow-sm backdrop-blur">
                   <X className="size-3.5" />End compare
                 </button>
               )}
-              {!other && !image && (
+              {!other && !image && !toolbar && (
                 <Tooltip content="Measure: click two points" side="bottom">
                   <button type="button" aria-pressed={measuring} aria-label="Measure" onClick={() => setMeasuring((m) => !m)}
                     className={cn("flex size-8 items-center justify-center rounded-md border shadow-sm backdrop-blur", measuring ? "border-red/60 bg-red/10 text-red" : "border-border bg-bg/90 text-muted-foreground hover:text-text")}>
@@ -256,7 +263,7 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
                   </button>
                 </Tooltip>
               )}
-              {!image && (
+              {!image && !toolbar && (
                 <Tooltip content="Frame the model" side="bottom">
                   <button type="button" aria-label="Frame the model" onClick={() => leader.current?.frame()}
                     className="flex size-8 items-center justify-center rounded-md border border-border bg-bg/90 text-muted-foreground shadow-sm backdrop-blur hover:text-text">
