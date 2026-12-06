@@ -1,0 +1,78 @@
+# Ported from mycelium-cli's pyproject.toml (https://github.com/mycelium-io/mycelium):
+# the same build backend, tooling and lint settings, with geumul's own dependencies.
+
+[build-system]
+requires = ["setuptools>=84.2.1", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "geumul"
+# A placeholder: release.yml stamps the tag's version in at build time.
+version = "0.0.0"
+description = "A 3D pipeline for coding agents: build, light, render and keep 3D assets from the command line"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "Apache-2.0" }
+keywords = ["3d", "gltf", "rendering", "cli", "agents"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+]
+
+dependencies = [
+    "typer>=0.29.3",
+    "rich>=15.0.0",
+    "pydantic>=2.14.4",
+    "toml>=0.10.2",
+    # Drives the headless Chromium that renders (and that doctor checks starts).
+    "playwright>=1.65.3,<1.66",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+    "ty>=1.2.0",
+    "types-toml>=0.10.8.20260518",
+    "pyinstaller>=6.22.3",
+]
+
+[project.scripts]
+geumul = "geumul.cli:run"
+
+[project.urls]
+Homepage = "https://github.com/geumul-io/geumul"
+Repository = "https://github.com/geumul-io/geumul"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+# web/ and skills/ are copied in by scripts/stage-package-data.sh before a build.
+geumul = ["py.typed", "web/**/*", "skills/**/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = ["--strict-markers", "--strict-config"]
+
+[tool.ty.environment]
+python-version = "3.12"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "C4", "UP", "ARG", "SIM"]
+ignore = ["E501", "B008", "B904", "ARG001", "SIM102", "SIM105", "SIM108", "SIM115"]
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"]
+"tests/**/*.py" = ["ARG001", "ARG002", "ARG005"]

@@ -6,3 +6,4 @@ dist/
 .shotkit/
 # Downloads scripts/package.sh keeps (the pinned Node).
 .cache/
+__pycache__/

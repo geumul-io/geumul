@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Julia Valenti
+
+"""`geumul config`: the files it writes and what it prints, byte for byte what
+the TypeScript CLI writes and prints for the keys both have (checked against
+it when this was written), so an existing install's files keep working."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from conftest import Run
+
+
+def test_set_writes_the_same_toml_as_the_typescript_cli(
+    geumul: Run, home: Path, project: Path
+) -> None:
+    for args in (
+        ("server.public_url", "http://x.test/"),
+        ("mycelium.enabled", "true"),
+        ("mycelium.room", "geumul", "--scope", "project"),
+        ("mycelium.backlinks", "false", "--scope", "project"),
+    ):
+        code, _, err = geumul("config", "set", *args)
+        assert code == 0, err
+    assert (
+        home / ".geumul/config.toml"
+    ).read_text() == '[server]\npublic_url = "http://x.test"\n\n[mycelium]\nenabled = true\n'
+    assert (
+        project / ".geumul/config.toml"
+    ).read_text() == '[mycelium]\nroom = "geumul"\nbacklinks = false\n'
+
+
+def test_get_says_where_a_value_came_from(geumul: Run, home: Path, project: Path) -> None:
+    geumul("config", "set", "mycelium.room", "geumul", "--scope", "project")
+    code, out, _ = geumul("config", "get", "mycelium.room", "--json")
+    assert code == 0
+    assert json.loads(out) == {
+        "key": "mycelium.room",
+        "value": "geumul",
+        "source": f"project {project}/.geumul/config.toml",
+    }
+    code, out, _ = geumul("config", "get", "user.name", "--sources")
+    assert out.endswith("   # default (the login name)\n")
+
+
+def test_sources_lists_every_key_and_who_the_cli_writes_as(
+    geumul: Run, project: Path, monkeypatch
+) -> None:
+    monkeypatch.setenv("GEUMUL_AGENT", "coder")
+    code, out, _ = geumul("config", "--sources")
+    assert code == 0
+    lines = out.splitlines()
+    assert lines[0].startswith("user.name = ")
+    assert any(line.startswith('update.channel = "stable"   # default') for line in lines)
+    assert "# the CLI writes as agent:coder (env GEUMUL_AGENT)" in lines
+
+
+def test_a_bad_value_or_key_is_a_usage_error(geumul: Run, project: Path) -> None:
+    code, out, err = geumul("config", "set", "mycelium.enabled", "maybe")
+    assert (code, out, err.splitlines()[-1]) == (
+        2,
+        "",
+        "[geumul] error: mycelium.enabled is true or false",
+    )
+    code, _, err = geumul("config", "get", "nope")
+    assert code == 2 and err.startswith("[geumul] error: unknown setting nope (known: user.name, ")
+
+
+def test_a_bad_line_in_a_file_is_skipped_and_reported(
+    geumul: Run, home: Path, project: Path
+) -> None:
+    (home / ".geumul").mkdir()
+    (home / ".geumul/config.toml").write_text(
+        '[update]\ncheck = "yes"\n\n[server]\npublic_url = "http://ok.test"\n'
+    )
+    code, out, err = geumul("config", "get", "server.public_url")
+    assert (code, out) == (0, "http://ok.test\n")
+    code, out, _ = geumul("config", "get", "update.check", "--json")
+    assert json.loads(out)["source"] == "default"
