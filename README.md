@@ -103,6 +103,7 @@ files: no database.
 npx geumul add models/ 'textures/*.png' --tag chair --note "first pass"
 npx geumul assets chair --format glb           # id, version, path, size, tags, "changed on disk"
 npx geumul versions models/chair.glb           # v1, v2, … who, when, and the note
+npx geumul ref models/chair.glb --version      # geumul:7k2p9qxm@v2, the token for a Mycelium message
 npx geumul restore models/chair.glb v1         # v1's bytes back, recorded as v3
 npx geumul tag models/chair.glb hero           # and untag
 npx geumul mv models/chair.glb models/old/     # its history goes with it
@@ -113,8 +114,10 @@ npx geumul gc                                  # deletes stored bytes no version
 - **The log.** `.geumul/assets.jsonl` records events about an asset:
   `add`, `version`, `tag`, `untag`, `rename`, `move` and `remove`. Each line
   says when it happened and who did it: the person, or `agent:<name>` from
-  `GEUMUL_AGENT` or Mycelium's agent handle. An asset is a stable id
-  (`a_…`), so renaming a file keeps its history. Lines are only ever
+  `GEUMUL_AGENT` or Mycelium's agent handle. An asset is a stable, opaque id
+  (`a_7k2p9qxm`: 8 random Crockford base32 characters, never from the file
+  name), so renaming a file keeps its history. Any command takes the path, the
+  id or the token, `geumul:7k2p9qxm` or `geumul:7k2p9qxm@v3`. Lines are only ever
   appended. A restore is a new version, never a rewrite.
 - **The bytes.** Each version is stored once, by its sha256, in
   `.geumul/objects/`. An object is written and fsynced before the line that

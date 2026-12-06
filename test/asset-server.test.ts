@@ -167,7 +167,7 @@ describe("reading", () => {
     expect((await api(`/api/projects/${slug}/objects/${a.head.hash}`)).status).toBe(200);
     expect((await api(`/api/projects/${slug}/objects/${"0".repeat(64)}`)).status).toBe(404);
     expect((await api(`/api/projects/${slug}/thumbs/${"0".repeat(64)}.webp`)).status).toBe(404);
-    expect((await api(`/api/projects/${slug}/assets/a_0000000000/versions`)).status).toBe(404);
+    expect((await api(`/api/projects/${slug}/assets/a_00000000/versions`)).status).toBe(404);
     expect((await api(`/api/projects/nope/assets`)).status).toBe(404);
   });
 });

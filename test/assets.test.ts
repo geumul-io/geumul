@@ -11,7 +11,8 @@ import { main } from "../src/cli/main.ts";
 import type { Io } from "../src/cli/output.ts";
 import { AssetLog, eventLine, logPath, type AssetEvent } from "../src/assets/log.ts";
 import { hasObject, listObjects, objectPath, storeObject } from "../src/assets/objects.ts";
-import { AssetStore, newId } from "../src/assets/store.ts";
+import { AssetStore } from "../src/assets/store.ts";
+import { newId, parseRef, tokenOf } from "../src/assets/ref.ts";
 import { assetsLock } from "../src/lock.ts";
 
 const run = promisify(execFile);
@@ -63,7 +64,7 @@ describe("adding", () => {
     const store = new AssetStore(root);
     const [a] = await store.add([file(root, "models/chair.glb", "chair v1")], { by: BY, note: "first cut", tags: ["hero"] });
     expect(a).toMatchObject({ path: "models/chair.glb", v: 1, result: "added", tagged: ["hero"] });
-    expect(a.id).toMatch(/^a_[0-9a-z]{10}$/);
+    expect(a.id).toMatch(/^a_[0-9a-hjkmnp-tv-z]{8}$/);
     expect(objectPath(root, a.hash)).toBe(path.join(root, ".geumul", "objects", a.hash.slice(0, 2), a.hash));
     expect(readFileSync(objectPath(root, a.hash), "utf8")).toBe("chair v1");
     const [add, tag] = lines(root);
@@ -499,4 +500,54 @@ it("a model's stats are read once, by hash", async () => {
   expect(row.stats).toMatchObject({ triangles: expect.any(Number), materials: expect.any(Number) });
   expect(row.stats!.triangles).toBeGreaterThan(1000);
   expect(existsSync(path.join(root, ".geumul", "stats", `${a.hash}.json`))).toBe(true);
+});
+
+describe("ids and tokens", () => {
+  it("are a_ and 8 Crockford base32 characters, random, so no id is a prefix of another", () => {
+    const ids = new Set(Array.from({ length: 20_000 }, () => newId()));
+    expect(ids.size).toBe(20_000);
+    for (const id of ids) expect(id).toMatch(/^a_[0-9a-hjkmnp-tv-z]{8}$/);
+    // A clash with an id in use is drawn again.
+    let calls = 0;
+    expect(newId(() => ++calls < 3)).toMatch(/^a_/);
+    expect(calls).toBe(3);
+  });
+
+  it("read as geumul:<id> or geumul:<id>@v3, and nothing near them", () => {
+    expect(parseRef("geumul:7k2p9qxm")).toEqual({ id: "a_7k2p9qxm" });
+    expect(parseRef("geumul:7k2p9qxm@v3")).toEqual({ id: "a_7k2p9qxm", v: 3 });
+    expect(parseRef("a_7k2p9qxm")).toEqual({ id: "a_7k2p9qxm" });
+    for (const not of ["geumul:7k2p9qx", "geumul:7k2p9qxmm", "geumul:7k2p9qxi", "geumul:chair", "models/a_7k2p9qxm.glb", "geumul:7k2p9qxm@3"]) expect(parseRef(not), not).toBeNull();
+    expect(tokenOf("a_7k2p9qxm")).toBe("geumul:7k2p9qxm");
+    expect(tokenOf("a_7k2p9qxm", 3)).toBe("geumul:7k2p9qxm@v3");
+  });
+
+  it("geumul ref prints the token, and every command takes one", async () => {
+    const root = project();
+    const chair = file(root, "models/chair.glb", "one");
+    const [a] = await new AssetStore(root).add([chair], { by: BY });
+    writeFileSync(chair, "two");
+    await new AssetStore(root).add([chair], { by: BY });
+    const out = async (...argv: string[]) => {
+      const io = capture();
+      const code = await main(argv, { io, cwd: root });
+      return { code, out: io.stdout, err: io.stderr };
+    };
+    const token = `geumul:${a.id.slice(2)}`;
+    expect((await out("ref", "models/chair.glb")).out).toEqual([token]);
+    expect((await out("ref", "models/chair.glb", "--version")).out).toEqual([`${token}@v2`]);
+    expect((await out("ref", a.id, "--version", "v1")).out).toEqual([`${token}@v1`]);
+    expect((await out("ref", `${token}@v1`)).out).toEqual([`${token}@v1`]);
+    expect((await out("ref", token, "--version", "9")).code).toBe(2);
+    expect((await out("ref", "models/chair.glb", "--json")).out).toEqual([JSON.stringify({ token, id: a.id, path: "models/chair.glb" })]);
+
+    expect((await out("versions", token)).out).toHaveLength(2);
+    expect((await out("tag", `${token}@v2`, "hero")).out).toEqual(["#hero"]);
+    // A token's version is enough for restore.
+    const r = await out("restore", `${token}@v1`, "--force");
+    expect(r.code).toBe(0);
+    expect(readFileSync(chair, "utf8")).toBe("one");
+    expect(r.err[0]).toMatch(/· models\/chair\.glb v1 → v3$/);
+    expect((await out("restore", token)).code).toBe(2);
+  });
 });

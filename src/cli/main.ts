@@ -14,7 +14,7 @@ import {
 import { registerProject } from "../registry.ts";
 import { changes, newScene, ScenesProblems, setScene } from "./scene-commands.ts";
 import { inspect } from "./inspect-command.ts";
-import { add, ASSET_USAGE, gc, listAssets, move, remove, restore, tag, versions } from "./asset-commands.ts";
+import { add, ASSET_USAGE, gc, listAssets, move, ref, remove, restore, tag, versions } from "./asset-commands.ts";
 import { render, RENDER_USAGE } from "./render-command.ts";
 import { candidates, launchChromium } from "../render/browser.ts";
 
@@ -93,6 +93,8 @@ export async function main(
         return await listAssets(rest, io, cwd);
       case "versions":
         return versions(rest, io, cwd);
+      case "ref":
+        return ref(rest, io, cwd);
       case "restore":
         return await restore(rest, io, cwd);
       case "tag":

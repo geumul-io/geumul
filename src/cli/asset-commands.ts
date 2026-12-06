@@ -12,7 +12,7 @@ import { EXIT, timing, UsageError, warn, type ExitCode, type Io } from "./output
 import { projectFor } from "./scene-commands.ts";
 import { call, chooseServer, portFrom, writeLocally } from "./server-client.ts";
 import { BadOp, perform } from "../assets/ops.ts";
-import { ID } from "../assets/log.ts";
+import { parseRef, tokenOf } from "../assets/ref.ts";
 import { AssetError, AssetStore, type Added, type Row, type VersionRow } from "../assets/store.ts";
 import { cliWho } from "../identity.ts";
 import { registerProject } from "../registry.ts";
@@ -22,12 +22,13 @@ export const ASSET_USAGE = `  geumul add <files|folders|globs> [--note "…"] [-
   geumul assets [query] [--tag t]… [--format glb]
                                                  the assets: id, version, path, size, tags, and "changed on disk"
   geumul versions <asset>                       an asset's versions, oldest first
-  geumul restore <asset> <v> [--force]          put v back as the working file, recorded as a new version
+  geumul ref <asset> [--version [n]]            its token for a Mycelium message: geumul:7k2p9qxm, or …@v3
+  geumul restore <asset> [v] [--force]          put v (or the token's version) back as the working file, recorded as a new version
   geumul tag <asset> <tag>… · geumul untag <asset> <tag>…
   geumul mv <asset> <path|folder>               rename or move it; its history goes with it
   geumul rm <asset> [--keep] [--force]          stop tracking it (and delete the file, unless --keep)
   geumul gc [--dry-run]                         delete stored bytes no version names
-  An <asset> is its id (a_…) or its path.`;
+  An <asset> is its path, its id (a_7k2p9qxm) or its token (geumul:7k2p9qxm, geumul:7k2p9qxm@v3).`;
 
 const COMMON = { valued: ["project", "port"], bare: ["json"] };
 
@@ -60,10 +61,10 @@ async function write(op: string, body: Record<string, unknown>, root: string, fl
 
 const finish = (io: Io, note?: string) => note && io.err(`[geumul] note: ${note}`);
 
-/** An asset named on the command line: its id, or its path made absolute. */
+/** An asset named on the command line: its id or token as it is, or its path made absolute. */
 const assetArg = (arg: string | undefined, cwd: string, command: string) => {
   if (!arg) throw new UsageError(`${command} needs an asset: its id (a_…) or its path`);
-  return ID.test(arg) ? arg : path.resolve(cwd, arg);
+  return parseRef(arg) ? arg : path.resolve(cwd, arg);
 };
 
 /** Files, folders (everything in them, but hidden things and node_modules) and globs, as absolute file paths. */
@@ -165,16 +166,42 @@ function versionLine(v: VersionRow): string {
   return `v${v.v}  ${when}  ${v.by}  ${bytes(v.size)}  ${v.hash.slice(0, 12)}${from}${note}${away}`;
 }
 
+/** `geumul ref <asset> [--version [n]]`: the token a Mycelium message carries, geumul:7k2p9qxm or geumul:7k2p9qxm@v3. */
+export function ref(argv: string[], io: Io, cwd: string): ExitCode {
+  const t0 = performance.now();
+  const { args, flags } = parseArgs(argv, { valued: COMMON.valued, bare: COMMON.bare, optional: { version: /^v?\d+$/ } });
+  if (args.length !== 1) throw new UsageError("ref takes one asset: its path, id or token");
+  const root = projectFor(cwd, flags.get("project") as string | undefined);
+  let found;
+  try {
+    found = new AssetStore(root).versions(assetArg(args[0], cwd, "ref"));
+  } catch (e) {
+    if (e instanceof AssetError) throw new UsageError(e.message);
+    throw e;
+  }
+  const { asset, versions: list } = found;
+  const given = flags.get("version");
+  const v = given === undefined ? parseRef(args[0])?.v : given === true ? asset.head.v : Number(String(given).replace(/^v/, ""));
+  if (v !== undefined && !list.some((x) => x.v === v)) throw new UsageError(`${asset.path} has no v${v} (it has v1–v${asset.versions})`);
+  const token = tokenOf(asset.id, v);
+  io.out(flags.has("json") ? JSON.stringify({ token, id: asset.id, path: asset.path, ...(v === undefined ? {} : { v }) }) : token);
+  timing(io, "ref", performance.now() - t0, asset.path);
+  return EXIT.ok;
+}
+
 export async function restore(argv: string[], io: Io, cwd: string): Promise<ExitCode> {
   const t0 = performance.now();
   const { args, flags } = parseArgs(argv, { valued: [...COMMON.valued, "note"], bare: [...COMMON.bare, "force"] });
-  const [asset, v] = args;
-  if (!v || !/^v?\d+$/.test(v)) throw new UsageError("restore needs an asset and a version, such as `geumul restore models/chair.glb v3`");
+  const [asset, v, extra] = args;
+  const tokenV = asset ? parseRef(asset)?.v : undefined;
+  if (extra || (v === undefined && tokenV === undefined) || (v !== undefined && !/^v?\d+$/.test(v))) {
+    throw new UsageError("restore needs an asset and a version, such as `geumul restore models/chair.glb v3` or `geumul restore geumul:7k2p9qxm@v3`");
+  }
   const root = projectFor(cwd, flags.get("project") as string | undefined);
   const { result, note } = await write("restore", { asset: assetArg(asset, cwd, "restore"), v, note: flags.get("note"), force: flags.has("force") }, root, flags, io);
   const out = result as Added;
   io.out(flags.has("json") ? JSON.stringify(out) : path.join(root, ...out.path.split("/")));
-  timing(io, "restore", performance.now() - t0, `${out.path} v${v.replace(/^v/, "")} → v${out.v}`);
+  timing(io, "restore", performance.now() - t0, `${out.path} v${(v ?? String(tokenV)).replace(/^v/, "")} → v${out.v}`);
   finish(io, note);
   return EXIT.ok;
 }

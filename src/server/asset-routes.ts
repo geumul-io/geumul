@@ -22,6 +22,7 @@ import { LockedError } from "../lock.ts";
 import { readRegistry } from "../registry.ts";
 import { MODEL, thumbPath, writeDerived } from "../assets/derived.ts";
 import { logPath } from "../assets/log.ts";
+import { ID_SOURCE } from "../assets/ref.ts";
 import { HASH, hasObject, objectPath } from "../assets/objects.ts";
 import { BadOp, perform } from "../assets/ops.ts";
 import { AssetError, AssetStore } from "../assets/store.ts";
@@ -176,13 +177,13 @@ export function assetRoutes(opts: AssetRoutesOptions) {
         json(res, 200, { assets, offset: store.log.size });
         return true;
       }
-      const versions = rest.match(/^(a_[0-9a-z]{10})\/versions$/);
+      const versions = rest.match(new RegExp(`^(${ID_SOURCE})/versions$`));
       if (m[2] === "assets" && versions) {
         const { asset, versions: list } = store.versions(versions[1]);
         json(res, 200, { asset, versions: list.map((v) => ({ ...v, url: v.present ? `${base}/assets/${asset.id}/v/${v.v}` : null })) });
         return true;
       }
-      const bytes = rest.match(/^(a_[0-9a-z]{10})\/v\/(\d+)$/);
+      const bytes = rest.match(new RegExp(`^(${ID_SOURCE})/v/(\\d+)$`));
       if (m[2] === "assets" && bytes) {
         const { asset, versions: list } = store.versions(bytes[1]);
         const v = list.find((x) => x.v === Number(bytes[2]));

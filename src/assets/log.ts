@@ -21,6 +21,7 @@
 import { closeSync, fstatSync, fsyncSync, openSync, readSync, statSync, writeSync } from "node:fs";
 import path from "node:path";
 import { geumulDir } from "./objects.ts";
+import { ID } from "./ref.ts";
 
 export type Op = "add" | "version" | "tag" | "untag" | "rename" | "move" | "remove";
 
@@ -72,7 +73,7 @@ interface Entry {
   lines: [number, number][];
 }
 
-export const ID = /^a_[0-9a-z]{10}$/;
+export { ID } from "./ref.ts";
 
 export function logPath(root: string): string {
   return path.join(geumulDir(root), "assets.jsonl");

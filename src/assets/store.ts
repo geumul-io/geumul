@@ -14,7 +14,8 @@ import path from "node:path";
 import { assetsLock, withLock } from "../lock.ts";
 import { modelStats, MODEL, type ModelStats } from "./derived.ts";
 import { DiskState, type DiskStatus } from "./disk.ts";
-import { AssetLog, ID, type Asset, type AssetEvent, type Version } from "./log.ts";
+import { AssetLog, type Asset, type AssetEvent, type Version } from "./log.ts";
+import { newId, parseRef, tokenOf } from "./ref.ts";
 import { geumulDir, hasObject, objectPath, storeObject, sweep } from "./objects.ts";
 
 /** A request the store can't do as asked (a usage error to the CLI, 422 to the API). */
@@ -52,10 +53,6 @@ export interface VersionRow extends Version {
 
 export type Added = { id: string; path: string; v: number; hash: string; size: number; result: "added" | "version" | "same" | "readded"; tagged: string[] };
 
-export function newId(): string {
-  const abc = "0123456789abcdefghijklmnopqrstuvwxyz";
-  return "a_" + Array.from(randomBytes(10), (b) => abc[b % 36]).join("");
-}
 
 export class AssetStore {
   readonly root: string;
@@ -82,11 +79,12 @@ export class AssetStore {
     return path.join(this.root, ...rel.split("/"));
   }
 
-  /** An asset by id or by its path (absolute, or from the project root). */
+  /** An asset by id, token (geumul:…, its version ignored here) or path (absolute, or from the project root). */
   resolve(ref: string): Asset {
     this.log.refresh();
-    if (ID.test(ref)) {
-      const a = this.log.get(ref);
+    const named = parseRef(ref);
+    if (named) {
+      const a = this.log.get(named.id);
       if (!a) throw new AssetError(`no asset ${ref}`);
       return a;
     }
@@ -157,7 +155,7 @@ export class AssetStore {
           [id, v, result] = [gone.id, gone.versions + 1, "readded"];
           events.push({ id, op: "add", at, by, path: rel, v, hash, size, note });
         } else {
-          [id, v, result] = [newId(), 1, "added"];
+          [id, v, result] = [newId((x) => !!this.log.get(x) || events.some((e) => e.id === x)), 1, "added"];
           events.push({ id, op: "add", at, by, path: rel, v, hash, size, note });
         }
         const had = new Set(result === "added" ? [] : (current ?? gone)!.tags);
@@ -181,9 +179,13 @@ export class AssetStore {
    * version (v5 = v3's bytes): history is never rewritten. Refuses to
    * overwrite changes on disk that no version holds, unless forced.
    */
-  restore(ref: string, which: string, { by, note, force = false }: { by: string; note?: string; force?: boolean }): Promise<Added> {
+  restore(ref: string, which: string | undefined, { by, note, force = false }: { by: string; note?: string; force?: boolean }): Promise<Added> {
     return this.write(async () => {
       const a = this.live(ref);
+      // The version given, or the one the token names (geumul:…@v3).
+      const named = which ?? (parseRef(ref)?.v !== undefined ? `v${parseRef(ref)!.v}` : undefined);
+      if (!named) throw new AssetError(`restore needs a version: \`geumul restore ${a.path} v1\`, or a token such as ${tokenOf(a.id, 1)}`);
+      which = named;
       const n = Number(String(which).replace(/^v/, ""));
       const version = this.log.versions(a.id).find((x) => x.v === n);
       if (!version) throw new AssetError(`${a.path} has no version ${which} (it has v1–v${a.versions})`);

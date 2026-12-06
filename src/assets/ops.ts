@@ -24,7 +24,7 @@ export async function perform(store: AssetStore, op: string, b: Record<string, u
       return { result: { assets: out }, ids: out.filter((a) => a.result !== "same" || a.tagged.length).map((a) => a.id) };
     }
     case "restore": {
-      const out = await store.restore(need(str("asset"), "{ asset, v }"), need(str("v"), "{ asset, v }"), { by, note: str("note"), force: b.force === true });
+      const out = await store.restore(need(str("asset"), "{ asset, v }"), str("v"), { by, note: str("note"), force: b.force === true });
       return { result: out, ids: [out.id] };
     }
     case "tag":
