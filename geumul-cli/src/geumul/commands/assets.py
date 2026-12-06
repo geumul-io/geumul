@@ -370,7 +370,9 @@ def ref(
     if url:
         entry = register_project(project)
         if not entry:
-            raise UsageError(f"{project} isn't a project (no git repository), so it has no link")
+            raise UsageError(
+                f"{project} isn't a project (no git repository or .geumul folder), so it has no link"
+            )
         base = GeumulConfig.load(project).value("server.public_url")
         link = f"{base}/api/projects/{_uri(entry['slug'])}/assets/{a.id}/v/{v if v is not None else a.head['v']}"
     answer: dict[str, Any] = {"token": token_of(a.id, v), "id": a.id, "path": a.path}

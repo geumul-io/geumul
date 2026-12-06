@@ -154,7 +154,7 @@ def set_(
         raise UsageError("--scope is user or project")
     if scope == "project" and project is None:
         raise UsageError(
-            "--scope project needs a project: run it inside one (a git repository), or give --project"
+            "--scope project needs a project: run it inside one (a git repository or a folder added in the app), or give --project"
         )
     file = (
         user_config_path() if scope == "user" or project is None else project_config_path(project)
