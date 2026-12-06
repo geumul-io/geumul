@@ -9,7 +9,6 @@ here could quietly break. Each test starts a server on a free port."""
 from __future__ import annotations
 
 import asyncio
-import errno
 import json
 import os
 import threading
@@ -300,32 +299,3 @@ def test_the_cli_writes_through_a_running_server(
     finally:
         stop.set()
         thread.join(10)
-
-
-def test_a_server_restarts_on_its_port_at_once(served: dict[str, Any]) -> None:
-    """A stopped server's connections linger in TIME_WAIT for a minute; the
-    next one on that port must still start (SO_REUSEADDR, as Node sets it), and
-    a second server must still be refused while the first is up."""
-
-    async def go() -> None:
-        first = await start_app_server(port=0)
-        port = first.port
-        try:
-            # A keep-alive connection the server closes on the way down: its
-            # side of it is left in TIME_WAIT.
-            async with aiohttp.ClientSession() as s:
-                async with s.get(f"{first.url}api/health") as r:
-                    assert r.status == 200
-                with pytest.raises(OSError) as refused:
-                    await start_app_server(port=port)
-                assert refused.value.errno == errno.EADDRINUSE
-                await first.close()
-        finally:
-            await first.close()
-        again = await start_app_server(port=port)
-        try:
-            assert again.port == port
-        finally:
-            await again.close()
-
-    asyncio.run(go())

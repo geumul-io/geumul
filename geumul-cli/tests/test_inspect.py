@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from geumul.scene.inspect import length, num, origin, primitive_triangles, table
+from geumul.scene.inspect import group_rows, length, num, origin, primitive_triangles, table
 
 
 def test_numbers_read_as_the_typescript_writes_them() -> None:
@@ -28,3 +28,26 @@ def test_origin_and_columns() -> None:
     )
     assert table([["a", "bb", ""], ["ccc", "d", "e"]]) == ["  a     bb", "  ccc   d    e"]
     assert primitive_triangles({"primitive": "sphere"}) == 2208
+
+
+def test_grouped_objects_print_as_a_tree() -> None:
+    """A group counts its objects, and the triangles of its visible ones (the lamp is hidden)."""
+    rows = [
+        [n, "box", f"{t} tris", "", "", "", ""]
+        for n, t in (("slab", 12), ("desk", 12), ("lamp", 192), ("cart", 12))
+    ]
+    counted = [
+        (None, 12, True),
+        ("Floor 1 / Office", 12, True),
+        ("Floor 1", 192, False),
+        (" Lobby ", 12, True),
+    ]
+    assert table(group_rows(rows, counted)) == [
+        "  slab        box         12 tris",
+        "  Floor 1/    2 objects   12 tris",
+        "    Office/   1 object    12 tris",
+        "      desk    box         12 tris",
+        "    lamp      box         192 tris",
+        "  Lobby/      1 object    12 tris",
+        "    cart      box         12 tris",
+    ]

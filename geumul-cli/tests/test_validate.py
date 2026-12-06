@@ -218,3 +218,29 @@ def test_the_typescript_validator_and_ours_agree(tmp_path: Path) -> None:
     assert len(theirs) == len(named)
     for (name, text), line in zip(named.items(), theirs, strict=True):
         assert _ours(text) == line, name
+
+
+@pytest.mark.parametrize(
+    "group",
+    [3, "", "Floor 2//Kitchen", "Floor 2/", "/Floor 2", "Floor 2/ /Kitchen"],
+)
+def test_a_group_is_a_path_with_no_empty_part(group: object) -> None:
+    text = json.dumps(
+        {"geumul": 1, "objects": {"a": {"build": {"primitive": "box"}, "group": group}}}
+    )
+    errors = [(p["path"], p["message"]) for p in read_scene(text).problems if p["level"] == "error"]
+    assert errors == [
+        ("objects.a.group", 'must be a path like "Floor 2/Kitchen", with no empty part')
+    ]
+
+
+def test_a_group_is_kept_as_written() -> None:
+    text = json.dumps(
+        {
+            "geumul": 1,
+            "objects": {"a": {"build": {"primitive": "box"}, "group": " Floor 2 / Kitchen "}},
+        }
+    )
+    scene = read_scene(text).scene
+    assert scene is not None
+    assert scene["objects"]["a"]["group"] == " Floor 2 / Kitchen "
