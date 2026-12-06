@@ -395,4 +395,42 @@ def test_an_edit_can_take_a_key_out_and_the_log_says_so(served: dict[str, Any]) 
         changes = (await r.json())["changes"]
         assert [(c["path"], c["from"]) for c in changes] == [("look.exposure", 1)]
 
+
+def test_a_visitor_leaving_doesnt_stop_a_scenes_picture(
+    served: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    slug = served["slug"]
+    drawn: list[str] = []
+    finished: list[str] = []
+
+    async def fake(
+        _engine: Any, target: Any, *, size: tuple[int, int]
+    ) -> tuple[bytes, list[float]]:
+        drawn.append(target.ref.name)
+        await asyncio.sleep(0.3)
+        finished.append(target.ref.name)
+        return b"RIFF-a-picture", [1.0, 1.0, 1.0]
+
+    monkeypatch.setattr("geumul.server.app.render_scene_thumb", fake)
+
+    async def t(server: AppServer, s: aiohttp.ClientSession) -> None:
+        url = f"{server.url}api/projects/{slug}/scenes/demo/thumb"
+
+        async def ask() -> dict[str, Any]:
+            async with s.get(url) as r:
+                assert r.status == 200
+                return await r.json()
+
+        leaver = asyncio.ensure_future(ask())
+        await asyncio.sleep(0.05)
+        stayer = asyncio.ensure_future(ask())
+        await asyncio.sleep(0.05)
+        leaver.cancel()  # the first visitor goes away mid-draw
+        got = await stayer
+        assert got["size"] == [1.0, 1.0, 1.0]
+        assert (drawn, finished) == (["demo"], ["demo"])
+        # It was kept: asked again, it isn't drawn again.
+        assert (await ask()) == got
+        assert drawn == ["demo"]
+
     run(t)

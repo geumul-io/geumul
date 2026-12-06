@@ -149,6 +149,27 @@ def test_threads_every_channel_then_each_thread_naming_the_asset(
     run(t)
 
 
+def test_threads_for_a_scene_and_only_that_scene(calls: Callable[[], list[list[str]]]) -> None:
+    async def t(server: AppServer, s: aiohttp.ClientSession, page: dict[str, str]) -> None:
+        r = await s.get(
+            f"{server.url}api/mycelium/threads?ref=geumul:scene/campus-hq", headers=page
+        )
+        assert r.status == 200
+        got = await r.json()
+        # campus-hq-floor-1's message isn't campus-hq's: the channel keeps its one mention
+        assert [(x["thread_id"], x["mentions"]) for x in got if x["room"] == "geumul"] == [
+            ("t_chair", 2),
+            (None, 1),
+        ]
+        search = next(c for c in calls() if c[1:3] == ["room", "search"])
+        assert search[5:7] == ["--ref", "geumul:scene/campus-hq"]
+        for bad in ("geumul:scene/", "geumul:scene/../x", "geumul:scenes/x", "geumul:scene/a b"):
+            r = await s.get(f"{server.url}api/mycelium/threads", params={"ref": bad}, headers=page)
+            assert r.status == 400, bad
+
+    run(t)
+
+
 def test_posts_as_the_person_with_what_was_on_screen(calls: Callable[[], list[list[str]]]) -> None:
     async def t(server: AppServer, s: aiohttp.ClientSession, page: dict[str, str]) -> None:
         post = f"{server.url}api/mycelium/post"

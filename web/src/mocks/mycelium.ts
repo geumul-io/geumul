@@ -18,10 +18,11 @@ export const HUB = "http://localhost:3000";
 const roomUrl = (room: string) => `${HUB}/rooms/${encodeURIComponent(room)}`;
 const threadUrl = (room: string, thread: string | null) => (thread ? `${roomUrl(room)}/board/${encodeURIComponent(thread)}` : roomUrl(room));
 
-/** "geumul:7k2p9qxm@v3" → "geumul:7k2p9qxm": the asset, whatever the version. */
+/** "geumul:7k2p9qxm@v3" → "geumul:7k2p9qxm": the asset (or scene), whatever the version. */
 const base = (token: string) => token.replace(/@v\d+$/, "");
 const tok = (id: string, v?: number) => `geumul:${id.replace(/^a_/, "")}${v ? `@v${v}` : ""}`;
-const TOKEN = /geumul:[0-9a-hjkmnp-tv-z]{8}(?:@v\d+)?/g;
+/** An asset's token, or a scene's ("geumul:scene/showroom"). */
+const TOKEN = /geumul:(?:[0-9a-hjkmnp-tv-z]{8}|scene\/[A-Za-z0-9][A-Za-z0-9_-]*)(?:@v\d+)?/g;
 
 interface Message {
   id: string;
@@ -30,7 +31,7 @@ interface Message {
   thread: string | null;
   from: string;
   at: string;
-  /** The assets it mentions, without versions. */
+  /** The assets and scenes it mentions, without versions. */
   refs: string[];
 }
 
@@ -81,8 +82,9 @@ export function makeMycelium(): MyceliumState {
   say("furniture-kit", "design", 13, `v3 of ${tok(chair)} is coming in a minute`);
   say("geumul", "lead", 300, `can we use ${tok(chair, 1)} in the showroom demo, or wait for v3?`);
   say("geumul", "coder", 290, `the showroom scene still places ${tok(chair, 1)}, I'll move it when v3 lands`);
-  say("geumul", "julia", 45, `${tok(chair, 3)} or the old one for the showroom?`, "b_showroom");
+  say("geumul", "julia", 45, `${tok(chair, 3)} or the old one for geumul:scene/showroom?`, "b_showroom");
   say("geumul", "design", 31, `${tok(chair, 3)}: it's the one in the catalogue`, "b_showroom");
+  say("geumul", "julia", 20, "geumul:scene/showroom reads too dark on the left, more fill?");
 
   say("furniture-kit", "julia", 700, `the lamp's shade throws light in your eyes, tip it down? ${tok(lamp, 1)}`, "t_lamp");
   say("furniture-kit", "design", 38, `brass for the stem, the shade stays matte: ${tok(lamp, 3)}`, "t_lamp");

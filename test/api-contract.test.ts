@@ -98,6 +98,7 @@ function routes(p: Params, writes: boolean): Route[] {
     { path: "/api/projects/{slug}/activity", method: "get", url: `/api/projects/${s}/activity?limit=3` },
     { path: "/api/mycelium/rooms", method: "get", url: "/api/mycelium/rooms" },
     { path: "/api/mycelium/threads", method: "get", url: `/api/mycelium/threads?ref=${token}` },
+    { path: "/api/mycelium/threads", method: "get", url: `/api/mycelium/threads?ref=${encodeURIComponent(`geumul:scene/${p.scene}`)}` },
     { path: "/api/mycelium/threads", method: "get", url: "/api/mycelium/threads", status: 400 },
   ];
   if (!writes) return reads;
@@ -313,6 +314,7 @@ describe(EXTERNAL ? `the server at ${EXTERNAL} against the spec` : "the server a
       expect(checked.filter((c) => c.includes("/api/mycelium/"))).toEqual([
         "GET /api/mycelium/rooms → 200",
         `GET /api/mycelium/threads?ref=geumul:${params.id.slice(2)} → 200`,
+        `GET /api/mycelium/threads?ref=geumul%3Ascene%2F${params.scene} → 200`,
         "GET /api/mycelium/threads → 400",
         "POST /api/mycelium/post → 200",
         "POST /api/mycelium/post → 200",
@@ -330,8 +332,12 @@ describe(EXTERNAL ? `the server at ${EXTERNAL} against the spec` : "the server a
     const frames: unknown[] = [];
     ws.on("message", (d) => frames.push(JSON.parse(String(d))));
     await new Promise((r) => ws.once("open", r));
-    ws.send(JSON.stringify({ type: "watch", project: params.slug, scene: params.scene }));
+    // watch-assets first: the server reads a socket's messages in order and answers
+    // watch-assets with nothing, so the scene frame (watch's answer) is what says both are
+    // in place. The other way round, a tag could land before watch-assets is read, and
+    // push no assets frame.
     ws.send(JSON.stringify({ type: "watch-assets", project: params.slug }));
+    ws.send(JSON.stringify({ type: "watch", project: params.slug, scene: params.scene }));
     const until = async (type: string) => {
       const end = Date.now() + 5000;
       while (!frames.some((x) => (x as { type: string }).type === type)) {

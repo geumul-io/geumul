@@ -195,6 +195,16 @@ describe("Mycelium", () => {
     expect(rooms.map((r) => r.room)).toEqual(["furniture-kit", "geumul", "factory-sim"]);
   });
 
+  it("lists where a scene is discussed, by its token, and only that scene", async () => {
+    const at = async (ref: string) =>
+      ((await (await get(`/api/mycelium/threads?ref=${encodeURIComponent(ref)}`)).json()) as { room: string; kind: string; mentions: number }[])
+        .filter((t) => t.mentions)
+        .map((t) => [t.room, t.kind, t.mentions].join(" | "));
+    expect((await at("geumul:scene/showroom")).sort()).toEqual(["geumul | board | 1", "geumul | channel | 1"]);
+    expect(await at("geumul:scene/show")).toEqual([]);
+    expect((await get("/api/mycelium/threads?ref=geumul:scene/")).status).toBe(400);
+  });
+
   it("posts with what's on screen, and the thread counts it", async () => {
     const res = await postJson("/api/mycelium/post", { room: "furniture-kit", thread: "t_chair", text: "can the back rail go thinner?", context: { token: `geumul:${STUDIO.chair.slice(2)}@v3` } });
     expect(await res.json()).toMatchObject({ room: "furniture-kit", thread: "t_chair", url: expect.stringMatching(/\/rooms\/furniture-kit\/board\/t_chair#m_/) });

@@ -32,12 +32,12 @@ THREADS = {
 }
 
 
-def message(mid: str, episode: str, at: str) -> dict:
+def message(mid: str, episode: str, at: str, content: str = "…") -> dict:
     return {
         "id": mid,
         "room_name": "geumul",
         "sender_handle": "lead",
-        "content": "…",
+        "content": content,
         "episode": episode,
         "created_at": at,
     }
@@ -74,14 +74,32 @@ def main(argv: list[str]) -> int:
             print(json.dumps({**t, "episode": f"urn:mycelium:episode:{room}:{args[2]}"}))
         case ["room", "search"]:
             hits = []
-            if room == "geumul" and (opt(args, "--ref") or "").startswith("geumul:"):
+            ref = opt(args, "--ref") or ""
+            if room == "geumul" and ref.startswith("geumul:"):
+                about = f"about {ref}@v2."
                 hits = [
-                    message("m1", "urn:mycelium:episode:geumul:live", "2026-12-06T04:00:00Z"),
-                    message("m2", "urn:mycelium:episode:geumul:t_chair", "2026-12-06T05:30:00Z"),
-                    message("m3", "urn:mycelium:episode:geumul:t_chair", "2026-12-06T06:30:00Z"),
+                    message(
+                        "m1", "urn:mycelium:episode:geumul:live", "2026-12-06T04:00:00Z", about
+                    ),
+                    message(
+                        "m2", "urn:mycelium:episode:geumul:t_chair", "2026-12-06T05:30:00Z", about
+                    ),
+                    message(
+                        "m3", "urn:mycelium:episode:geumul:t_chair", "2026-12-06T06:30:00Z", about
+                    ),
                     # a thread the board no longer has: left out
-                    message("m4", "urn:mycelium:episode:geumul:t_gone", "2026-12-06T06:40:00Z"),
+                    message(
+                        "m4", "urn:mycelium:episode:geumul:t_gone", "2026-12-06T06:40:00Z", about
+                    ),
                 ]
+                if ref.startswith("geumul:scene/"):
+                    # a scene whose name begins with this one's, and only that: left out
+                    longer = f"only {ref}-floor-1 here"
+                    hits.append(
+                        message(
+                            "m5", "urn:mycelium:episode:geumul:live", "2026-12-06T06:50:00Z", longer
+                        )
+                    )
             print(
                 json.dumps(
                     {
