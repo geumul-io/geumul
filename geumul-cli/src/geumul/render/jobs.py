@@ -240,6 +240,36 @@ async def render_thumb(engine: RenderEngine, *, hash: str, url: str, size: int) 
     return base64.b64decode(value["png"])
 
 
+async def render_scene_thumb(
+    engine: RenderEngine, target: Target, *, size: tuple[int, int]
+) -> tuple[bytes, list[float] | None]:
+    """A scene's picture for the Scenes page, as WebP, and its size in metres
+    (None when there's nothing to measure): from the scene's own camera view and
+    fit, clean, on a transparent background, as the page drew them itself."""
+    base = _load(target)
+    cam = base.data["camera"]
+    value, _cold, _ms = await engine.run(
+        lambda page: page.render({
+            "key": f"scene-thumb/{base.key}",
+            "data": base.data,
+            "files": base.files,
+            "theme": "dark",
+            "size": list(size),
+            "view": angles(cam["view"]),
+            "fit": cam["fit"],
+            "fov": cam["fov"],
+            "clean": True,
+            "background": "transparent",
+            "viewName": "scene",
+            "units": base.data["units"],
+            "format": "webp",
+        })
+    )  # fmt: skip
+    measured = value.get("size")
+    has_size = isinstance(measured, list) and any(n for n in measured)
+    return base64.b64decode(value["png"]), measured if has_size else None
+
+
 async def render_strip(
     engine: RenderEngine,
     *,

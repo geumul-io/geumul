@@ -6,7 +6,9 @@ src/assets/derived.ts keeps it: delete .geumul/stats/ and it all comes back.
 
     .geumul/stats/<hash>.json    a model's size, triangles and clips, read as `geumul inspect` reads it
 
-Thumbnails and strips (.geumul/thumbs/) come with the render engine, in phase 3.
+    .geumul/thumbs/<hash>.r<rev>.webp    a model version's thumbnail (and .strip. its hover strip)
+    .geumul/thumbs/scene-<key>.webp      a scene's picture, keyed by its text and its files' change times
+    .geumul/thumbs/scene-<key>.json      that scene's measured size
 """
 
 from __future__ import annotations
@@ -43,6 +45,30 @@ def thumb_path(root: Path, h: str) -> Path:
 
 def strip_path(root: Path, h: str) -> Path:
     return geumul_dir(root) / "thumbs" / f"{h}.strip.r{THUMB_REV}.webp"
+
+
+#: How scene pictures are drawn; part of their key, so bumping it draws them all again.
+SCENE_THUMB_REV = 1
+
+
+def scene_thumb_key(text: str, files: list[dict[str, Any]]) -> str:
+    """What a scene's picture depends on: its file's text and the change time of
+    each file it names. Any of them changing is a new key, so a new picture; the
+    old one is left for `geumul gc`-style cleanup, as model thumbs are."""
+    import hashlib
+
+    parts = [f"scene-thumb r{SCENE_THUMB_REV} r{THUMB_REV}", text]
+    parts += sorted(f"{f['ref']}\t{f['mtime']}" for f in files)
+    return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()
+
+
+def scene_thumb_path(root: Path, key: str) -> Path:
+    return geumul_dir(root) / "thumbs" / f"scene-{key}.webp"
+
+
+def scene_thumb_meta_path(root: Path, key: str) -> Path:
+    """The scene's measured size beside its picture, as `{ "size": [w, h, d] | null }`."""
+    return geumul_dir(root) / "thumbs" / f"scene-{key}.json"
 
 
 def strip_clip(clips: list[dict[str, Any]]) -> dict[str, Any] | None:

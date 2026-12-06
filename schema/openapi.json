@@ -269,6 +269,73 @@
         }
       }
     },
+    "/api/projects/{slug}/scenes/{scene}/thumb": {
+      "get": {
+        "operationId": "sceneThumb",
+        "description": "The scene's picture for the Scenes page, and its size. Drawn the first time it's asked for, and kept by the scene's text and its files' change times, so it's drawn again only after a change.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          },
+          {
+            "name": "scene",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SceneThumb"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project or scene.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The scene has errors.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Errors"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No Chromium to render with (and the mock, always): the page draws it itself.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{slug}/files/{path}": {
       "get": {
         "operationId": "file",
@@ -624,6 +691,46 @@
           },
           "404": {
             "description": "No animated model version with that hash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/thumbs/scene-{key}.webp": {
+      "get": {
+        "operationId": "sceneThumbImage",
+        "description": "A scene's picture, at the URL …/scenes/{scene}/thumb gave. Never changes: a changed scene has a new key.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "image/webp"
+          },
+          "404": {
+            "description": "No picture with that key.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3206,6 +3313,36 @@
             "additionalProperties": false
           }
         ]
+      },
+      "SceneThumb": {
+        "type": "object",
+        "required": [
+          "src",
+          "size"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "src": {
+            "type": "string",
+            "description": "The picture: …/thumbs/scene-{key}.webp."
+          },
+          "size": {
+            "description": "Width, height and depth in metres; null with nothing to measure.",
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
       }
     }
   }

@@ -1,7 +1,11 @@
-// Scene thumbnails, drawn in the page with the studio's own SceneView and
-// framing: one hidden renderer, one scene at a time, at the scene's own camera
-// view and fit. The same drawing measures the scene, so a card can say how big
-// it is. Until a server makes scene thumbnails, this is where they come from.
+// Scene thumbnails. The server draws them (GET …/scenes/:scene/thumb gives
+// { src, size }) and keeps them under .geumul/thumbs, keyed by the scene's text
+// and its files' change times, so a scene is drawn once per state, not once per
+// visit. Where the server can't (no browser to draw with, or a backend without
+// the route), the page draws them itself, as before: the studio's own SceneView
+// and framing, one hidden renderer, one scene at a time, at the scene's own
+// camera view and fit. Either way the drawing measures the scene, so a card can
+// say how big it is.
 
 import * as THREE from "three";
 import type { ScenePush } from "@/scene/live.ts";
@@ -9,7 +13,7 @@ import { fitPoints, placeCamera, viewAngles, viewDirection, worldPoints } from "
 import { SceneView } from "@/studio/scene-view";
 
 export interface SceneThumb {
-  /** A PNG data URL; null where the browser can't draw 3D. */
+  /** The server's picture, or a PNG data URL drawn here; null where neither can draw 3D. */
   url: string | null;
   /** Width, height and depth, in metres; null with nothing to measure. */
   size: [number, number, number] | null;
@@ -85,9 +89,29 @@ export function sceneThumb(push: ScenePush): Promise<SceneThumb> {
   const key = `${push.project}/${push.scene}\n${JSON.stringify(push.raw ?? null)}`;
   let got = cache.get(key);
   if (!got) {
-    got = queue.then(() => draw(push)).catch((): SceneThumb => ({ url: null, size: null }));
-    queue = got;
+    got = fromServer(push).then((t) => t ?? drawHere(push));
     cache.set(key, got);
   }
+  return got;
+}
+
+/** The server's picture, or null when it can't make one. */
+async function fromServer(push: ScenePush): Promise<SceneThumb | null> {
+  try {
+    const r = await fetch(`/api/projects/${encodeURIComponent(push.project)}/scenes/${encodeURIComponent(push.scene)}/thumb`);
+    if (!r.ok) return null;
+    const body = (await r.json()) as { src?: unknown; size?: unknown };
+    if (typeof body.src !== "string") return null;
+    const size = Array.isArray(body.size) && body.size.length === 3 ? (body.size as [number, number, number]) : null;
+    return { url: body.src, size };
+  } catch {
+    return null;
+  }
+}
+
+/** Drawn in this page, one after another. */
+function drawHere(push: ScenePush): Promise<SceneThumb> {
+  const got = queue.then(() => draw(push)).catch((): SceneThumb => ({ url: null, size: null }));
+  queue = got;
   return got;
 }

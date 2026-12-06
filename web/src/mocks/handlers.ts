@@ -245,11 +245,13 @@ export async function handleMock(req: Request): Promise<Response | null> {
   if (!["scenes", "files", "assets", "objects", "thumbs", "activity"].includes(what)) return null;
   if (!p || p.project.missing) return notFound(`no project "${slug}"`);
   try {
-    // scenes: GET …/scenes/:name, POST …/scenes/:name/set
+    // scenes: GET …/scenes/:name, GET …/scenes/:name/thumb, POST …/scenes/:name/set
     if (what === "scenes" && tail.length >= 1 && tail.length <= 2) {
       const s = p.scenes.get(tail[0]);
       if (!s) return notFound(`no scene "${tail[0]}" in ${slug}`);
       if (tail.length === 1 && get) return json(scenePush(p, s));
+      // The mock has no renderer: the page draws scene pictures itself, as with a server without a browser.
+      if (tail[1] === "thumb" && get) return json({ error: "the mock draws no pictures: the page draws them" }, 503);
       if (tail[1] === "set" && method === "POST") {
         const b = await body(req);
         if (b instanceof Response) return b;

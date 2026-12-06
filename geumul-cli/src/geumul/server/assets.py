@@ -10,6 +10,7 @@ sends its writes here.
   GET  /api/projects/:slug/assets/:id/v/:v                      that version's bytes
   GET  /api/projects/:slug/objects/:hash                        an object a version names
   GET  /api/projects/:slug/thumbs/:hash.webp, :hash.strip.webp  a model's thumbnail and hover strip
+  GET  /api/projects/:slug/thumbs/scene-:key.webp                a scene's picture (app.py's …/scenes/:scene/thumb names it)
   POST /api/projects/:slug/assets/<op>                          add, restore, tag, untag, mv, rm, gc
   WS   { type: "watch-assets", project | projects } → { type: "assets", project, ids }
 
@@ -38,6 +39,7 @@ from geumul.assets.derived import (
     THUMB_REV,
     has_stats,
     model_stats,
+    scene_thumb_path,
     strip_clip,
     strip_path,
     thumb_path,
@@ -79,6 +81,8 @@ _VERSIONS = re.compile(f"^({ID_SOURCE})/versions$")
 _BYTES = re.compile(f"^({ID_SOURCE})/v/(\\d+)$")
 _THUMB = re.compile(r"^([0-9a-f]{64})\.webp$")
 _STRIP = re.compile(r"^([0-9a-f]{64})\.strip\.webp$")
+#: A scene's picture: made by GET …/scenes/:scene/thumb, which says this name; only served here.
+_SCENE_THUMB = re.compile(r"^scene-([0-9a-f]{64})\.webp$")
 
 Push = Callable[[dict[str, Any]], None]
 #: Renders a model version's thumbnail or strip: (slug, store, hash, rel, strip) → whether there is one now.
@@ -375,6 +379,13 @@ class AssetRoutes:
                     return json_reply(404, {"error": "no model version with that hash here"})
                 if not await self._derived(slug, store, h, a.path, True):
                     return json_reply(404, {"error": f"{a.path} has no clips"})
+            return await send_file(
+                req, file, {"Cache-Control": "private, max-age=31536000, immutable"}
+            )
+        if kind == "thumbs" and (t := _SCENE_THUMB.match(rest)):
+            file = scene_thumb_path(store.root, t.group(1))
+            if not file.exists():
+                return json_reply(404, {"error": "no scene picture with that key here"})
             return await send_file(
                 req, file, {"Cache-Control": "private, max-age=31536000, immutable"}
             )
