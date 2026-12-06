@@ -71,6 +71,19 @@ export const latest = (a: Asset) => a.head;
 export const IMAGE_FORMATS = new Set(["png", "jpg", "jpeg", "webp", "gif", "avif"]);
 export const isImage = (a: Pick<Asset, "format">) => IMAGE_FORMATS.has(a.format);
 
+/** Video a browser may play (a .mov in a codec it lacks says so when it fails). */
+export const VIDEO_FORMATS = new Set(["mp4", "webm", "mov", "m4v"]);
+export const isVideo = (a: Pick<Asset, "format">) => VIDEO_FORMATS.has(a.format);
+
+/** "1.6 s" under ten seconds; then "0:42", "1:02:03", floored as players count. */
+export function clock(seconds: number): string {
+  if (seconds < 10) return `${Math.max(0, seconds).toFixed(1)} s`;
+  const s = Math.floor(seconds);
+  const [h, m, r] = [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60];
+  const two = (n: number) => String(n).padStart(2, "0");
+  return h ? `${h}:${two(m)}:${two(r)}` : `${m}:${two(r)}`;
+}
+
 const agentOf = (by: string) => (by.startsWith("agent:") ? by.slice(6) : undefined);
 
 export function fromApiVersion(r: ApiVersion & Partial<Pick<ApiVersionRow, "url">>, triangles?: number): Version {

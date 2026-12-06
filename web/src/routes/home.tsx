@@ -5,7 +5,7 @@
 import { hasShots, SHOT } from "@/motion/data";
 import { Bot, Box, Play, User } from "lucide-react";
 import { Link } from "react-router";
-import { ago, useAssets } from "@/lib/asset-model";
+import { ago, isVideo, useAssets } from "@/lib/asset-model";
 import { AssetCard } from "@/routes/library";
 import { EmptyNote, EmptyState } from "@/components/empty-state";
 import { studioPath } from "@/components/nav-rail";
@@ -57,7 +57,9 @@ export function HomePage() {
               {changes.map(({ a, v }) => (
                 <li key={`${a.slug}/${a.id}@${v.v}`}>
                   <Link to={a.to} className="flex items-center gap-3 px-3 py-2 hover:bg-hairline">
-                    {a.thumb ? <img src={a.thumb} alt="" className="size-9 rounded bg-viewport-bg object-contain" /> : <span className="size-9 rounded bg-muted" />}
+                    {a.thumb ? <img src={a.thumb} alt="" className="size-9 rounded bg-viewport-bg object-contain" />
+                      : isVideo(a) && v.src ? <video src={`${v.src}#t=0.5`} muted playsInline preload="metadata" className="size-9 rounded bg-black object-cover" />
+                      : <span className="size-9 rounded bg-muted" />}
                     <span className="min-w-0 flex-1">
                       <span className="flex items-baseline gap-2 text-label">
                         <span className="font-medium text-text">{a.name}</span>

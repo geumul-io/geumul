@@ -19,6 +19,8 @@ export const TYPES: Record<string, string> = {
   ".bin": "application/octet-stream",
   ".mp4": "video/mp4",
   ".webm": "video/webm",
+  ".mov": "video/quicktime",
+  ".m4v": "video/mp4",
   ".gif": "image/gif",
   ".avif": "image/avif",
   ".ico": "image/x-icon",

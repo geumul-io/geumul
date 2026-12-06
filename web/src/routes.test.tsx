@@ -292,6 +292,29 @@ describe("other pages", () => {
     vi.unstubAllGlobals();
   });
 
+  it("shows a video as itself: a frame from its start on the card, and a player in the viewer, linked when comparing", async () => {
+    const src = "/api/projects/shelf/assets/a_0000000v/v/2";
+    renderApp("/library", { projects: [project("shelf")], assets: { shelf: [apiAsset("a_0000000v", "renders/turntable.mp4", { thumb: null, versions: 2 })] } });
+    const card = (await screen.findByText("turntable.mp4")).closest("div.group")!;
+    const video = card.querySelector("video[data-card-video]")!;
+    expect(video).toHaveAttribute("src", `${src}#t=0.5`);
+    expect(video).toHaveProperty("muted", true);
+    expect(within(card as HTMLElement).queryByText(/no preview/)).toBeNull();
+    expect(within(card as HTMLElement).getByText("loading…")).toBeInTheDocument();
+  });
+
+  it("opens a video in a player, with its size and length, and no model tools", async () => {
+    renderApp("/view/shelf?asset=a_0000000v", { projects: [project("shelf")], assets: { shelf: [apiAsset("a_0000000v", "renders/turntable.webm", { thumb: null })] } });
+    const video = await screen.findByLabelText("v1");
+    expect(video.tagName).toBe("VIDEO");
+    expect(video).toHaveAttribute("src", "/api/projects/shelf/assets/a_0000000v/v/1");
+    expect(video).toHaveAttribute("controls");
+    expect(screen.getByText("Video")).toBeInTheDocument();
+    expect(screen.getByText("Length")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Frame the model" })).toBeNull();
+    expect(screen.getByText("side by side, played together")).toBeInTheDocument();
+  });
+
   it("opens an image as itself, 2D, with its size and format, and no model tools", async () => {
     renderApp("/view/shelf?asset=a_00000009", { projects: [project("shelf")], assets: { shelf: [
       apiAsset("a_00000009", "textures/wood.png", { thumb: "/api/projects/shelf/assets/a_00000009/v/1" }),
