@@ -61,7 +61,9 @@ SOURCES = (
 #: The TypeScript CLI's commands that the Python CLI doesn't have yet, each with
 #: the phase that ports it. A command starting with one is left to the
 #: TypeScript CLI; one the Python CLI has since gained is reported, so this
-#: shrinks to nothing by phase 4.
+#: shrinks. Once the TypeScript CLI is gone (TS_CLI, at the cut-over), any
+#: entry left is a finding: nothing answers those commands any more.
+TS_CLI = "src/cli/main.ts"
 NOT_PORTED: dict[str, str] = {
     "app": "phase 3 (the server)",
     "server": "phase 3 (the server)",
@@ -414,17 +416,28 @@ def repo_root() -> Path:
     raise RuntimeError(msg)
 
 
-def unported_now(root: Node | None = None) -> list[Finding]:
-    """NOT_PORTED entries the Python CLI has since gained."""
+def unported_now(
+    root: Node | None = None, repo: Path | None = None, not_ported: dict[str, str] | None = None
+) -> list[Finding]:
+    """NOT_PORTED entries the Python CLI has since gained, or, once the
+    TypeScript CLI is gone, every entry left."""
     root = tree() if root is None else root
+    repo = repo_root() if repo is None else repo
+    not_ported = NOT_PORTED if not_ported is None else not_ported
+    here = "geumul-cli/src/geumul/cli_prose.py"
+    if not (repo / TS_CLI).exists():
+        return [
+            Finding(
+                here,
+                0,
+                f"geumul {w}",
+                f"listed in NOT_PORTED ({why}), but {TS_CLI} is gone: port it, or drop it and what names it",
+            )
+            for w, why in not_ported.items()
+        ]
     return [
-        Finding(
-            "geumul-cli/src/geumul/cli_prose.py",
-            0,
-            f"geumul {w}",
-            f"listed in NOT_PORTED ({why}) but the CLI has it now",
-        )
-        for w, why in NOT_PORTED.items()
+        Finding(here, 0, f"geumul {w}", f"listed in NOT_PORTED ({why}) but the CLI has it now")
+        for w, why in not_ported.items()
         if w in root.children
     ]
 

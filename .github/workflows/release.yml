@@ -8,7 +8,7 @@ name: release
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Mycelium Contributors
 # Copyright 2026 Julia Valenti
-# From Mycelium's release.yml: detect-release-type (prerelease and promote),
+# From Mycelium's release.yml at 380f195: detect-release-type (prerelease and promote),
 # build-binaries (uv, Python 3.12, PyInstaller --collect-all, one runner per
 # platform) and the release job. geumul's: --onedir in a tarball, linux-arm64,
 # the dry run, and no Docker images, PyPI or desktop app.
@@ -79,8 +79,15 @@ jobs:
           fi
 
   # One tarball per platform, each built and tried on a machine of its own
-  # kind: PyInstaller (onedir) with the built web app and the skill as package
-  # data (scripts/package.sh). Nothing is cross-built. Node only builds the web app.
+  # kind: PyInstaller with the built web app and the skill as package data
+  # (scripts/package.sh). Nothing is cross-built. Node only builds the web app;
+  # Playwright's own Node driver ships inside, as it does in any Playwright install.
+  #
+  # Mycelium's build-binaries uses --onefile; this uses --onedir in a tarball.
+  # A one-file build unpacks itself (Python, and Playwright's ~100 MB driver)
+  # into a temporary folder on every run: about a second per call, and agents
+  # call geumul often. Onedir starts in ~0.2 s, and the tarball still makes it
+  # one file to download and check.
   package:
     needs: detect-release-type
     name: Package ${{ matrix.target }}

@@ -36,7 +36,9 @@ changed. They are:
 The Python CLI (geumul-cli/, phase 1 of the port from TypeScript), its
 installer and its release build also come from Mycelium, under the same
 licence and the same rule: each file keeps Mycelium's copyright line beside
-geumul's, and says at the top what it took and what geumul changed. They are:
+geumul's, and says at the top what it took and what geumul changed. All were
+taken from Mycelium at commit 380f195160240271e9f08b4e478f6491719f3571
+(2026-12-06); a later sync starts by diffing Mycelium from there. They are:
 
   geumul-cli/src/geumul/__init__.py         (the version; a release's VERSION file)
   geumul-cli/src/geumul/cli.py              (the Typer root app; geumul's exit codes)

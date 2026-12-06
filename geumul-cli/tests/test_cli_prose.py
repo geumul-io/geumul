@@ -100,3 +100,20 @@ def f(key):
 
 def test_not_ported_names_only_commands_the_python_cli_lacks() -> None:
     assert not set(NOT_PORTED) & set(tree().children)
+
+
+def test_not_ported_must_be_empty_once_the_typescript_cli_is_gone(tmp_path) -> None:
+    """At the cut-over (phase 4) src/cli/main.ts goes; a command still listed
+    then is one nothing answers, so the check fails until the list is empty."""
+    cli = tree()
+    [gone] = unported_now(cli, tmp_path, {"render": "phase 3 (render)"})
+    assert gone.problem == (
+        "listed in NOT_PORTED (phase 3 (render)), but src/cli/main.ts is gone: port it, or drop it and what names it"
+    )
+    assert unported_now(cli, tmp_path, {}) == []
+    assert (
+        unported_now(cli, repo_root(), {"render": "phase 3 (render)"}) == []
+    )  # the TypeScript CLI is still here
+    assert unported_now(cli, repo_root(), {"config": "ported"})[0].problem.endswith(
+        "but the CLI has it now"
+    )
