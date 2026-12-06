@@ -355,7 +355,9 @@ async def start_app_server(
         folder picker, or as a copy of the example. Held to the same rules as set."""
         if not local_ok(req):
             return json_reply(403, {"error": "projects are added from the geumul app or CLI only"})
-        if not is_json(req):
+        # pick and example take no body (the page sends a bare POST); any body sent is JSON.
+        bare = route != "POST /api/projects" and not req.content_length and not req.body_exists
+        if not bare and not is_json(req):
             return json_reply(415, {"error": "send JSON"})
         try:
             body = json_parse(await read_body(req) or "{}")

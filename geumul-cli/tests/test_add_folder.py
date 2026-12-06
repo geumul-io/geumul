@@ -234,8 +234,10 @@ def test_the_routes(home: Path, example: Path) -> None:
         # The picker: the folder chosen is added; Cancel is no project, not an error.
         r = await s.post(f"{url}/pick", json={}, headers=app)
         assert (r.status, (await r.json())["project"]["path"]) == (200, str(chair))
-        r = await s.post(f"{url}/example", json={}, headers=app)
-        assert (await r.json())["path"] == str(home / "geumul-example")
+        r = await s.post(f"{url}/example", headers=app)  # a bare POST, as the page sends
+        assert (r.status, (await r.json())["path"]) == (200, str(home / "geumul-example"))
+        r = await s.post(f"{url}/example", data="x", headers={**app, "Content-Type": "text/plain"})
+        assert r.status == 415
         # The CLI may too, as with set.
         r = await s.get(url)
         assert [p["slug"] for p in (await r.json())["projects"]] == ["chair", "geumul-example"]
@@ -243,7 +245,7 @@ def test_the_routes(home: Path, example: Path) -> None:
     serve(t, picker=Picker(sh(f"echo '{chair}/'")), example=example)
 
     async def cancelled(server: AppServer, s: aiohttp.ClientSession) -> None:
-        r = await s.post(f"{server.url}api/projects/pick", json={})
+        r = await s.post(f"{server.url}api/projects/pick")
         assert (r.status, await r.json()) == (200, {"project": None})
 
     serve(cancelled, picker=Picker(sh("exit 1")))
