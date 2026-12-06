@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useHotkey } from "@/lib/hotkeys";
 import { cn } from "@/lib/utils";
+import { usePanelRef } from "react-resizable-panels";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import {
   CAMERA_KEYS, EASES, EDGES, GROUPS, MARKERS, NODES, OWNERS, PREVIEW, SHOT,
@@ -23,6 +24,8 @@ import {
 const X = (t: number) => `${(t / SHOT.duration) * 100}%`;
 const GROUP_ICON = { camera: Camera, screen: Monitor, look: Palette } as const;
 type Tracked = Track & { owner: Owner };
+/** The timeline with its groups closed: the bar, the ruler and three rows. */
+const COMPACT_TIMELINE = 36 + 28 + 3 * 32;
 const RIGS = ["dolly", "orbit", "crane", "handheld"] as const;
 
 export function MotionStudio() {
@@ -78,6 +81,15 @@ export function MotionStudio() {
     setOwners((os) => os.map((o) => ({ ...o, tracks: o.tracks.map((tr) => (tr.path !== path ? tr : { ...tr, keys: tr.keys.map((k, j) => (j === i ? { ...k, v } : k)) })) })));
   const curves = tab === "timeline" && track && isNumeric(track);
 
+  // With every group closed, the timeline is three rows: it shrinks to them
+  // and the preview takes the rest. Opening a group or the graph gives the
+  // height back.
+  const lower = usePanelRef();
+  const compact = tab === "timeline" && !Object.values(open).some(Boolean);
+  useEffect(() => {
+    lower.current?.resize(compact ? `${COMPACT_TIMELINE}px` : "36%");
+  }, [compact, lower]);
+
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-studio-area="motion">
       <ResizablePanelGroup orientation="vertical" className="min-h-0 flex-1">
@@ -101,7 +113,7 @@ export function MotionStudio() {
           </ResizablePanelGroup>
         </ResizablePanel>
         <ResizableHandle withHandle />
-        <ResizablePanel id="motion-lower" defaultSize="34%" minSize="18%" className="flex min-h-0 flex-col">
+        <ResizablePanel id="motion-lower" panelRef={lower} defaultSize={`${COMPACT_TIMELINE}px`} minSize="120px" className="flex min-h-0 flex-col">
           <TimelineBar t={t} playing={playing} toggle={() => setPlaying((p) => !p)} scrub={scrub} tab={tab} setTab={setTab} />
           {tab === "graph" ? (
             <div className="relative min-h-0 flex-1"><PassGraph t={t} tracks={tracks} sel={sel} onSelect={(p) => { select(p); setTab("timeline"); }} /></div>
