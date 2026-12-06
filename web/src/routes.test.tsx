@@ -54,10 +54,11 @@ describe("the shell", () => {
 describe("Home", () => {
   it("has an empty state when no project is registered", async () => {
     renderApp("/");
-    expect(await screen.findByText("No projects yet")).toBeInTheDocument();
+    expect(await screen.findByText("Start with a folder")).toBeInTheDocument();
     // no inbox: Pick and asks belong to Mycelium, not geumul
     expect(screen.queryByText(/waiting for you/i)).not.toBeInTheDocument();
-    expect(screen.getByText("Recent models")).toBeInTheDocument();
+    // a first launch is only where to start: no empty lists of models and scenes
+    expect(screen.queryByText("Recent models")).not.toBeInTheDocument();
   });
 
   it("lists the registered projects, and counts them in the status bar", async () => {

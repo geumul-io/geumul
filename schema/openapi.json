@@ -43,6 +43,151 @@
             }
           }
         }
+      },
+      "post": {
+        "operationId": "addProject",
+        "description": "Adds a folder to the project list, as running a geumul command in it would. The folder's git top level is the project, else the nearest folder with a .geumul/ in it, else the folder itself (its .geumul/ is made). Adding one already on the list answers it again. From the app only.",
+        "x-geumul-status": "spec: the mock answers it; the server doesn't yet",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddProject"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a folder this can add (not absolute, gone, a file, the home folder or /). The error is a sentence for the person.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/pick": {
+      "post": {
+        "operationId": "pickProject",
+        "description": "Shows this machine's own folder picker, and adds the folder chosen as POST /api/projects does. It answers when the picker closes, however long that takes. From the app only.",
+        "x-geumul-status": "spec: the mock answers it; the server doesn't yet",
+        "responses": {
+          "200": {
+            "description": "The project, or null when the picker was cancelled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PickedProject"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The folder chosen can't be added; as POST /api/projects.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A picker is already open.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "This machine has no folder picker the server can show (Linux without zenity or kdialog, or no screen).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/example": {
+      "post": {
+        "operationId": "exampleProject",
+        "description": "Copies geumul's example project into ~/geumul-example (~/geumul-example-2 and on when that's taken by something else), and adds it. When the example is already on the list and its folder is there, answers that one. From the app only.",
+        "x-geumul-status": "spec: the mock answers it; the server doesn't yet",
+        "responses": {
+          "200": {
+            "description": "The example project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/projects/{slug}/forget": {
@@ -3414,6 +3559,39 @@
             ]
           }
         }
+      },
+      "AddProject": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The folder, absolute."
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "PickedProject": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Project"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: the picker was cancelled."
+          }
+        },
+        "required": [
+          "project"
+        ],
+        "additionalProperties": false
       }
     }
   }

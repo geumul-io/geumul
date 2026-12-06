@@ -225,3 +225,48 @@ describe("the in-progress story", () => {
     expect(await where(PENDANT.id!)).toContain("furniture-kit | task | A pendant lamp for the dining set | 6");
   });
 });
+
+describe("adding projects from the app", () => {
+  const post = async (path: string) => (await handleMock(new Request(`http://mock${path}`, { method: "POST" })))!;
+  const env = (vars: Record<string, string | undefined>) => {
+    for (const [k, v] of Object.entries(vars)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  };
+  beforeEach(() => env({ GEUMUL_UI_MOCK_WORLD: "fresh", GEUMUL_UI_MOCK_PICK_MS: "0" }));
+  afterEach(() => env({ GEUMUL_UI_MOCK_WORLD: undefined, GEUMUL_UI_MOCK_PICK_MS: undefined, GEUMUL_UI_MOCK_PICKER: undefined }));
+
+  it("starts a fresh machine with no project", async () => {
+    expect(((await (await get("/api/projects")).json()) as { projects: unknown[] }).projects).toEqual([]);
+  });
+
+  it("adds a folder once, and refuses what isn't one", async () => {
+    const first = (await (await postJson("/api/projects", { path: "/home/julia/Desktop/lamp/" })).json()) as { slug: string; path: string };
+    expect(first).toMatchObject({ slug: "lamp", path: "/home/julia/Desktop/lamp" });
+    expect(await (await postJson("/api/projects", { path: "/home/julia/Desktop/lamp" })).json()).toEqual(first);
+    expect((await postJson("/api/projects", { path: "/srv/lamp" })).status).toBe(200);
+    expect(((await (await postJson("/api/projects", { path: "/srv/lamp" })).json()) as { slug: string }).slug).toBe("lamp-2");
+    expect((await postJson("/api/projects", { path: "lamp" })).status).toBe(400);
+    expect((await postJson("/api/projects", { path: "/home/julia" })).status).toBe(400);
+  });
+
+  it("copies the example once, with its scene", async () => {
+    const ex = (await (await post("/api/projects/example")).json()) as { slug: string; path: string; scenes: string[] };
+    expect(ex).toMatchObject({ slug: "geumul-example", path: "/home/julia/geumul-example", scenes: ["example"] });
+    expect(((await (await post("/api/projects/example")).json()) as { slug: string }).slug).toBe("geumul-example");
+    const scene = (await (await get("/api/projects/geumul-example/scenes/example")).json()) as { errors?: unknown[] };
+    expect(scene.errors ?? []).toEqual([]);
+  });
+
+  it("picks a folder; a second picker waits its turn; cancel is null; no picker is a 501", async () => {
+    env({ GEUMUL_UI_MOCK_PICK_MS: "20" });
+    const [a, b] = await Promise.all([post("/api/projects/pick"), post("/api/projects/pick")]);
+    expect([a.status, b.status]).toEqual([200, 409]);
+    expect(((await a.json()) as { project: { name: string } }).project.name).toBe("chair");
+    env({ GEUMUL_UI_MOCK_PICKER: "cancel" });
+    expect(await (await post("/api/projects/pick")).json()).toEqual({ project: null });
+    env({ GEUMUL_UI_MOCK_PICKER: "off" });
+    expect((await post("/api/projects/pick")).status).toBe(501);
+  });
+});

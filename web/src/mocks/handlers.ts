@@ -26,7 +26,7 @@ import type { ScenePush } from "../scene/live.ts";
 import { readScene } from "../scene/validate.ts";
 import type { PostBody } from "@/lib/mycelium";
 import { PROJECT as DIRECTED, cue } from "./director.ts";
-import { PENDANT, makeWorld, projectList, type MockWorld } from "./fixtures.ts";
+import { EXAMPLE, PENDANT, exampleFolder, makeWorld, pickedFolder, addFolder, projectList, type MockWorld } from "./fixtures.ts";
 import { channel, publish } from "./live.ts";
 import { makeMycelium, post, rooms, threads, type MyceliumState } from "./mycelium.ts";
 import { MockError, fold, list, logBytes, perform, resolve, sampleOf, versions, type MockProject, type MockScene } from "./store.ts";
@@ -41,6 +41,8 @@ const PERSON = "julia";
 interface State {
   world: MockWorld;
   mycelium: MyceliumState;
+  /** A folder picker is open (POST /api/projects/pick). */
+  picking?: boolean;
 }
 
 const g = globalThis as typeof globalThis & { __geumulMock?: State };
@@ -48,8 +50,10 @@ const g = globalThis as typeof globalThis & { __geumulMock?: State };
 /** The mock's state, made on first use and kept for the dev server's life. */
 export function mockState(): State {
   if (!g.__geumulMock) {
-    const world = makeWorld();
-    g.__geumulMock = { world, mycelium: makeMycelium() };
+    // GEUMUL_UI_MOCK_WORLD=fresh: a first launch, no project yet, and nothing said about one in Mycelium
+    const fresh = process.env.GEUMUL_UI_MOCK_WORLD === "fresh";
+    const world = makeWorld(fresh ? "fresh" : "stories");
+    g.__geumulMock = { world, mycelium: fresh ? { rooms: new Map(), places: new Map(), messages: [], next: 1 } : makeMycelium() };
   }
   return g.__geumulMock;
 }
@@ -226,6 +230,29 @@ export async function handleMock(req: Request): Promise<Response | null> {
   if (rest.join("/") === "stop" && method === "POST") return json({ error: "only a background server stops on request" }, 403);
   if (rest.join("/") === "theme" && get) return empty(204);
   if (rest.join("/") === "projects" && get) return json({ projects: projectList(world) });
+  if (rest[0] === "projects" && rest.length === 2 && method === "POST" && ["pick", "example"].includes(rest[1])) {
+    const state = mockState();
+    if (rest[1] === "example") return json(exampleFolder(world).project);
+    // GEUMUL_UI_MOCK_PICKER=off: a machine with no folder picker; =cancel: the person cancels it
+    const picker = process.env.GEUMUL_UI_MOCK_PICKER;
+    if (picker === "off") return json({ error: "This computer can't show a folder picker." }, 501);
+    if (state.picking) return json({ error: "A folder picker is already open." }, 409);
+    state.picking = true;
+    // the person takes a moment to choose
+    await new Promise((r) => setTimeout(r, Number(process.env.GEUMUL_UI_MOCK_PICK_MS ?? 1200)));
+    state.picking = false;
+    return json({ project: picker === "cancel" ? null : pickedFolder(world).project });
+  }
+  if (rest.join("/") === "projects" && method === "POST") {
+    const b = await body(req);
+    if (b instanceof Response) return b;
+    const path = typeof b.path === "string" ? b.path.replace(/\/+$/, "") : "";
+    if (!path.startsWith("/")) return json({ error: "Give the folder's full path." }, 400);
+    if (path === "" || path === "/home/julia") return json({ error: "That's your whole home folder; choose a folder inside it." }, 400);
+    if (path.endsWith(".glb") || path.endsWith(".json")) return json({ error: "That's a file; choose the folder it's in." }, 400);
+    if (path === EXAMPLE) return json(exampleFolder(world).project);
+    return json(addFolder(world, path).project);
+  }
 
   // ── Mycelium ────────────────────────────────────────────────────────────────
   if (rest[0] === "mycelium") return myceliumRoute(req, method, rest.slice(1), url.searchParams, mycelium);

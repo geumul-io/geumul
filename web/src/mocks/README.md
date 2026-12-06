@@ -33,6 +33,11 @@ Then browse:
   post in the room), over the socket like the server's.
 - `/p/scratch` — a project registered a minute ago, **empty**.
 
+`GEUMUL_UI_MOCK_WORLD=fresh` starts with **no project**, as a first launch:
+Home's *Add a folder…* picks `~/Desktop/chair` (after `GEUMUL_UI_MOCK_PICK_MS`,
+1200), *Try an example* copies the example. `GEUMUL_UI_MOCK_PICKER=cancel`
+cancels the picker, `=off` is a machine without one.
+
 `GEUMUL_UI_MOCK_DIRECTOR=off` holds pendant-lamp where it starts (the
 screenshots do); `GEUMUL_UI_MOCK_STEP_MS` sets the director's pace (6000).
 
