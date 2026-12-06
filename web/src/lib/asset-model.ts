@@ -1,18 +1,14 @@
-// Assets as the pages show them, whatever they came from: a project's real
-// log (lib/assets.ts, the server's asset routes) or the sample data in
-// mock/catalog.ts, which stays for demos and for what has no API yet
-// (Mycelium threads, hover strips).
+// Assets as the pages show them, from each project's log (lib/assets.ts, the
+// server's asset routes). For design work and screenshots, `npm run dev:mock`
+// answers those routes from web/src/mocks instead.
 //
 // The list gives each asset's head version; the whole history is fetched when
 // the viewer opens one (useVersions).
 
 import { useEffect, useMemo, useState } from "react";
-import { useLocation } from "react-router";
 import type { Project } from "@/lib/api";
 import { fetchVersions, useProjectAssets, type ApiAsset, type ApiClip, type ApiVersion, type ApiVersionRow } from "@/lib/assets";
 import { useProjects } from "@/lib/projects";
-import { useStoredState } from "@/lib/stored-state";
-import { sampleAssets } from "@/mock/catalog";
 
 export interface Version {
   v: number;
@@ -28,6 +24,8 @@ export interface Version {
   bytes: number;
   /** Known for the head (from the stats), not for older versions. */
   triangles?: number;
+  /** This version's own still, when it has one; else the asset's stands in. */
+  thumb?: string | null;
 }
 
 export type Clip = ApiClip;
@@ -38,10 +36,9 @@ export interface Asset {
   path: string;
   /** The project's name, to show. */
   project: string;
-  /** The project's slug, for URLs: "mock" for sample assets. */
+  /** The project's slug, for URLs. */
   slug: string;
-  /** Which project it's in, as the rail and the Library's "where" name it: the
-   *  project's slug; a sample project's name. */
+  /** Which project it's in, as the rail and the Library's "where" name it: the project's slug. */
   place: string;
   /** "glb", lower case, no dot. */
   format: string;
@@ -49,23 +46,20 @@ export interface Asset {
   head: Version;
   /** How many versions it has. */
   count: number;
-  /** The whole history, when it's at hand (sample data). Otherwise useVersions fetches it. */
+  /** The whole history, when it's at hand (a bare file's one version). Otherwise useVersions fetches it. */
   versions?: Version[];
   /** A thumbnail URL; null when there's no preview for this format; undefined while it renders. */
   thumb?: string | null;
-  /** Mycelium threads that mention it: sample data only, until backlinks exist. */
-  threads: number;
   to: string;
   clips?: Clip[];
   /**
    * A looping strip of a clip, for the card's hover: `frames` frames left to
-   * right, `aspect` wide each (4:3 in the sample data, square from the
-   * server), played over `duration` seconds (else at 12 fps).
+   * right, `aspect` wide each (square from the server), played over
+   * `duration` seconds (else at 12 fps).
    */
   strip?: { src: string; frames: number; clip?: string; duration?: number; aspect?: number };
   /** The file on disk against the head version. */
   disk?: "ok" | "changed" | "missing";
-  source: "api" | "sample";
 }
 
 export const latest = (a: Asset) => a.head;
@@ -103,34 +97,23 @@ export function fromApi(r: ApiAsset, p: Project): Asset {
     head: { ...fromApiVersion(r.head, r.stats?.triangles), src: r.url },
     count: r.versions,
     thumb: r.thumb,
-    threads: 0,
     to: `/view/${encodeURIComponent(p.slug)}?asset=${encodeURIComponent(r.id)}`,
     clips: r.stats?.clips.length ? r.stats.clips : undefined,
     strip: r.strip ? { src: r.strip.src, frames: r.strip.frames, clip: r.strip.clip, duration: r.strip.duration, aspect: 1 } : undefined,
     disk: r.disk,
-    source: "api",
   };
 }
 
-/**
- * Every asset, newest first: the real ones from every project, or the sample
- * data when that's switched on (here, or by ?sample=1).
- */
-export function useAssets(opts: { sample?: boolean } = {}) {
+/** Every project's assets, newest first. */
+export function useAssets() {
   const { projects } = useProjects();
-  const [stored, setSample] = useStoredState("geumul:sample-assets", false);
-  const { search } = useLocation();
-  const sample = opts.sample ?? (stored || new URLSearchParams(search).get("sample") === "1");
   const live = useMemo(() => (projects ?? []).filter((p) => !p.missing), [projects]);
-  const { bySlug, loading, errors } = useProjectAssets(sample ? [] : live.map((p) => p.slug));
+  const { bySlug, loading, errors } = useProjectAssets(live.map((p) => p.slug));
   const assets = useMemo(
-    () =>
-      sample
-        ? sampleAssets(projects)
-        : live.flatMap((p) => (bySlug.get(p.slug) ?? []).filter((r) => !r.removed).map((r) => fromApi(r, p))).sort((a, b) => b.head.at - a.head.at),
-    [sample, projects, live, bySlug],
+    () => live.flatMap((p) => (bySlug.get(p.slug) ?? []).filter((r) => !r.removed).map((r) => fromApi(r, p))).sort((a, b) => b.head.at - a.head.at),
+    [live, bySlug],
   );
-  return { assets, loading: !sample && (projects == null || loading), errors, sample, setSample };
+  return { assets, loading: projects == null || loading, errors };
 }
 
 /** One asset's whole history, oldest first. */
@@ -153,7 +136,7 @@ export function useVersions(a: Asset): { versions?: Version[]; error?: string } 
 }
 
 export function findAsset(assets: Asset[], slug: string, file?: string, id?: string): Asset | undefined {
-  if (id) return assets.find((a) => a.id === id && (slug === "mock" || a.slug === slug));
+  if (id) return assets.find((a) => a.id === id && a.slug === slug);
   return assets.find((a) => a.path === file && a.slug === slug);
 }
 

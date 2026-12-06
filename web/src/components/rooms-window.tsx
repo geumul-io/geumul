@@ -28,7 +28,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { RoomAvatar } from "@/components/ui/room-avatar";
 import { Select } from "@/components/ui/select";
 import { Tooltip } from "@/components/ui/tooltip";
-import { useAssets, ago } from "@/lib/asset-model";
+import { ago } from "@/lib/asset-model";
 import { clampRect, defaultRect, resizeRect, saveRect, savedRect, type Edge, type WindowRect } from "@/lib/floating-window";
 import { IS_MAC } from "@/lib/hotkeys";
 import { postToMycelium, useMyceliumRooms, useThreads, type MyceliumRoom, type Posted, type Thread } from "@/lib/mycelium";
@@ -163,13 +163,12 @@ function mentionAt(text: string, caret: number): { start: number; query: string 
  * @mentions of the room's members, and where it goes: the room's channel, or
  * one of the threads listed above.
  */
-function Composer({ room, threads, context, pinned, onPin, sample, onSent }: {
+function Composer({ room, threads, context, pinned, onPin, onSent }: {
   room: MyceliumRoom;
   threads: Thread[];
   context: ScreenContext | null;
   pinned: boolean;
   onPin: () => void;
-  sample: boolean;
   onSent: (sent: Posted, to: string) => void;
 }) {
   const [text, setText] = useState("");
@@ -222,7 +221,7 @@ function Composer({ room, threads, context, pinned, onPin, sample, onSent }: {
       // the context as it is now: where the camera is when you send, not when you opened the window
       const now = pinned ? context : (readScreenContext() ?? context);
       const { label: _label, snapshot: _take, ...ctx } = now;
-      const sent = await postToMycelium({ room: room.room, thread: target || undefined, text: body, context: ctx, snapshot: snapshot ?? undefined }, sample);
+      const sent = await postToMycelium({ room: room.room, thread: target || undefined, text: body, context: ctx, snapshot: snapshot ?? undefined });
       setText("");
       setSnapshot(null);
       onSent(sent, targetTitle);
@@ -350,8 +349,7 @@ function Composer({ room, threads, context, pinned, onPin, sample, onSent }: {
 }
 
 export function RoomsWindow({ onClose }: { onClose: () => void }) {
-  const { sample } = useAssets();
-  const { rooms } = useMyceliumRooms(sample);
+  const { rooms } = useMyceliumRooms();
   const [folded, setFolded] = useState(() => stored(FOLD_KEY) === "1");
   const fold = () =>
     setFolded((f) => {
@@ -372,7 +370,7 @@ export function RoomsWindow({ onClose }: { onClose: () => void }) {
   if (live.v !== pageVersion) setLive({ v: pageVersion, ctx: readScreenContext() });
   const context = pinned ?? live.ctx;
   const ref = context ? baseToken(context.token) : null;
-  const { threads, again } = useThreads(ref, sample);
+  const { threads, again } = useThreads(ref);
   const here = useMemo(() => (threads ?? []).filter((t) => t.room === room?.room), [threads, room]);
   const [sent, setSent] = useState<{ posted: Posted; to: string } | null>(null);
   const onSent = useCallback((posted: Posted, to: string) => {
@@ -533,7 +531,6 @@ export function RoomsWindow({ onClose }: { onClose: () => void }) {
               context={context}
               pinned={pinned !== null}
               onPin={() => setPinned((p) => (p ? null : live.ctx))}
-              sample={sample}
               onSent={onSent}
             />
           </div>

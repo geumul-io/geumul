@@ -1,0 +1,301 @@
+// The mock's state: every project's asset log, scenes and scene logs, held in
+// memory for the life of the dev server (restart it to start over). The log
+// is folded the way src/assets/log.ts folds `.geumul/assets.jsonl`, and the
+// writes make the lines src/assets/store.ts makes, so a list, a history and
+// the activity feed all read from one record, as on the server.
+
+import type { Project } from "@/lib/api";
+import type { ApiAsset, ApiVersion, ApiVersionRow } from "@/lib/assets";
+import type { LogEntry } from "../../../src/scene/changes.ts";
+import { SAMPLES, type SampleName } from "./samples.ts";
+
+/** One line of `.geumul/assets.jsonl` (AssetEvent in src/assets/log.ts). */
+export interface MockEvent {
+  id: string;
+  op: "add" | "version" | "tag" | "untag" | "rename" | "move" | "remove";
+  at: string;
+  /** "julia", or "agent:<handle>". */
+  by: string;
+  path?: string;
+  was?: string;
+  v?: number;
+  hash?: string;
+  size?: number;
+  from?: string;
+  note?: string;
+  tag?: string;
+}
+
+export interface MockScene {
+  name: string;
+  /** From the project's top: scenes/<name>.scene.json. */
+  file: string;
+  text: string;
+  /** `.geumul/studio/<name>.log.jsonl`, oldest first. */
+  log: LogEntry[];
+  /** Goes up on every push, as the hub's does. */
+  version: number;
+}
+
+export interface MockProject {
+  project: Project;
+  events: MockEvent[];
+  scenes: Map<string, MockScene>;
+  /** Which sample file each version's bytes are. */
+  samples: Map<string, SampleName>;
+  /** The working file against the head, where it isn't "ok". */
+  disk: Map<string, "changed" | "missing">;
+  /** Versions whose bytes aren't on this machine. */
+  absent: Set<string>;
+  folded?: Map<string, Folded>;
+}
+
+interface Folded {
+  asset: Omit<ApiAsset, "name" | "format" | "disk" | "stats" | "url" | "thumb" | "strip">;
+  tags: Set<string>;
+  versions: ApiVersion[];
+}
+
+/** Thrown for a request the mock can't do as asked: the status the server would answer, and why. */
+export class MockError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
+
+const MODEL = /\.(glb|gltf)$/i;
+const IMAGE = /\.(png|jpe?g|webp|gif|avif)$/i;
+/** src/assets/derived.ts: bumped when thumbnails are drawn differently. */
+const THUMB_REV = 3;
+const STRIP_FRAMES = 24;
+
+export const extOf = (p: string) => (p.match(/\.([^./]+)$/)?.[1] ?? "").toLowerCase();
+const base = (slug: string) => `/api/projects/${encodeURIComponent(slug)}`;
+
+function versionOf(e: MockEvent): ApiVersion {
+  return { v: e.v!, hash: e.hash!, size: e.size ?? 0, at: e.at, by: e.by, ...(e.note ? { note: e.note } : {}), ...(e.from ? { from: e.from } : {}) };
+}
+
+/** The log folded, as AssetLog.apply folds it; cached until the next write. */
+export function fold(p: MockProject): Map<string, Folded> {
+  if (p.folded) return p.folded;
+  const out = new Map<string, Folded>();
+  for (const e of p.events) {
+    const f = out.get(e.id);
+    if (e.op === "add") {
+      const head = versionOf(e);
+      if (f) {
+        f.asset = { ...f.asset, path: e.path!, head, versions: e.v!, removed: false, updatedAt: e.at, updatedBy: e.by };
+        f.versions.push(head);
+      } else {
+        out.set(e.id, {
+          asset: { id: e.id, path: e.path!, head, versions: e.v!, tags: [], removed: false, createdAt: e.at, updatedAt: e.at, updatedBy: e.by },
+          tags: new Set(),
+          versions: [head],
+        });
+      }
+      continue;
+    }
+    if (!f) continue;
+    const a = f.asset;
+    if (e.op === "version") {
+      const head = versionOf(e);
+      f.asset = { ...a, head, versions: e.v!, updatedAt: e.at, updatedBy: e.by };
+      f.versions.push(head);
+    } else if (e.op === "tag" || e.op === "untag") {
+      if (e.op === "tag") f.tags.add(e.tag!);
+      else f.tags.delete(e.tag!);
+      f.asset = { ...a, tags: [...f.tags].sort(), updatedAt: e.at, updatedBy: e.by };
+    } else if (e.op === "rename" || e.op === "move") {
+      f.asset = { ...a, path: e.path!, updatedAt: e.at, updatedBy: e.by };
+    } else if (e.op === "remove") {
+      f.asset = { ...a, removed: true, updatedAt: e.at, updatedBy: e.by };
+    }
+  }
+  p.folded = out;
+  return out;
+}
+
+/** Lines as the log writes them: keys sorted, one JSON object per line. */
+export function eventLine(e: MockEvent): string {
+  const sorted = Object.fromEntries(Object.entries(e).filter(([, v]) => v !== undefined).sort(([a], [b]) => a.localeCompare(b)));
+  return JSON.stringify(sorted) + "\n";
+}
+
+const encoder = new TextEncoder();
+/** The log's length in bytes: the list's `offset`. */
+export const logBytes = (p: MockProject) => p.events.reduce((n, e) => n + encoder.encode(eventLine(e)).length, 0);
+
+// ---------- what the routes answer ----------
+
+export function sampleOf(p: MockProject, hash: string) {
+  const name = p.samples.get(hash);
+  return name ? SAMPLES[name] : undefined;
+}
+
+const present = (p: MockProject, hash: string) => p.samples.has(hash) && !p.absent.has(hash);
+
+/** A row of GET …/assets, as asset-routes.ts makes it. */
+export function row(p: MockProject, f: Folded): ApiAsset {
+  const a = f.asset;
+  const slug = p.project.slug;
+  const sample = sampleOf(p, a.head.hash);
+  const here = present(p, a.head.hash);
+  const stats = MODEL.test(a.path) && here ? (sample?.stats ?? null) : null;
+  const clip = stats?.clips.find((c) => !/^(idle|rest|t-?pose|bind)/i.test(c.name)) ?? stats?.clips[0];
+  return {
+    ...a,
+    name: a.path.split("/").pop()!,
+    format: extOf(a.path),
+    disk: p.disk.get(a.id) ?? "ok",
+    stats,
+    url: `${base(slug)}/assets/${a.id}/v/${a.head.v}`,
+    strip: clip && here ? { src: `${base(slug)}/thumbs/${a.head.hash}.strip.webp?r=${THUMB_REV}`, frames: STRIP_FRAMES, clip: clip.name, duration: clip.duration } : null,
+    thumb: !here ? null : MODEL.test(a.path) ? `${base(slug)}/thumbs/${a.head.hash}.webp?r=${THUMB_REV}` : IMAGE.test(a.path) ? `${base(slug)}/assets/${a.id}/v/${a.head.v}` : null,
+  };
+}
+
+/** GET …/assets, with the server's filters, sorted by path as the store sorts. */
+export function list(p: MockProject, q: { query?: string; tags?: string[]; format?: string; animated?: boolean } = {}): ApiAsset[] {
+  const query = q.query?.toLowerCase();
+  const fmt = q.format?.toLowerCase().replace(/^\./, "");
+  return [...fold(p).values()]
+    .filter((f) => !f.asset.removed)
+    .map((f) => row(p, f))
+    .filter((r) => (q.tags ?? []).every((t) => r.tags.includes(t)) && (!fmt || r.format === fmt))
+    .filter((r) => !query || r.path.toLowerCase().includes(query) || !!r.stats?.clips.some((c) => c.name.toLowerCase().includes(query)))
+    .filter((r) => q.animated === undefined || (r.stats?.clips.length ?? 0) > 0 === q.animated)
+    .sort((x, y) => x.path.localeCompare(y.path));
+}
+
+/** GET …/assets/:id/versions. */
+export function versions(p: MockProject, ref: string): { asset: Folded["asset"]; versions: (ApiVersionRow & { stats: unknown })[] } {
+  const f = resolve(p, ref, true);
+  const slug = p.project.slug;
+  return {
+    asset: f.asset,
+    versions: f.versions.map((v) => ({
+      ...v,
+      present: present(p, v.hash),
+      url: present(p, v.hash) ? `${base(slug)}/assets/${f.asset.id}/v/${v.v}` : null,
+      stats: present(p, v.hash) && MODEL.test(f.asset.path) ? (sampleOf(p, v.hash)?.stats ?? null) : null,
+    })),
+  };
+}
+
+/** An asset by id, token (geumul:<body>[@vN]) or path, as the store resolves a ref. */
+export function resolve(p: MockProject, ref: string, removedToo = false): Folded {
+  const folded = fold(p);
+  const body = ref.match(/^(?:geumul:|a_)?([0-9a-hjkmnp-tv-z]{8})(?:@v\d+)?$/)?.[1];
+  const f = body ? folded.get(`a_${body}`) : [...folded.values()].find((x) => x.asset.path === ref && !x.asset.removed);
+  if (!f || (f.asset.removed && !removedToo)) throw new MockError(404, `no asset ${ref} in ${p.project.slug}`);
+  return f;
+}
+
+// ---------- writes ----------
+
+/** What a write changed: the result the route answers, and the assets to push. */
+export interface Written {
+  result: unknown;
+  ids: string[];
+}
+
+function append(p: MockProject, events: MockEvent[]) {
+  p.events.push(...events);
+  p.folded = undefined;
+}
+
+const CROCKFORD = "0123456789abcdefghjkmnpqrstvwxyz";
+
+/** A fresh asset id, a_ and eight Crockford base32 characters. */
+export function newId(r: () => number = Math.random): string {
+  return "a_" + Array.from({ length: 8 }, () => CROCKFORD[Math.floor(r() * 32)]).join("");
+}
+
+/** A sha256-shaped hash. */
+export function newHash(r: () => number = Math.random): string {
+  return Array.from({ length: 64 }, () => "0123456789abcdef"[Math.floor(r() * 16)]).join("");
+}
+
+/** Which sample a new file's bytes stand for: one named like it, or a chair. */
+function guessSample(rel: string): SampleName {
+  const name = rel.split("/").pop()!.toLowerCase();
+  if (IMAGE.test(name)) return "chair-render";
+  const hit = (Object.keys(SAMPLES) as SampleName[]).find((s) => !s.endsWith("-render") && name.includes(s.replace(/-v\d$/, "")));
+  return hit ?? "chair";
+}
+
+/** POST …/assets/<op>: the server's writes, over the mock's log. */
+export function perform(p: MockProject, op: string, b: Record<string, unknown>, by: string, at = new Date().toISOString()): Written {
+  const str = (k: string) => (typeof b[k] === "string" && b[k] !== "" ? (b[k] as string) : undefined);
+  const strs = (k: string) => (Array.isArray(b[k]) && (b[k] as unknown[]).every((x) => typeof x === "string") ? (b[k] as string[]) : undefined);
+  const need = <T,>(v: T | undefined, what: string): T => {
+    if (v === undefined || (Array.isArray(v) && !v.length)) throw new MockError(400, `send ${what}`);
+    return v;
+  };
+  const root = p.project.path.replace(/\/$/, "");
+  switch (op) {
+    case "add": {
+      const files = need(strs("files"), "{ files: [absolute paths] }");
+      const note = str("note");
+      const tags = strs("tags") ?? [];
+      const out = files.map((file) => {
+        const rel = file.startsWith(root + "/") ? file.slice(root.length + 1) : file.replace(/^\/+/, "");
+        const sample = typeof b.sample === "string" && b.sample in SAMPLES ? (b.sample as SampleName) : guessSample(rel);
+        const hash = newHash();
+        p.samples.set(hash, sample);
+        const size = SAMPLES[sample].bytes;
+        const at0 = [...fold(p).values()].find((f) => f.asset.path === rel);
+        const tagged = tags.filter((t) => !at0?.tags.has(t));
+        if (at0 && !at0.asset.removed) {
+          const v = at0.asset.versions + 1;
+          append(p, [{ id: at0.asset.id, op: "version", at, by, v, hash, size, from: "disk", note }, ...tagged.map((tag) => ({ id: at0.asset.id, op: "tag" as const, at, by, tag }))]);
+          return { id: at0.asset.id, path: rel, v, hash, size, result: "version", tagged };
+        }
+        const id = at0?.asset.id ?? newId();
+        const v = (at0?.asset.versions ?? 0) + 1;
+        append(p, [{ id, op: "add", at, by, path: rel, v, hash, size, note }, ...tagged.map((tag) => ({ id, op: "tag" as const, at, by, tag }))]);
+        return { id, path: rel, v, hash, size, result: at0 ? "readded" : "added", tagged };
+      });
+      return { result: { assets: out }, ids: out.map((a) => a.id) };
+    }
+    case "restore": {
+      const f = resolve(p, need(str("asset"), "{ asset, v }"));
+      const named = str("v") ?? (need(str("asset"), "{ asset, v }").match(/@v(\d+)$/)?.[0].slice(1));
+      if (!named) throw new MockError(422, `restore needs a version: \`geumul restore ${f.asset.path} v1\``);
+      const n = Number(named.replace(/^v/, ""));
+      const old = f.versions.find((x) => x.v === n);
+      if (!old) throw new MockError(422, `${f.asset.path} has no version ${named} (it has v1–v${f.asset.versions})`);
+      const v = f.asset.versions + 1;
+      append(p, [{ id: f.asset.id, op: "version", at, by, v, hash: old.hash, size: old.size, from: `v${n}`, note: str("note") }]);
+      return { result: { id: f.asset.id, path: f.asset.path, v, hash: old.hash, size: old.size, result: "version", tagged: [] }, ids: [f.asset.id] };
+    }
+    case "tag":
+    case "untag": {
+      const f = resolve(p, need(str("asset"), "{ asset, tags }"));
+      const tags = need(strs("tags"), "{ asset, tags }");
+      const changed = tags.filter((t) => (op === "tag" ? !f.tags.has(t) : f.tags.has(t)));
+      append(p, changed.map((tag) => ({ id: f.asset.id, op, at, by, tag })));
+      return { result: { id: f.asset.id, path: f.asset.path, tags: fold(p).get(f.asset.id)!.asset.tags, changed }, ids: changed.length ? [f.asset.id] : [] };
+    }
+    case "mv": {
+      const f = resolve(p, need(str("asset"), "{ asset, to }"));
+      const asked = need(str("to"), "{ asset, to }");
+      // the CLI sends it absolute, as the server takes it
+      const to = asked.startsWith(root + "/") ? asked.slice(root.length + 1) : asked.replace(/^\/+/, "");
+      const dir = (s: string) => s.split("/").slice(0, -1).join("/");
+      const kind = dir(to) === dir(f.asset.path) ? "rename" : "move";
+      append(p, [{ id: f.asset.id, op: kind, at, by, path: to, was: f.asset.path }]);
+      return { result: { id: f.asset.id, from: f.asset.path, path: to, op: kind }, ids: [f.asset.id] };
+    }
+    case "rm": {
+      const f = resolve(p, need(str("asset"), "{ asset }"));
+      append(p, [{ id: f.asset.id, op: "remove", at, by }]);
+      return { result: { id: f.asset.id, path: f.asset.path, deleted: b.delete === true }, ids: [f.asset.id] };
+    }
+    case "gc":
+      return { result: { removed: [], bytes: 0, parts: 0 }, ids: [] };
+    default:
+      throw new MockError(404, `no asset operation "${op}"`);
+  }
+}

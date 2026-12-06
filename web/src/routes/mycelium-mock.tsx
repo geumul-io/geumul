@@ -3,7 +3,8 @@
 // card (thumbnail, name, version, open in geumul), and the thread's side
 // panel lists every asset its messages mention. This page lives outside
 // geumul's shell, at /prototype/mycelium, and nothing links to it. It's a
-// picture for the design discussion, not a Mycelium feature.
+// picture for the design discussion, not a Mycelium feature. Its links open
+// the furniture studio's chair and lamp in `npm run dev:mock`.
 
 import type { ReactNode } from "react";
 import { Link } from "react-router";
@@ -13,9 +14,9 @@ import { cn } from "@/lib/utils";
 const ROOMS = ["furniture-kit", "geumul", "showroom", "factory-sim"];
 
 interface Ref { id: string; name: string; v: number; latest: number; thumb: string; tris: number; to: string }
-const CHAIR: Ref = { id: "chair", name: "Chair", v: 3, latest: 3, thumb: "/mock/thumbs/chair.png", tris: 592, to: "/view/mock?asset=chair" };
-const CHAIR_V1: Ref = { ...CHAIR, v: 1, thumb: "/mock/thumbs/chair-v1.png", tris: 188, to: "/view/mock?asset=chair&v=1" };
-const LAMP: Ref = { id: "lamp", name: "Desk lamp", v: 2, latest: 2, thumb: "/mock/thumbs/lamp.png", tris: 632, to: "/view/mock?asset=lamp" };
+const CHAIR: Ref = { id: "chair", name: "Chair", v: 3, latest: 3, thumb: "/mock/thumbs/chair.png", tris: 592, to: "/view/furniture-studio?file=models/chair.glb" };
+const CHAIR_V1: Ref = { ...CHAIR, v: 1, thumb: "/mock/thumbs/chair-v1.png", tris: 188, to: "/view/furniture-studio?file=models/chair.glb&v=1" };
+const LAMP: Ref = { id: "lamp", name: "Desk lamp", v: 2, latest: 2, thumb: "/mock/thumbs/lamp.png", tris: 632, to: "/view/furniture-studio?file=models/desk-lamp.glb" };
 
 const MESSAGES: { who: string; agent?: boolean; when: string; body: ReactNode; refs?: Ref[] }[] = [
   { who: "julia", when: "09:12", body: <>the chair reads heavy from the front, can we thin the back? <Code>geumul:chair@v2</Code></> },

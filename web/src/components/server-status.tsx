@@ -9,7 +9,7 @@ export function ServerDot() {
   const status = useServerStatus();
   const label = status === "live" ? "live" : status === "offline" ? "offline" : "connecting";
   return (
-    <span className="flex items-center gap-1.5" data-server-status={status}>
+    <span className="flex items-center gap-1.5" data-server-status={status} data-connection={status}>
       <span
         aria-hidden
         className={cn(

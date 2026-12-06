@@ -151,7 +151,7 @@ export function AssetGallery({ assets, places, where, loading, empty }: Props) {
   // Picking a project or a folder goes there: the rail follows.
   const goWhere = (w: Where) => {
     if (w === "any") navigate("/library");
-    else if ("project" in w) navigate(projectPath(w.project));
+    else if ("project" in w) navigate(projectPath(w.project, "library"));
     else navigate(`/library?in=${encodeURIComponent(w.folder)}`);
   };
 
@@ -393,8 +393,8 @@ export function AssetCard({
   );
 }
 
-/** No assets yet: how to add some, or the sample data instead. */
-export function NoAssets({ errors = [], onSample, where }: { errors?: string[]; onSample?: () => void; where?: string }) {
+/** No assets yet: how to add some. */
+export function NoAssets({ errors = [], where }: { errors?: string[]; where?: string }) {
   return (
     <EmptyState
       icon={Box}
@@ -406,13 +406,6 @@ export function NoAssets({ errors = [], onSample, where }: { errors?: string[]; 
           with their versions.
           {errors.length > 0 && <span role="alert" className="mt-2 block text-red">{errors.join(" · ")}</span>}
         </>
-      }
-      action={
-        onSample && (
-          <Button variant="outline" size="xs" onClick={onSample}>
-            Show sample data instead
-          </Button>
-        )
       }
     />
   );

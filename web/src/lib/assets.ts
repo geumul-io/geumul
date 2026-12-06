@@ -93,9 +93,18 @@ interface Entry {
 let cache = new Map<string, Entry>();
 let snapshot = 0;
 const listeners = new Set<() => void>();
+// A hundred projects finishing their fetches together is one change to the
+// page, not a hundred: the listeners hear it once per task. (One render per
+// project overran React's limit on nested updates on dev:mock's busy machine.)
+let notifying = false;
 const bump = () => {
   snapshot++;
-  for (const l of listeners) l();
+  if (notifying) return;
+  notifying = true;
+  setTimeout(() => {
+    notifying = false;
+    for (const l of listeners) l();
+  }, 0);
 };
 
 function load(slug: string) {
