@@ -25,6 +25,7 @@ import { threadsFor, useMycelium } from "@/mock/catalog";
 import type { PaletteCommand } from "@/lib/commands";
 import { usePaletteCommands } from "@/lib/palette";
 import { ModelView, type Measure, type ModelStats, type ViewStyle } from "@/viewer/model-view";
+import { useProvideScreenContext, type ScreenContext } from "@/lib/room-context";
 
 const STYLES: { id: ViewStyle; label: string }[] = [
   { id: "shaded", label: "Shaded" },
@@ -144,6 +145,19 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
   };
 
   const frameModel = useCallback(() => leader.current?.frameAll(), []);
+  // what the rooms window's message is about: this asset at this version, as the camera and clip are when it asks
+  const screen = useCallback((): ScreenContext => {
+    const view = leader.current;
+    const clipName = view?.clipName;
+    return {
+      token: `${tokenOf(asset)}@v${v}`,
+      label: `${asset.name} v${v}`,
+      ...(view && !image ? { camera: view.cameraState() } : {}),
+      ...(view && clipName ? { clip: { name: clipName, time: Math.round(view.clipTime * 100) / 100 } } : {}),
+      ...(view && !image ? { snapshot: () => view.snapshot() } : {}),
+    };
+  }, [asset, v, image]);
+  useProvideScreenContext(screen);
   // ⌘K, while this asset is open: its versions, and what the toolbar does
   const token = tokenOf(asset);
   const commands = useMemo<PaletteCommand[]>(() => {

@@ -9,11 +9,12 @@
 // toggle and gains the server dot. Mycelium's search, settings, install, app
 // download, docs, hub, machines, metrics and agent controls are gone.
 
-import { useMemo } from "react";
-import { Outlet } from "react-router";
+import { useEffect, useMemo, useState } from "react";
+import { Outlet, useLocation } from "react-router";
 import { PanelLeft, Search } from "lucide-react";
 import { useDefaultLayout } from "react-resizable-panels";
 import { ProjectsSidebar } from "@/components/projects-sidebar";
+import { RoomsWindow } from "@/components/rooms-window";
 import { PaletteSources } from "@/components/palette-sources";
 import { Kbd } from "@/components/ui/kbd";
 import type { PaletteCommand } from "@/lib/commands";
@@ -25,7 +26,7 @@ import { TitleBar } from "@/components/title-bar";
 import { RailSheet } from "@/components/rail-sheet";
 import { IconButton } from "@/components/ui/icon-button";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
-import { altKey, useAltKey } from "@/lib/hotkeys";
+import { altKey, IS_MAC, useAltKey } from "@/lib/hotkeys";
 import {
   PANEL_RAIL,
   PANEL_WORKSPACE,
@@ -100,6 +101,7 @@ function Frame() {
   );
   usePaletteCommands(railCommand);
   const palette = usePalette();
+  const rooms = useRoomsWindow();
 
   // Too narrow for a split: the rail leaves the group and becomes a sheet over
   // the workspace, and its strip stays put so it is still one tap away.
@@ -164,6 +166,7 @@ function Frame() {
             <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
               <Outlet />
             </main>
+            {rooms.open && <RoomsWindow onClose={rooms.close} />}
           </ResizablePanel>
         </ResizablePanelGroup>
       </div>
@@ -185,4 +188,37 @@ function Frame() {
       </footer>
     </div>
   );
+}
+
+/** Where the rooms window opens with ⌘/: the pages with something to talk about. */
+const ROOMS_PAGES = /^\/(view|studio|library|p)(\/|$)/;
+const ROOMS_KEY = IS_MAC ? "⌘/" : "Ctrl+/";
+
+/**
+ * The rooms window: ⌘/ (Ctrl+/) opens and closes it on the viewer, the
+ * studio, the Library and a project's pages, and so does the palette.
+ */
+function useRoomsWindow(): { open: boolean; close: () => void } {
+  const [open, setOpen] = useState(false);
+  const { pathname } = useLocation();
+  const here = ROOMS_PAGES.test(pathname);
+  useEffect(() => {
+    if (!here) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || !(IS_MAC ? e.metaKey : e.ctrlKey) || e.altKey || e.shiftKey) return;
+      e.preventDefault();
+      setOpen((o) => !o);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [here]);
+  const commands = useMemo<PaletteCommand[]>(
+    () =>
+      here
+        ? [{ id: "rooms:toggle", title: open ? "Close the rooms" : "Post to a room about this…", group: "Mycelium", shortcut: ROOMS_KEY, keywords: ["mycelium", "message", "discuss", "thread", "chat"], run: () => setOpen((o) => !o) }]
+        : [],
+    [here, open],
+  );
+  usePaletteCommands(commands);
+  return { open, close: () => setOpen(false) };
 }
