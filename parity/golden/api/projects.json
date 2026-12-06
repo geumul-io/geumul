@@ -43,6 +43,7 @@
           "invalid-group-blank-part",
           "invalid-group-empty-part",
           "invalid-group-empty",
+          "invalid-group-leading-slash",
           "invalid-group-number",
           "invalid-group-trailing-slash",
           "invalid-hdri",

@@ -2,8 +2,8 @@
 // scene), properties (the selected thing's values, editable), the log strip
 // (who changed what, in words) and the banner for a file that doesn't read.
 
-import { Box, Camera as CameraIcon, Lightbulb, Package } from "lucide-react";
-import type { ReactNode } from "react";
+import { Box, Camera as CameraIcon, ChevronRight, Folder, Lightbulb, Package } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
 import { describeChange, whoName, type LogEntry } from "@scene/changes.ts";
 import { getAt, type Path } from "@scene/paths.ts";
 import type { Scene } from "@scene/types.ts";
@@ -11,18 +11,40 @@ import { isLengthUnit, LENGTH_UNITS } from "@scene/units.ts";
 import { EmptyNote } from "@/components/empty-state";
 import { cn } from "@/lib/utils";
 import { ColorField, NumberField, ReadOnlyField, Section, SelectField, SliderField, ToggleField, Vec3Field, round, type FieldIo } from "@/studio/fields";
+import { groupsAround, groupTree, isGroupKey, membersOf, type GroupNode } from "@/studio/groups";
 import type { SelectKey } from "@/studio/scene-view";
 
 export function OutlinerList({ data, selected, onSelect }: { data: Scene; selected?: SelectKey; onSelect: (key: SelectKey) => void }) {
-  const item = (key: SelectKey, label: string, icon: ReactNode, hint?: string, hidden?: boolean) => (
+  const tree = useMemo(() => groupTree(data), [data]);
+  // A selected group's objects show as selected too.
+  const inGroup = useMemo(() => new Set(selected && isGroupKey(selected) ? membersOf(data, selected).map((n) => `objects.${n}`) : []), [data, selected]);
+  // Groups open to show the selection, unless closed by hand; others open by hand.
+  const around = useMemo(() => groupsAround(data, selected), [data, selected]);
+  const [opened, setOpened] = useState<ReadonlySet<SelectKey>>(new Set());
+  const [closed, setClosed] = useState<ReadonlySet<SelectKey>>(new Set());
+  const isOpen = (key: SelectKey) => opened.has(key) || (around.includes(key) && !closed.has(key));
+  const toggle = (key: SelectKey) => {
+    const open = !isOpen(key);
+    const set = (s: ReadonlySet<SelectKey>, on: boolean) => {
+      const next = new Set(s);
+      if (on) next.add(key);
+      else next.delete(key);
+      return next;
+    };
+    setOpened((s) => set(s, open));
+    setClosed((s) => set(s, !open));
+  };
+
+  const item = (key: SelectKey, label: string, icon: ReactNode, hint?: string, hidden?: boolean, depth = 0) => (
     <li key={key}>
       <button
         type="button"
         aria-pressed={selected === key}
         onClick={() => onSelect(key)}
+        style={depth ? { paddingLeft: `${0.5 + depth * 0.875}rem` } : undefined}
         className={cn(
           "flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-label hover:bg-surface",
-          selected === key && "bg-accent-soft text-text",
+          (selected === key || inGroup.has(key)) && "bg-accent-soft text-text",
           hidden && "text-faint",
         )}
       >
@@ -32,24 +54,54 @@ export function OutlinerList({ data, selected, onSelect }: { data: Scene; select
       </button>
     </li>
   );
-  const objects = Object.entries(data.objects);
+  const objectItem = (name: string, depth = 0) => {
+    const o = data.objects[name];
+    return item(
+      `objects.${name}`,
+      name,
+      o.source ? <Package className="size-3.5" /> : <Box className="size-3.5" />,
+      o.source ? o.source.split("/").pop() : o.build?.primitive,
+      !o.visible,
+      depth,
+    );
+  };
+  const groupItems = (node: GroupNode, depth: number): ReactNode[] =>
+    node.items.map((it) => {
+      if ("object" in it) return objectItem(it.object, depth);
+      const g = it.group;
+      const open = isOpen(g.key);
+      return (
+        <li key={g.key}>
+          <div
+            style={{ paddingLeft: `${depth * 0.875}rem` }}
+            className={cn("flex items-center rounded-md hover:bg-surface", selected === g.key && "bg-accent-soft text-text", g.hidden && "text-faint")}
+          >
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-label={`${open ? "Close" : "Open"} ${g.name}`}
+              onClick={() => toggle(g.key)}
+              className="flex-shrink-0 rounded p-1 text-muted-foreground hover:text-text"
+            >
+              <ChevronRight className={cn("size-3.5 transition-transform", open && "rotate-90")} />
+            </button>
+            <button type="button" aria-pressed={selected === g.key} onClick={() => onSelect(g.key)} className="flex min-w-0 flex-1 items-center gap-2 py-1 pr-2 text-left text-label">
+              <Folder className="size-3.5 flex-shrink-0 text-muted-foreground" />
+              <span className="min-w-0 flex-1 truncate">{g.name}</span>
+              <span className="tabular text-micro text-faint">{g.count.toLocaleString()}</span>
+            </button>
+          </div>
+          {open && <ul className="flex flex-col gap-px">{groupItems(g, depth + 1)}</ul>}
+        </li>
+      );
+    });
+
+  const objects = Object.keys(data.objects);
   const lights = Object.entries(data.lights);
   return (
     <nav aria-label="Scene contents" className="flex flex-col gap-3">
       <Group title="Objects">
-        {objects.length ? (
-          objects.map(([name, o]) =>
-            item(
-              `objects.${name}`,
-              name,
-              o.source ? <Package className="size-3.5" /> : <Box className="size-3.5" />,
-              o.source ? o.source.split("/").pop() : o.build?.primitive,
-              !o.visible,
-            ),
-          )
-        ) : (
-          <li className="px-2 text-micro text-faint">none</li>
-        )}
+        {!objects.length ? <li className="px-2 text-micro text-faint">none</li> : tree ? groupItems(tree, 0) : objects.map((name) => objectItem(name))}
       </Group>
       <Group title="Lights">
         {lights.length ? lights.map(([name, l]) => item(`lights.${name}`, name, <Lightbulb className="size-3.5" />, l.type)) : <li className="px-2 text-micro text-faint">none</li>}
@@ -86,6 +138,14 @@ export function lengthWriter(raw: unknown, units: string) {
 
 export function PropertiesFor({ data, raw, selected, io }: { data: Scene; raw: unknown; selected?: SelectKey; io: FieldIo }) {
   if (!selected) return <PanelNote>Select something to edit it.</PanelNote>;
+  if (isGroupKey(selected)) {
+    const n = membersOf(data, selected).length;
+    return (
+      <PanelNote>
+        {selected.slice("group:".length)} holds {n.toLocaleString()} {n === 1 ? "object" : "objects"}. Select one to edit it.
+      </PanelNote>
+    );
+  }
   const length = lengthWriter(raw, data.units);
   // The scene is in metres; fields show the file's own units.
   const unit = data.units;

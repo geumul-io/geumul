@@ -44,6 +44,7 @@ import {
 } from "@/lib/panel-layout";
 import { useStoredState } from "@/lib/stored-state";
 import { cn } from "@/lib/utils";
+import { groupExists, isGroupKey } from "@/studio/groups";
 import { NotFoundPage } from "@/routes/not-found";
 import { LogList, OutlinerList, PropertiesFor, SceneErrors } from "@/studio/panels";
 import type { SelectKey } from "@/studio/scene-view";
@@ -366,6 +367,7 @@ function Panel({ title, children, flush }: { title: string; children: ReactNode;
 }
 
 function exists(data: NonNullable<SceneState["data"]>, key: SelectKey): boolean {
+  if (isGroupKey(key)) return groupExists(data, key);
   const i = key.indexOf(".");
   const [kind, name] = [key.slice(0, i), key.slice(i + 1)];
   return kind === "objects" ? name in data.objects : kind === "lights" ? name in data.lights : false;
