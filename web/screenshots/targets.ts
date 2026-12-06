@@ -45,8 +45,17 @@ export interface Target {
   optional?: boolean;
 }
 
-/** The site's pictures: the dark theme, as the site is dark. */
-const SITE: Record<string, string> = { "library-dark": "app-library", "viewer-dark": "app-viewer", "studio-dark": "app-studio" };
+/** The site's pictures: both themes, as geumul-io.github.io follows light and dark. */
+const SITE: Record<string, string> = {
+  "library-dark": "app-library",
+  "library-light": "app-library-light",
+  "viewer-dark": "app-viewer",
+  "viewer-light": "app-viewer-light",
+  "studio-dark": "app-studio",
+  "studio-light": "app-studio-light",
+  "project-dark": "app-home",
+  "project-light": "app-home-light",
+};
 
 /**
  * Map a shot to where its PNG(s) land. Every shot is in docs/screenshots/; a
