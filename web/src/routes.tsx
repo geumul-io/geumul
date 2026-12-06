@@ -10,10 +10,12 @@ const studio = () => import("@/routes/studio").then((m) => ({ Component: m.Studi
 const viewer = () => import("@/viewer/viewer-page").then((m) => ({ Component: m.ViewerPage }));
 // A picture for the backlinks discussion, outside geumul's shell (see the file).
 const myceliumMock = () => import("@/routes/mycelium-mock").then((m) => ({ Component: m.MyceliumMockPage }));
+const roomsMock = () => import("@/routes/rooms-prototype").then((m) => ({ Component: m.RoomsPrototypePage }));
 
 /** Every page is a real path. The shell is drawn once, around all of them. */
 export const routes: RouteObject[] = [
   { path: "prototype/mycelium", lazy: myceliumMock },
+  { path: "prototype/rooms", lazy: roomsMock },
   {
     element: <AppShell />,
     children: [
