@@ -42,6 +42,8 @@ export function ActivityFeed({
   assets,
   where,
   empty,
+  older,
+  loadingOlder = false,
 }: {
   events: ActivityEvent[];
   /** The assets the events are about, to show and open them. */
@@ -49,6 +51,9 @@ export function ActivityFeed({
   /** The project's name; absent across every project, where each card says its project. */
   where?: string;
   empty?: ReactNode;
+  /** Asks for the next page of older events; absent when there are none. */
+  older?: () => void;
+  loadingOlder?: boolean;
 }) {
   const [who, setWho] = useState("");
   const [what, setWhat] = useState<CardKind | "all">("all");
@@ -120,6 +125,11 @@ export function ActivityFeed({
           {count < shown.length && (
             <Button variant="outline" size="xs" className="self-center" onClick={() => setCount((n) => n + PAGE)}>
               Show {Math.min(PAGE, shown.length - count)} more of {(shown.length - count).toLocaleString()}
+            </Button>
+          )}
+          {count >= shown.length && older && (
+            <Button variant="outline" size="xs" className="self-center" disabled={loadingOlder} onClick={older}>
+              {loadingOlder ? "Loading…" : "Show older"}
             </Button>
           )}
         </div>

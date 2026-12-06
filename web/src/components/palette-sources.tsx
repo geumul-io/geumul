@@ -1,5 +1,4 @@
-// What the palette offers from anywhere: the pages, every asset (real, or the
-// sample when that's on), each project's scenes, every clip and tag, and the
+// What the palette offers from anywhere: the pages, every asset, each project's scenes, every clip and tag, and the
 // preferences. A pasted geumul: token jumps to the asset, at its version.
 // The viewer adds the open asset's own commands (viewer-page.tsx).
 
@@ -15,15 +14,15 @@ import { SYSTEM, THEMES } from "@/lib/themes";
 
 const withParam = (to: string, k: string, v: string) => `${to}${to.includes("?") ? "&" : "?"}${k}=${encodeURIComponent(v)}`;
 
-/** The asset a token names: a_<body> for real ones, the body itself for the sample's. */
+/** The asset a token names: geumul:<body> is a_<body>. */
 export function assetForToken(assets: Asset[], body: string): Asset | undefined {
-  return assets.find((a) => a.id === `a_${body}` || a.id === body);
+  return assets.find((a) => a.id === `a_${body}`);
 }
 
 export function PaletteSources() {
   const navigate = useNavigate();
   const { projects } = useProjects();
-  const { assets, sample, setSample } = useAssets();
+  const { assets } = useAssets();
   const { setTheme } = useTheme();
 
   const pages = useMemo<PaletteCommand[]>(
@@ -87,13 +86,8 @@ export function PaletteSources() {
         id: `theme:${t.id}`, title: `Theme: ${t.label}`, group: "Preferences", keywords: ["appearance", "colour", "color", "dark", "light"],
         run: () => setTheme(t.id),
       })),
-      {
-        id: "sample:toggle", title: sample ? "Hide the sample data" : "Show the sample data", group: "Preferences",
-        hint: sample ? "back to the projects' real assets" : "100 made-up assets, some with up to 100 versions", keywords: ["demo", "mock", "prototype"],
-        run: () => setSample(!sample),
-      },
     ],
-    [setTheme, sample, setSample],
+    [setTheme],
   );
 
   const all = useMemo(() => [...pages, ...assetCommands, ...scenes, ...clips, ...tags, ...prefs], [pages, assetCommands, scenes, clips, tags, prefs]);
@@ -105,7 +99,7 @@ export function PaletteSources() {
       if (!token) return null;
       const a = assetForToken(assets, token.body);
       const label = `geumul:${token.body}${token.v ? `@v${token.v}` : ""}`;
-      if (!a) return { id: `jump:${label}`, title: `Nothing here is ${label}`, hint: "not in these projects (or the sample data is off)", group: "Jump", run: () => {} };
+      if (!a) return { id: `jump:${label}`, title: `Nothing here is ${label}`, hint: "not in these projects", group: "Jump", run: () => {} };
       const v = token.v && token.v <= a.count ? token.v : undefined;
       return {
         id: `jump:${label}`, title: `${a.name}${v ? ` at v${v}` : ""}`, group: "Jump",

@@ -10,8 +10,7 @@
 //
 // Changed for geumul: a project is registered by running any geumul command
 // in it (`geumul app`, say), so the + makes only folders, and a row's menu files, copies or forgets it.
-// The filter row offers Yours and Sample once the sample data is on. A
-// project whose folder is gone sits under Missing, as private rooms sit under
+// A project whose folder is gone sits under Missing, as private rooms sit under
 // Private. Above the projects, one row for the Library across all of them.
 // Left out: unread badges, notification levels, room creation and deletion,
 // the widgets card.
@@ -84,15 +83,6 @@ function railToggleTitle(expanded: boolean): string {
   return `${expanded ? "Collapse" : "Expand"} the rail (${altKey("B")})`;
 }
 
-/** Which projects the rail lists, once the sample data gives it a choice. */
-type Scope = "all" | "yours" | "sample";
-
-const SCOPES: { scope: Scope; label: string }[] = [
-  { scope: "all", label: "All" },
-  { scope: "yours", label: "Yours" },
-  { scope: "sample", label: "Sample" },
-];
-
 export const VIEW_LABELS: Record<ProjectView, string> = { home: "Home", library: "Library", scenes: "Scenes", shots: "Shots" };
 export const VIEW_ICONS: Record<ProjectView, LucideIcon> = { home: House, library: Library, scenes: Clapperboard, shots: Film };
 /** Each view's key, with ⌥, while a project is open. */
@@ -106,16 +96,11 @@ interface Props {
 
 export function ProjectsSidebar({ collapsed = false, onCollapsedChange }: Props) {
   const [query, setQuery] = useState("");
-  const [scope, setScope] = useState<Scope>("all");
   const { places, active: activePlace, assets } = usePlaces();
   const { forget } = useProjects();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const altHeld = useAltHeld();
-
-  // The filter only earns its row once there is something to filter by.
-  const hasSample = places.some((p) => p.sample);
-  const activeScope: Scope = hasSample ? scope : "all";
 
   // Your folders, yours alone: how you've filed projects, not how the projects are.
   const { layout, update: updateFolders } = useProjectFolders();
@@ -124,23 +109,22 @@ export function ProjectsSidebar({ collapsed = false, onCollapsedChange }: Props)
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const searching = query.trim().length > 0;
 
-  // Filter by the query and scope, already in recency order (newest change
+  // Filter by the query, already in recency order (newest change
   // first). Your folders come first, in your order; the projects filed in
   // none follow, with the missing ones as their own group below. The list is
   // that concatenation, so ⌥1..9 and next/prev follow the screen.
   const { groups, loose, missing } = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const scoped = places.filter((p) => (activeScope === "sample" ? p.sample : activeScope === "yours" ? !p.sample : true));
-    const base = q ? scoped.filter((p) => p.name.toLowerCase().includes(q)) : scoped;
+    const base = q ? places.filter((p) => p.name.toLowerCase().includes(q)) : places;
     const { groups, loose } = groupProjects(base.map((p) => ({ slug: p.place, place: p })), layout);
     const all = groups.map((g) => ({ folder: g.folder, projects: g.projects.map((x) => x.place) }));
     return {
       // While narrowing the list, a folder with nothing to show gets out of the way.
-      groups: q || activeScope !== "all" ? all.filter((g) => g.projects.length > 0) : all,
+      groups: q ? all.filter((g) => g.projects.length > 0) : all,
       loose: loose.map((x) => x.place).filter((p) => !p.project.missing),
       missing: loose.map((x) => x.place).filter((p) => p.project.missing),
     };
-  }, [places, query, activeScope, layout]);
+  }, [places, query, layout]);
   // A folded folder hides its projects, except from a search.
   const filtered = useMemo(
     () => [...groups.flatMap((g) => (g.folder.collapsed && !searching ? [] : g.projects)), ...loose, ...missing],
@@ -178,7 +162,7 @@ export function ProjectsSidebar({ collapsed = false, onCollapsedChange }: Props)
         id: `project:${p.place}`,
         title: p.name,
         group: "Projects",
-        hint: p.sample ? "sample" : p.project.path,
+        hint: p.project.path,
         keywords: ["project", "switch", "open"],
         run: () => go(p),
       })),
@@ -372,25 +356,6 @@ export function ProjectsSidebar({ collapsed = false, onCollapsedChange }: Props)
             className="w-full bg-transparent text-label text-text placeholder:text-faint focus:outline-none"
           />
         </div>
-        {hasSample && (
-          <div role="radiogroup" aria-label="Show projects" className="mt-1 flex gap-0.5 px-0.5">
-            {SCOPES.map(({ scope: s, label }) => (
-              <button
-                key={s}
-                type="button"
-                role="radio"
-                aria-checked={activeScope === s}
-                onClick={() => setScope(s)}
-                className={cn(
-                  "flex h-5 items-center gap-1 rounded px-1.5 text-micro transition-colors",
-                  activeScope === s ? "bg-hairline font-medium text-text" : "text-muted-foreground hover:text-text",
-                )}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
       </div>
 
       <ScrollArea className="min-h-0 flex-1">
@@ -783,18 +748,14 @@ function ProjectContextMenu({
             </ContextMenuItem>
           )}
         </ContextMenuSub>
-        {!place.sample && (
-          <>
-            <ContextMenuSeparator />
-            <ContextMenuItem icon={Copy} onClick={() => void navigator.clipboard?.writeText(place.project.path)}>
-              Copy its folder&apos;s path
-            </ContextMenuItem>
-            <ContextMenuSeparator />
-            <ContextMenuItem icon={Trash2} destructive onClick={() => onForget(place)}>
-              Forget (keeps its folder)
-            </ContextMenuItem>
-          </>
-        )}
+        <ContextMenuSeparator />
+        <ContextMenuItem icon={Copy} onClick={() => void navigator.clipboard?.writeText(place.project.path)}>
+          Copy its folder&apos;s path
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuItem icon={Trash2} destructive onClick={() => onForget(place)}>
+          Forget (keeps its folder)
+        </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
   );

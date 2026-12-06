@@ -13,38 +13,22 @@ import { VIEW_LABELS } from "@/components/projects-sidebar";
 import { EmptyState } from "@/components/empty-state";
 import { ShellSlot } from "@/components/shell-slots";
 import { Crumb } from "@/components/title-bar";
-import { Button } from "@/components/ui/button";
-import { eventsFromAssets, type ActivityEvent } from "@/lib/activity";
-import { useAssets } from "@/lib/asset-model";
-import { sampleActivity } from "@/mock/catalog";
+import { useActivity } from "@/lib/activity";
+import { useAssets, type Asset } from "@/lib/asset-model";
 import { PROJECT_VIEWS, projectPath, studioPath, type ProjectView } from "@/lib/paths";
 import { usePlaces, type Place } from "@/lib/places";
-import { cn } from "@/lib/utils";
 import { hasShots, SHOT } from "@/motion/data";
 import { NotFoundPage } from "@/routes/not-found";
-
-/** The sample data's switch, in the title bar of the pages that show assets. */
-export function SampleToggle({ sample, setSample }: { sample: boolean; setSample: (on: boolean) => void }) {
-  return (
-    <>
-      {sample && (
-        <span className="rounded border border-yellow/40 bg-yellow/10 px-1.5 py-0.5 font-mono text-micro text-yellow">prototype · sample data</span>
-      )}
-      <Button variant="outline" size="xs" aria-pressed={sample} onClick={() => setSample(!sample)} className={cn(sample && "border-accent bg-accent-soft text-text")}>
-        Sample data
-      </Button>
-    </>
-  );
-}
 
 export function ProjectPage() {
   const { place: slug = "", view: rawView } = useParams();
   const view = (rawView ?? "home") as ProjectView;
   const { places, assets } = usePlaces();
-  const { loading, errors, sample, setSample } = useAssets();
+  const { loading, errors } = useAssets();
   const place = places.find((p) => p.place === slug);
   const own = useMemo(() => assets.filter((a) => a.place === slug), [assets, slug]);
-  const events = useMemo(() => withSample(eventsFromAssets(own), sample, slug), [own, sample, slug]);
+  const projects = useMemo(() => [slug], [slug]);
+  const activity = useActivity(projects, headsOf(own));
 
   if (!PROJECT_VIEWS.includes(view)) return <NotFoundPage />;
   if (!place) return loading ? null : <NotFoundPage />;
@@ -59,28 +43,28 @@ export function ProjectPage() {
           <span className="text-muted-foreground">/ {VIEW_LABELS[view]}</span>
         </Crumb>
       </ShellSlot>
-      <ShellSlot name="headerRight">
-        <SampleToggle sample={sample} setSample={setSample} />
-      </ShellSlot>
       {view === "library" && (
         <AssetGallery
           assets={assets}
           places={places}
           where={{ project: place.place }}
           loading={loading}
-          empty={<NoAssets errors={errors} where={place.name} onSample={sample || place.sample ? undefined : () => setSample(true)} />}
+          empty={<NoAssets errors={errors} where={place.name} />}
         />
       )}
       {view === "scenes" && <Scenes place={place} />}
       {view === "shots" && <Shots place={place} />}
-      {view === "home" && (
-        <ActivityFeed
-          events={events}
-          assets={own}
-          where={place.name}
-          empty={loading ? null : <NoAssets errors={errors} where={place.name} onSample={sample || place.sample ? undefined : () => setSample(true)} />}
-        />
-      )}
+      {view === "home" &&
+        (activity.events === undefined ? null : (
+          <ActivityFeed
+            events={activity.events}
+            assets={own}
+            where={place.name}
+            older={activity.more}
+            loadingOlder={activity.loadingMore}
+            empty={loading ? null : <NoAssets errors={[...errors, ...(activity.error ? [activity.error] : [])]} where={place.name} />}
+          />
+        ))}
     </>
   );
 }
@@ -93,7 +77,7 @@ function Scenes({ place }: { place: Place }) {
         icon={Clapperboard}
         className="h-full"
         title={`No scenes in ${place.name}`}
-        description={place.sample ? "The sample data has assets only." : <>A scene is a <code className="font-mono">scenes/*.json</code> file in the project.</>}
+        description={<>A scene is a <code className="font-mono">scenes/*.json</code> file in the project.</>}
       />
     );
   return (
@@ -149,22 +133,22 @@ function Shots({ place }: { place: Place }) {
   );
 }
 
-/** With the sample on, its hand-written events (scene edits, renames…) join the ones its assets tell. */
-function withSample(events: ActivityEvent[], sample: boolean, place?: string): ActivityEvent[] {
-  if (!sample) return events;
-  return [...events, ...sampleActivity().filter((e) => !place || e.project === place)];
+/** Changes when a version comes in, so the feed asks again. */
+function headsOf(assets: Asset[]): string {
+  return assets.map((a) => `${a.place}/${a.id}@${a.head.v}`).join(" ");
 }
 
 /** Everything that's happened, across every project. */
 export function ActivityPage() {
-  const { assets, sample } = usePlaces();
-  const events = useMemo(() => withSample(eventsFromAssets(assets), sample), [assets, sample]);
+  const { places, assets } = usePlaces();
+  const projects = useMemo(() => places.map((p) => p.place), [places]);
+  const activity = useActivity(projects, headsOf(assets));
   return (
     <>
       <ShellSlot name="crumb">
         <Crumb>Activity</Crumb>
       </ShellSlot>
-      <ActivityFeed events={events} assets={assets} />
+      {activity.events && <ActivityFeed events={activity.events} assets={assets} older={activity.more} loadingOlder={activity.loadingMore} />}
     </>
   );
 }

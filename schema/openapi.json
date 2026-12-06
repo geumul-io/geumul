@@ -1,0 +1,3212 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "geumul's local server",
+    "version": "0",
+    "description": "The API `geumul app` serves on 127.0.0.1, for its own page and the CLI. The TypeScript server is checked against it (test/api-contract.test.ts), and so is the mock the UI is designed on (web/src/mocks); the Python server builds to it. Routes marked x-geumul-status are spec only: the mock answers them, the server doesn't yet. Every request must carry Host 127.0.0.1:<port> or localhost:<port>; writes come from the app's own origin or from the CLI (no Origin), as JSON. /api/live is a WebSocket: components LiveRequest and LiveFrame are its messages."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:5180"
+    }
+  ],
+  "paths": {
+    "/api/health": {
+      "get": {
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects": {
+      "get": {
+        "operationId": "projects",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Projects"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/forget": {
+      "post": {
+        "operationId": "forget",
+        "description": "Takes a project off the list; its folder isn't touched. From the app only.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/theme": {
+      "get": {
+        "operationId": "theme",
+        "description": "Mycelium's custom theme, passed on as data; 204 when there's none.",
+        "responses": {
+          "200": {
+            "description": "The theme file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No theme."
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/scenes/{scene}": {
+      "get": {
+        "operationId": "scene",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          },
+          {
+            "name": "scene",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScenePush"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project or scene.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The file doesn't read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Errors"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/scenes/{scene}/set": {
+      "post": {
+        "operationId": "setScene",
+        "description": "Writes values into the scene file and logs them: as julia from the app, as agent from the CLI.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          },
+          {
+            "name": "scene",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SceneEdits"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SceneWritten"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No edits.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the app or CLI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such scene.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The scene would no longer read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Errors"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/files/{path}": {
+      "get": {
+        "operationId": "file",
+        "description": "A file in the project, as a scene names it, with byte ranges. The mock answers 302 to a sample file.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          },
+          {
+            "name": "path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "From the project's top; may contain slashes."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The bytes."
+          },
+          "302": {
+            "description": "Mock only: the sample file."
+          },
+          "403": {
+            "description": "Outside the project, hidden, or not a type it serves."
+          },
+          "404": {
+            "description": "No such file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/assets": {
+      "get": {
+        "operationId": "assets",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matches the path or a clip's name."
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Repeatable: every tag must be on it."
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The extension."
+          },
+          {
+            "name": "animated",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "1 or 0."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "animated isn't 1 or 0.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/assets/{id}/versions": {
+      "get": {
+        "operationId": "versions",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "An id, a token or a path."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionList"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such asset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/assets/{id}/v/{v}": {
+      "get": {
+        "operationId": "versionBytes",
+        "description": "That version's bytes, with byte ranges. The mock answers 302 to a sample file.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "v",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The bytes."
+          },
+          "302": {
+            "description": "Mock only."
+          },
+          "404": {
+            "description": "No such version, or its bytes aren't here.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/objects/{hash}": {
+      "get": {
+        "operationId": "object",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          },
+          {
+            "name": "hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The bytes, if a version names them."
+          },
+          "302": {
+            "description": "Mock only."
+          },
+          "404": {
+            "description": "No version names it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/thumbs/{hash}.webp": {
+      "get": {
+        "operationId": "thumb",
+        "description": "A model version's still, rendered the first time it's asked for.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          },
+          {
+            "name": "hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "image/webp"
+          },
+          "302": {
+            "description": "Mock only."
+          },
+          "404": {
+            "description": "No version with that hash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No Chromium to render with.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/thumbs/{hash}.strip.webp": {
+      "get": {
+        "operationId": "strip",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          },
+          {
+            "name": "hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "image/webp"
+          },
+          "302": {
+            "description": "Mock only."
+          },
+          "404": {
+            "description": "No animated model version with that hash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/assets/add": {
+      "post": {
+        "operationId": "add",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is missing something.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the geumul app or CLI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project or asset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The store can't do it as asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another writer holds the lock.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/assets/restore": {
+      "post": {
+        "operationId": "restore",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Added"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is missing something.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the geumul app or CLI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project or asset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The store can't do it as asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another writer holds the lock.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/assets/tag": {
+      "post": {
+        "operationId": "tag",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is missing something.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the geumul app or CLI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project or asset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The store can't do it as asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another writer holds the lock.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/assets/untag": {
+      "post": {
+        "operationId": "untag",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is missing something.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the geumul app or CLI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project or asset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The store can't do it as asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another writer holds the lock.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/assets/mv": {
+      "post": {
+        "operationId": "mv",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoveResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is missing something.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the geumul app or CLI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project or asset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The store can't do it as asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another writer holds the lock.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/assets/rm": {
+      "post": {
+        "operationId": "rm",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoveResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is missing something.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the geumul app or CLI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project or asset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The store can't do it as asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another writer holds the lock.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/assets/gc": {
+      "post": {
+        "operationId": "gc",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GcBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GcResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is missing something.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the geumul app or CLI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project or asset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The store can't do it as asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another writer holds the lock.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/activity": {
+      "get": {
+        "operationId": "activity",
+        "x-geumul-status": "spec: the mock answers it; the server doesn't yet",
+        "description": "The project's record, newest first, a page at a time: every line of the asset log and every scene change-log entry. Grouping into cards is the page's.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The cursor from the last page (an ISO time); events strictly older."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Up to 200; default 50."
+          },
+          {
+            "name": "kinds",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "asset,scene (the default), or one of them."
+          },
+          {
+            "name": "who",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "A person or an agent's handle; a scene entry's who is agent or julia."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Activity"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mycelium/rooms": {
+      "get": {
+        "operationId": "myceliumRooms",
+        "x-geumul-status": "spec: the mock answers it; the server doesn't yet",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MyceliumRoom"
+                  },
+                  "description": "Most recently active first."
+                }
+              }
+            }
+          }
+        },
+        "description": "The rooms on this machine's Mycelium. 404 or 503: there's no Mycelium here, and the rooms window says so."
+      }
+    },
+    "/api/mycelium/threads": {
+      "get": {
+        "operationId": "myceliumThreads",
+        "x-geumul-status": "spec: the mock answers it; the server doesn't yet",
+        "description": "Where the asset is discussed: every room's channel, and each task and board item with a message that mentions it, newest first. geumul never shows the messages; each opens in Mycelium.",
+        "parameters": [
+          {
+            "name": "ref",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "geumul:<id>, any version."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MyceliumThread"
+                  },
+                  "description": "Newest first."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No ref, or not a token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mycelium/post": {
+      "post": {
+        "operationId": "myceliumPost",
+        "x-geumul-status": "spec: the mock answers it; the server doesn't yet",
+        "description": "Posts in a room's channel (or one of its threads) as the person, with what they were looking at.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MyceliumPost"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyceliumPosted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No room, text or context.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such room, or no such thread in it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "Errors": {
+        "type": "object",
+        "properties": {
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "One line per problem, as the CLI prints them."
+          }
+        },
+        "required": [
+          "errors"
+        ],
+        "additionalProperties": false
+      },
+      "Ok": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "const": true
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      },
+      "Health": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "name": {
+            "const": "geumul"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stamp": {
+            "type": "string",
+            "description": "Which source the server runs, so the CLI can tell a stale one."
+          },
+          "background": {
+            "type": "boolean",
+            "description": "Started by the CLI, so it stops when asked or idle."
+          }
+        },
+        "required": [
+          "ok",
+          "name",
+          "version",
+          "stamp",
+          "background"
+        ],
+        "additionalProperties": false
+      },
+      "Project": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "The folder name, made safe for URLs."
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "Absolute."
+          },
+          "addedAt": {
+            "type": "string",
+            "description": "ISO 8601."
+          },
+          "missing": {
+            "type": "boolean",
+            "description": "The folder is gone."
+          },
+          "scenes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Scene names: file names without .scene.json."
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "path",
+          "addedAt",
+          "missing",
+          "scenes"
+        ],
+        "additionalProperties": false
+      },
+      "Projects": {
+        "type": "object",
+        "properties": {
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Project"
+            },
+            "description": "In the order they were registered."
+          }
+        },
+        "required": [
+          "projects"
+        ],
+        "additionalProperties": false
+      },
+      "Problem": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "A path into the scene file; empty for the whole file."
+          },
+          "message": {
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "error",
+              "warn"
+            ]
+          }
+        },
+        "required": [
+          "path",
+          "message",
+          "level"
+        ],
+        "additionalProperties": false
+      },
+      "Change": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "lights.key.intensity"
+          },
+          "from": {
+            "description": "Any JSON value."
+          },
+          "to": {
+            "description": "Any JSON value."
+          }
+        },
+        "required": [
+          "path",
+          "from",
+          "to"
+        ],
+        "additionalProperties": false
+      },
+      "LogEntry": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "from": {
+            "description": "Any JSON value."
+          },
+          "to": {
+            "description": "Any JSON value."
+          },
+          "who": {
+            "enum": [
+              "agent",
+              "julia"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "description": "ISO 8601."
+          }
+        },
+        "required": [
+          "path",
+          "from",
+          "to",
+          "who",
+          "at"
+        ],
+        "additionalProperties": false,
+        "description": "One line of .geumul/studio/<scene>.log.jsonl."
+      },
+      "ScenePush": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "scene"
+          },
+          "project": {
+            "type": "string"
+          },
+          "scene": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string",
+            "description": "The scene file, from the project's top."
+          },
+          "version": {
+            "type": "integer",
+            "description": "Goes up by one on every push."
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The last scene that read cleanly, filled in and in metres; absent if there has never been one."
+          },
+          "raw": {
+            "description": "Any JSON value."
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The file's errors now; empty when it reads cleanly."
+          },
+          "files": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "mtime": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "url",
+                "mtime"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Each file the scene names, as written, with its URL here."
+          },
+          "changed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths changed since the last push; file:<ref> for a file."
+          },
+          "log": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogEntry"
+            },
+            "description": "The change log's last 50 entries."
+          }
+        },
+        "required": [
+          "type",
+          "project",
+          "scene",
+          "file",
+          "version",
+          "warnings",
+          "errors",
+          "files",
+          "changed",
+          "log"
+        ],
+        "additionalProperties": false
+      },
+      "SceneEdits": {
+        "type": "object",
+        "properties": {
+          "edits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "lights.key.intensity"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": [
+                          "string",
+                          "integer"
+                        ]
+                      }
+                    }
+                  ]
+                },
+                "value": {
+                  "description": "Any JSON value."
+                }
+              },
+              "required": [
+                "path",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "edits"
+        ],
+        "additionalProperties": false
+      },
+      "SceneWritten": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "The file as written."
+          },
+          "raw": {
+            "description": "Any JSON value."
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Change"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "text",
+          "raw",
+          "changes",
+          "warnings"
+        ],
+        "additionalProperties": false
+      },
+      "Version": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer"
+          },
+          "hash": {
+            "type": "string",
+            "description": "sha256 of the bytes.",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "size": {
+            "type": "integer",
+            "description": "Bytes."
+          },
+          "at": {
+            "type": "string",
+            "description": "ISO 8601."
+          },
+          "by": {
+            "type": "string",
+            "description": "A person's name, or agent:<handle>."
+          },
+          "from": {
+            "type": "string",
+            "description": "disk, or v3 for a restore."
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "v",
+          "hash",
+          "size",
+          "at",
+          "by"
+        ],
+        "additionalProperties": false
+      },
+      "Clip": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "duration": {
+            "type": "number",
+            "description": "Seconds."
+          },
+          "channels": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "duration",
+          "channels"
+        ],
+        "additionalProperties": false
+      },
+      "Stats": {
+        "type": "object",
+        "properties": {
+          "clips": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Clip"
+            }
+          },
+          "triangles": {
+            "type": "integer"
+          },
+          "vertices": {
+            "type": "integer"
+          },
+          "size": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "Width, height, depth in metres."
+          },
+          "materials": {
+            "type": "integer"
+          },
+          "textures": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "clips",
+          "triangles",
+          "vertices",
+          "size",
+          "materials",
+          "textures"
+        ],
+        "additionalProperties": false
+      },
+      "Strip": {
+        "type": "object",
+        "properties": {
+          "src": {
+            "type": "string"
+          },
+          "frames": {
+            "type": "integer"
+          },
+          "clip": {
+            "type": "string"
+          },
+          "duration": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "src",
+          "frames",
+          "clip",
+          "duration"
+        ],
+        "additionalProperties": false,
+        "description": "An animated model's hover strip: one clip, square frames left to right."
+      },
+      "Asset": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^a_[0-9a-hjkmnp-tv-z]{8}$"
+          },
+          "path": {
+            "type": "string",
+            "description": "From the project's top."
+          },
+          "head": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "versions": {
+            "type": "integer",
+            "description": "How many it has had: v of the newest."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "removed": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "ISO 8601."
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "ISO 8601."
+          },
+          "updatedBy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "head",
+          "versions",
+          "tags",
+          "removed",
+          "createdAt",
+          "updatedAt",
+          "updatedBy"
+        ],
+        "additionalProperties": false,
+        "description": "An asset as the log folds it."
+      },
+      "AssetRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^a_[0-9a-hjkmnp-tv-z]{8}$"
+          },
+          "path": {
+            "type": "string"
+          },
+          "head": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "versions": {
+            "type": "integer"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "removed": {
+            "const": false
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "ISO 8601."
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "ISO 8601."
+          },
+          "updatedBy": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "The file name."
+          },
+          "format": {
+            "type": "string",
+            "description": "The extension, lower case, no dot."
+          },
+          "disk": {
+            "enum": [
+              "ok",
+              "changed",
+              "missing"
+            ]
+          },
+          "stats": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Stats"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "url": {
+            "type": "string",
+            "description": "The head version's bytes."
+          },
+          "thumb": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "A model's still, or an image's own bytes; null for other formats or bytes not here."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "strip": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Strip"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "head",
+          "versions",
+          "tags",
+          "removed",
+          "createdAt",
+          "updatedAt",
+          "updatedBy",
+          "name",
+          "format",
+          "disk",
+          "stats",
+          "url",
+          "thumb",
+          "strip"
+        ],
+        "additionalProperties": false
+      },
+      "AssetList": {
+        "type": "object",
+        "properties": {
+          "assets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetRow"
+            },
+            "description": "Sorted by path."
+          },
+          "offset": {
+            "type": "integer",
+            "description": "The log's length in bytes."
+          }
+        },
+        "required": [
+          "assets",
+          "offset"
+        ],
+        "additionalProperties": false
+      },
+      "VersionRow": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer"
+          },
+          "hash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "at": {
+            "type": "string",
+            "description": "ISO 8601."
+          },
+          "by": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "present": {
+            "type": "boolean",
+            "description": "Whether this machine has the bytes."
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stats": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Stats"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "v",
+          "hash",
+          "size",
+          "at",
+          "by",
+          "present",
+          "url",
+          "stats"
+        ],
+        "additionalProperties": false
+      },
+      "VersionList": {
+        "type": "object",
+        "properties": {
+          "asset": {
+            "$ref": "#/components/schemas/Asset"
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VersionRow"
+            },
+            "description": "Oldest first."
+          }
+        },
+        "required": [
+          "asset",
+          "versions"
+        ],
+        "additionalProperties": false
+      },
+      "AddBody": {
+        "type": "object",
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Absolute paths inside the project (the CLI resolves them from its working folder)."
+          },
+          "note": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "by": {
+            "type": "string",
+            "description": "agent:<handle> or a person; taken from the CLI only."
+          }
+        },
+        "required": [
+          "files"
+        ],
+        "additionalProperties": false
+      },
+      "Added": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^a_[0-9a-hjkmnp-tv-z]{8}$"
+          },
+          "path": {
+            "type": "string"
+          },
+          "v": {
+            "type": "integer"
+          },
+          "hash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "result": {
+            "enum": [
+              "added",
+              "version",
+              "same",
+              "readded"
+            ]
+          },
+          "tagged": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "v",
+          "hash",
+          "size",
+          "result",
+          "tagged"
+        ],
+        "additionalProperties": false
+      },
+      "AddResult": {
+        "type": "object",
+        "properties": {
+          "assets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Added"
+            }
+          }
+        },
+        "required": [
+          "assets"
+        ],
+        "additionalProperties": false
+      },
+      "RestoreBody": {
+        "type": "object",
+        "properties": {
+          "asset": {
+            "type": "string",
+            "description": "An id, a token or a path."
+          },
+          "v": {
+            "type": "string",
+            "description": "v3, or 3; a token may name it instead."
+          },
+          "note": {
+            "type": "string"
+          },
+          "force": {
+            "type": "boolean"
+          },
+          "by": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset"
+        ],
+        "additionalProperties": false
+      },
+      "TagBody": {
+        "type": "object",
+        "properties": {
+          "asset": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "by": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset",
+          "tags"
+        ],
+        "additionalProperties": false
+      },
+      "TagResult": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^a_[0-9a-hjkmnp-tv-z]{8}$"
+          },
+          "path": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "changed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "tags",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
+      "MoveBody": {
+        "type": "object",
+        "properties": {
+          "asset": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string",
+            "description": "Where to, absolute (the CLI resolves it from its working folder)."
+          },
+          "by": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset",
+          "to"
+        ],
+        "additionalProperties": false
+      },
+      "MoveResult": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^a_[0-9a-hjkmnp-tv-z]{8}$"
+          },
+          "from": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "op": {
+            "enum": [
+              "rename",
+              "move"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "from",
+          "path",
+          "op"
+        ],
+        "additionalProperties": false
+      },
+      "RemoveBody": {
+        "type": "object",
+        "properties": {
+          "asset": {
+            "type": "string"
+          },
+          "delete": {
+            "type": "boolean",
+            "description": "Delete the working file too."
+          },
+          "force": {
+            "type": "boolean"
+          },
+          "by": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset"
+        ],
+        "additionalProperties": false
+      },
+      "RemoveResult": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^a_[0-9a-hjkmnp-tv-z]{8}$"
+          },
+          "path": {
+            "type": "string"
+          },
+          "deleted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "deleted"
+        ],
+        "additionalProperties": false
+      },
+      "GcBody": {
+        "type": "object",
+        "properties": {
+          "dryRun": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "GcResult": {
+        "type": "object",
+        "properties": {
+          "removed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "bytes": {
+            "type": "integer"
+          },
+          "parts": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "removed",
+          "bytes",
+          "parts"
+        ],
+        "additionalProperties": false
+      },
+      "AssetActivity": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "asset"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^a_[0-9a-hjkmnp-tv-z]{8}$"
+          },
+          "op": {
+            "enum": [
+              "add",
+              "version",
+              "tag",
+              "untag",
+              "rename",
+              "move",
+              "remove"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "description": "ISO 8601."
+          },
+          "by": {
+            "type": "string",
+            "description": "A person's name, or agent:<handle>."
+          },
+          "path": {
+            "type": "string",
+            "description": "The asset's path now."
+          },
+          "was": {
+            "type": "string",
+            "description": "The path before a rename or move."
+          },
+          "v": {
+            "type": "integer"
+          },
+          "hash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "from": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "tag": {
+            "type": "string"
+          },
+          "thumb": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "That version's still, for an add or a version."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "op",
+          "at",
+          "by",
+          "path",
+          "thumb"
+        ],
+        "additionalProperties": false,
+        "description": "One line of .geumul/assets.jsonl, with the asset's path now and the version's still."
+      },
+      "SceneActivity": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "scene"
+          },
+          "scene": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "description": "ISO 8601."
+          },
+          "who": {
+            "enum": [
+              "agent",
+              "julia"
+            ]
+          },
+          "path": {
+            "type": "string"
+          },
+          "from": {
+            "description": "Any JSON value."
+          },
+          "to": {
+            "description": "Any JSON value."
+          }
+        },
+        "required": [
+          "kind",
+          "scene",
+          "file",
+          "at",
+          "who",
+          "path",
+          "from",
+          "to"
+        ],
+        "additionalProperties": false,
+        "description": "One entry of a scene's change log."
+      },
+      "Activity": {
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/AssetActivity"
+                },
+                {
+                  "$ref": "#/components/schemas/SceneActivity"
+                }
+              ]
+            },
+            "description": "Newest first."
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "The cursor for the next page: the oldest time on this one. Every event at that time is on this page. Null at the end."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "events",
+          "before"
+        ],
+        "additionalProperties": false
+      },
+      "MyceliumRoom": {
+        "type": "object",
+        "properties": {
+          "room": {
+            "type": "string"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "handle": {
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "agent",
+                    "person"
+                  ]
+                },
+                "working": {
+                  "type": "boolean",
+                  "description": "Mid-turn: a plain @ reaches it when its turn ends."
+                }
+              },
+              "required": [
+                "handle",
+                "kind"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "last_activity": {
+            "type": "string",
+            "description": "ISO 8601."
+          },
+          "url": {
+            "type": "string",
+            "description": "The room in Mycelium."
+          }
+        },
+        "required": [
+          "room",
+          "members",
+          "last_activity",
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "MyceliumThread": {
+        "type": "object",
+        "description": "A place an asset is discussed: a room's channel, a task's thread, a board item's.",
+        "properties": {
+          "room": {
+            "type": "string"
+          },
+          "thread_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for the room's channel."
+          },
+          "kind": {
+            "enum": [
+              "channel",
+              "task",
+              "board"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "last_activity": {
+            "type": "string",
+            "description": "ISO 8601."
+          },
+          "mentions": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many of its messages mention the asset asked about."
+          },
+          "url": {
+            "type": "string",
+            "description": "It, opened in Mycelium."
+          }
+        },
+        "required": [
+          "room",
+          "thread_id",
+          "kind",
+          "title",
+          "last_activity",
+          "mentions",
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "MyceliumPost": {
+        "type": "object",
+        "properties": {
+          "room": {
+            "type": "string"
+          },
+          "thread": {
+            "type": "string",
+            "description": "Omitted for the room's channel."
+          },
+          "text": {
+            "type": "string"
+          },
+          "context": {
+            "type": "object",
+            "description": "What was on screen.",
+            "properties": {
+              "token": {
+                "type": "string",
+                "description": "\"geumul:chair@v3\", or a scene's \"geumul:scene/kitchen\"."
+              },
+              "camera": {
+                "type": "object",
+                "properties": {
+                  "position": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    }
+                  },
+                  "target": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    }
+                  },
+                  "fov": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "position",
+                  "target",
+                  "fov"
+                ],
+                "additionalProperties": false
+              },
+              "selection": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "clip": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "time": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "name",
+                  "time"
+                ],
+                "additionalProperties": false
+              },
+              "point": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              }
+            },
+            "required": [
+              "token"
+            ],
+            "additionalProperties": false
+          },
+          "snapshot": {
+            "type": "string",
+            "description": "What was on screen, as a PNG data URL."
+          }
+        },
+        "required": [
+          "room",
+          "text",
+          "context"
+        ],
+        "additionalProperties": false
+      },
+      "MyceliumPosted": {
+        "type": "object",
+        "properties": {
+          "room": {
+            "type": "string"
+          },
+          "thread": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message_id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "The message, opened in Mycelium."
+          }
+        },
+        "required": [
+          "room",
+          "thread",
+          "message_id",
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "LiveHello": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "hello"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "LiveLog": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "log"
+          },
+          "project": {
+            "type": "string"
+          },
+          "scene": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogEntry"
+            }
+          }
+        },
+        "required": [
+          "type",
+          "project",
+          "scene",
+          "entries"
+        ],
+        "additionalProperties": false
+      },
+      "LiveSceneMissing": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "scene-missing"
+          },
+          "project": {
+            "type": "string"
+          },
+          "scene": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "project",
+          "scene",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "LiveAssets": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "assets"
+          },
+          "project": {
+            "type": "string"
+          },
+          "ids": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^a_[0-9a-hjkmnp-tv-z]{8}$"
+                },
+                "description": "The assets that changed; null when the log was read afresh."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "project",
+          "ids"
+        ],
+        "additionalProperties": false
+      },
+      "LiveFrame": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/LiveHello"
+          },
+          {
+            "$ref": "#/components/schemas/ScenePush"
+          },
+          {
+            "$ref": "#/components/schemas/LiveLog"
+          },
+          {
+            "$ref": "#/components/schemas/LiveSceneMissing"
+          },
+          {
+            "$ref": "#/components/schemas/LiveAssets"
+          }
+        ],
+        "description": "Anything the server sends on /api/live."
+      },
+      "LiveRequest": {
+        "description": "What a page sends on /api/live.",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "watch"
+              },
+              "project": {
+                "type": "string"
+              },
+              "scene": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "project",
+              "scene"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "unwatch"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "camera"
+              },
+              "project": {
+                "type": "string"
+              },
+              "scene": {
+                "type": "string"
+              },
+              "position": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              },
+              "target": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              },
+              "fov": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "type",
+              "project",
+              "scene"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "watch-assets"
+              },
+              "project": {
+                "type": "string"
+              },
+              "projects": {
+                "anyOf": [
+                  {
+                    "const": "*"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "unwatch-assets"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    }
+  }
+}

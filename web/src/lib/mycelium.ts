@@ -8,10 +8,10 @@
 //
 // A 404 (or 503) from rooms means there's no Mycelium on this machine, and
 // the rooms window says so, without a composer. Until the server has these
-// routes, the sample data answers them (src/mock/mycelium.ts).
+// routes, `npm run dev:mock` answers them (web/src/mocks/mycelium.ts), and
+// schema/openapi.json holds their shapes.
 
 import { useCallback, useEffect, useState } from "react";
-import { mockPost, mockRooms, mockThreads } from "@/mock/mycelium";
 
 export interface RoomMember {
   handle: string;
@@ -80,45 +80,42 @@ async function getJson<T>(url: string): Promise<T | null> {
 }
 
 /** The rooms; null when there's no Mycelium. Undefined while it asks. */
-export function useMyceliumRooms(sample: boolean): { rooms: MyceliumRoom[] | null | undefined; error?: string } {
-  const [got, setGot] = useState<{ sample: boolean; rooms: MyceliumRoom[] | null; error?: string }>();
+export function useMyceliumRooms(): { rooms: MyceliumRoom[] | null | undefined; error?: string } {
+  const [got, setGot] = useState<{ rooms: MyceliumRoom[] | null; error?: string }>();
   useEffect(() => {
     let live = true;
-    const ask = sample ? Promise.resolve(mockRooms()) : getJson<MyceliumRoom[]>("/api/mycelium/rooms");
-    ask.then(
-      (rooms) => live && setGot({ sample, rooms }),
-      (e: Error) => live && setGot({ sample, rooms: null, error: e.message }),
+    getJson<MyceliumRoom[]>("/api/mycelium/rooms").then(
+      (rooms) => live && setGot({ rooms }),
+      (e: Error) => live && setGot({ rooms: null, error: e.message }),
     );
     return () => {
       live = false;
     };
-  }, [sample]);
-  return got?.sample === sample ? { rooms: got.rooms, error: got.error } : { rooms: undefined };
+  }, []);
+  return got ? { rooms: got.rooms, error: got.error } : { rooms: undefined };
 }
 
 /** Where `ref` is discussed, newest first; `again` asks afresh (after a post). */
-export function useThreads(ref: string | null, sample: boolean): { threads?: Thread[]; again: () => void } {
+export function useThreads(ref: string | null): { threads?: Thread[]; again: () => void } {
   const [n, setN] = useState(0);
   const [got, setGot] = useState<{ key: string; threads: Thread[] }>();
-  const key = `${sample}|${ref}|${n}`;
+  const key = `${ref}|${n}`;
   useEffect(() => {
     if (!ref) return;
     let live = true;
-    const ask = sample ? Promise.resolve(mockThreads(ref)) : getJson<Thread[]>(`/api/mycelium/threads?ref=${encodeURIComponent(ref)}`).then((t) => t ?? []);
-    ask.then(
-      (threads) => live && setGot({ key, threads: [...threads].sort((a, b) => Date.parse(b.last_activity) - Date.parse(a.last_activity)) }),
+    getJson<Thread[]>(`/api/mycelium/threads?ref=${encodeURIComponent(ref)}`).then(
+      (threads) => live && setGot({ key, threads: [...(threads ?? [])].sort((a, b) => Date.parse(b.last_activity) - Date.parse(a.last_activity)) }),
       () => live && setGot({ key, threads: [] }),
     );
     return () => {
       live = false;
     };
-  }, [key, ref, sample]);
+  }, [key, ref]);
   const again = useCallback(() => setN((x) => x + 1), []);
   return { threads: got?.key === key ? got.threads : undefined, again };
 }
 
-export async function postToMycelium(body: PostBody, sample: boolean): Promise<Posted> {
-  if (sample) return mockPost(body);
+export async function postToMycelium(body: PostBody): Promise<Posted> {
   const r = await fetch("/api/mycelium/post", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   if (!r.ok) throw new Error((await r.text().catch(() => "")) || `post: ${r.status}`);
   return (await r.json()) as Posted;

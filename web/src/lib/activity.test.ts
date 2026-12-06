@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupActivity, type ActivityEvent } from "@/lib/activity";
+import { fromApi, groupActivity, type ActivityEvent } from "@/lib/activity";
 
 const T = new Date(2026, 11, 6, 10, 0).getTime();
 const min = 60_000;
@@ -50,5 +50,18 @@ describe("groupActivity", () => {
     const cards = groupActivity([edit(T, "lights.key.intensity"), edit(T + min, "objects.net.at")]);
     expect(cards).toHaveLength(1);
     expect(cards[0].kind).toBe("scene");
+  });
+});
+
+describe("fromApi", () => {
+  it("splits an agent's handle out of `by`, and takes a scene's who as its author", () => {
+    const v = fromApi(
+      { kind: "asset", id: "a_7k2p9qxm", op: "version", at: "2026-12-06T10:00:00Z", by: "agent:design", path: "models/chair.glb", v: 3, size: 1200, note: "", thumb: null },
+      "studio",
+    );
+    expect(v).toMatchObject({ kind: "asset", project: "studio", by: "design", agent: true, at: Date.parse("2026-12-06T10:00:00Z"), bytes: 1200, note: undefined });
+    expect(fromApi({ kind: "asset", id: "a_7k2p9qxm", op: "tag", at: "2026-12-06T10:00:00Z", by: "Julia", path: "x.glb", tag: "hero", thumb: null }, "studio")).toMatchObject({ by: "Julia", agent: false });
+    const s = fromApi({ kind: "scene", scene: "showroom", file: "scenes/showroom.scene.json", at: "2026-12-06T10:00:00Z", who: "julia", path: "objects.chair.rotate", from: [0, 0, 0], to: [0, 20, 0] }, "studio");
+    expect(s).toMatchObject({ kind: "scene", scene: "showroom", by: "julia", agent: false, path: "objects.chair.rotate" });
   });
 });
