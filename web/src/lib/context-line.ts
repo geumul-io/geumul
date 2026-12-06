@@ -7,8 +7,8 @@
 //   geumul:furniture-studio/scene/kitchen   a scene
 //   geumul:7k2p9qxm, geumul:scene/kitchen   the same, from before the project was named
 //
-// A reader takes the parts it knows and keeps the rest in `other`: a part
-// added later (how to reach the person's geumul) breaks nothing here.
+// A reader takes the parts it knows and keeps the rest in `other`, so a line
+// from a newer geumul still reads.
 
 const SLUG = "[a-z0-9]+(?:-[a-z0-9]+)*";
 const BODY = "[0-9a-hjkmnp-tv-z]{8}";

@@ -21,7 +21,8 @@ and the numbers last:
     · clip Wave at 0.5 s · view from 1.2,0.9,2 to 0,0.4,0 at 50° · point 0.1,0.7,0 · pinned ① 0.4,0.8,0
 
 (one line). A reader takes the parts it knows and passes over the rest, so a
-part added later (how to reach the person's geumul) breaks no reader.
+line from a newer geumul still reads. It never says where the person's geumul
+is: agents reach it the way they reach the hub (lead, a8ab9dfb).
 """
 
 from __future__ import annotations

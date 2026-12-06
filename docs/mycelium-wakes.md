@@ -76,15 +76,14 @@ geumul's `/a/` page. It opens a model in the viewer at its version, and a
 scene in the studio. If the reference isn't in any project on the list, the
 page says so.
 
+## Settled
+
+- **Where the person's geumul is.** The line never says. An agent reaches
+  the person's geumul the way it reaches the Mycelium hub (over the person's
+  own link to it, at 127.0.0.1:5180), so a message never needs an address.
+
 ## Still open
 
-- **How an agent reaches the person's geumul.** An agent on another machine
-  can only work on someone's models through their geumul. That could be a
-  `geumul share` door (an address and a key), or "being in the room is the
-  permission". That isn't decided, so the line doesn't say it yet. When it
-  is, it goes in as one more part (for example `on Julia's geumul`), right
-  after the change number. The readers already pass over parts they don't
-  know.
 - **Structured data in a chat message.** This is the only thing that would
   need a change in Mycelium: a chat message carrying data that a wake prints
   and Mycelium's app can draw as a card. Today only events can carry data,

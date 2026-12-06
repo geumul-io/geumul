@@ -66,12 +66,12 @@
     },
     {
       "name": "a part this reader doesn't know: kept, not a failure",
-      "line": "↳ geumul:shelf/scene/desk · change 3 · on Julia's geumul · selected: lamp",
+      "line": "↳ geumul:shelf/scene/desk · change 3 · lit by lamp · selected: lamp",
       "read": {
         "ref": { "project": "shelf", "asset": null, "scene": "desk", "v": null },
         "change": 3,
         "selection": ["lamp"],
-        "other": ["on Julia's geumul"]
+        "other": ["lit by lamp"]
       }
     }
   ]
