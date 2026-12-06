@@ -1,0 +1,26 @@
+[package]
+name = "geumul-desktop"
+version = "0.0.0"
+description = "geumul for macOS and Linux"
+edition = "2021"
+license = "Apache-2.0"
+
+[lib]
+name = "geumul_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# `devtools`: the web inspector in release builds too, opened from the menus
+# (Developer Console), so a bug can be looked at while it's happening.
+tauri = { version = "2", features = ["tray-icon", "image-png", "devtools"] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-autostart = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
