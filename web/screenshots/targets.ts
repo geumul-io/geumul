@@ -53,8 +53,8 @@ const SITE: Record<string, string> = {
   "viewer-light": "app-viewer-light",
   "studio-dark": "app-studio",
   "studio-light": "app-studio-light",
-  "home-dark": "app-home",
-  "home-light": "app-home-light",
+  "project-dark": "app-home",
+  "project-light": "app-home-light",
 };
 
 /**
