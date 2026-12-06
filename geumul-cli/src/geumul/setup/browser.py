@@ -18,6 +18,7 @@ import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 
 def browsers_dir() -> Path:
@@ -104,16 +105,10 @@ def try_launch() -> Launched:
     from playwright.sync_api import sync_playwright
 
     t0 = time.perf_counter()
+    _same_browsers_as_install()
     errors: list[str] = []
-    env = os.environ.get("GEUMUL_CHROMIUM")
-    tries: list[tuple[str, dict]] = [
-        *([(env, {"executable_path": env})] if env else []),
-        ("chromium-headless-shell", {}),
-        ("chromium", {"channel": "chromium"}),
-        *[(p, {"executable_path": p}) for p in candidates() if p != env],
-    ]
     with sync_playwright() as pw:
-        for which, opts in tries:
+        for which, opts in _tries():
             try:
                 browser = pw.chromium.launch(
                     args=ARGS,
@@ -129,6 +124,45 @@ def try_launch() -> Launched:
             browser.close()
             return Launched(which, version, round((time.perf_counter() - t0) * 1000))
     raise NoBrowserError("; ".join(errors) or "no browser found")
+
+
+def _same_browsers_as_install() -> None:
+    """Frozen, playwright-python looks for browsers inside the package
+    (PLAYWRIGHT_BROWSERS_PATH=0, unless it's set), and geumul bundles none:
+    `geumul install` puts them in the user's cache. Point the launch there too."""
+    if getattr(sys, "frozen", False) and "PLAYWRIGHT_BROWSERS_PATH" not in os.environ:
+        os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(browsers_dir())
+
+
+def _tries() -> list[tuple[str, dict[str, Any]]]:
+    env = os.environ.get("GEUMUL_CHROMIUM")
+    return [
+        *([(env, {"executable_path": env})] if env else []),
+        ("chromium-headless-shell", {}),
+        ("chromium", {"channel": "chromium"}),
+        *[(p, {"executable_path": p}) for p in candidates() if p != env],
+    ]
+
+
+async def launch_chromium(chromium: Any) -> tuple[Any, str]:
+    """(browser, which) from Playwright's async ``chromium``: the first that
+    starts, or NoBrowserError saying how to get one. The server handles signals
+    itself (closing the browser on the way out), so Playwright's are off."""
+    _same_browsers_as_install()
+    errors: list[str] = []
+    for which, opts in _tries():
+        try:
+            browser = await chromium.launch(
+                args=ARGS, handle_sigint=False, handle_sigterm=False, handle_sighup=False, **opts
+            )
+        except Exception as e:  # noqa: BLE001 - every failure is a reason to try the next
+            errors.append(f"{which}: {str(e).splitlines()[0] if str(e) else type(e).__name__}")
+            continue
+        return browser, which
+    raise NoBrowserError(
+        f"no headless browser to render with (tried {len(errors)}); `geumul install` fetches one, "
+        "or point GEUMUL_CHROMIUM at a Chromium"
+    )
 
 
 def driver() -> tuple[str, str]:

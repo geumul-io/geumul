@@ -151,7 +151,7 @@ export function AssetGallery({ assets, places, where, loading, empty }: Props) {
   // Picking a project or a folder goes there: the rail follows.
   const goWhere = (w: Where) => {
     if (w === "any") navigate("/library");
-    else if ("project" in w) navigate(projectPath(w.project));
+    else if ("project" in w) navigate(projectPath(w.project, "library"));
     else navigate(`/library?in=${encodeURIComponent(w.folder)}`);
   };
 

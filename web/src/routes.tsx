@@ -1,9 +1,9 @@
-import type { RouteObject } from "react-router";
+import { Navigate, type RouteObject } from "react-router";
 import { AppShell } from "@/components/app-shell";
 import { HomePage } from "@/routes/home";
 import { NotFoundPage } from "@/routes/not-found";
 import { LibraryPage } from "@/routes/library";
-import { HistoryPage, ProjectPage } from "@/routes/project";
+import { ActivityPage, ProjectPage } from "@/routes/project";
 
 // The studio (and three.js with it) loads only when a studio page opens.
 const studio = () => import("@/routes/studio").then((m) => ({ Component: m.StudioPage }));
@@ -21,7 +21,9 @@ export const routes: RouteObject[] = [
       { path: "studio/:project/:scene", lazy: studio },
       { path: "view/:project", lazy: viewer },
       { path: "library", element: <LibraryPage /> },
-      { path: "history", element: <HistoryPage /> },
+      { path: "activity", element: <ActivityPage /> },
+      // the old History page, folded into Activity
+      { path: "history", element: <Navigate to="/activity" replace /> },
       { path: "p/:place", element: <ProjectPage /> },
       { path: "p/:place/:view", element: <ProjectPage /> },
       { path: "*", element: <NotFoundPage /> },

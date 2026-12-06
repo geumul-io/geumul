@@ -31,7 +31,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp, { type OverlayOptions } from "sharp";
@@ -210,8 +210,13 @@ async function main(): Promise<void> {
   if (check) {
     const problems = await checkCommitted();
     for (const p of problems) process.stderr.write(`[screenshots] ${p}\n`);
-    if (problems.length) process.exit(1);
-    log(`check: ${shots.length} shot(s) taken, every one committed and optimized (this run's are in ${scratch})`);
+    // A failed check keeps this run's shots to look at (CI uploads them); a clean one leaves nothing in the temp folder.
+    if (problems.length) {
+      process.stderr.write(`[screenshots] this run's shots are in ${scratch}\n`);
+      process.exit(1);
+    }
+    if (scratch) await rm(scratch, { recursive: true, force: true });
+    log(`check: ${shots.length} shot(s) taken, every one committed and optimized`);
     return;
   }
   log(`done: ${shots.length} shot(s)`);

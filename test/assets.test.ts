@@ -1,8 +1,7 @@
 // Assets and versions: the log, the objects, and the order they're written in.
 
 import { execFile, spawn } from "node:child_process";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -14,6 +13,7 @@ import { hasObject, listObjects, objectPath, storeObject } from "../src/assets/o
 import { AssetStore } from "../src/assets/store.ts";
 import { newId, parseRef, tokenOf } from "../src/assets/ref.ts";
 import { assetsLock } from "../src/lock.ts";
+import { tempDir } from "./temp.ts";
 
 const run = promisify(execFile);
 const STORE_TS = fileURLToPath(new URL("../src/assets/store.ts", import.meta.url));
@@ -21,7 +21,7 @@ const LOGO = fileURLToPath(new URL("../assets/logo/geumul-logo.glb", import.meta
 const BY = "agent:tester";
 
 function project(): string {
-  const root = mkdtempSync(path.join(tmpdir(), "geumul-assets-"));
+  const root = tempDir("geumul-assets-");
   mkdirSync(path.join(root, ".git"));
   mkdirSync(path.join(root, "models"));
   return root;
@@ -96,7 +96,7 @@ describe("adding", () => {
   it("refuses files outside the project, and geumul's and git's own", async () => {
     const root = project();
     const store = new AssetStore(root);
-    const outside = path.join(mkdtempSync(path.join(tmpdir(), "elsewhere-")), "x.glb");
+    const outside = path.join(tempDir("elsewhere-"), "x.glb");
     writeFileSync(outside, "x");
     await expect(store.add([outside], { by: BY })).rejects.toThrow(/outside the project/);
     await expect(store.add([file(root, ".geumul/thing", "x")], { by: BY })).rejects.toThrow(/geumul's or git's own/);

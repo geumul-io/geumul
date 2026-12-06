@@ -1,0 +1,299 @@
+// A project's home: what's been going on in it, as a feed of records, newest
+// first by day (GitHub's front page, read for assets). Each card says who did
+// what to which thing, then the detail: the versions made, each with its
+// number, still and note, after a before → after pair; the new assets, as a
+// small gallery; a scene's edits, as its change list. A rename, move, removal,
+// tag or restore is one line. Everything opens the live preview window, and a
+// version opens it comparing with the version before.
+
+import { useMemo, useState, type ReactNode } from "react";
+import { Link } from "react-router";
+import { ArrowRight, Box, Clapperboard, History as HistoryIcon } from "lucide-react";
+import { AssetPreviewDialog, type Preview } from "@/components/asset-preview";
+import { AssetThumb } from "@/components/asset-thumb";
+import { EmptyState } from "@/components/empty-state";
+import { Button } from "@/components/ui/button";
+import { RoomAvatar } from "@/components/ui/room-avatar";
+import { Select } from "@/components/ui/select";
+import { cardAt, cardStart, cardWho, folderOf, groupActivity, isRestore, type ActivityEvent, type AssetEvent, type Card, type CardKind } from "@/lib/activity";
+import { dayLabel, localDay } from "@/lib/asset-files";
+import type { Asset } from "@/lib/asset-model";
+import { studioPath } from "@/lib/paths";
+import { cn } from "@/lib/utils";
+
+const WHAT: { kind: CardKind | "all"; label: string }[] = [
+  { kind: "all", label: "All changes" },
+  { kind: "versions", label: "Versions" },
+  { kind: "added", label: "New assets" },
+  { kind: "scene", label: "Scenes" },
+  { kind: "line", label: "Other changes" },
+];
+
+const PAGE = 40;
+/** A card lists this many versions or edits before "+N more". */
+const SHOWN = 3;
+
+const keyOf = (project: string, id: string) => `${project}/${id}`;
+const nameOf = (path: string) => path.split("/").pop() ?? path;
+const clockOf = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+
+export function ActivityFeed({
+  events,
+  assets,
+  where,
+  empty,
+  older,
+  loadingOlder = false,
+}: {
+  events: ActivityEvent[];
+  /** The assets the events are about, to show and open them. */
+  assets: Asset[];
+  /** The project's name; absent across every project, where each card says its project. */
+  where?: string;
+  empty?: ReactNode;
+  /** Asks for the next page of older events; absent when there are none. */
+  older?: () => void;
+  loadingOlder?: boolean;
+}) {
+  const [who, setWho] = useState("");
+  const [what, setWhat] = useState<CardKind | "all">("all");
+  const [count, setCount] = useState(PAGE);
+  const [preview, setPreview] = useState<Preview | null>(null);
+
+  const byKey = useMemo(() => new Map(assets.map((a) => [keyOf(a.place, a.id), a])), [assets]);
+  const cards = useMemo(() => groupActivity(events), [events]);
+  const people = useMemo(() => [...new Set(cards.map(cardWho))].sort((a, b) => Number(a.startsWith("@")) - Number(b.startsWith("@")) || a.localeCompare(b)), [cards]);
+  const shown = useMemo(() => cards.filter((c) => (!who || cardWho(c) === who) && (what === "all" || c.kind === what)), [cards, who, what]);
+  const days = useMemo(() => {
+    const out: { label: string; cards: Card[] }[] = [];
+    for (const c of shown.slice(0, count)) {
+      const label = dayLabel(localDay(new Date(cardAt(c))));
+      const last = out[out.length - 1];
+      if (last?.label === label) last.cards.push(c);
+      else out.push({ label, cards: [c] });
+    }
+    return out;
+  }, [shown, count]);
+
+  if (events.length === 0)
+    return empty ?? <EmptyState icon={HistoryIcon} className="h-full" title={where ? `Nothing has happened in ${where} yet` : "Nothing has happened yet"} description="Each change to an asset or a scene shows here as it's made." />;
+
+  const open = (e: AssetEvent, compare = false) => {
+    const asset = byKey.get(keyOf(e.project, e.id));
+    if (!asset) return;
+    const v = e.v ?? asset.head.v;
+    setPreview({ asset, v, compare: compare && v > 1 ? v - 1 : undefined });
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex flex-shrink-0 items-center gap-2 border-b border-border px-3 py-2">
+        <Select aria-label="What changed" value={what} onChange={(e) => setWhat(e.target.value as CardKind | "all")} size="xs">
+          {WHAT.map((w) => (
+            <option key={w.kind} value={w.kind}>
+              {w.label}
+            </option>
+          ))}
+        </Select>
+        <Select aria-label="Changed by" value={who} onChange={(e) => setWho(e.target.value)} size="xs">
+          <option value="">Anyone</option>
+          {people.map((p) => (
+            <option key={p} value={p}>
+              {p}
+            </option>
+          ))}
+        </Select>
+        <span className="ml-auto tabular text-micro text-faint">
+          {shown.length.toLocaleString()} {shown.length === 1 ? "change" : "changes"}
+        </span>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
+        <div className="mx-auto flex max-w-3xl flex-col gap-6">
+          {days.map((d) => (
+            <section key={d.label} aria-label={d.label}>
+              <h3 className="mb-2 text-micro font-medium text-muted-foreground">{d.label}</h3>
+              <ol className="flex flex-col gap-2.5">
+                {d.cards.map((c) => (
+                  <li key={c.key}>
+                    <CardView card={c} byKey={byKey} across={!where} open={open} />
+                  </li>
+                ))}
+              </ol>
+            </section>
+          ))}
+          {shown.length === 0 && <p className="py-8 text-center text-label text-faint">No changes match.</p>}
+          {count < shown.length && (
+            <Button variant="outline" size="xs" className="self-center" onClick={() => setCount((n) => n + PAGE)}>
+              Show {Math.min(PAGE, shown.length - count)} more of {(shown.length - count).toLocaleString()}
+            </Button>
+          )}
+          {count >= shown.length && older && (
+            <Button variant="outline" size="xs" className="self-center" disabled={loadingOlder} onClick={older}>
+              {loadingOlder ? "Loading…" : "Show older"}
+            </Button>
+          )}
+        </div>
+      </div>
+      <AssetPreviewDialog preview={preview} onClose={() => setPreview(null)} />
+    </div>
+  );
+}
+
+function CardView({ card: c, byKey, across, open }: { card: Card; byKey: Map<string, Asset>; across: boolean; open: (e: AssetEvent, compare?: boolean) => void }) {
+  const who = cardWho(c);
+  const project = c.events[0].project;
+  const time = cardAt(c) - cardStart(c) > 60_000 ? `${clockOf(cardStart(c))}–${clockOf(cardAt(c))}` : clockOf(cardAt(c));
+  const head = (verb: ReactNode, body?: ReactNode, line = false) => (
+    <article className={cn("flex gap-2.5", line && "items-center")}>
+      <RoomAvatar name={c.by || "?"} className={cn("flex-shrink-0 rounded-full", line ? "ml-1.5 size-5 text-[8px]" : "mt-0.5 size-7 text-[10px]")} />
+      <div className={cn("min-w-0 flex-1", !line && "overflow-hidden rounded-lg border border-border bg-surface")}>
+        <header className={cn("flex items-baseline gap-2 text-label", !line && "border-b border-border px-3 py-2")}>
+          <span className="min-w-0 flex-1 truncate">
+            <span className="font-medium text-text">{who}</span> <span className="text-muted-foreground">{verb}</span>
+            {across && <span className="text-faint"> · {project}</span>}
+          </span>
+          <time dateTime={new Date(cardAt(c)).toISOString()} title={new Date(cardAt(c)).toLocaleString()} className="flex-shrink-0 tabular text-micro text-faint">
+            {time}
+          </time>
+        </header>
+        {body}
+      </div>
+    </article>
+  );
+  const thing = (path: string) => <code className="font-mono text-[12px] text-text">{nameOf(path)}</code>;
+
+  if (c.kind === "versions") {
+    const asset = byKey.get(keyOf(project, c.id));
+    const n = c.events.length;
+    const newest = c.events[0];
+    const oldest = c.events[n - 1];
+    const beforeV = (oldest.v ?? 1) - 1;
+    const before = beforeV >= 1 ? asset?.versions?.find((v) => v.v === beforeV) : undefined;
+    return head(
+      <>
+        {n === 1 ? <>made v{newest.v} of</> : <>added {n} versions to</>} {thing(c.path)}
+      </>,
+      <>
+        {beforeV >= 1 && (
+          <button type="button" onClick={() => open(newest, true)} title={`Compare v${beforeV} with v${newest.v}`} className="flex w-full items-center gap-3 border-b border-border px-3 py-2.5 text-left hover:bg-hairline">
+            <Still src={before?.thumb ?? asset?.thumb} label={`v${beforeV}`} />
+            <ArrowRight className="size-4 flex-shrink-0 text-faint" />
+            <Still src={newest.thumb ?? asset?.thumb} label={`v${newest.v}`} />
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              {n === 1 && <span className={cn("truncate text-label", newest.note ? "text-text" : "text-faint")}>{newest.note ?? "no note"}</span>}
+              <span className="text-micro text-muted-foreground">Compare v{beforeV} with v{newest.v}</span>
+            </span>
+          </button>
+        )}
+        {(n > 1 || beforeV < 1) && <More items={c.events} render={(e) => (
+          <button type="button" onClick={() => open(e, true)} className="flex w-full items-center gap-2.5 px-3 py-1.5 text-left hover:bg-hairline">
+            <span className="w-9 flex-shrink-0 font-mono text-micro text-accent">v{e.v}</span>
+            <Still src={e.thumb ?? (e.v === asset?.head.v ? asset?.thumb : undefined)} small />
+            <span className={cn("min-w-0 flex-1 truncate text-label", e.note ? "text-text" : "text-faint")}>{e.note ?? "no note"}</span>
+            <span className="flex-shrink-0 tabular text-micro text-faint">{clockOf(e.at)}</span>
+          </button>
+        )} />}
+      </>,
+    );
+  }
+
+  if (c.kind === "added") {
+    const n = c.events.length;
+    return head(
+      <>
+        added {n === 1 ? thing(c.events[0].path) : `${n} assets`}
+        {c.folder && (
+          <>
+            {" "}to <code className="font-mono text-[12px] text-text">{c.folder}/</code>
+          </>
+        )}
+      </>,
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-2 p-2.5">
+        {c.events.slice(0, 12).map((e) => {
+          const a = byKey.get(keyOf(e.project, e.id));
+          return (
+            <li key={e.id}>
+              <button type="button" onClick={() => open(e)} aria-label={`Preview ${nameOf(e.path)}`} className="group flex w-full flex-col overflow-hidden rounded-md border border-border bg-bg text-left hover:border-border2">
+                <span className="relative block aspect-[4/3] bg-viewport-bg">{a ? <AssetThumb a={a} /> : <Box className="m-auto size-5 text-faint" />}</span>
+                <span className="truncate px-1.5 py-1 text-micro text-muted-foreground group-hover:text-text">{nameOf(e.path)}</span>
+              </button>
+            </li>
+          );
+        })}
+        {n > 12 && <li className="flex items-center justify-center text-micro text-muted-foreground">+{n - 12} more</li>}
+      </ul>,
+    );
+  }
+
+  if (c.kind === "scene") {
+    return head(
+      <>
+        changed{" "}
+        <Link to={studioPath(project, c.scene)} className="font-mono text-[12px] text-text hover:underline">
+          {c.scene}
+        </Link>{" "}
+        · {c.events.length} {c.events.length === 1 ? "edit" : "edits"}
+      </>,
+      <More items={c.events} render={(e) => (
+        <div className="flex items-center gap-2 px-3 py-1.5 font-mono text-micro">
+          <Clapperboard className="size-3 flex-shrink-0 text-faint" />
+          <span className="min-w-0 flex-1 truncate text-text">{e.path}</span>
+          <span className="truncate text-faint">{show(e.from)}</span>
+          <ArrowRight className="size-3 flex-shrink-0 text-faint" />
+          <span className="truncate text-text">{show(e.to)}</span>
+        </div>
+      )} />,
+    );
+  }
+
+  const e = c.events[0];
+  const name = (
+    <button type="button" onClick={() => open(e)} className="font-mono text-[12px] text-text hover:underline">
+      {nameOf(e.path)}
+    </button>
+  );
+  const verb =
+    e.op === "version" && isRestore(e) ? <>restored {name} to {e.from} (as v{e.v})</>
+    : e.op === "rename" ? <>renamed <code className="font-mono text-[12px]">{nameOf(e.was ?? "")}</code> to {name}</>
+    : e.op === "move" ? <>moved {name} from <code className="font-mono text-[12px]">{folderOf(e.was ?? "") || "the top"}/</code></>
+    : e.op === "remove" ? <>removed <code className="font-mono text-[12px] text-text">{nameOf(e.path)}</code></>
+    : e.op === "tag" ? <>tagged {name} #{e.tag}</>
+    : e.op === "untag" ? <>took #{e.tag} off {name}</>
+    : <>changed {name}</>;
+  return head(verb, undefined, true);
+}
+
+/** The first SHOWN of a card's items, then "+N more" to see the rest. */
+function More<T>({ items, render }: { items: T[]; render: (item: T) => ReactNode }) {
+  const [all, setAll] = useState(false);
+  const list = all ? items : items.slice(0, SHOWN);
+  return (
+    <ol className="py-1">
+      {list.map((item, i) => (
+        <li key={i}>{render(item)}</li>
+      ))}
+      {items.length > SHOWN && (
+        <li>
+          <button type="button" onClick={() => setAll((x) => !x)} className="px-3 py-1 text-micro text-accent hover:underline">
+            {all ? "Show fewer" : `+${items.length - SHOWN} more`}
+          </button>
+        </li>
+      )}
+    </ol>
+  );
+}
+
+/** A version's still, framed; a box when there isn't one. */
+function Still({ src, label, small = false }: { src?: string | null; label?: string; small?: boolean }) {
+  return (
+    <span className={cn("relative flex flex-shrink-0 items-center justify-center overflow-hidden rounded border border-border bg-viewport-bg", small ? "h-7 w-9" : "h-16 w-24")}>
+      {src ? <img src={src} alt="" loading="lazy" className="size-full object-contain p-0.5" /> : <Box className="size-4 text-faint" />}
+      {label && <span className="absolute bottom-0.5 left-0.5 rounded bg-bg/85 px-1 font-mono text-[10px] text-muted-foreground">{label}</span>}
+    </span>
+  );
+}
+
+function show(v: unknown): string {
+  if (v === undefined) return "—";
+  return typeof v === "string" ? v : JSON.stringify(v);
+}

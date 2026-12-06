@@ -1,7 +1,6 @@
 import { execFile } from "node:child_process";
 import http from "node:http";
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -11,6 +10,7 @@ import { main, VERSION } from "../src/cli/main.ts";
 import { EXIT, UsageError, type Io } from "../src/cli/output.ts";
 import type { AppServer } from "../src/server/app-server.ts";
 import { readRegistry } from "../src/registry.ts";
+import { tempDir } from "./temp.ts";
 
 // The bin as package.json names it, which is what `npm link` and an install use.
 const PACKAGE = new URL("../package.json", import.meta.url);
@@ -26,7 +26,7 @@ let webDir: string;
 let server: AppServer | undefined;
 
 beforeAll(() => {
-  webDir = mkdtempSync(path.join(tmpdir(), "geumul-cli-web-"));
+  webDir = tempDir("geumul-cli-web-");
   mkdirSync(webDir, { recursive: true });
   writeFileSync(path.join(webDir, "index.html"), "<!doctype html><title>geumul</title>");
   process.env.GEUMUL_WEB_DIR = webDir;
@@ -118,14 +118,14 @@ describe("geumul app", () => {
   });
 
   it("adds the repository it runs in to the project list", async () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "geumul-proj-"));
+    const dir = tempDir("geumul-proj-");
     mkdirSync(path.join(dir, "shelf", ".git"), { recursive: true });
     await main(["doctor"], { io: capture(), cwd: path.join(dir, "shelf") });
     expect(readRegistry().map((p) => p.path)).toContain(path.join(dir, "shelf"));
   });
 
   it("says to build first when the web app isn't built (exit 2)", async () => {
-    process.env.GEUMUL_WEB_DIR = mkdtempSync(path.join(tmpdir(), "geumul-none-"));
+    process.env.GEUMUL_WEB_DIR = tempDir("geumul-none-");
     try {
       const io = capture();
       expect(await main(["app", "--port", "0"], { io })).toBe(EXIT.usage);
@@ -155,7 +155,7 @@ describe("geumul doctor", () => {
   });
 
   it("fails a check (exit 1) when the web app isn't built, and says the fix", async () => {
-    process.env.GEUMUL_WEB_DIR = mkdtempSync(path.join(tmpdir(), "geumul-none-"));
+    process.env.GEUMUL_WEB_DIR = tempDir("geumul-none-");
     try {
       const io = capture();
       expect(await main(["doctor", "--json"], { io })).toBe(EXIT.check);

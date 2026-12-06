@@ -95,3 +95,30 @@ def register_project(start: Path | str) -> dict[str, Any] | None:
     entry = {"slug": slug, "name": root.name, "path": str(root), "addedAt": iso_now()}
     _write_registry([*projects, entry])
     return entry
+
+
+def forget_project(slug: str) -> bool:
+    """Takes a project off the list; False when there was no such project."""
+    projects = read_registry()
+    rest = [p for p in projects if p["slug"] != slug]
+    if len(rest) == len(projects):
+        return False
+    _write_registry(rest)
+    return True
+
+
+def list_projects() -> list[dict[str, Any]]:
+    """The project list, each with whether its folder is gone and its scenes' names."""
+    from geumul.scene.files import find_scenes
+
+    out = []
+    for p in read_registry():
+        missing = not Path(p["path"]).is_dir()
+        out.append(
+            {
+                **p,
+                "missing": missing,
+                "scenes": [] if missing else [s.name for s in find_scenes(Path(p["path"]))],
+            }
+        )
+    return out

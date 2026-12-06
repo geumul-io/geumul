@@ -18,7 +18,7 @@ import os
 import re
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 import typer
 
@@ -29,10 +29,12 @@ from geumul.assets.store import AssetStore
 from geumul.caller import writes_as
 from geumul.cli_options import emits_json, in_project
 from geumul.config import GeumulConfig
-from geumul.exceptions import UsageError
+from geumul.exceptions import GeumulError, UsageError
 from geumul.home import register_project
 from geumul.js import js_round, to_fixed
-from geumul.output import OK, err, out, out_json, timing
+from geumul.output import OK, err, note, out, out_json, timing, warn
+from geumul.server.base import encode_uri_component
+from geumul.server.client import call, choose_server, port_from, write_locally
 
 #: What a folder or a glob adds by default: models, images and textures, video.
 #: `.bin` is here because a .gltf's buffers live in one.
@@ -62,10 +64,45 @@ def _who(root: Path) -> str:
     return str(writes_as(GeumulConfig.load(root)).value)
 
 
-def _write(op: str, body: dict[str, Any], root: Path) -> Any:
-    """A write, here under the assets lock (the server path arrives in phase 3)."""
-    result, _ids = perform(AssetStore(root), op, body, _who(root))
+#: The server's note on the last write (a private server, say), said after the timing line.
+_NOTES: list[str] = []
+PORT_OPTION = typer.Option(None, "--port", hidden=True, help="The geumul server's port.")
+
+
+def _write(op: str, body: dict[str, Any], root: Path, port: str | None = None) -> Any:
+    """A write: through the geumul server, its one writer, when one can be had;
+    else here, under the assets lock."""
+    by = _who(root)
+    if not write_locally():
+        proj = register_project(root)
+        chosen = None
+        try:
+            if proj:
+                chosen = choose_server(port_from(port))
+        except UsageError as e:
+            warn(f"{e}; writing here instead")
+        if chosen and proj:
+            status, answer = call(
+                chosen.port,
+                f"/api/projects/{encode_uri_component(proj['slug'])}/assets/{op}",
+                {**body, "by": by},
+            )
+            if status == 200:
+                if chosen.note:
+                    _NOTES.append(chosen.note)
+                return answer
+            if status in (400, 422):
+                raise UsageError(answer.get("error") or f"the geumul server refused it ({status})")
+            raise GeumulError(f"the geumul server answered {status}: {answer.get('error') or ''}")
+    result, _ids = perform(AssetStore(root), op, body, by)
     return result
+
+
+def _done() -> NoReturn:
+    for n in _NOTES:
+        note(n)
+    _NOTES.clear()
+    raise typer.Exit(OK)
 
 
 def _asset_arg(arg: str | None, command: str) -> str:
@@ -128,6 +165,7 @@ def add(
     all_files: bool = typer.Option(
         False, "--all", help="From folders and globs, every file, not only asset files."
     ),
+    port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
     """Record files as assets, or new versions of them; prints one line each."""
@@ -144,7 +182,7 @@ def add(
             if skipped
             else f"no files in {' '.join(files)}"
         )
-    result = _write("add", {"files": found, "note": note, "tags": tag or []}, project)
+    result = _write("add", {"files": found, "note": note, "tags": tag or []}, project, port=port)
     assets = result["assets"]
     if ctx.obj.get("json"):
         out_json({"assets": assets})
@@ -167,7 +205,7 @@ def add(
         f"{n('same')} unchanged" if n("same") else "",
     ]
     timing("add", started, ", ".join(p for p in parts if p))
-    raise typer.Exit(OK)
+    _done()
 
 
 def _asset_line(r: dict[str, Any]) -> str:
@@ -197,6 +235,7 @@ def assets(
     format: str | None = typer.Option(None, "--format", help="Only this extension, such as glb."),  # noqa: A002
     animated: bool = typer.Option(False, "--animated", help="Only models with animation clips."),
     static: bool = typer.Option(False, "--static", help="Only models without."),
+    port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
     """The assets: id, version, path, size, clips, tags, "changed on disk"."""
@@ -226,7 +265,7 @@ def assets(
         *([f"{changed} changed on disk"] if changed else []),
         *([f"{missing} missing"] if missing else []),
     )
-    raise typer.Exit(OK)
+    _done()
 
 
 def _version_line(v: dict[str, Any]) -> str:
@@ -244,6 +283,7 @@ def _version_line(v: dict[str, Any]) -> str:
 def versions(
     ctx: typer.Context,
     asset: list[str] | None = typer.Argument(None, help="The asset."),
+    port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
     """An asset's versions, oldest first."""
@@ -263,23 +303,7 @@ def versions(
         count(len(rows), "version"),
         *([f"{away} not on this machine"] if away else []),
     )
-    raise typer.Exit(OK)
-
-
-def _optional_value(flag: str, pattern: str) -> str | None:
-    """The word after ``flag`` on the command line when it matches ``pattern``, as
-    the TypeScript's parseArgs takes an optional value (``--version`` or
-    ``--version 3``). Typer has no such option, so the flag is a bool and its
-    value, which arrives as an argument, is taken back here."""
-    argv = cli_options.RAW_ARGV
-    for i, a in enumerate(argv):
-        if a == "--":
-            break
-        if a.startswith(flag + "="):
-            return a.split("=", 1)[1]
-        if a == flag and i + 1 < len(argv) and re.fullmatch(pattern, argv[i + 1]):
-            return argv[i + 1]
-    return None
+    _done()
 
 
 @in_project(folder=True)
@@ -293,11 +317,12 @@ def ref(
     url: bool = typer.Option(
         False, "--url", help="A link to the version, from [server] public_url."
     ),
+    port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
     """Its token for a Mycelium message: geumul:7k2p9qxm, or …@v3."""
     started = time.perf_counter()
-    given = _optional_value("--version", r"v?\d+") if version else None
+    given = cli_options.optional_value("--version", r"v?\d+") if version else None
     args = list(asset or [])
     if given is not None and given in args:
         args.remove(given)
@@ -332,7 +357,7 @@ def ref(
     else:
         out(link or answer["token"])
     timing("ref", started, a.path)
-    raise typer.Exit(OK)
+    _done()
 
 
 def _uri(s: str) -> str:
@@ -353,6 +378,7 @@ def restore(
     force: bool = typer.Option(
         False, "--force", help="Restore over changes on disk that no version holds."
     ),
+    port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
     """Put a version back as the working file, recorded as a new version."""
@@ -375,6 +401,7 @@ def restore(
         "restore",
         {"asset": _asset_arg(asset, "restore"), "v": v, "note": note, "force": force},
         project,
+        port=port,
     )
     out_json(result) if ctx.obj.get("json") else out(
         str(project.joinpath(*result["path"].split("/")))
@@ -384,10 +411,12 @@ def restore(
         started,
         f"{result['path']} v{re.sub(r'^v', '', v if v is not None else str(token_v))} → v{result['v']}",
     )
-    raise typer.Exit(OK)
+    _done()
 
 
-def _tag(ctx: typer.Context, args: list[str] | None, project: Path | None, untag: bool) -> None:
+def _tag(
+    ctx: typer.Context, args: list[str] | None, project: Path | None, untag: bool, port: str | None
+) -> None:
     started = time.perf_counter()
     command = "untag" if untag else "tag"
     args = args or []
@@ -396,7 +425,9 @@ def _tag(ctx: typer.Context, args: list[str] | None, project: Path | None, untag
             f"{command} needs an asset and at least one tag, such as `geumul {command} models/chair.glb hero`"
         )
     assert project is not None
-    result = _write(command, {"asset": _asset_arg(args[0], command), "tags": args[1:]}, project)
+    result = _write(
+        command, {"asset": _asset_arg(args[0], command), "tags": args[1:]}, project, port=port
+    )
     out_json(result) if ctx.obj.get("json") else out(" ".join(f"#{t}" for t in result["tags"]))
     sign = "-" if untag else "+"
     changed = result["changed"]
@@ -406,7 +437,7 @@ def _tag(ctx: typer.Context, args: list[str] | None, project: Path | None, untag
         result["path"],
         f"{sign}{f' {sign}'.join(changed)}" if changed else "no change",
     )
-    raise typer.Exit(OK)
+    _done()
 
 
 @in_project(folder=True)
@@ -414,10 +445,11 @@ def _tag(ctx: typer.Context, args: list[str] | None, project: Path | None, untag
 def tag(
     ctx: typer.Context,
     args: list[str] | None = typer.Argument(None, help="The asset, then its tags."),
+    port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
     """Tag an asset."""
-    _tag(ctx, args, project, untag=False)
+    _tag(ctx, args, project, untag=False, port=port)
 
 
 @in_project(folder=True)
@@ -425,10 +457,11 @@ def tag(
 def untag(
     ctx: typer.Context,
     args: list[str] | None = typer.Argument(None, help="The asset, then the tags to take off."),
+    port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
     """Take tags off an asset."""
-    _tag(ctx, args, project, untag=True)
+    _tag(ctx, args, project, untag=True, port=port)
 
 
 @in_project(folder=True)
@@ -438,6 +471,7 @@ def mv(
     args: list[str] | None = typer.Argument(
         None, help="The asset, then where it goes (a path or a folder)."
     ),
+    port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
     """Rename or move an asset; its history goes with it."""
@@ -450,12 +484,12 @@ def mv(
     asset, to = args
     assert project is not None
     dest = os.path.abspath(to) + (os.sep if re.search(r"[/\\]$", to) else "")
-    result = _write("mv", {"asset": _asset_arg(asset, "mv"), "to": dest}, project)
+    result = _write("mv", {"asset": _asset_arg(asset, "mv"), "to": dest}, project, port=port)
     out_json(result) if ctx.obj.get("json") else out(
         str(project.joinpath(*result["path"].split("/")))
     )
     timing("mv", started, f"{result['from']} → {result['path']}")
-    raise typer.Exit(OK)
+    _done()
 
 
 @in_project(folder=True)
@@ -470,6 +504,7 @@ def rm(
     force: bool = typer.Option(
         False, "--force", help="With --delete: delete changes no version holds."
     ),
+    port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
     """Stop tracking an asset; the file stays unless --delete."""
@@ -483,6 +518,7 @@ def rm(
         "rm",
         {"asset": _asset_arg(asset[0] if asset else None, "rm"), "delete": delete, "force": force},
         project,
+        port=port,
     )
     out_json(result) if ctx.obj.get("json") else out(result["id"])
     timing(
@@ -492,7 +528,7 @@ def rm(
         "file deleted" if result["deleted"] else "file kept",
         "history kept",
     )
-    raise typer.Exit(OK)
+    _done()
 
 
 @in_project(folder=True)
@@ -501,6 +537,7 @@ def gc(
     ctx: typer.Context,
     args: list[str] | None = typer.Argument(None, hidden=True),
     dry_run: bool = typer.Option(False, "--dry-run", help="Only say what would go."),
+    port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
     """Delete stored bytes no version names."""
@@ -508,7 +545,7 @@ def gc(
     if args:
         raise UsageError("gc takes no arguments")
     assert project is not None
-    result = _write("gc", {"dryRun": dry_run}, project)
+    result = _write("gc", {"dryRun": dry_run}, project, port=port)
     if ctx.obj.get("json"):
         out_json(result)
     else:
@@ -520,4 +557,4 @@ def gc(
         f"{'would remove' if dry_run else 'removed'} {count(len(result['removed']), 'object')} ({size_text(result['bytes'])})",
         *([f"{result['parts']} unfinished copies"] if result["parts"] else []),
     )
-    raise typer.Exit(OK)
+    _done()

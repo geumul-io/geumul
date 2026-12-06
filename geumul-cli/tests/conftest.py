@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Julia Valenti
 
-"""Every test gets its own HOME and GEUMUL_HOME, and a port no server uses."""
+"""Every test gets its own HOME and GEUMUL_HOME, a port no server uses, and local writes."""
 
 from __future__ import annotations
 
@@ -29,6 +29,8 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     # Never the default 5180: someone's server may be running there.
     monkeypatch.setenv("GEUMUL_PORT", str(unused_port()))
     monkeypatch.setenv("GEUMUL_NO_UPDATE_CHECK", "1")
+    # Writes happen in-process: a test that wants the server path starts one itself.
+    monkeypatch.setenv("GEUMUL_WRITER", "local")
     for name in ("GEUMUL_AGENT", "MYCELIUM_AGENT_HANDLE", "GEUMUL_DOWNLOAD_BASE", "GEUMUL_BLENDER"):
         monkeypatch.delenv(name, raising=False)
     return h

@@ -32,9 +32,11 @@ export function stepThrough(set: Asset[], current: Asset | null, step: 1 | -1): 
   return set[(at + step + set.length) % set.length];
 }
 
-/** What the window opens on: an asset, and the viewer's side panel tab. */
+/** What the window opens on: an asset, at a version (its newest if not), maybe compared with another, and the viewer's side panel tab. */
 export interface Preview {
   asset: Asset;
+  v?: number;
+  compare?: number;
   tab?: "inspect" | "versions";
 }
 
@@ -97,6 +99,8 @@ export function AssetPreviewDialog({
                 <AssetViewer
                   asset={asset}
                   embedded
+                  start={shown?.v}
+                  startCompare={shown?.compare}
                   startTab={shown?.tab}
                   header={({ version, count, showVersions }) => <Header asset={asset} version={version} count={count} onVersions={showVersions} />}
                 />
