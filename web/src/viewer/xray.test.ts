@@ -34,6 +34,31 @@ describe("x-ray", () => {
     expect(red.transparent).toBe(false);
   });
 
+  it("draws without the stripes: no depth written, front faces only, no shadows cast or taken, and puts the shadows back", () => {
+    const { root, a, b } = scene();
+    for (const m of [...(b.material as THREE.Material[]), a.material as THREE.Material]) m.side = THREE.DoubleSide;
+    a.castShadow = a.receiveShadow = true;
+    b.castShadow = true;
+    setXray(root, true);
+    const all: THREE.Material[] = [];
+    root.traverse((o) => {
+      if (o instanceof THREE.Mesh && !o.userData.marker) all.push(...(Array.isArray(o.material) ? o.material : [o.material]));
+    });
+    expect(all.length).toBe(3);
+    for (const m of all) {
+      expect(isXray(m)).toBe(true);
+      expect(m.depthWrite).toBe(false);
+      expect(m.transparent).toBe(true);
+      expect(m.side).toBe(THREE.FrontSide);
+    }
+    expect([a.castShadow, a.receiveShadow, b.castShadow, b.receiveShadow]).toEqual([false, false, false, false]);
+    // run again (the studio does, after every change): the flags it kept are still the originals
+    setXray(root, true);
+    setXray(root, false);
+    expect([a.castShadow, a.receiveShadow, b.castShadow, b.receiveShadow]).toEqual([true, true, true, false]);
+    expect((a.material as THREE.Material).side).toBe(THREE.DoubleSide);
+  });
+
   it("is run again after the studio puts its own materials back, without piling up copies", () => {
     const { root, a, red } = scene();
     setXray(root, true);

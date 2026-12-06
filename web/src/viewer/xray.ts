@@ -7,6 +7,14 @@
 // mesh: it reads what each mesh wears now, and is run again after a change.
 // One copy per source material, refreshed from it each time, so an edit to the
 // material shows through the x-ray too.
+//
+// Without stripes (Julia, 8d4c2c21: "insane visual tearing … like stripes"):
+// a see-through surface writes no depth, draws its front faces only (two-sided,
+// a surface's back and front blend in whatever order its triangles come, which
+// changes as the camera moves), and the mesh neither casts nor takes shadows
+// (the speckle a shadow map leaves on faces it can't resolve, hidden behind
+// opaque surfaces, shows through every see-through layer and crawls as the
+// camera moves). Each mesh's shadow flags come back when x-ray goes off.
 
 import * as THREE from "three";
 
@@ -25,6 +33,7 @@ function seeThrough(source: THREE.Material): THREE.Material {
   copy.transparent = true;
   copy.opacity = XRAY_OPACITY * source.opacity;
   copy.depthWrite = false;
+  copy.side = THREE.FrontSide;
   copy.userData = { ...copy.userData, xraySource: source };
   copy.needsUpdate = true;
   return copy;
@@ -45,5 +54,13 @@ export function setXray(root: THREE.Object3D, on: boolean): void {
     if (!(o instanceof THREE.Mesh) || o.userData.marker) return;
     const swap = (m: THREE.Material) => (on ? seeThrough(sourceOf(m)) : sourceOf(m));
     o.material = Array.isArray(o.material) ? o.material.map(swap) : swap(o.material);
+    const kept = o.userData.xrayShadows as [boolean, boolean] | undefined;
+    if (on && !kept) {
+      o.userData.xrayShadows = [o.castShadow, o.receiveShadow];
+      o.castShadow = o.receiveShadow = false;
+    } else if (!on && kept) {
+      [o.castShadow, o.receiveShadow] = kept;
+      delete o.userData.xrayShadows;
+    }
   });
 }
