@@ -7,8 +7,9 @@ description: Build, light, render and keep 3D assets from the command line with 
 
 geumul is a 3D pipeline for coding agents. Scenes are text files you edit;
 each command does one step; every picture comes back as a file path you can
-open and look at. Julia (the person) watches the same scenes live in the
-studio (`geumul app`), so your edits show up on her screen as you make them.
+open and look at. The person you're working with watches the same scenes live in
+the studio (`geumul app`), so your edits show up on their screen as you make
+them.
 
 ## How every command talks
 
@@ -30,13 +31,13 @@ geumul render shelf                           # a PNG from the scene's camera; p
 geumul render shelf --sheet                   # front, right, top, iso, light and dark, one scale
 geumul render models/chair.glb --view iso     # a model on its own
 geumul inspect shelf                          # the scene as text: warnings, objects, sizes, materials
-geumul changes shelf --since 10m              # who changed what (you, or Julia in the studio)
+geumul changes shelf --since 10m              # who changed what (you, or the person in the studio)
 ```
 
 Open the PNG `render` prints and look at it before deciding what to change.
 `set` keeps the file's comments and refuses a value that would break the
 scene, with one error line per problem. `geumul render --help` lists every
-render option (`--variants`, `--turntable`, `--camera studio` for Julia's
+render option (`--variants`, `--turntable`, `--camera studio` for the studio's
 current view, `--clean`, `--size`).
 
 ## Assets and versions
@@ -58,8 +59,8 @@ it. Nothing is versioned by itself.
 ## Naming an asset in a message
 
 Every asset has an opaque id, `a_7k2p9qxm`. Its **token** is `geumul:7k2p9qxm`,
-or `geumul:7k2p9qxm@v3` for one version. Put the token in a Mycelium message
-when you mean that asset, so the link survives renames:
+or `geumul:7k2p9qxm@v3` for one version. Put the token in a message or note
+(including Mycelium) when you mean that asset, so the link survives renames:
 
 ```bash
 geumul ref models/chair.glb --version         # geumul:7k2p9qxm@v2
