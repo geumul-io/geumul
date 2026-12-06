@@ -32,6 +32,11 @@ def calls(
     home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> Callable[[], list[list[str]]]:
     """Points [mycelium] cli at the stand-in; returns what it was asked, in order."""
+    # a page to serve, so the server starts without a built web app (CI's python job has none)
+    web = tmp_path / "web"
+    web.mkdir()
+    (web / "index.html").write_text("<!doctype html><title>geumul</title>")
+    monkeypatch.setenv("GEUMUL_WEB_DIR", str(web))
     log = tmp_path / "mycelium-calls.jsonl"
     monkeypatch.setenv("FAKE_MYCELIUM_LOG", str(log))
     cfg = Path(os.environ["GEUMUL_HOME"])
