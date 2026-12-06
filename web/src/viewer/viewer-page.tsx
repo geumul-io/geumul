@@ -20,7 +20,7 @@ import { Crumb } from "@/components/title-bar";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { ago, bytes, findAsset, isImage, latest, useAssets, useVersions, type Asset, type Version } from "@/lib/asset-model";
+import { ago, bytes, clock, findAsset, isImage, isVideo, latest, useAssets, useVersions, type Asset, type Version } from "@/lib/asset-model";
 import { threadsFor, useMycelium } from "@/mock/catalog";
 import { ModelView, type Measure, type ModelStats, type ViewStyle } from "@/viewer/model-view";
 
@@ -61,9 +61,37 @@ function Viewer({ asset, start }: { asset: Asset; start: number }) {
   const [style, setStyle] = useState<ViewStyle>("shaded");
   const [measuring, setMeasuring] = useState(false);
   const [stats, setStats] = useState<ModelStats>();
-  const image = isImage(asset);
-  // an image's pixel size, as its <img> reports it, by version
-  const [dims, setDims] = useState<Record<number, [number, number]>>({});
+  // images and video show as themselves, flat; everything else is a model
+  const media: Media | null = isImage(asset) ? "image" : isVideo(asset) ? "video" : null;
+  const image = media !== null;
+  // what each version's <img> or <video> says of itself: pixel size, and a video's length
+  const [dims, setDims] = useState<Record<number, Measured>>({});
+  // comparing two videos: the left one follows the right one's play, pause, seek and speed
+  const [videos, setVideos] = useState<{ lead?: HTMLVideoElement; follow?: HTMLVideoElement }>({});
+  // stable, as ref callbacks: a new one each render would detach and attach (and set state) forever
+  const leadVideo = useCallback((el: HTMLVideoElement | null) => setVideos((x) => (x.lead === (el ?? undefined) ? x : { ...x, lead: el ?? undefined })), []);
+  const followVideo = useCallback((el: HTMLVideoElement | null) => setVideos((x) => (x.follow === (el ?? undefined) ? x : { ...x, follow: el ?? undefined })), []);
+  useEffect(() => {
+    const { lead, follow } = videos;
+    if (!lead || !follow) return;
+    const sync = () => {
+      if (Math.abs(follow.currentTime - lead.currentTime) > 0.05) follow.currentTime = lead.currentTime;
+      follow.playbackRate = lead.playbackRate;
+    };
+    const play = () => {
+      sync();
+      void follow.play().catch(() => {});
+    };
+    const pause = () => {
+      follow.pause();
+      sync();
+    };
+    const events: [string, () => void][] = [["play", play], ["pause", pause], ["seeked", sync], ["ratechange", sync]];
+    for (const [e, f] of events) lead.addEventListener(e, f);
+    return () => {
+      for (const [e, f] of events) lead.removeEventListener(e, f);
+    };
+  }, [videos]);
   const [note, setNote] = useState<string>();
   const [tab, setTab] = useState<"inspect" | "versions">("inspect");
   const mycelium = useMycelium();
@@ -111,13 +139,13 @@ function Viewer({ asset, start }: { asset: Asset; start: number }) {
         </Crumb>
       </ShellSlot>
       <ShellSlot name="statusLeft">
-        <span>{image ? "image" : "three.js"}</span>
+        <span>{media ?? "three.js"}</span>
         <span className="font-mono">{asset.path}</span>
         {version.hash && <span className="font-mono text-faint" title={version.hash}>objects/{version.hash.slice(0, 12)}</span>}
       </ShellSlot>
       <ShellSlot name="statusRight">
         {image
-          ? <span className="tabular-nums">{dims[v] && `${dims[v][0]} × ${dims[v][1]} px · `}{bytes(version.bytes)}</span>
+          ? <span className="tabular-nums">{dims[v] && `${dims[v].w} × ${dims[v].h} px · `}{dims[v]?.duration !== undefined && `${clock(dims[v].duration!)} · `}{bytes(version.bytes)}</span>
           : stats && <span className="tabular-nums">{stats.triangles.toLocaleString()} triangles · {bytes(stats.bytes)}</span>}
       </ShellSlot>
 
@@ -126,9 +154,11 @@ function Viewer({ asset, start }: { asset: Asset; start: number }) {
           <div className="relative flex min-h-0 flex-1">
             {image ? (
               <>
-                {other && <ImageStage key={`c${other.v}`} ver={other} label={<VersionLabel ver={other} />} onSize={(s) => setDims((d) => ({ ...d, [other.v]: s }))} />}
+                {other && <MediaStage key={`c${other.v}`} kind={media!} ver={other} follower label={<VersionLabel ver={other} />} onMeasure={(s) => setDims((d) => ({ ...d, [other.v]: s }))}
+                  onVideo={followVideo} />}
                 {other && <div className="w-px bg-border" />}
-                <ImageStage key={`m${v}`} ver={version} label={other && <VersionLabel ver={version} />} onSize={(s) => setDims((d) => ({ ...d, [v]: s }))} />
+                <MediaStage key={`m${v}`} kind={media!} ver={version} label={other && <VersionLabel ver={version} />} onMeasure={(s) => setDims((d) => ({ ...d, [v]: s }))}
+                  onVideo={leadVideo} />
               </>
             ) : other ? (
               <>
@@ -191,7 +221,7 @@ function Viewer({ asset, start }: { asset: Asset; start: number }) {
             ) : (
             <div className="min-h-0 flex-1 overflow-y-auto">
               {image ? (
-                <ImageInspect ver={version} format={asset.format} dims={dims[v]} />
+                <MediaInspect kind={media!} ver={version} format={asset.format} m={dims[v]} />
               ) : (
                 <>
                   {stats?.animation && <AnimationSection a={stats.animation} />}
@@ -204,7 +234,7 @@ function Viewer({ asset, start }: { asset: Asset; start: number }) {
                 <div className="flex flex-col gap-1 px-2 pb-3">
                   {!image && <Action icon={<Images className="size-3.5" />} label="Render a sheet" hint="6 angles, light and dark" onClick={() => act(`Prototype: geumul render ${asset.path} --sheet, saved as a new file next to it.`)} />}
                   {!image && <Action icon={<Download className="size-3.5" />} label="Export…" hint="GLB, USDZ, STL" onClick={() => act("Prototype: export this version to GLB, USDZ or STL, with a scale and up-axis.")} />}
-                  <Action icon={<Columns2 className="size-3.5" />} label="Compare versions" hint={image ? "side by side" : "side by side, cameras linked"} onClick={() => { startCompare(); setTab("versions"); }} />
+                  <Action icon={<Columns2 className="size-3.5" />} label="Compare versions" hint={media === "video" ? "side by side, played together" : image ? "side by side" : "side by side, cameras linked"} onClick={() => { startCompare(); setTab("versions"); }} />
                   {!image && <Action icon={<Clapperboard className="size-3.5" />} label="Make a scene from it" hint="lights, camera, shots" onClick={() => act(`Prototype: geumul new with ${asset.name} as its first object, opened in the studio.`)} />}
                 </div>
               </Section>
@@ -270,27 +300,48 @@ function Stage({ src, style, measuring = false, label, onStats, onView, follow }
   );
 }
 
-/** An image, a texture or a GIF, as itself: fitted, on a checkerboard so transparency shows. */
-function ImageStage({ ver, label, onSize }: { ver: Version; label?: ReactNode; onSize: (s: [number, number]) => void }) {
+type Media = "image" | "video";
+interface Measured {
+  w: number;
+  h: number;
+  /** A video's, seconds. */
+  duration?: number;
+}
+
+/**
+ * An image, a texture, a GIF or a video, as itself, fitted. Images sit on a
+ * checkerboard so transparency shows. A video plays with its own controls
+ * (bytes come by Range, so seeking doesn't fetch the whole file); when
+ * comparing, the `follower` has none and goes where the other goes.
+ */
+function MediaStage({ kind, ver, label, follower = false, onMeasure, onVideo }: {
+  kind: Media; ver: Version; label?: ReactNode; follower?: boolean; onMeasure: (m: Measured) => void; onVideo?: (el: HTMLVideoElement | null) => void;
+}) {
   const [error, setError] = useState(false);
   return (
     <div className="relative flex min-w-0 flex-1 items-center justify-center bg-viewport-bg p-6"
-      style={{ backgroundImage: "conic-gradient(var(--color-muted) 25%, transparent 0 50%, var(--color-muted) 0 75%, transparent 0)", backgroundSize: "20px 20px" }}>
-      {ver.src && !error && (
+      style={kind === "image" ? { backgroundImage: "conic-gradient(var(--color-muted) 25%, transparent 0 50%, var(--color-muted) 0 75%, transparent 0)", backgroundSize: "20px 20px" } : undefined}>
+      {ver.src && !error && kind === "image" && (
         <img src={ver.src} alt={`v${ver.v}`} data-viewer-image className="max-h-full max-w-full object-contain shadow-sm [image-rendering:auto]"
-          onLoad={(e) => onSize([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])} onError={() => setError(true)} />
+          onLoad={(e) => onMeasure({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} onError={() => setError(true)} />
+      )}
+      {ver.src && !error && kind === "video" && (
+        <video ref={onVideo} src={ver.src} aria-label={`v${ver.v}`} data-viewer-video controls={!follower} loop playsInline preload="metadata" muted={follower}
+          className="max-h-full max-w-full rounded-sm bg-black shadow-sm"
+          onLoadedMetadata={(e) => onMeasure({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight, duration: e.currentTarget.duration })} onError={() => setError(true)} />
       )}
       {label && <div className="pointer-events-none absolute bottom-3 left-3">{label}</div>}
-      {error && <p role="alert" className="absolute inset-x-0 top-1/2 text-center text-label text-red">Couldn't load it.</p>}
+      {error && <p role="alert" className="absolute inset-x-0 top-1/2 text-center text-label text-red">{kind === "video" ? "This browser can't play it (its codec, most likely)." : "Couldn't load it."}</p>}
       {!ver.src && <p className="absolute inset-x-0 top-1/2 text-center text-label text-muted-foreground">This version's bytes aren't on this machine.</p>}
     </div>
   );
 }
 
-function ImageInspect({ ver, format, dims }: { ver: Version; format: string; dims?: [number, number] }) {
+function MediaInspect({ kind, ver, format, m }: { kind: Media; ver: Version; format: string; m?: Measured }) {
   return (
-    <Section title="Image">
-      <Row k="Dimensions">{dims ? `${dims[0]} × ${dims[1]} px` : "…"}</Row>
+    <Section title={kind === "video" ? "Video" : "Image"}>
+      <Row k="Dimensions">{m ? `${m.w} × ${m.h} px` : "…"}</Row>
+      {kind === "video" && <Row k="Length">{m?.duration !== undefined && Number.isFinite(m.duration) ? clock(m.duration) : "…"}</Row>}
       <Row k="File">{bytes(ver.bytes)}</Row>
       <Row k="Format">.{format}</Row>
     </Section>

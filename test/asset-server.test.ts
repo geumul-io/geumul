@@ -226,6 +226,23 @@ describe("reading", () => {
     expect(png.headers.get("content-type")).toBe("image/png");
     expect((await api(by["spin.gif"].thumb!)).headers.get("content-type")).toBe("image/gif");
   });
+
+  it("serves video by its type, in ranges, so a player can seek without the whole file", async () => {
+    const { root, slug } = project();
+    await serve();
+    mkdirSync(path.join(root, "renders"));
+    writeFileSync(path.join(root, "renders", "spin.mov"), "0123456789mov");
+    writeFileSync(path.join(root, "renders", "spin.mp4"), "0123456789mp4");
+    await main(["add", "renders", "--port", String(server!.port)], { io: capture(), cwd: root });
+    const { assets } = (await (await api(`/api/projects/${slug}/assets`)).json()) as Listed;
+    const by = Object.fromEntries(assets.map((a) => [a.name, a]));
+    expect(by["spin.mp4"].thumb).toBeNull(); // the page draws a video's frame itself
+    expect((await api(by["spin.mov"].url)).headers.get("content-type")).toBe("video/quicktime");
+    const part = await api(by["spin.mp4"].url, { headers: { range: "bytes=10-" } });
+    expect(part.status).toBe(206);
+    expect(part.headers.get("content-type")).toBe("video/mp4");
+    expect(await part.text()).toBe("mp4");
+  });
 });
 
 describe("the stats warm-up", () => {

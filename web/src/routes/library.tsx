@@ -11,7 +11,7 @@ import { Box, Check, FolderInput, Images, MessageSquare, Play, Plus, Search, Tag
 import { ShellSlot } from "@/components/shell-slots";
 import { Crumb } from "@/components/title-bar";
 import { cn } from "@/lib/utils";
-import { bytes, latest, useAssets, type Asset } from "@/lib/asset-model";
+import { bytes, clock, isVideo, latest, useAssets, type Asset } from "@/lib/asset-model";
 import { useMycelium } from "@/mock/catalog";
 
 const TRI_BUCKETS = [
@@ -310,7 +310,9 @@ export function AssetCard({ a, selected, selecting, onSelect, mycelium, compact 
   return (
     <div className={cn("group relative flex h-full flex-col overflow-hidden rounded-lg border bg-bg transition-colors", selected ? "border-accent ring-2 ring-accent-soft" : "border-border hover:border-border2")}>
       <Link to={a.to} className="relative block min-h-0 flex-1 bg-viewport-bg">
-        {a.thumb && a.strip ? (
+        {isVideo(a) && l.src ? (
+          <VideoThumb key={l.src} src={l.src} format={a.format} />
+        ) : a.thumb && a.strip ? (
           <StripThumb key={a.strip.src} strip={a.strip}>{a.source === "api" ? <Thumb key={a.thumb} src={a.thumb} /> : <img src={a.thumb} alt="" loading="lazy" className="size-full object-contain" />}</StripThumb>
         ) : a.thumb ? (
           <Thumb key={a.thumb} src={a.thumb} />
@@ -399,6 +401,49 @@ function StripThumb({ strip, children }: { strip: NonNullable<Asset["strip"]>; c
           {/* square frames fit the card's height (it's wider than tall); the sample's 4:3 fit its width */}
           <span aria-hidden className={cn("block bg-no-repeat", strip.aspect === 1 ? "h-full max-w-full" : "max-h-full w-full")} data-strip title={strip.clip}
             style={{ aspectRatio: String(strip.aspect ?? 4 / 3), backgroundImage: `url(${strip.src})`, backgroundSize: `${strip.frames * 100}% 100%`, backgroundPosition: `${(frame / (strip.frames - 1)) * 100}% 0` }} />
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Where a video's card frame is taken from: just past the start, which is often black. */
+const POSTER_AT = 0.5;
+
+/**
+ * A video as its own preview: a frame from just past its start, played
+ * (muted, looping) while the pointer is on it, with its length on a chip.
+ * Only its metadata and first frames load until then (bytes come by Range).
+ */
+function VideoThumb({ src, format }: { src: string; format: string }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const [state, setState] = useState<"loading" | "ok" | "failed">("loading");
+  const [length, setLength] = useState<number>();
+  return (
+    <span className="relative block size-full bg-black/80"
+      onPointerEnter={() => {
+        const v = ref.current;
+        if (!v || state !== "ok") return;
+        v.currentTime = 0;
+        void v.play().catch(() => {});
+      }}
+      onPointerLeave={() => {
+        const v = ref.current;
+        if (!v) return;
+        v.pause();
+        v.currentTime = Math.min(POSTER_AT, v.duration || POSTER_AT);
+      }}>
+      {state !== "ok" && (
+        <span className={cn("absolute inset-0 flex flex-col items-center justify-center gap-1 bg-viewport-bg text-micro text-faint", state === "loading" && "animate-pulse")}>
+          <Play className="size-4" />{state === "loading" ? "loading…" : `this browser can't play this .${format}`}
+        </span>
+      )}
+      <video ref={ref} src={`${src}#t=${POSTER_AT}`} muted loop playsInline preload="metadata" data-card-video
+        onLoadedMetadata={(e) => setLength(e.currentTarget.duration)} onLoadedData={() => setState("ok")} onError={() => setState("failed")}
+        className={cn("size-full object-contain", state !== "ok" && "opacity-0")} />
+      {length !== undefined && Number.isFinite(length) && (
+        <span className="pointer-events-none absolute bottom-1.5 left-1.5 flex items-center gap-1 rounded-full bg-bg/90 px-1.5 font-mono text-[10.5px] text-text tabular-nums shadow-sm">
+          <Play className="size-2.5 fill-current" />{clock(length)}
         </span>
       )}
     </span>
