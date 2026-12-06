@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { NumberField, PIXELS_PER_STEP, Vec3Field } from "@/studio/fields";
@@ -96,5 +96,46 @@ describe("dragging a number", () => {
     press(y, [10, 10]); // 10 steps of 0.01
     fireEvent.pointerUp(y, { pointerId: 1 });
     expect(io.commit).toHaveBeenCalledWith(["objects", "chair", "at", 1], "10cm");
+  });
+
+  it("writes a direction back at length 1, dragged or typed, and never as zeros", async () => {
+    const io = { preview: vi.fn(), commit: vi.fn() };
+    function Light() {
+      const [d, setD] = useState<[number, number, number]>([-0.4, -1, -0.3]);
+      const live = {
+        preview: (p: (string | number)[], n: unknown) => {
+          io.preview(p, n);
+          if (p.length === 4) setD((d) => d.map((c, j) => (j === p[3] ? (n as number) : c)) as [number, number, number]);
+        },
+        commit: io.commit,
+      };
+      return <Vec3Field label="Direction" path={["lights", "key", "direction"]} value={d} io={live} step={0.02} unit />;
+    }
+    render(<Light />);
+    const x = screen.getByLabelText("lights.key.direction.0");
+    press(x, [60, 100]); // 80 steps of 0.02: x goes -0.4 → 1.2, past 1
+    expect(io.preview).toHaveBeenLastCalledWith(["lights", "key", "direction", 0], 1.2);
+    fireEvent.pointerUp(x, { pointerId: 1 });
+    expect(io.commit).toHaveBeenCalledTimes(1);
+    const [path, written] = io.commit.mock.calls[0] as [unknown, number[]];
+    expect(path).toEqual(["lights", "key", "direction"]);
+    expect(Math.hypot(...written)).toBeCloseTo(1, 3);
+    const len = Math.hypot(1.2, -1, -0.3);
+    expect(written).toEqual([1.2, -1, -0.3].map((c) => Number((c / len).toFixed(4))));
+
+    // typing zeros everywhere isn't a direction: the last zero isn't written
+    io.commit.mockClear();
+    cleanup();
+    function Flat() {
+      return <Vec3Field label="Direction" path={["lights", "key", "direction"]} value={[0, -1, 0]} io={io} unit />;
+    }
+    render(<Flat />);
+    const user = userEvent.setup();
+    const y = screen.getByLabelText("lights.key.direction.1");
+    await user.click(y);
+    await user.clear(y);
+    await user.keyboard("0{Enter}");
+    expect(io.commit).not.toHaveBeenCalled();
+    expect(io.preview).toHaveBeenLastCalledWith(["lights", "key", "direction", 1], -1);
   });
 });

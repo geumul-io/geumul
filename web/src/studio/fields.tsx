@@ -288,6 +288,7 @@ export function Vec3Field({
   step = 0.01,
   suffix,
   toFile,
+  unit,
 }: {
   label: string;
   path: Path;
@@ -297,7 +298,25 @@ export function Vec3Field({
   suffix?: string;
   /** How one component is written back (a length keeps the file's unit). */
   toFile?: (n: number, i: number) => unknown;
+  /**
+   * A direction: only which way it points matters, so a component moves
+   * freely while dragged or typed, and the whole vector is written back at
+   * length 1. A vector of zeros isn't one, and isn't written.
+   */
+  unit?: boolean;
 }) {
+  const ioFor = (i: number): FieldIo =>
+    unit
+      ? {
+          preview: io.preview,
+          commit: (_p, v) => {
+            const next = value.map((c, j) => (j === i ? Number(v) : c));
+            const length = Math.hypot(...next);
+            if (!Number.isFinite(length) || length === 0) return io.preview([...path, i], value[i]);
+            io.commit(path, next.map((c) => round(c / length)));
+          },
+        }
+      : io;
   return (
     <Row label={label} path={path}>
       {value.map((v, i) => (
@@ -306,7 +325,7 @@ export function Vec3Field({
           label={`${formatPath(path)}.${i}`}
           path={[...path, i]}
           value={v}
-          io={io}
+          io={ioFor(i)}
           step={step}
           toFile={toFile ? (n) => toFile(n, i) : undefined}
         />
