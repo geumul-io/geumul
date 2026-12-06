@@ -6,9 +6,9 @@
 import { AlertTriangle, CheckCircle2, Clapperboard, LayoutGrid, List, Play, XCircle } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { describeChange, whoName } from "@scene/changes.ts";
-import type { ScenePush } from "@scene/live.ts";
-import { isLengthUnit, LENGTH_UNITS } from "@scene/units.ts";
+import { describeChange, whoName } from "@/scene/changes.ts";
+import type { ScenePush } from "@/scene/live.ts";
+import { isLengthUnit, LENGTH_UNITS } from "@/scene/units.ts";
 import { Button } from "@/components/ui/button";
 import { ago } from "@/lib/asset-model";
 import { studioPath } from "@/lib/paths";

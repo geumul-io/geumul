@@ -4,7 +4,7 @@
 // it is. Until a server makes scene thumbnails, this is where they come from.
 
 import * as THREE from "three";
-import type { ScenePush } from "@scene/live.ts";
+import type { ScenePush } from "@/scene/live.ts";
 import { fitPoints, placeCamera, viewAngles, viewDirection, worldPoints } from "@/studio/framing";
 import { SceneView } from "@/studio/scene-view";
 
