@@ -44,6 +44,8 @@ export class SceneView {
   private shadowsStale = true;
   /** Loads in flight; the studio waits on this before it says it's drawn. */
   pending = 0;
+  /** Each object's model file, as it loads: for "12 of 54 loaded", and what failed and why. */
+  private loads = new Map<SelectKey, { url: string; state: "loading" | "done" | "failed"; reason?: string; retry: () => void }>();
   /** Problems the file is fine with but this renderer can't show; the page lists them. */
   notes: string[] = [];
 
@@ -248,7 +250,28 @@ export class SceneView {
     });
   }
 
+  /** How the scene's model files are loading: objects done of those with one, and the ones that failed, with why. */
+  progress(): { done: number; total: number; failed: { name: string; file: string; reason: string }[] } {
+    let done = 0;
+    let total = 0;
+    const failed: { name: string; file: string; reason: string }[] = [];
+    for (const [key, load] of this.loads) {
+      const node = this.nodes.get(key);
+      if (!node || node.shape !== load.url) continue; // removed or replaced since
+      total++;
+      if (load.state === "done") done++;
+      if (load.state === "failed") failed.push({ name: key.slice("objects.".length), file: decodeURIComponent(load.url.split("?")[0].split("/").pop() ?? load.url), reason: load.reason ?? "" });
+    }
+    return { done, total, failed };
+  }
+
+  /** Loads again every model file that failed. */
+  retry() {
+    for (const load of [...this.loads.values()]) if (load.state === "failed") load.retry();
+  }
+
   private loadGlb(url: string, group: THREE.Group, node: Node, key: SelectKey, data: Scene) {
+    this.loads.set(key, { url, state: "loading", retry: () => this.loadGlb(url, group, node, key, data) });
     let promise = this.glbCache.get(url);
     if (!promise) {
       promise = this.gltf.loadAsync(url);
@@ -259,6 +282,8 @@ export class SceneView {
       (gltf) => {
         this.pending--;
         if (node.shape !== url || this.nodes.get(key) !== node) return; // replaced meanwhile
+        const load = this.loads.get(key);
+        if (load?.url === url) load.state = "done";
         // SkeletonUtils' clone rebinds skinned meshes to the copy's own bones; a plain clone would share the cached ones.
         const copy = cloneSkinned(gltf.scene);
         // Its clips, for whoever poses it (the render page's strips); the track names resolve inside the copy.
@@ -283,10 +308,12 @@ export class SceneView {
         }
         this.onChange();
       },
-      () => {
+      (e: Error) => {
         this.pending--;
         this.glbCache.delete(url);
         this.notes.push(`couldn't load ${url.split("?")[0]}`);
+        const load = this.loads.get(key);
+        if (load?.url === url) Object.assign(load, { state: "failed", reason: loadReason(e) });
         this.onChange();
       },
     );
@@ -472,6 +499,15 @@ export function fitDirectionalShadow(light: THREE.DirectionalLight, box: THREE.B
   }
   // A texel spans more of a big scene: push the lookup out along the normal by about one, or a flat floor shadows itself.
   light.shadow.normalBias = (Math.max(cam.right - cam.left, cam.top - cam.bottom) / map) * 1.5;
+}
+
+/** Why a model file didn't load, in words: three's loader says "fetch for … responded with 404: Not Found". */
+function loadReason(e: Error): string {
+  const status = /responded with (\d+)/.exec(e.message)?.[1];
+  if (status === "404") return "the file isn't there";
+  if (status) return `the server said ${status}`;
+  if (e instanceof TypeError) return "the server didn't answer";
+  return `it isn't a model three.js can read (${e.message})`;
 }
 
 function makeLight(type: Light["type"]): THREE.Object3D {
