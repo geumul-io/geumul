@@ -7,7 +7,8 @@ Mycelium (https://github.com/mycelium-io/mycelium), Copyright 2026 Mycelium
 Contributors, licensed under the Apache License, Version 2.0
 (https://www.apache.org/licenses/LICENSE-2.0). Each such file keeps its
 SPDX-License-Identifier and copyright lines, and says at the top what geumul
-changed. They are:
+changed. Unless it says otherwise, each was taken at mycelium-io/mycelium
+3b7a7013. They are:
 
   web/src/styles/globals.css            (the 16 themes and the type scale)
   web/src/components/app-shell.tsx      (changed: the layout route, geumul's rail)
@@ -32,6 +33,44 @@ changed. They are:
   web/src/lib/use-viewport.ts
   web/src/lib/utils.ts
   web/src/test/theme-tokens.ts
+
+  The command palette:
+  web/src/components/command-palette.tsx (changed: Esc closes it; ⌘K is the provider's;
+                                          a second line per row; a geumul: token jumps)
+  web/src/components/ui/command.tsx
+  web/src/components/ui/kbd.tsx          (changed: Kbd only; no keymap, so no KbdChord)
+  web/src/lib/commands.ts                (changed: asset, version, scene, clip and tag
+                                          groups in place of rooms; a per-group cap;
+                                          a big group scored and cut before cmdk)
+  web/src/lib/commands.test.ts           (changed: geumul's groups, the cap and the cut)
+
+  The rail and the Library, from the rooms rail and the Files page:
+  web/src/components/projects-sidebar.tsx (from rooms-sidebar.tsx; changed: projects
+                                           in place of rooms, each with its views)
+  web/src/lib/project-folders.ts          (from room-folders.ts; changed: projects,
+                                           kept in this browser, not on a hub)
+  web/src/components/asset-gallery.tsx    (from files/room-files.tsx; changed: assets
+                                           by day, who made the newest version, where
+                                           each stands among its versions)
+  web/src/lib/asset-files.ts              (from room-files.ts; changed: an asset's
+                                           kinds, who and where)
+  web/src/components/asset-preview.tsx    (from uploads/upload-preview.tsx; changed:
+                                           the window is the live 3D viewer)
+  web/src/components/ui/checkbox.tsx
+  web/src/components/ui/context-menu.tsx  (changed: no keymap `action` on an item)
+  web/src/components/ui/dialog.tsx
+  web/src/components/ui/scroll-area.tsx
+  web/src/components/ui/select.tsx
+
+  The rooms window, at mycelium-io/mycelium 93221371:
+  web/src/components/rooms-window.tsx     (from agent-screen-window.tsx; changed:
+                                           Mycelium's rooms in place of a room's agents;
+                                           the pane lists where an asset is discussed and
+                                           posts there, rather than showing a terminal)
+  web/src/components/composer-hints.tsx   (changed: CandidateList and WorkingDot only;
+                                           no mention-mode line, no Signature)
+  web/src/lib/floating-window.ts          (from terminal-window.ts; changed: one window
+                                           by key; its first place and minimum size)
 
 The Python CLI (geumul-cli/, phase 1 of the port from TypeScript), its
 installer and its release build also come from Mycelium, under the same
