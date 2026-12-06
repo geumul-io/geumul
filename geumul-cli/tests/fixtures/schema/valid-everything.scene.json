@@ -1,0 +1,181 @@
+{
+  "$schema": "../../schema/scene.schema.json",
+  "geumul": 1,
+  "units": "cm",
+  "up": "+y",
+  "objects": {
+    "chair": {
+      "source": "models/chair.glb",
+      "at": [
+        0,
+        "2mm",
+        0
+      ],
+      "rotate": [
+        0,
+        90,
+        0
+      ],
+      "scale": [
+        1,
+        1.5,
+        1
+      ],
+      "material": "wood",
+      "visible": true
+    },
+    "cube": {
+      "build": {
+        "primitive": "box",
+        "size": [
+          10,
+          "4in",
+          0.5
+        ]
+      },
+      "material": "paint"
+    },
+    "dice": {
+      "build": {
+        "primitive": "box",
+        "size": "3cm"
+      }
+    },
+    "ball": {
+      "build": {
+        "primitive": "sphere",
+        "radius": 5
+      }
+    },
+    "can": {
+      "build": {
+        "primitive": "cylinder",
+        "radius": 3,
+        "height": 12
+      }
+    },
+    "hat": {
+      "build": {
+        "primitive": "cone",
+        "radius": 3,
+        "height": "0.1m"
+      }
+    },
+    "ring": {
+      "build": {
+        "primitive": "torus",
+        "radius": 6,
+        "tube": 1
+      }
+    },
+    "floor": {
+      "build": {
+        "primitive": "plane",
+        "size": [
+          100,
+          "2ft"
+        ]
+      },
+      "visible": false
+    }
+  },
+  "materials": {
+    "wood": {
+      "baseColor": "#8a5a3c",
+      "roughness": 0.7,
+      "metallic": 0,
+      "emissive": "#000",
+      "emissiveStrength": 0,
+      "opacity": 1,
+      "baseColorTexture": "textures/swatch.png"
+    },
+    "paint": {
+      "baseColor": "#ABC",
+      "opacity": 0.5
+    }
+  },
+  "lights": {
+    "sun": {
+      "type": "directional",
+      "color": "#fff4e8",
+      "intensity": 3,
+      "direction": [
+        -0.4,
+        -1,
+        -0.3
+      ],
+      "shadow": true
+    },
+    "bulb": {
+      "type": "point",
+      "intensity": 50,
+      "at": [
+        0,
+        40,
+        0
+      ]
+    },
+    "spot": {
+      "type": "spot",
+      "at": [
+        30,
+        60,
+        30
+      ],
+      "target": "chair",
+      "angle": 20
+    },
+    "spot2": {
+      "type": "spot",
+      "target": [
+        0,
+        "10cm",
+        0
+      ],
+      "angle": 90
+    }
+  },
+  "environment": {
+    "hdri": "none",
+    "intensity": 0,
+    "rotate": -45
+  },
+  "look": {
+    "toneMapping": "none",
+    "exposure": -2.5
+  },
+  "camera": {
+    "view": [
+      30,
+      20
+    ],
+    "fit": 1,
+    "fov": 170,
+    "size": [
+      8192,
+      1
+    ],
+    "background": "#101010"
+  },
+  "variants": {
+    "red": {
+      "materials": {
+        "paint": {
+          "baseColor": "#c03030"
+        }
+      }
+    },
+    "wide": {
+      "camera": {
+        "fov": 60
+      }
+    }
+  },
+  "checks": {
+    "anything": [
+      1,
+      2,
+      3
+    ]
+  }
+}

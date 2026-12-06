@@ -1,0 +1,11 @@
+{
+  "geumul": 1,
+  "lights": {
+    "key": {
+      "type": "directional"
+    }
+  },
+  "look": {
+    "toneMapping": "aces"
+  }
+}

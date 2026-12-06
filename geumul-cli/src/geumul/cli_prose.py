@@ -69,9 +69,6 @@ NOT_PORTED: dict[str, str] = {
     "server": "phase 3 (the server)",
     "render": "phase 3 (render)",
     "inspect": "phase 3 (render)",
-    "new": "phase 2 (the store)",
-    "set": "phase 2 (the store)",
-    "changes": "phase 2 (the store)",
 }
 
 #: Commands written on purpose in a shape the CLI does not take, with why.

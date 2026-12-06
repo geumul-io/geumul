@@ -1,0 +1,261 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Julia Valenti
+
+"""``geumul new``, ``set`` and ``changes``: the scene file from the command
+line, ported from src/cli/scene-commands.ts with the same output, messages and
+exit codes.
+
+``set`` writes here, under .geumul/scenes.lock, the lock the TypeScript server
+takes too. (The TypeScript CLI sends edits to a running geumul server first;
+the Python server, and that path, come in phase 3.)
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+import typer
+
+from geumul.cli_options import emits_json, in_project
+from geumul.exceptions import UsageError
+from geumul.lock import LockedError
+from geumul.output import OK, out, out_json, timing, warn
+from geumul.scene.changes import describe_change, who_name
+from geumul.scene.edit import parse_assignment
+from geumul.scene.files import (
+    SCENE_SUFFIX,
+    SceneError,
+    SceneRef,
+    inside,
+    parse_time_ms,
+    problem_line,
+    read_log,
+    resolve_scene,
+    write_scene,
+)
+
+NAME = re.compile(r"[a-z0-9][a-z0-9_-]*", re.I)
+MONTHS = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sept",
+    "Oct",
+    "Nov",
+    "Dec",
+]  # en-GB, as ICU writes them
+
+
+class ScenesProblems(UsageError):
+    """Problems with a scene: each one is its own error line."""
+
+    def __init__(self, lines: list[str]) -> None:
+        super().__init__("\n".join(lines))
+        self.lines = lines
+
+
+def _scene_arg(root: Path, name: str | None, command: str) -> SceneRef:
+    if not name:
+        raise UsageError(f"{command} needs a scene: its name, or a path to its {SCENE_SUFFIX} file")
+    ref = resolve_scene(root, name, Path.cwd())
+    if not ref:
+        raise UsageError(
+            f'no scene "{name}" in {root}; `geumul new {name.replace(SCENE_SUFFIX, "", 1)}` starts one'
+        )
+    return ref
+
+
+def template(name: str, source: tuple[str, str] | None = None) -> str:
+    obj = (
+        f'    "{source[0]}": {{ "source": "{source[1]}" }}'
+        if source
+        else '    "cube": { "build": { "primitive": "box", "size": "20cm" }, "at": [0, "10cm", 0], "material": "clay" }'
+    )
+    return f"""// {name}: a geumul scene. Bare lengths are in "units"; others say theirs ("44cm").
+// Edit it by hand, with `geumul set`, or in the studio (`geumul app`).
+{{
+  "geumul": 1,
+  "units": "m",
+  "up": "+y",
+  "objects": {{
+{obj}
+  }},
+  "materials": {{
+    "clay": {{ "baseColor": "#d9d9d9", "roughness": 0.6 }}
+  }},
+  "lights": {{
+    "key": {{ "type": "directional", "intensity": 3, "direction": [-0.4, -1, -0.3], "shadow": true }}
+  }},
+  "environment": {{ "hdri": "studio", "intensity": 1 }},
+  "look": {{ "toneMapping": "pbr-neutral", "exposure": 0 }},
+  "camera": {{ "view": "iso", "fit": 0.8, "fov": 35 }}
+}}
+"""
+
+
+@in_project(folder=True)
+@emits_json()
+def new(
+    ctx: typer.Context,
+    args: list[str] | None = typer.Argument(None, help="The scene's name."),
+    from_: str | None = typer.Option(
+        None, "--from", help="Start from a .glb or .gltf in the project."
+    ),
+    project: Path | None = None,
+) -> None:
+    """Start a scene: scenes/<name>.scene.json."""
+    started = time.perf_counter()
+    args = args or []
+    if not args:
+        raise UsageError("new needs a name: `geumul new logo`")
+    if len(args) > 1:
+        raise UsageError(f'new takes one name, got "{args[1]}" as well')
+    name = args[0]
+    if not NAME.fullmatch(name):
+        raise UsageError(f'"{name}" isn\'t a scene name; use letters, digits, - and _')
+    assert project is not None
+    file = project / "scenes" / f"{name}{SCENE_SUFFIX}"
+    if file.exists():
+        raise UsageError(f"{os.path.relpath(file, project)} already exists")
+    source = None
+    if from_ is not None:
+        model = os.path.abspath(from_)
+        if not os.path.exists(model):
+            raise UsageError(f"no such file {from_}")
+        if not re.search(r"\.(glb|gltf)$", model, re.I):
+            raise UsageError("--from takes a .glb or .gltf file")
+        if not inside(project, model):
+            raise UsageError(f"{from_} is outside the project; copy it in first")
+        obj = (
+            re.sub(
+                r"[^\w-]",
+                "_",
+                re.sub(r"\.(glb|gltf)$", "", os.path.basename(model), flags=re.I),
+                flags=re.ASCII,
+            )
+            or "model"
+        )
+        source = (obj, os.path.relpath(model, project).replace(os.sep, "/"))
+    file.parent.mkdir(parents=True, exist_ok=True)
+    with open(file, "x", encoding="utf-8", newline="") as f:
+        f.write(template(name, source))
+    if ctx.obj.get("json"):
+        out_json({"path": str(file), "name": name})
+    else:
+        out(str(file))
+    timing("new", started, os.path.relpath(file, project).replace(os.sep, "/"))
+    raise typer.Exit(OK)
+
+
+@in_project(folder=True)
+@emits_json()
+def set(  # noqa: A001 - the command's name
+    ctx: typer.Context,
+    args: list[str] | None = typer.Argument(None, help="The scene, then path=value edits."),
+    port: str | None = typer.Option(None, "--port", hidden=True),  # noqa: ARG001 - the server's, in phase 3
+    project: Path | None = None,
+) -> None:
+    """Change values in a scene file, keeping its comments and layout."""
+    started = time.perf_counter()
+    args = args or []
+    name, assignments = (args[0] if args else None), args[1:]
+    if not assignments:
+        raise UsageError(
+            "set needs a scene and at least one path=value, such as `geumul set logo materials.wire.roughness=0.2`"
+        )
+    assert project is not None
+    ref = _scene_arg(project, name, "set")
+    edits = []
+    for a in assignments:
+        try:
+            edits.append(parse_assignment(a))
+        except ValueError as e:
+            raise UsageError(str(e)) from None
+    try:
+        result = write_scene(project, ref, edits, "agent")
+    except SceneError as e:
+        raise ScenesProblems([problem_line(ref, p) for p in e.problems]) from None
+    except LockedError:
+        raise
+    except (ValueError, OSError) as e:
+        raise UsageError(f"{ref.rel}: {e}") from None
+    if ctx.obj.get("json"):
+        out_json({"path": str(ref.file), "changes": result.changes, "warnings": result.warnings})
+    else:
+        out(str(ref.file))
+    n = len(result.changes)
+    said = (
+        "no change" if n == 0 else describe_change(result.changes[0]) if n == 1 else f"{n} changes"
+    )
+    timing("set", started, said, ref.rel)
+    for w in result.warnings:
+        warn(w)
+    raise typer.Exit(OK)
+
+
+def since_time(value: str, log: list[dict[str, Any]], now_ms: float) -> float:
+    """``--since 10m``, ``2h``, ``1d``, an ISO time, or ``last`` (since the agent's own last change)."""
+    if value == "last":
+        mine = next((e for e in reversed(log) if e.get("who") == "agent"), None)
+        return parse_time_ms(mine.get("at")) if mine else 0
+    rel = re.fullmatch(r"(\d+)(s|m|h|d)", value)
+    if rel:
+        return (
+            now_ms - int(rel.group(1)) * {"s": 1e3, "m": 6e4, "h": 36e5, "d": 864e5}[rel.group(2)]
+        )
+    t = parse_time_ms(value)
+    if t != t:
+        raise UsageError(
+            f'--since takes 10m, 2h, 1d, a time such as 2026-12-05T14:00, or last; got "{value}"'
+        )
+    return t
+
+
+def change_line(e: dict[str, Any], now: datetime) -> str:
+    """``Julia  14:03  lights.key.intensity 3 → 5``, with the date when it isn't today (local time)."""
+    at = datetime.fromtimestamp(parse_time_ms(e.get("at")) / 1000).astimezone()
+    here = now.astimezone()
+    hm = at.strftime("%H:%M")
+    when = hm if at.date() == here.date() else f"{at.day} {MONTHS[at.month - 1]} {hm}"
+    return f"{who_name(e.get('who', '')).ljust(5)}  {when}  {describe_change(e)}"
+
+
+@in_project(folder=True)
+@emits_json()
+def changes(
+    ctx: typer.Context,
+    args: list[str] | None = typer.Argument(None, help="The scene."),
+    since: str | None = typer.Option(
+        None, "--since", help="Only since: 10m, 2h, 1d, a time, or last."
+    ),
+    project: Path | None = None,
+) -> None:
+    """A scene's change log: who changed what, and when."""
+    started = time.perf_counter()
+    args = args or []
+    if len(args) > 1:
+        raise UsageError(f'changes takes one scene, got "{args[1]}" as well')
+    assert project is not None
+    ref = _scene_arg(project, args[0] if args else None, "changes")
+    log = read_log(project, ref)
+    now = datetime.now().astimezone()
+    if since is not None:
+        cut = since_time(since, log, now.timestamp() * 1000)
+        log = [e for e in log if parse_time_ms(e.get("at")) > cut]
+    if ctx.obj.get("json"):
+        out_json({"path": str(ref.file), "changes": log})
+    else:
+        for e in log:
+            out(change_line(e, now))
+    timing("changes", started, f"{len(log)} {'change' if len(log) == 1 else 'changes'}", ref.rel)
+    raise typer.Exit(OK)
