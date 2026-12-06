@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { findRunningServer, HOST, NotBuiltError, startAppServer, type AppServer } from "../src/server/app-server.ts";
+import { findRunningServer, HOST, NotBuiltError, parseRange, startAppServer, type AppServer } from "../src/server/app-server.ts";
 import { readRegistry, registerProject } from "../src/registry.ts";
 
 let webDir: string;
@@ -17,6 +17,8 @@ beforeAll(() => {
   mkdirSync(path.join(webDir, "assets"), { recursive: true });
   writeFileSync(path.join(webDir, "index.html"), "<!doctype html><title>geumul</title>");
   writeFileSync(path.join(webDir, "assets", "app-1234.js"), "console.log(1)");
+  // A stand-in video: 1000 bytes, each its own index mod 256, so any slice is checkable.
+  writeFileSync(path.join(webDir, "assets", "clip-5678.mp4"), Buffer.from(Array.from({ length: 1000 }, (_, i) => i % 256)));
   writeFileSync(path.join(parent, "secret.txt"), "not for the browser");
 });
 
@@ -118,6 +120,71 @@ describe("startAppServer", () => {
   });
 });
 
+describe("byte ranges, so a video can seek", () => {
+  const clip = Buffer.from(Array.from({ length: 1000 }, (_, i) => i % 256));
+  const ranged = (range?: string, init: RequestInit = {}) =>
+    get("/assets/clip-5678.mp4", { ...init, headers: { ...(range ? { range } : {}), ...(init.headers as Record<string, string>) } });
+
+  it("says it takes ranges, and sends the whole file without one", async () => {
+    server = await startAppServer({ webDir, port: 0 });
+    const res = await ranged();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("accept-ranges")).toBe("bytes");
+    expect(res.headers.get("content-type")).toBe("video/mp4");
+    expect(res.headers.get("content-length")).toBe("1000");
+    expect(Buffer.from(await res.arrayBuffer()).equals(clip)).toBe(true);
+  });
+
+  it("answers one range with 206 and exactly those bytes", async () => {
+    server = await startAppServer({ webDir, port: 0 });
+    for (const [range, start, end] of [
+      ["bytes=0-99", 0, 99],
+      ["bytes=900-", 900, 999],
+      ["bytes=-10", 990, 999],
+      ["bytes=950-5000", 950, 999],
+    ] as const) {
+      const res = await ranged(range);
+      expect(res.status, range).toBe(206);
+      expect(res.headers.get("content-range"), range).toBe(`bytes ${start}-${end}/1000`);
+      expect(res.headers.get("content-length"), range).toBe(String(end - start + 1));
+      expect(Buffer.from(await res.arrayBuffer()).equals(clip.subarray(start, end + 1)), range).toBe(true);
+    }
+  });
+
+  it("answers a range past the end with 416, and sends the whole file for several ranges", async () => {
+    server = await startAppServer({ webDir, port: 0 });
+    const past = await ranged("bytes=1000-");
+    expect(past.status).toBe(416);
+    expect(past.headers.get("content-range")).toBe("bytes */1000");
+    const several = await ranged("bytes=0-1,5-6");
+    expect(several.status).toBe(200);
+    expect((await several.arrayBuffer()).byteLength).toBe(1000);
+    // HEAD: the headers of the range, and no body.
+    const head = await ranged("bytes=0-9", { method: "HEAD" });
+    expect([head.status, head.headers.get("content-length")]).toEqual([206, "10"]);
+  });
+
+  it("still serves nothing outside the folder, range or not", async () => {
+    server = await startAppServer({ webDir, port: 0 });
+    for (const p of ["/..%2fsecret.txt", "/assets/..%2f..%2fsecret.txt"]) {
+      const res = await get(p, { headers: { range: "bytes=0-5" } });
+      expect([403, 404], p).toContain(res.status);
+      expect(await res.text(), p).not.toContain("not for");
+    }
+  });
+
+  it("reads ranges as the spec says", () => {
+    expect(parseRange(undefined, 10)).toBeUndefined();
+    expect(parseRange("bytes=2-4", 10)).toEqual([2, 4]);
+    expect(parseRange("bytes=-3", 10)).toEqual([7, 9]);
+    expect(parseRange("bytes=-30", 10)).toEqual([0, 9]);
+    expect(parseRange("bytes=5-2", 10)).toBe("unsatisfiable");
+    expect(parseRange("bytes=-0", 10)).toBe("unsatisfiable");
+    expect(parseRange("items=0-1", 10)).toBeUndefined();
+    expect(parseRange("bytes=-", 10)).toBeUndefined();
+  });
+});
+
 describe("the API", () => {
   const origin = () => server!.url.replace(/\/$/, "");
   beforeEach(() => {
@@ -157,6 +224,19 @@ describe("the API", () => {
     const res = await get("/api/theme");
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual(theme);
+  });
+
+  it("serves a project's video in ranges, and only the kinds a scene can name", async () => {
+    const work = mkdtempSync(path.join(tmpdir(), "geumul-api-"));
+    mkdirSync(path.join(work, "film", ".git"), { recursive: true });
+    mkdirSync(path.join(work, "film", "media"));
+    writeFileSync(path.join(work, "film", "media", "take.mp4"), Buffer.alloc(500, 7));
+    writeFileSync(path.join(work, "film", "media", "notes.txt"), "private");
+    registerProject(path.join(work, "film"));
+    server = await startAppServer({ webDir, port: 0 });
+    const res = await get("/api/projects/film/files/media/take.mp4", { headers: { range: "bytes=100-199" } });
+    expect([res.status, res.headers.get("content-range"), (await res.arrayBuffer()).byteLength]).toEqual([206, "bytes 100-199/500", 100]);
+    expect((await get("/api/projects/film/files/media/notes.txt", { headers: { range: "bytes=0-3" } })).status).toBe(403);
   });
 
   it("answers an unknown API route with 404 JSON", async () => {

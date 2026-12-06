@@ -7,7 +7,10 @@
 //   POST /api/projects/:slug/forget               removes a project from the registry
 //   GET  /api/projects/:slug/scenes/:scene        the scene as the page gets it (ScenePush)
 //   POST /api/projects/:slug/scenes/:scene/set    { edits: [{ path, value }] }, as Julia
-//   GET  /api/projects/:slug/files/<path>         a GLB, texture or HDRI from the project
+//   GET  /api/projects/:slug/files/<path>         a GLB, texture, HDRI or video from the project
+//
+// Files (the app's and a project's) are sent with Accept-Ranges, and a Range
+// request gets 206, so a <video> can seek.
 //   GET  /api/theme                               ~/.mycelium/theme.json, or 204 if there's none
 //   POST /api/render                              `geumul render`'s work (see render/jobs.ts)
 //   WS   /api/live                                { type: "hello", version } on connect; then
@@ -19,7 +22,7 @@
 // write or a WebSocket must come from the app's own origin.
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { existsSync } from "node:fs";
+import { createReadStream, existsSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -61,6 +64,9 @@ const TYPES: Record<string, string> = {
   ".jpeg": "image/jpeg",
   ".webp": "image/webp",
   ".bin": "application/octet-stream",
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
+  ".gif": "image/gif",
   ".ico": "image/x-icon",
   ".woff2": "font/woff2",
   ".woff": "font/woff",
@@ -71,7 +77,7 @@ const TYPES: Record<string, string> = {
 };
 
 /** What the page may fetch from a project: what a scene can name, and nothing else. */
-const PROJECT_FILE_TYPES = new Set([".glb", ".gltf", ".bin", ".png", ".jpg", ".jpeg", ".webp", ".hdr"]);
+const PROJECT_FILE_TYPES = new Set([".glb", ".gltf", ".bin", ".png", ".jpg", ".jpeg", ".webp", ".hdr", ".gif", ".mp4", ".webm"]);
 
 /** The most a request body may be: edits are small. */
 const MAX_BODY = 64 * 1024;
@@ -271,17 +277,8 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
     if (segments.some((s) => s === "" || s === "." || s === ".." || (s.startsWith(".") && s !== ".geumul"))) return send(res, 403);
     const target = path.join(project.path, ...segments);
     if (!PROJECT_FILE_TYPES.has(path.extname(target).toLowerCase()) || !inside(project.path, target)) return send(res, 403);
-    try {
-      const body = await readFile(target);
-      res.writeHead(200, {
-        "content-type": TYPES[path.extname(target).toLowerCase()] ?? "application/octet-stream",
-        // The page asks with ?v=<mtime>, so a changed file is a new URL.
-        "cache-control": "no-cache",
-      });
-      res.end(req.method === "HEAD" ? undefined : body);
-    } catch {
-      send(res, 404, "text", "not found\n");
-    }
+    // The page asks with ?v=<mtime>, so a changed file is a new URL.
+    return sendFile(req, res, target, { "cache-control": "no-cache" });
   }
 
   async function serveStatic(req: IncomingMessage, res: ServerResponse, url: URL) {
@@ -303,17 +300,8 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
     // it the app, and let the router decide, including "not found". A missing
     // file with an extension is a real 404, so a broken asset shows as one.
     const target = path.extname(file) === "" ? index : file;
-    try {
-      const body = await readFile(target);
-      res.writeHead(200, {
-        "content-type": TYPES[path.extname(target)] ?? "application/octet-stream",
-        // Vite fingerprints everything under assets/; the page itself must not stick.
-        "cache-control": rel.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-cache",
-      });
-      res.end(req.method === "HEAD" ? undefined : body);
-    } catch {
-      send(res, 404, "text", "not found\n");
-    }
+    // Vite fingerprints everything under assets/; the page itself must not stick.
+    return sendFile(req, res, target, { "cache-control": rel.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-cache" });
   }
 
   // The live socket. Today it only says hello and keeps the line alive; the
@@ -443,6 +431,65 @@ function parseEdits(body: string) {
     if (Array.isArray(e?.path) && e.path.every((x) => typeof x === "string" || typeof x === "number")) return { path: e.path as (string | number)[], value: e.value };
     throw new BadRequest("each edit needs a path");
   });
+}
+
+/**
+ * Sends a file the caller has already checked may be served, honouring a
+ * Range header so a <video> can seek: one range gets 206 and Content-Range,
+ * one that can't be met gets 416, and anything else (several ranges, or an
+ * If-Range) gets the whole file. Streamed, not read into memory.
+ */
+async function sendFile(req: IncomingMessage, res: ServerResponse, file: string, headers: Record<string, string>): Promise<void> {
+  let size: number;
+  try {
+    const st = await stat(file);
+    if (!st.isFile()) throw new Error("not a file");
+    size = st.size;
+  } catch {
+    return send(res, 404, "text", "not found\n");
+  }
+  const base = { "content-type": TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream", "accept-ranges": "bytes", ...headers };
+  const range = req.headers["if-range"] === undefined ? parseRange(req.headers.range, size) : undefined;
+  if (range === "unsatisfiable") {
+    res.writeHead(416, { ...base, "content-range": `bytes */${size}` });
+    res.end();
+    return;
+  }
+  const [start, end] = range ?? [0, size - 1];
+  const length = size === 0 ? 0 : end - start + 1;
+  res.writeHead(range ? 206 : 200, {
+    ...base,
+    "content-length": String(length),
+    ...(range ? { "content-range": `bytes ${start}-${end}/${size}` } : {}),
+  });
+  if (req.method === "HEAD" || length === 0) {
+    res.end();
+    return;
+  }
+  const stream = createReadStream(file, { start, end });
+  stream.on("error", () => res.destroy());
+  stream.pipe(res);
+}
+
+/**
+ * `bytes=0-99`, `bytes=100-` or `bytes=-100` against a file of `size` bytes:
+ * [start, end] inclusive, "unsatisfiable", or undefined for no usable range
+ * (none given, a unit other than bytes, or several ranges).
+ */
+export function parseRange(header: string | undefined, size: number): [number, number] | "unsatisfiable" | undefined {
+  if (!header) return undefined;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (!m || (m[1] === "" && m[2] === "")) return undefined;
+  if (m[1] === "") {
+    // The last N bytes.
+    const n = Number(m[2]);
+    if (n === 0 || size === 0) return "unsatisfiable";
+    return [Math.max(0, size - n), size - 1];
+  }
+  const start = Number(m[1]);
+  const end = m[2] === "" ? size - 1 : Math.min(Number(m[2]), size - 1);
+  if (start >= size || start > end) return "unsatisfiable";
+  return [start, end];
 }
 
 function json(res: ServerResponse, status: number, body: unknown) {
