@@ -100,6 +100,24 @@ taken from Mycelium at commit 380f195160240271e9f08b4e478f6491719f3571
   .github/workflows/release.yml             (detect and promote; linux-arm64; a dry run)
   .github/actions/setup-uv/action.yml
 
+The mock mode the UI is designed on, its contract test, the screenshot
+pipeline and the screenshot skill also come from Mycelium, under the same
+licence and the same rule, taken at commit
+93221371832170920781a47403ca10b991c03564 (2026-12-06). They are:
+
+  web/src/mocks/handlers.ts             (geumul's routes; the server's shapes)
+  web/src/mocks/handlers.test.ts        (geumul's stories and routes)
+  web/src/mocks/live.ts                 (channels for the WebSocket, not SSE)
+  web/src/mocks/index.ts                (exports; the socket, not a stream)
+  web/src/mocks/README.md               (Vite; geumul's stories)
+  web/src/lib/openapi-schema.ts         (adds const and pattern)
+  test/api-contract.test.ts             (geumul's spec; a real TS server too)
+  web/screenshots/capture.ts            (light and dark; a contact sheet; --check)
+  web/screenshots/shots.ts              (geumul's pages)
+  web/screenshots/targets.ts            (docs/screenshots and geumul-io.github.io)
+  web/screenshots/optimize.ts
+  .claude/skills/screenshot/SKILL.md    (shotkit as a devDependency; geumul's routes)
+
 web/src/components/ui/button.tsx is the shadcn/ui button
 (https://ui.shadcn.com), MIT licensed, as Mycelium ships it.
 

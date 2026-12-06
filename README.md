@@ -189,7 +189,15 @@ npx geumul config get server.public_url
 npm run lint         # tsc for the CLI and the web app, then eslint
 npm test             # vitest: the CLI and server under node, the web app under jsdom
 npm run dev          # the web app with hot reload (API calls need `geumul app` running)
+npm run dev:mock     # the web app on a fake backend: seeded projects, no server (web/src/mocks)
+npm run screenshots  # docs/screenshots/, every page in light and dark, from dev:mock
 ```
+
+`npm run dev:mock` serves every state the app has (a converged project, one an
+agent is working in, a machine with 2,400 assets, an empty one) with nothing
+else running; `web/src/mocks/README.md` lists them. `schema/openapi.json` is
+the API, and `test/api-contract.test.ts` holds both the mock and the server to
+it. `docs/screenshots/contact-sheet.png` is every screenshot at once.
 
 Node 22.22 or newer. The CLI is TypeScript that Node runs as it is, so it has
 no build step; only the web app is built.

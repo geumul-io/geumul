@@ -1,6 +1,8 @@
 // Renders the whole app at a path, as the browser would, with the server
 // faked: a live socket that opens at once (or never) and answers `watch` from
-// a set of scenes, and /api answered from a list of projects.
+// a set of scenes, and /api answered from a list of projects. Or, with
+// `mock: true`, on dev:mock's stories: /api and the socket answered by
+// web/src/mocks, as `npm run dev:mock` answers them.
 
 import { render } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -10,6 +12,7 @@ import type { ScenePush } from "@scene/live.ts";
 import { readScene } from "@scene/validate.ts";
 import type { Project } from "@/lib/api";
 import { resetAssetCache, type ApiAsset } from "@/lib/assets";
+import { handleMock, mockSocket, resetMock } from "@/mocks";
 import { routes } from "@/routes";
 
 export function project(slug: string, extra: Partial<Project> = {}): Project {
@@ -77,13 +80,57 @@ function fakeSocket(online: boolean, scenes: Record<string, ScenePush>, server: 
 
 const noCustomTheme = async () => null;
 
+/** The mock's socket, behind a WebSocket's face. */
+function mockedSocket(server: FakeServer) {
+  return () => {
+    const socket = {
+      onopen: null,
+      onclose: null,
+      onmessage: null,
+      readyState: 0,
+      close() {
+        live.close();
+      },
+      send(data: string) {
+        server.sent.push(JSON.parse(data));
+        live.receive(data);
+      },
+    } as unknown as WebSocket & { readyState: number };
+    server.push = (message) => socket.onmessage?.(new MessageEvent("message", { data: JSON.stringify(message) }));
+    // frames the mock sends before the page is listening wait for it
+    const early: unknown[] = [];
+    const live = mockSocket((f) => (socket.readyState === 1 ? server.push(f) : early.push(f)));
+    queueMicrotask(() => {
+      socket.readyState = 1;
+      socket.onopen?.(new Event("open"));
+      for (const f of early.splice(0)) server.push(f);
+    });
+    return socket;
+  };
+}
+
 export function renderApp(
   path: string,
-  { projects = [] as Project[], online = true, scenes = {} as Record<string, ScenePush>, assets = {} as Record<string, ApiAsset[]> } = {},
+  {
+    projects = [] as Project[],
+    online = true,
+    scenes = {} as Record<string, ScenePush>,
+    assets = {} as Record<string, ApiAsset[]>,
+    mock = false,
+  } = {},
 ) {
   const server: FakeServer = { sent: [], push: () => {}, writes: [] };
   resetAssetCache();
-  vi.stubGlobal(
+  if (mock) {
+    resetMock();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (String(url).endsWith("/set") && init?.method === "POST") server.writes.push({ url: String(url), body: JSON.parse(String(init.body)) });
+        return (await handleMock(new Request(new URL(String(url), "http://localhost"), init))) ?? new Response(null, { status: 404 });
+      }),
+    );
+  } else vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       if (String(url) === "/api/projects") return new Response(JSON.stringify({ projects }), { headers: { "content-type": "application/json" } });
@@ -107,7 +154,7 @@ export function renderApp(
     }),
   );
   const router = createMemoryRouter(routes, { initialEntries: [path] });
-  const connect = fakeSocket(online, scenes, server);
+  const connect = mock ? mockedSocket(server) : fakeSocket(online, scenes, server);
   return {
     router,
     server,
