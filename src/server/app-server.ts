@@ -2,20 +2,21 @@
 // It serves the built web app, a small JSON API, and a WebSocket the page holds
 // open to know the server is there and to hear about scene changes.
 //
-//   GET  /api/health                              { ok, name: "geumul", version }
+//   GET  /api/health                              { ok, name: "geumul", version, stamp, background }
+//   POST /api/stop                                stops a server `geumul render` started in the background
 //   GET  /api/projects                            { projects: Project[] }
 //   POST /api/projects/:slug/forget               removes a project from the registry
 //   GET  /api/projects/:slug/scenes/:scene        the scene as the page gets it (ScenePush)
 //   POST /api/projects/:slug/scenes/:scene/set    { edits: [{ path, value }] }, as Julia
 //   GET  /api/projects/:slug/files/<path>         a GLB, texture, HDRI or video from the project
-//
-// Files (the app's and a project's) are sent with Accept-Ranges, and a Range
-// request gets 206, so a <video> can seek.
 //   GET  /api/theme                               ~/.mycelium/theme.json, or 204 if there's none
 //   POST /api/render                              `geumul render`'s work (see render/jobs.ts)
 //   WS   /api/live                                { type: "hello", version } on connect; then
 //        send { type: "watch", project, scene } to get ScenePush and LogPush messages, and
 //        { type: "camera", project, scene, position, target, fov } as Julia's camera moves
+//
+// Files (the app's and a project's) are sent with Accept-Ranges, and a Range
+// request gets 206, so a <video> can seek.
 //
 // Any web page can send requests to 127.0.0.1, so the server checks who is
 // asking: the Host header must name this server (stops DNS rebinding), and a
