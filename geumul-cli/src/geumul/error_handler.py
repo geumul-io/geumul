@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import os
+import re
 
 import typer
 
@@ -26,8 +27,14 @@ def format_error(error: Exception, verbose: bool = False) -> str:
     """One line: the message, then the suggestion after a semicolon."""
     if isinstance(error, GeumulError):
         text = error.message + (f"; {error.suggestion}" if error.suggestion else "")
+    elif isinstance(error, click_exc.NoSuchOption):
+        text = f"unknown flag {error.option_name}"  # the TypeScript CLI's words
     elif isinstance(error, click_exc.UsageError):
         text = error.format_message()
+        unknown = re.match(r"No such command '(.+?)'\.", text)
+        if unknown and error.ctx is not None and error.ctx.parent is None:
+            text = f'unknown command "{unknown.group(1)}"; run `geumul --help`'
+
     else:
         text = str(error) or type(error).__name__
     text = " ".join(text.split("\n")) if not verbose else text

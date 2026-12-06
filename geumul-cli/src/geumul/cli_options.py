@@ -52,6 +52,11 @@ _CTX = "cli_context"
 # ── the rewrite every decorator shares ───────────────────────────────────────
 
 
+#: The command line as given (without the program), for the rare option Typer
+#: can't describe; set by ``cli.invoke``.
+RAW_ARGV: list[str] = []
+
+
 def declared(signature: inspect.Signature) -> set[str]:
     """Every flag a signature already declares."""
     out: set[str] = set()
@@ -164,11 +169,13 @@ def _report(error: Exception) -> None:
 
 
 def in_project(
-    param: str = "project", *, required: bool = False
+    param: str = "project", *, required: bool = False, folder: bool = False
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """``--project``/``-p``. Resolved to the project's root (``caller.project``'s
     order): the given folder's git repository, else the one the command runs in,
-    else None, or with ``required`` an error saying how to give one."""
+    else None, or with ``required`` an error saying how to give one. With
+    ``folder``, the asset and scene commands' rule (``caller.project_folder``):
+    the folder as given, or GEUMUL_PROJECT, else the repository here, else here."""
 
     def decorate(fn: Callable[..., Any]) -> Callable[..., Any]:
         option = _option(param, str | None, None, PROJECT_FLAGS, PROJECT_HELP)
@@ -178,6 +185,9 @@ def in_project(
             from geumul.exceptions import GeumulError, UsageError
 
             try:
+                if folder:
+                    kwargs[param] = caller.project_folder(kwargs.get(param))
+                    return
                 root = caller.project(kwargs.get(param)).value
                 if root is None and required:
                     raise UsageError(

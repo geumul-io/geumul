@@ -37,6 +37,7 @@ from typing import Any
 
 from geumul.assets.objects import geumul_dir
 from geumul.assets.ref import is_id
+from geumul.js import stringify
 
 #: How many bytes before the read offset are kept, to tell the same file from another.
 TAIL = 256
@@ -58,7 +59,7 @@ def event_line(e: Event) -> str:
     """A line as it's written: keys sorted, so a line reads the same however it was made."""
     present = {k: v for k, v in e.items() if v is not None}
     ordered = dict(sorted(present.items(), key=lambda kv: _utf16_key(kv[0])))
-    return json.dumps(ordered, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n"
+    return stringify(ordered) + "\n"
 
 
 def _refuse_constant(name: str) -> Any:

@@ -72,16 +72,6 @@ NOT_PORTED: dict[str, str] = {
     "new": "phase 2 (the store)",
     "set": "phase 2 (the store)",
     "changes": "phase 2 (the store)",
-    "add": "phase 2 (the store)",
-    "assets": "phase 2 (the store)",
-    "versions": "phase 2 (the store)",
-    "ref": "phase 2 (the store)",
-    "restore": "phase 2 (the store)",
-    "tag": "phase 2 (the store)",
-    "untag": "phase 2 (the store)",
-    "mv": "phase 2 (the store)",
-    "rm": "phase 2 (the store)",
-    "gc": "phase 2 (the store)",
 }
 
 #: Commands written on purpose in a shape the CLI does not take, with why.
