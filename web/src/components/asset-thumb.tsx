@@ -25,13 +25,18 @@ export function AssetThumb({ a, autoplay }: { a: Asset; autoplay?: boolean }) {
     );
   if (a.thumb && autoplay && a.head.src && isImage(a)) return <img src={a.head.src} alt="" draggable={false} className="size-full object-contain" />;
   if (a.thumb) return <Thumb key={a.thumb} src={a.thumb} />;
-  if (a.thumb === null)
+  // The server pictures glTF models and images. Anything else (.fbx, .usdz, .stl…), or a
+  // version whose bytes are on another machine, is a card that says which, not a blank.
+  if (a.thumb === null) {
+    const pictured = /^(glb|gltf)$/i.test(a.format) || isImage(a);
     return (
-      <span className="flex size-full flex-col items-center justify-center gap-1 text-micro text-faint">
+      <span className="flex size-full flex-col items-center justify-center gap-1 text-micro text-faint" data-no-preview={pictured ? "absent" : "format"}>
         <Box className="size-5" strokeWidth={1.5} />
-        <span className="tracking-wide uppercase">{a.format}</span>
+        <span className="font-medium tracking-wide text-muted-foreground uppercase">{a.format}</span>
+        <span>{pictured ? "not on this machine" : "no preview for this format"}</span>
       </span>
     );
+  }
   return (
     <span className="flex size-full animate-pulse flex-col items-center justify-center gap-1 bg-muted/60 text-micro text-faint">
       <Images className="size-4" />rendering…
