@@ -1,5 +1,5 @@
 // The shared door, as the status bar says it: while `geumul share` has it open,
-// "Shared · 2 keys" with a Stop that shuts it. Opening it is the CLI's alone.
+// "Shared with 2" with a "Stop sharing" button that shuts it. Opening it is the CLI's alone.
 
 import { useCallback, useEffect, useState } from "react";
 
@@ -74,14 +74,14 @@ export function ShareMarker() {
     state.problem ??
     (state.keys.length
       ? `${names(state.keys)} can open and change ${what} at ${state.url}. Their changes show their names.`
-      : `Nobody can open ${what} yet: \`geumul share --key <name>\` lets someone in.`);
+      : `Nobody can open ${what} yet: geumul share --key <name> lets someone in.`);
   return (
     <span className="flex items-center gap-1.5 border-r border-border pr-3" data-share={state.problem ? "problem" : "open"}>
       <Tooltip content={help} side="top" align="start">
         <span tabIndex={0} className="flex items-center gap-1.5 text-text outline-none focus-visible:underline">
           {/* the theme's yellow is deepened for text: brightened back to amber for a dot */}
           <span aria-hidden className={state.problem ? "size-2 rounded-full bg-red" : "size-2 rounded-full bg-yellow brightness-150 dark:brightness-100"} />
-          Shared with {state.keys.length}
+          {state.keys.length ? `Shared with ${state.keys.length}` : "Shared, nobody yet"}
         </span>
       </Tooltip>
       <Tooltip content="Stop sharing" side="top">
