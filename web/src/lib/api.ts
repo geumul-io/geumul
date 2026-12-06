@@ -23,10 +23,10 @@ export async function forgetProject(slug: string): Promise<void> {
 }
 
 /**
- * Writes values into a scene file, as Julia's. Rejects with the server's
+ * Writes values into a scene file, as Julia's (`remove: true` takes a key out). Rejects with the server's
  * reason, one line per problem, when the scene would no longer read.
  */
-export async function setSceneValues(project: string, scene: string, edits: { path: string; value: unknown }[]): Promise<void> {
+export async function setSceneValues(project: string, scene: string, edits: { path: string; value?: unknown; remove?: true }[]): Promise<void> {
   const res = await fetch(`/api/projects/${encodeURIComponent(project)}/scenes/${encodeURIComponent(scene)}/set`, {
     method: "POST",
     headers: { "content-type": "application/json" },

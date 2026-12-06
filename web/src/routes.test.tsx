@@ -1,5 +1,5 @@
 import type { ApiAsset } from "@/lib/assets";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { project, renderApp, scenePush } from "@/test/render-app";
@@ -201,6 +201,47 @@ describe("the studio", () => {
     // The material's fields carry their path in the file.
     expect(screen.getByRole("slider", { name: "materials.clay.roughness" })).toHaveValue("0.6");
     expect(screen.getByRole("slider", { name: "materials.clay.roughness" }).closest("label")).toHaveAttribute("title", "materials.clay.roughness");
+  });
+
+  it("undoes and redoes what Julia wrote, and won't undo over the agent's change", async () => {
+    const { server } = studio();
+    await userEvent.click(await screen.findByRole("button", { name: /^cube/ }));
+    const y = screen.getByRole("spinbutton", { name: "objects.cube.at.1" });
+    await userEvent.clear(y);
+    await userEvent.type(y, "25{Enter}", { skipClick: true });
+    await waitFor(() => expect(server.writes).toHaveLength(1));
+    // Out of the field: in it, ⌘Z is the field's own.
+    act(() => y.blur());
+    // ⌘Z (Ctrl+Z here) writes back what the file had, as it had it.
+    await userEvent.keyboard("{Control>}z{/Control}");
+    await waitFor(() => expect(server.writes).toHaveLength(2));
+    expect(server.writes[1].body).toEqual({ edits: [{ path: "objects.cube.at.1", value: "10cm" }] });
+    expect(screen.getByRole("status")).toHaveTextContent("Undid objects.cube.at.1.");
+    // ⇧⌘Z puts it back.
+    await userEvent.keyboard("{Control>}{Shift>}z{/Shift}{/Control}");
+    await waitFor(() => expect(server.writes).toHaveLength(3));
+    expect(server.writes[2].body).toEqual({ edits: [{ path: "objects.cube.at.1", value: "25cm" }] });
+    // The file comes back with Julia's value, as the server pushes after each write.
+    server.push(scenePush("shelf", "logo", LOGO.replace('"10cm"', '"25cm"'), { version: 2, changed: ["objects.cube.at.1"] }));
+    // Then the agent moves the cube; undo says it can't, and writes nothing.
+    server.push(scenePush("shelf", "logo", LOGO.replace('"10cm"', '"40cm"'), { version: 3, changed: ["objects.cube.at.1"] }));
+    await waitFor(() => expect(screen.getByRole("spinbutton", { name: "objects.cube.at.1" })).toHaveValue(40));
+    await userEvent.keyboard("{Control>}z{/Control}");
+    expect(await screen.findByRole("status")).toHaveTextContent(`Can't undo objects.cube.at.1: it was changed since (it's "40cm" now, not "25cm").`);
+    expect(server.writes).toHaveLength(3);
+    // In a field that types, ⌘Z is the field's: a new edit there isn't undone by it.
+    const x = screen.getByRole("spinbutton", { name: "objects.cube.at.0" });
+    await userEvent.clear(x);
+    await userEvent.type(x, "7{Enter}", { skipClick: true });
+    await waitFor(() => expect(server.writes).toHaveLength(4));
+    act(() => x.focus());
+    await userEvent.keyboard("{Control>}z{/Control}");
+    expect(server.writes).toHaveLength(4);
+    // Out of it, the same key undoes that edit.
+    act(() => x.blur());
+    await userEvent.keyboard("{Control>}z{/Control}");
+    await waitFor(() => expect(server.writes).toHaveLength(5));
+    expect(server.writes[4].body).toEqual({ edits: [{ path: "objects.cube.at.0", value: 0 }] });
   });
 
   it("follows the agent's changes, and lists them in words", async () => {

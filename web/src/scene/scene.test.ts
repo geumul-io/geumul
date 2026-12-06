@@ -227,6 +227,43 @@ describe("writing a scene", () => {
   });
 });
 
+// The same cases as geumul-cli/tests/test_edit.py's: the two writers take a key out byte for byte alike.
+describe("taking a key out (the studio's undo of a value the file didn't have)", () => {
+  const REMOVE = `{
+  "geumul": 1,
+  "look": {
+    "exposure": 1, // brighter
+    "toneMapping": "pbr-neutral",
+    "background": "#000"
+  },
+  "lights": { "key": { "type": "spot", "intensity": 900 } }
+}
+`;
+  const remove = (text: string, path: (string | number)[]) => applySceneEdits(text, [{ path, value: undefined, remove: true }]);
+
+  it("takes a key out with the comma before it", () => {
+    expect(remove(REMOVE, ["look", "background"])).toBe(REMOVE.replace(',\n    "background": "#000"', ""));
+    expect(remove(REMOVE, ["lights", "key", "intensity"])).toBe(REMOVE.replace(', "intensity": 900', ""));
+  });
+
+  it("takes the first key out up to the next", () => {
+    expect(remove(REMOVE, ["look", "exposure"])).toBe(REMOVE.replace('"exposure": 1, // brighter\n    ', ""));
+  });
+
+  it("leaves an object it empties as braces", () => {
+    expect(remove('{ "geumul": 1, "look": { "exposure": 1 } }', ["look", "exposure"])).toBe('{ "geumul": 1, "look": {} }');
+  });
+
+  it("leaves the text alone when the key isn't there", () => {
+    expect(remove(REMOVE, ["look", "nope"])).toBe(REMOVE);
+    expect(remove(REMOVE, ["nothing", "here"])).toBe(REMOVE);
+  });
+
+  it("refuses to take out a list item", () => {
+    expect(() => remove('{ "a": [1, 2] }', ["a", 0])).toThrow(/isn't a key of an object/);
+  });
+});
+
 describe("changes", () => {
   it("lists each changed leaf, with lists as one value", () => {
     const before = { lights: { key: { intensity: 3 } }, objects: { a: { at: [0, 0, 0] } } };

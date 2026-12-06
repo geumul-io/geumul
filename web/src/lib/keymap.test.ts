@@ -138,6 +138,9 @@ describe("eventToChord", () => {
     expect(eventToChord(chord({ key: "∫", code: "KeyB", altKey: true }), true)).toBe("alt+b");
     expect(eventToChord(chord({ key: "1", code: "Digit1", altKey: true }), false)).toBe("alt+1");
     expect(eventToChord(chord({ key: "/", code: "Slash", ctrlKey: true }), false)).toBe("mod+Slash");
+    // with ⌘/Ctrl, Shift is part of the chord: redo isn't undo
+    expect(eventToChord(chord({ key: "z", code: "KeyZ", metaKey: true, shiftKey: true }), true)).toBe("mod+shift+z");
+    expect(eventToChord(chord({ key: "z", code: "KeyZ", metaKey: true }), true)).toBe("mod+z");
   });
 
   it("reads Shift with a digit as the digit, whatever the layout types", () => {

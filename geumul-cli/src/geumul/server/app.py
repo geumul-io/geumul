@@ -13,7 +13,7 @@ to hear about scene and asset changes.
   GET  /api/projects/:slug/scenes/:scene      the scene as the page gets it (ScenePush)
   GET  /api/projects/:slug/scenes/:scene/thumb  { src, size }: the scene's picture, drawn once per state of
                                                its file and the files it names, and its size in metres
-  POST /api/projects/:slug/scenes/:scene/set  { edits: [{ path, value }] }: as the person from the app,
+  POST /api/projects/:slug/scenes/:scene/set  { edits: [{ path, value } | { path, remove: true }] }: as the person from the app,
                                               as the agent from the CLI; the server is the one writer
   GET  /api/projects/:slug/files/<path>       a GLB, texture, HDRI or video from the project
   …/assets, …/objects, …/thumbs               see assets.py
@@ -174,16 +174,18 @@ def parse_edits(body: str) -> list[Edit]:
     for e in edits:
         p = e.get("path") if isinstance(e, dict) else None
         value = e.get("value") if isinstance(e, dict) else None
+        # `remove: true` takes the key out: the studio's undo of a value the file didn't have.
+        remove = isinstance(e, dict) and e.get("remove") is True
         if isinstance(p, str):
             try:
-                out.append(Edit(parse_path(p), value))
+                out.append(Edit(parse_path(p), value, remove))
             except ValueError as err:
                 raise BadRequest(str(err)) from None
         elif isinstance(p, list) and all(
             isinstance(x, str) or (isinstance(x, int | float) and not isinstance(x, bool))
             for x in p
         ):
-            out.append(Edit(p, value))
+            out.append(Edit(p, value, remove))
         else:
             raise BadRequest("each edit needs a path")
     return out
