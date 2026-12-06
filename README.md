@@ -68,7 +68,7 @@ words in the studio's log.
 An agent sees what it built without Julia, one line in and a path out:
 
 ```bash
-npx geumul render logo                       # .geumul/renders/logo.iso.png
+npx geumul render logo                       # from the scene's camera: .geumul/renders/logo.az20el12.png
 npx geumul render logo --sheet               # front, right, top and iso, light and dark, one scale
 npx geumul render logo --view front --view 30,20 --clean --background transparent --size 1024
 npx geumul render logo --variants            # every variant side by side, then one PNG each
