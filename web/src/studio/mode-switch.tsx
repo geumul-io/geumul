@@ -1,5 +1,5 @@
-// Edit · Pick · Review, as a three-segment control in the title bar. Each
-// segment is a link, so the mode is the path; keys 1, 2 and 3 switch too.
+// Edit · Pick · Review · Motion, as a segmented control in the title bar. Each
+// segment is a link, so the mode is the path; keys 1 to 4 switch too.
 
 import { Link, useNavigate } from "react-router";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -12,6 +12,7 @@ export function ModeSwitch({ project, scene, mode }: { project: string; scene: s
   useHotkey("1", () => navigate(modePath(project, scene, "edit")));
   useHotkey("2", () => navigate(modePath(project, scene, "pick")));
   useHotkey("3", () => navigate(modePath(project, scene, "review")));
+  useHotkey("4", () => navigate(modePath(project, scene, "motion")));
 
   return (
     <nav aria-label="Mode" className="flex h-7 items-center rounded-md border border-border bg-bg p-0.5">
