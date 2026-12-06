@@ -46,9 +46,12 @@ def project_root(start: Path | str) -> Path | None:
 
 
 def _marks_project(folder: Path) -> bool:
-    """A ``.geumul/`` that says this is a project's top folder: not geumul's own."""
+    """A ``.geumul/`` that says this is a project's top folder: not geumul's own,
+    and not one in the home folder or above it, which would make a whole tree a
+    project."""
     marker = folder / ".geumul"
-    if not marker.is_dir() or folder == _home():
+    home = _home()
+    if not marker.is_dir() or folder == home or home.is_relative_to(folder):
         return False
     try:
         return not marker.samefile(geumul_home())

@@ -46,6 +46,22 @@ def test_geumuls_own_folder_doesnt_make_the_home_folder_a_project(home: Path) ->
     assert project_root(home / "Desktop") is None
 
 
+def test_a_geumul_folder_above_the_home_folder_doesnt_count(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A stray /Users/.geumul must not make every folder of every person a project.
+    users = tmp_path / "Users"
+    julia = users / "julia"
+    (julia / "Desktop").mkdir(parents=True)
+    (users / ".geumul").mkdir()
+    monkeypatch.setenv("HOME", str(julia))
+    monkeypatch.setenv("GEUMUL_HOME", str(tmp_path / "elsewhere"))
+    assert project_root(julia / "Desktop") is None
+    # Nor does the home folder's own, when geumul keeps its folder elsewhere.
+    (julia / ".geumul").mkdir()
+    assert project_root(julia / "Desktop") is None
+
+
 # ── adding a folder ───────────────────────────────────────────────────────────
 
 
