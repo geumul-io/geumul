@@ -73,17 +73,30 @@ function rng(seed: number) {
 }
 const hash = (r: () => number) => Array.from({ length: 12 }, () => "0123456789abcdef"[Math.floor(r() * 16)]).join("");
 
+// Made in sessions, as people and agents work: one author makes a run of
+// versions minutes apart, then there's a pause (`gap`, in minutes) before the next.
 function versions(r: () => number, n: number, src: string, bytes: number, triangles: number, newest: number, gap = 2000): MockVersion[] {
-  return Array.from({ length: n }, (_, i) => {
-    const agent = r() < 0.65;
-    return {
-      v: i + 1, hash: hash(r), agent,
-      by: agent ? AGENTS[Math.floor(r() * AGENTS.length)] : "julia",
+  const out: MockVersion[] = [];
+  let at = newest;
+  let left = 0;
+  let agent = false;
+  let by = "julia";
+  for (let i = n - 1; i >= 0; i--) {
+    if (left === 0) {
+      agent = r() < 0.65;
+      by = agent ? AGENTS[Math.floor(r() * AGENTS.length)] : "julia";
+      left = 1 + Math.floor(r() ** 2 * Math.min(16, n));
+      if (i < n - 1) at += Math.round(60 + r() * gap);
+    } else at += Math.round(2 + r() * 12);
+    left--;
+    out[i] = {
+      v: i + 1, hash: hash(r), agent, by,
       note: i === 0 ? "imported" : NOTES[Math.floor(r() * NOTES.length)],
-      at: newest + (n - 1 - i) * Math.round(60 + r() * gap),
+      at,
       src, bytes: Math.round(bytes * (0.8 + Math.min(i, 12) * 0.1)), triangles: Math.round(triangles * (0.7 + Math.min(i, 12) * 0.15)),
     };
-  });
+  }
+  return out;
 }
 
 const mockTo = (id: string) => `/view/mock?asset=${encodeURIComponent(id)}`;
@@ -93,8 +106,8 @@ const CHAIR: MockAsset = {
   id: "chair", name: "Chair", path: "models/chair.glb", project: "furniture-kit", format: "glb", tags: ["furniture", "interior", "hero"],
   thumb: thumb("chair"), threads: 4, to: mockTo("chair"),
   versions: [
-    { v: 1, hash: "3f9a1c07be42", by: "coder", agent: true, note: "imported: a stool, no back", at: 2890, src: "/mock/models/chair-v1.glb", bytes: 14896, triangles: 188 },
-    { v: 2, hash: "a71d0e5c9b18", by: "julia", agent: false, note: "a back with two rails, rust felt", at: 1460, src: "/mock/models/chair-v2.glb", bytes: 28616, triangles: 396 },
+    { v: 1, hash: "3f9a1c07be42", by: "coder", agent: true, note: "imported: a stool, no back", at: 2890, src: "/mock/models/chair-v1.glb", bytes: 14896, triangles: 188, thumb: thumb("chair-v1") },
+    { v: 2, hash: "a71d0e5c9b18", by: "julia", agent: false, note: "a back with two rails, rust felt", at: 1460, src: "/mock/models/chair-v2.glb", bytes: 28616, triangles: 396, thumb: thumb("chair-v2") },
     { v: 3, hash: "c4e8b2f61a90", by: "design", agent: true, note: "one wide rail, bevelled seat, teal felt", at: 12, src: model("chair"), bytes: 42508, triangles: 592 },
   ],
 };

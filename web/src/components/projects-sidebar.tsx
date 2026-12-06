@@ -4,7 +4,7 @@
 // From mycelium-frontend/src/components/rooms-sidebar.tsx (mycelium-io/mycelium
 // 3b7a7013), with projects in the part of rooms: most recently changed first,
 // a filter that narrows them, your folders to file them in, a monogram each,
-// the open project's views under its row (Library, Scenes, Shots, History,
+// the open project's views under its row (Home, Library, Scenes, Shots,
 // each with a count and its key), ⌥1..9 and ⌥[ ⌥] to move between them, and
 // folded (⌥B) a strip of monograms.
 //
@@ -33,7 +33,7 @@ import {
   FolderMinus,
   FolderOpen,
   FolderPlus,
-  History,
+  House,
   Library,
   PanelLeftClose,
   PanelLeftOpen,
@@ -93,10 +93,10 @@ const SCOPES: { scope: Scope; label: string }[] = [
   { scope: "sample", label: "Sample" },
 ];
 
-export const VIEW_LABELS: Record<ProjectView, string> = { library: "Library", scenes: "Scenes", shots: "Shots", history: "History" };
-export const VIEW_ICONS: Record<ProjectView, LucideIcon> = { library: Library, scenes: Clapperboard, shots: Film, history: History };
+export const VIEW_LABELS: Record<ProjectView, string> = { home: "Home", library: "Library", scenes: "Scenes", shots: "Shots" };
+export const VIEW_ICONS: Record<ProjectView, LucideIcon> = { home: House, library: Library, scenes: Clapperboard, shots: Film };
 /** Each view's key, with ⌥, while a project is open. */
-export const VIEW_KEYS: Record<ProjectView, string> = { library: "L", scenes: "S", shots: "T", history: "Y" };
+export const VIEW_KEYS: Record<ProjectView, string> = { home: "H", library: "L", scenes: "S", shots: "T" };
 
 interface Props {
   /** Draw the rail as a strip of project monograms rather than a list of names. */
@@ -214,7 +214,7 @@ export function ProjectsSidebar({ collapsed = false, onCollapsedChange }: Props)
   const view: ProjectView | null = !viewsNav
     ? null
     : pathname === projectPath(viewsNav.place)
-      ? "library"
+      ? "home"
       : (PROJECT_VIEWS.find((v) => pathname === projectPath(viewsNav.place, v)) ?? null);
 
   /** One project's row in the list; a missing one greyed, saying so. */

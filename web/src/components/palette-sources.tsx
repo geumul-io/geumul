@@ -30,7 +30,7 @@ export function PaletteSources() {
     () => [
       { id: "go:home", title: "Home", group: "Go to", keywords: ["start", "recent"], run: () => navigate("/") },
       { id: "go:library", title: "Library", group: "Go to", keywords: ["assets", "models", "browse"], run: () => navigate("/library") },
-      { id: "go:history", title: "History", group: "Go to", keywords: ["log", "changes"], run: () => navigate("/history") },
+      { id: "go:activity", title: "Activity", group: "Go to", keywords: ["history", "log", "changes", "feed"], run: () => navigate("/activity") },
     ],
     [navigate],
   );

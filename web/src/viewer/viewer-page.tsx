@@ -62,7 +62,7 @@ export function ViewerPage() {
  * (`embedded`), where the window draws the header and the shell's crumb and
  * status bar are left alone. Until the model has loaded, its still shows.
  */
-export function AssetViewer({ asset, start = asset.head.v, clip, embedded = false, header, startTab = "inspect" }: {
+export function AssetViewer({ asset, start = asset.head.v, clip, embedded = false, header, startTab = "inspect", startCompare: compareFirst }: {
   asset: Asset;
   start?: number;
   /** ?clip=Wave: the clip to play first. */
@@ -72,9 +72,11 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
   header?: (shown: { v: number; version: Version; count: number; showVersions: () => void }) => ReactNode;
   /** The side panel's tab to open on. */
   startTab?: "inspect" | "versions";
+  /** Open comparing `start` with this version. */
+  startCompare?: number;
 }) {
   const [v, setV] = useState(start);
-  const [compare, setCompare] = useState<number>();
+  const [compare, setCompare] = useState<number | undefined>(compareFirst);
   const [style, setStyle] = useState<ViewStyle>("shaded");
   const [measuring, setMeasuring] = useState(false);
   const [stats, setStats] = useState<ModelStats>();
