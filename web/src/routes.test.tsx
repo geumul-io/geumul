@@ -270,6 +270,26 @@ describe("the studio", () => {
 });
 
 describe("other pages", () => {
+  it("the Scenes page says what each scene is: its file, what's in it, its checks and its last edit (dev:mock's furniture studio)", async () => {
+    localStorage.removeItem("geumul:scenes-layout");
+    renderApp("/p/furniture-studio/scenes", { mock: true });
+    const main = screen.getByRole("main");
+    const card = await within(main).findByRole("link", { name: /^showroom/ }, { timeout: 5000 });
+    expect(card).toHaveAttribute("href", "/studio/furniture-studio/showroom");
+    await waitFor(() => expect(card).toHaveTextContent("scenes/showroom.scene.json"));
+    expect(card).toHaveTextContent("4 objects");
+    expect(card).toHaveTextContent("2 lights");
+    expect(card).toHaveTextContent("Clean");
+    // the last line of its change log: who, what and when
+    expect(card).toHaveTextContent(/Julia\s*objects\.chair\.rotate.*ago/);
+    // a list, for many scenes; the choice is kept
+    await userEvent.click(within(main).getByRole("button", { name: "List" }));
+    expect(within(main).getByRole("button", { name: "List" })).toHaveAttribute("aria-pressed", "true");
+    expect(localStorage.getItem("geumul:scenes-layout")).toBe("list");
+    expect(within(main).getByRole("link", { name: /^chair-hero/ })).toHaveTextContent("2 objects");
+    localStorage.removeItem("geumul:scenes-layout");
+  });
+
   it("a project's Home is every change as a feed of cards by day; a version opens the window comparing it with the one before (dev:mock's furniture studio)", async () => {
     renderApp("/p/furniture-studio", { mock: true });
     // the rail fetches every project's assets too: on a loaded runner that's more than findBy's 1s

@@ -206,7 +206,7 @@ class Checker {
   }
 
   private object(v: unknown, path: Path): SceneObject | undefined {
-    if (!this.fields(v, path, ["source", "build", "at", "rotate", "scale", "material", "visible"])) return undefined;
+    if (!this.fields(v, path, ["source", "build", "at", "rotate", "scale", "material", "visible", "group"])) return undefined;
     const o: SceneObject = { at: [0, 0, 0], rotate: [0, 0, 0], scale: [1, 1, 1], visible: true };
     if (v.source !== undefined && v.build !== undefined) this.error(path, "has both source and build; give it one");
     else if (v.source === undefined && v.build === undefined) this.error(path, 'needs a source (a .glb file) or a build (such as { "primitive": "box" })');
@@ -225,6 +225,10 @@ class Checker {
     if (v.visible !== undefined) {
       if (typeof v.visible === "boolean") o.visible = v.visible;
       else this.error([...path, "visible"], "must be true or false");
+    }
+    if (v.group !== undefined) {
+      if (typeof v.group === "string" && v.group.split("/").every((s) => s.trim() !== "")) o.group = v.group;
+      else this.error([...path, "group"], 'must be a path like "Floor 2/Kitchen", with no empty part');
     }
     return o;
   }

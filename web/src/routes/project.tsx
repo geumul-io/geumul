@@ -6,10 +6,11 @@
 
 import { useMemo } from "react";
 import { Link, useParams } from "react-router";
-import { Clapperboard, Film, Play } from "lucide-react";
+import { Clapperboard, Film } from "lucide-react";
 import { ActivityFeed } from "@/components/activity-feed";
 import { AssetGallery, NoAssets } from "@/components/asset-gallery";
 import { VIEW_LABELS } from "@/components/projects-sidebar";
+import { SceneList } from "@/components/scene-list";
 import { EmptyState } from "@/components/empty-state";
 import { ShellSlot } from "@/components/shell-slots";
 import { Crumb } from "@/components/title-bar";
@@ -80,28 +81,7 @@ function Scenes({ place }: { place: Place }) {
         description={<>A scene is a <code className="font-mono">scenes/*.json</code> file in the project.</>}
       />
     );
-  return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
-      <ul className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-3">
-        {scenes.map((s) => (
-          <li key={s}>
-            <Link
-              to={studioPath(place.place, s)}
-              className="flex h-full items-center gap-2.5 rounded-lg border border-border bg-surface px-3 py-2.5 transition-colors hover:border-border2"
-            >
-              <Clapperboard className="size-4 flex-shrink-0 text-muted-foreground" strokeWidth={1.8} />
-              <span className="min-w-0 flex-1 truncate text-label text-text">{s}</span>
-              {hasShots(s) && (
-                <span className="flex items-center gap-0.5 rounded bg-accent-soft px-1 text-[11px] text-accent">
-                  <Play className="size-2.5 fill-current" />1 shot
-                </span>
-              )}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
+  return <SceneList project={place.place} names={scenes} />;
 }
 
 function Shots({ place }: { place: Place }) {

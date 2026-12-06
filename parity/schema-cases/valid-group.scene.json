@@ -1,0 +1,11 @@
+{
+  "geumul": 1,
+  "objects": {
+    "slab": { "build": { "primitive": "box", "size": [4, 0.2, 3] } },
+    "desk-1": { "build": { "primitive": "box" }, "group": "Floor 1/Open office" },
+    "chair-1": { "build": { "primitive": "sphere" }, "group": "Floor 1 / Open office" },
+    "fridge": { "build": { "primitive": "box" }, "at": [1, 0, 0], "group": "Floor 1/Kitchen and coffee" },
+    "lamp": { "build": { "primitive": "cylinder" }, "group": "Floor 1" },
+    "cart": { "build": { "primitive": "box" }, "group": " Lobby " }
+  }
+}
