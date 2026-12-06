@@ -1,0 +1,376 @@
+{
+  "note": "The trailer as a graph: the display material, the camera and the post passes. Every number the renderer uses is a param here; later this becomes a section of the scene file.",
+  "clock": {
+    "fps": 24,
+    "duration": 8,
+    "size": [
+      1920,
+      1080
+    ]
+  },
+  "material": {
+    "nodes": [
+      {
+        "id": "twin",
+        "type": "Twin frame",
+        "x": 0,
+        "y": 0,
+        "params": {
+          "keys": [
+            {
+              "t": 0,
+              "file": "frames/before.png"
+            },
+            {
+              "t": 3.0,
+              "file": "frames/after.png"
+            }
+          ],
+          "mipBias": -0.35
+        }
+      },
+      {
+        "id": "cursor",
+        "type": "Cursor blink",
+        "x": 0,
+        "y": 330,
+        "params": {
+          "period": 1.0,
+          "on": 0.5,
+          "afterglow": 0.026,
+          "box": [
+            1622,
+            1594,
+            4,
+            36
+          ]
+        }
+      },
+      {
+        "id": "pixels",
+        "type": "Display pixels",
+        "x": 300,
+        "y": 0,
+        "params": {
+          "grid": [
+            2880,
+            1800
+          ]
+        }
+      },
+      {
+        "id": "paint",
+        "type": "Paint out cursor",
+        "x": 300,
+        "y": 250,
+        "params": {
+          "backlight": 1.0
+        }
+      },
+      {
+        "id": "mask",
+        "type": "Subpixel mask",
+        "x": 600,
+        "y": 0,
+        "params": {
+          "gap": 0.055,
+          "rows": [
+            0.07,
+            0.93
+          ],
+          "gain": 3.4,
+          "glassGlow": 0.06
+        }
+      },
+      {
+        "id": "detail",
+        "type": "Detail",
+        "x": 600,
+        "y": 330,
+        "params": {
+          "fadeFrom": 0.06,
+          "fadeTo": 0.18
+        }
+      },
+      {
+        "id": "mix",
+        "type": "Mix",
+        "x": 900,
+        "y": 120,
+        "params": {
+          "brightness": 1.6
+        }
+      },
+      {
+        "id": "pool",
+        "type": "Light pool",
+        "x": 900,
+        "y": 330,
+        "params": {
+          "centre": [
+            0.3,
+            0.32
+          ],
+          "sigma": 0.42,
+          "range": [
+            0.85,
+            1.08
+          ]
+        }
+      },
+      {
+        "id": "fresnel",
+        "type": "Fresnel",
+        "x": 1150,
+        "y": 400,
+        "params": {
+          "power": 4
+        }
+      },
+      {
+        "id": "glass",
+        "type": "Glass",
+        "x": 1150,
+        "y": 120,
+        "params": {
+          "sheen": 0.01,
+          "rim": 0.012,
+          "rimWidth": 0.006
+        }
+      },
+      {
+        "id": "output",
+        "type": "Output",
+        "x": 1400,
+        "y": 120,
+        "params": {
+          "depthInAlpha": true
+        }
+      }
+    ],
+    "edges": [
+      [
+        "twin",
+        "pixels"
+      ],
+      [
+        "pixels",
+        "mask"
+      ],
+      [
+        "twin",
+        "paint"
+      ],
+      [
+        "cursor",
+        "paint"
+      ],
+      [
+        "paint",
+        "mask"
+      ],
+      [
+        "mask",
+        "mix"
+      ],
+      [
+        "detail",
+        "mix"
+      ],
+      [
+        "pixels",
+        "detail"
+      ],
+      [
+        "mix",
+        "glass"
+      ],
+      [
+        "pool",
+        "glass"
+      ],
+      [
+        "fresnel",
+        "glass"
+      ],
+      [
+        "glass",
+        "output"
+      ]
+    ]
+  },
+  "camera": {
+    "fov": 28,
+    "keys": [
+      {
+        "t": 0.0,
+        "at": [
+          -0.95,
+          0.16,
+          1.55
+        ],
+        "look": [
+          0.08,
+          0.06,
+          0
+        ],
+        "focus": [
+          0.18,
+          0.08,
+          0
+        ]
+      },
+      {
+        "t": 3.0,
+        "at": [
+          -0.66,
+          0.02,
+          1.05
+        ],
+        "look": [
+          0.06,
+          -0.08,
+          0
+        ],
+        "focus": [
+          0.16,
+          0.04,
+          0
+        ]
+      },
+      {
+        "t": 5.0,
+        "at": [
+          -0.36,
+          -0.2,
+          0.5
+        ],
+        "look": [
+          0.04,
+          -0.35,
+          0
+        ],
+        "focus": [
+          0.02,
+          -0.395,
+          0
+        ]
+      },
+      {
+        "t": 8.0,
+        "at": [
+          -0.02,
+          -0.36,
+          0.17
+        ],
+        "look": [
+          0.075,
+          -0.396,
+          0
+        ],
+        "focus": [
+          0.08,
+          -0.396,
+          0
+        ]
+      }
+    ],
+    "note": "Catmull-Rom through the keys, with the whole move eased in and out"
+  },
+  "post": {
+    "nodes": [
+      {
+        "id": "scene",
+        "type": "Scene",
+        "x": 0,
+        "y": 0,
+        "params": {
+          "linear": true
+        }
+      },
+      {
+        "id": "depth",
+        "type": "Depth",
+        "x": 250,
+        "y": 0,
+        "params": {
+          "range": 0.5,
+          "note": "the depth pass shows distance around the focus, over this range in metres"
+        }
+      },
+      {
+        "id": "coc",
+        "type": "Circle of confusion",
+        "x": 500,
+        "y": 0,
+        "params": {
+          "aperture": 0.022,
+          "maxPx": 18
+        }
+      },
+      {
+        "id": "dof",
+        "type": "Depth of field",
+        "x": 750,
+        "y": 0,
+        "params": {
+          "taps": 96
+        }
+      },
+      {
+        "id": "bloom",
+        "type": "Bloom",
+        "x": 1000,
+        "y": 0,
+        "params": {
+          "threshold": 0.85,
+          "intensity": 0.55,
+          "passes": 3,
+          "radius": 1.6
+        }
+      },
+      {
+        "id": "final",
+        "type": "Final",
+        "x": 1250,
+        "y": 0,
+        "params": {
+          "exposure": 0.0,
+          "shoulder": 0.35,
+          "vignette": 0.32,
+          "grain": 0.035
+        }
+      }
+    ],
+    "edges": [
+      [
+        "scene",
+        "depth"
+      ],
+      [
+        "depth",
+        "coc"
+      ],
+      [
+        "scene",
+        "dof"
+      ],
+      [
+        "coc",
+        "dof"
+      ],
+      [
+        "dof",
+        "bloom"
+      ],
+      [
+        "dof",
+        "final"
+      ],
+      [
+        "bloom",
+        "final"
+      ]
+    ]
+  }
+}

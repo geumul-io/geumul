@@ -1,0 +1,42 @@
+/* geumul's dark tokens, copied from web/src/styles/globals.css for the spike */
+:root {
+  --bg: #0c0e11; --surface: #14171c; --muted-bg: #21262d; --text: #e8ebee;
+  --muted-foreground: #a7adb5; --faint: #888f97; --border: rgba(255, 255, 255, 0.08);
+  --accent: #5cc7d2; --accent-soft: rgba(92, 199, 210, 0.13);
+  --sans: "IBM Plex Sans Variable", system-ui, sans-serif;
+  --mono: "Geist Mono", ui-monospace, monospace;
+}
+html, body, #root { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.4 var(--sans); }
+.app { display: flex; flex-direction: column; height: 100%; }
+header { height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid var(--border); background: var(--surface); }
+header .crumb, header .sep { color: var(--muted-foreground); }
+.grow { flex: 1; }
+.ro { color: var(--faint); font: 11px var(--mono); font-variant-numeric: tabular-nums; }
+main { flex: 1; display: flex; min-height: 0; }
+.flow { flex: 1; position: relative; }
+.tag { position: absolute; left: 16px; top: 12px; font: 10px var(--mono); letter-spacing: .12em; color: var(--faint); }
+aside { width: 420px; border-left: 1px solid var(--border); background: var(--surface); padding: 0 12px 12px; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+.phead { color: var(--muted-foreground); font-size: 12px; padding: 10px 0 2px; }
+canvas.preview { width: 100%; aspect-ratio: 16 / 9; border-radius: 6px; background: #000; }
+.row { display: flex; align-items: center; gap: 8px; }
+.row > span:first-child { width: 40px; color: var(--muted-foreground); }
+.row input[type=range] { flex: 1; accent-color: var(--accent); }
+select, button { background: var(--muted-bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; font: inherit; }
+button:hover { border-color: var(--accent); }
+pre { font: 10.5px/1.4 var(--mono); color: var(--muted-foreground); background: var(--bg); border-radius: 6px; padding: 8px; margin: 0; max-height: 220px; overflow: auto; }
+
+.node { width: 260px; background: #16191e; border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+.react-flow__node.selected .node { border-color: var(--accent); }
+.node .head { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--border); font-weight: 600; }
+.node .head i { width: 7px; height: 7px; border-radius: 50%; }
+.node .thumb { display: block; width: 236px; height: 133px; margin: 10px 12px 0; border-radius: 6px; background: #000; }
+.node .params { padding: 8px 12px 4px; display: grid; gap: 4px; }
+.node label { display: flex; align-items: center; justify-content: space-between; gap: 6px; color: var(--muted-foreground); font: 11px var(--mono); }
+.node label > span:first-child { white-space: nowrap; }
+.node .vec { display: flex; gap: 3px; }
+.node input.num { width: 46px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: 2px 4px; font: 11px var(--mono); text-align: right; }
+.node input.num:focus { outline: none; border-color: var(--accent); }
+.node .line { margin: 2px 12px 10px; color: var(--faint); font-size: 11px; line-height: 1.35; }
+.react-flow__handle { width: 8px; height: 8px; background: var(--bg); border: 1.5px solid var(--muted-foreground); }
+.react-flow__edge-path { stroke: rgba(232, 185, 63, 0.55); stroke-width: 1.4; }
+.react-flow__controls button { background: var(--surface); border-color: var(--border); fill: var(--text); }

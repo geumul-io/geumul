@@ -1,0 +1,27 @@
+{
+  "size": [
+    2880,
+    1800
+  ],
+  "dpr": 2,
+  "keys": [
+    {
+      "name": "before",
+      "file": "before.png",
+      "note": "key light 2.5",
+      "ms": 286
+    },
+    {
+      "name": "after",
+      "file": "after.png",
+      "note": "agent: key light 2.5 -> 6",
+      "ms": 252
+    }
+  ],
+  "log": {
+    "x": 610.984375,
+    "y": 796,
+    "w": 196.234375,
+    "h": 18
+  }
+}
