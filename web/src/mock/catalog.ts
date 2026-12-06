@@ -1,65 +1,210 @@
-// Mock data for the viewer-first shell: the models the Library and Home show. The six sample models are real GLBs
-// (web/public/mock/models, made in Blender from primitives) in made-up
-// projects. The logo is the real one, from any registered project that has
-// a logo scene. None of this is read from a project yet.
+// Mock data for the viewer-first shell, shaped like the store it stands in for:
+// `.geumul/assets.jsonl`, one line per asset whose versions point at content
+// in `.geumul/objects/<hash>`. A few assets are real files: six sample GLBs
+// made in Blender (web/public/mock/models), three chair versions, and the
+// logo from any registered project. The other ~2,400 are generated
+// deterministically around those, so the Library has a scale to show.
+// Nothing here is read from disk yet.
 
 import { useMemo } from "react";
 import { useProjects } from "@/lib/projects";
 
-export interface ModelEntry {
-  id: string;
-  name: string;
-  file: string;
-  project: string;
-  /** Where the viewer fetches it, and the app path that views it. */
+export interface Version {
+  v: number;
+  hash: string;
+  /** "julia", or an agent's handle. */
+  by: string;
+  agent: boolean;
+  note: string;
+  /** Minutes ago. */
+  at: number;
   src: string;
-  to: string;
-  thumb: string;
   bytes: number;
   triangles: number;
-  /** For "recent": minutes since it last changed. */
-  changed: number;
-  scenes: string[];
 }
 
-const sample = (id: string, name: string, project: string, bytes: number, triangles: number, changed: number, scenes: string[] = []): ModelEntry => ({
-  id, name, project, bytes, triangles, changed, scenes,
-  file: `${id}.glb`,
-  src: `/mock/models/${id}.glb`,
-  to: `/view/mock?file=${id}.glb`,
-  thumb: `/mock/thumbs/${id}.png`,
-});
+export interface Asset {
+  id: string;
+  name: string;
+  path: string;
+  project: string;
+  format: Format;
+  tags: string[];
+  versions: Version[];
+  /** Undefined while the thumbnail is still rendering. */
+  thumb?: string;
+  /** Mycelium messages that mention it. */
+  threads: number;
+  to: string;
+}
 
-// sizes and triangle counts as the viewer measures them
-const SAMPLES: ModelEntry[] = [
-  sample("chair", "Chair", "furniture-kit", 42508, 592, 12, ["showroom"]),
-  sample("lamp", "Desk lamp", "furniture-kit", 43804, 632, 38),
-  sample("vase", "Vase", "furniture-kit", 25876, 1248, 95, ["showroom"]),
-  sample("gear", "Gear", "factory-sim", 49936, 604, 180),
-  sample("crate", "Crate", "factory-sim", 7584, 68, 300, ["yard"]),
-  sample("rock", "Rock", "terrain", 131840, 1280, 1440),
+export const FORMATS = ["glb", "fbx", "obj", "usdz", "stl"] as const;
+export type Format = (typeof FORMATS)[number];
+
+export const latest = (a: Asset) => a.versions[a.versions.length - 1];
+
+// ---------- the real files ----------
+
+const BASES = {
+  chair: { bytes: 42508, triangles: 592, nouns: ["chair", "stool", "bench", "armchair"], tags: ["furniture", "interior"] },
+  lamp: { bytes: 43804, triangles: 632, nouns: ["lamp", "sconce", "pendant", "floor lamp"], tags: ["lighting", "interior"] },
+  vase: { bytes: 25876, triangles: 1248, nouns: ["vase", "bottle", "urn", "jar"], tags: ["ceramics", "decor"] },
+  gear: { bytes: 49936, triangles: 604, nouns: ["gear", "sprocket", "flange", "pulley"], tags: ["mechanical", "metal"] },
+  crate: { bytes: 7584, triangles: 68, nouns: ["crate", "box", "pallet", "bin"], tags: ["props", "wood"] },
+  rock: { bytes: 131840, triangles: 1280, nouns: ["rock", "boulder", "pebble", "cliff chunk"], tags: ["nature", "scan"] },
+} as const;
+type Base = keyof typeof BASES;
+
+const model = (base: Base) => `/mock/models/${base}.glb`;
+const thumb = (base: string) => `/mock/thumbs/${base}.png`;
+
+const AGENTS = ["coder", "design", "lead", "research"];
+const NOTES = [
+  "first pass", "bevelled the edges", "fixed the normals", "halved the triangles", "UVs unwrapped", "scale to metres",
+  "new material", "rotated to +Y up", "merged the meshes", "LOD for the far view", "cleaned up stray vertices", "lighter wood",
 ];
 
+// a small seeded random, so the mock is the same on every load
+function rng(seed: number) {
+  let s = seed >>> 0;
+  return () => (s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+}
+const hash = (r: () => number) => Array.from({ length: 12 }, () => "0123456789abcdef"[Math.floor(r() * 16)]).join("");
+
+function versions(r: () => number, n: number, src: string, bytes: number, triangles: number, newest: number): Version[] {
+  return Array.from({ length: n }, (_, i) => {
+    const agent = r() < 0.65;
+    return {
+      v: i + 1, hash: hash(r), agent,
+      by: agent ? AGENTS[Math.floor(r() * AGENTS.length)] : "julia",
+      note: i === 0 ? "imported" : NOTES[Math.floor(r() * NOTES.length)],
+      at: newest + (n - 1 - i) * Math.round(60 + r() * 2000),
+      src, bytes: Math.round(bytes * (0.8 + i * 0.1)), triangles: Math.round(triangles * (0.7 + i * 0.15)),
+    };
+  });
+}
+
+const mockTo = (id: string) => `/view/mock?asset=${encodeURIComponent(id)}`;
+
+// The hand-made ones: real files, real stats.
+const CHAIR: Asset = {
+  id: "chair", name: "Chair", path: "models/chair.glb", project: "furniture-kit", format: "glb", tags: ["furniture", "interior", "hero"],
+  thumb: thumb("chair"), threads: 4, to: mockTo("chair"),
+  versions: [
+    { v: 1, hash: "3f9a1c07be42", by: "coder", agent: true, note: "imported: a stool, no back", at: 2890, src: "/mock/models/chair-v1.glb", bytes: 14896, triangles: 188 },
+    { v: 2, hash: "a71d0e5c9b18", by: "julia", agent: false, note: "a back with two rails, rust felt", at: 1460, src: "/mock/models/chair-v2.glb", bytes: 28616, triangles: 396 },
+    { v: 3, hash: "c4e8b2f61a90", by: "design", agent: true, note: "one wide rail, bevelled seat, teal felt", at: 12, src: model("chair"), bytes: 42508, triangles: 592 },
+  ],
+};
+const r0 = rng(7);
+const hand = (id: Base, name: string, path: string, project: string, tags: string[], threads: number, n: number, newest: number): Asset => ({
+  id, name, path, project, format: "glb", tags, thumb: thumb(id), threads, to: mockTo(id),
+  versions: versions(r0, n, model(id), BASES[id].bytes, BASES[id].triangles, newest),
+});
+const HAND: Asset[] = [
+  CHAIR,
+  hand("lamp", "Desk lamp", "models/lamp.glb", "furniture-kit", ["lighting", "interior"], 1, 2, 38),
+  hand("vase", "Vase", "models/vase.glb", "furniture-kit", ["ceramics", "decor"], 0, 4, 95),
+  hand("gear", "Gear", "parts/gear.glb", "factory-sim", ["mechanical", "metal"], 2, 1, 180),
+  hand("crate", "Crate", "props/crate.glb", "factory-sim", ["props", "wood"], 0, 2, 300),
+  hand("rock", "Rock", "scans/rock.glb", "terrain", ["nature", "scan"], 0, 1, 1440),
+];
+
+// ---------- the generated many ----------
+
+const PROJECTS = ["furniture-kit", "factory-sim", "terrain", "showroom", "game-props", "arch-viz", "museum-scans", "product-shots"];
+const ADJ = ["oak", "ash", "walnut", "steel", "brass", "worn", "lowpoly", "hero", "proxy", "rustic", "modern", "nordic", "industrial", "tall", "small", "round", "square", "folding", "stacked", "cracked"];
+const EXTRA_TAGS = ["lod0", "lod1", "needs-review", "approved", "pbr", "baked", "draft", "photoscan", "kitbash"];
+const FORMAT_WEIGHTS: [Format, number][] = [["glb", 0.55], ["fbx", 0.17], ["obj", 0.13], ["usdz", 0.09], ["stl", 0.06]];
+
+function generate(count: number): Asset[] {
+  const r = rng(42);
+  const bases = Object.keys(BASES) as Base[];
+  const out: Asset[] = [];
+  for (let i = 0; i < count; i++) {
+    const base = bases[Math.floor(r() * bases.length)];
+    const b = BASES[base];
+    const noun = b.nouns[Math.floor(r() * b.nouns.length)];
+    const adj = ADJ[Math.floor(r() * ADJ.length)];
+    const project = PROJECTS[Math.floor(r() * PROJECTS.length)];
+    let f = r(), format: Format = "glb";
+    for (const [fmt, w] of FORMAT_WEIGHTS) if ((f -= w) < 0) { format = fmt; break; }
+    const id = `${adj}-${noun.replace(/ /g, "-")}-${(i + 1).toString(36).padStart(3, "0")}`;
+    const scale = 0.2 + r() ** 2 * 60; // most small, a few huge
+    const n = 1 + Math.floor(r() ** 2 * 6);
+    const tags = [...b.tags, ...(r() < 0.5 ? [EXTRA_TAGS[Math.floor(r() * EXTRA_TAGS.length)]] : [])];
+    out.push({
+      id, name: `${adj[0].toUpperCase()}${adj.slice(1)} ${noun}`, path: `assets/${base}/${id}.${format}`, project, format, tags,
+      thumb: r() < 0.06 ? undefined : thumb(base),
+      threads: r() < 0.12 ? 1 + Math.floor(r() * 5) : 0,
+      to: mockTo(id),
+      versions: versions(r, n, model(base), b.bytes * scale, b.triangles * scale, 20 + Math.floor(r() * 60 * 24 * 40)),
+    });
+  }
+  return out;
+}
+
+const GENERATED = generate(2400);
 export const LOGO_PATH = "assets/logo/geumul-logo.glb";
 
-/** Every model, newest first: the samples, and the logo if a project has it. */
-export function useModels(): ModelEntry[] {
+/** Every asset, newest first: the logo if a project has it, the hand-made ones, and the generated many. */
+export function useAssets(): Asset[] {
   const { projects } = useProjects();
   return useMemo(() => {
     const p = projects?.find((p) => p.scenes.includes("logo"));
-    const logo: ModelEntry[] = p
+    const src = p ? `/api/projects/${encodeURIComponent(p.slug)}/files/${LOGO_PATH}` : "";
+    const logo: Asset[] = p
       ? [{
-          id: "geumul-logo", name: "geumul logo", file: "geumul-logo.glb", project: p.name,
-          src: `/api/projects/${encodeURIComponent(p.slug)}/files/${LOGO_PATH}`,
-          to: `/view/${encodeURIComponent(p.slug)}?file=${LOGO_PATH}`,
-          thumb: "/mock/thumbs/geumul-logo.png", bytes: 191308, triangles: 19196, changed: 4, scenes: ["logo"],
+          id: "geumul-logo", name: "geumul logo", path: LOGO_PATH, project: p.name, format: "glb", tags: ["brand", "hero"],
+          thumb: thumb("geumul-logo"), threads: 3, to: `/view/${encodeURIComponent(p.slug)}?file=${LOGO_PATH}`,
+          versions: [
+            { v: 1, hash: "5b0e7d2a91c3", by: "design", agent: true, note: "그 as cloth, 물 as a wireframe", at: 1500, src, bytes: 171000, triangles: 17840 },
+            { v: 2, hash: "e2c94f10a7b6", by: "julia", agent: false, note: "the cloth runs into itself, fix the overlap", at: 300, src, bytes: 186000, triangles: 19196 },
+            { v: 3, hash: "9d1f3a6ce804", by: "design", agent: true, note: "layer gap 0.2, seams flat", at: 4, src, bytes: 191308, triangles: 19196 },
+          ],
         }]
       : [];
-    return [...logo, ...SAMPLES].sort((a, b) => a.changed - b.changed);
+    return [...logo, ...HAND, ...GENERATED].sort((a, b) => latest(a).at - latest(b).at);
   }, [projects]);
 }
 
+export function findAsset(assets: Asset[], project: string, file?: string, id?: string): Asset | undefined {
+  if (id) return assets.find((a) => a.id === id);
+  return assets.find((a) => a.path === file && a.to.startsWith(`/view/${encodeURIComponent(project)}?`));
+}
+
+// ---------- threads: Mycelium messages that mention an asset ----------
+
+export interface Thread {
+  room: string;
+  author: string;
+  snippet: string;
+  at: number;
+  v: number;
+}
+
+/** Whether Mycelium is on this machine. Mock: yes, unless ?mycelium=off. */
+export function useMycelium(): boolean {
+  return new URLSearchParams(window.location.search).get("mycelium") !== "off";
+}
+
+export function threadsFor(a: Asset): Thread[] {
+  if (!a.threads) return [];
+  const n = latest(a).v, t = latest(a).at;
+  const all: Thread[] = [
+    { room: a.project, author: "design", snippet: `v${n} is up: ${latest(a).note}. geumul:${a.id}@v${n}`, at: t, v: n },
+    { room: a.project, author: "julia", snippet: `the ${a.name.toLowerCase()} reads heavy from the front, can we thin it?`, at: t + 40, v: Math.max(1, n - 1) },
+    { room: "geumul", author: "lead", snippet: `${a.id} is the Library's demo asset: it has real versions to compare`, at: Math.max(1, t - 3), v: n },
+    { room: "showroom", author: "coder", snippet: `placed geumul:${a.id}@v1 in the showroom scene, still on v1 there`, at: t + 1400, v: 1 },
+    { room: a.project, author: "research", snippet: `${latest(a).triangles.toLocaleString()} triangles at v${n}, fine for the web`, at: t + 5, v: n },
+  ];
+  return all.slice(0, Math.min(all.length, Math.max(3, a.threads))).sort((x, y) => x.at - y.at);
+}
+
+// ---------- formatting ----------
+
 export function ago(minutes: number): string {
+  if (minutes < 1) return "just now";
   if (minutes < 60) return `${minutes} min ago`;
   if (minutes < 1440) return `${Math.round(minutes / 60)} h ago`;
   return `${Math.round(minutes / 1440)} d ago`;

@@ -1,15 +1,19 @@
-// The Viewer: the studio with a model and no scene. Any GLB in a project
-// opens here (/view/:project?file=<path>), and so do the mock library's
-// samples (/view/mock?file=<file>). The path is a query because the server
-// serves anything ending in an extension as a file, not as the app. Orbit, four view styles, a measure tool, the inspect
-// panel and a few actions. Only View shows in the mode bar: there's no scene
-// to edit, and nothing has been asked.
+// The Viewer: one asset, no scene, no modes. Any GLB in a project opens here
+// (/view/:project?file=<path>), and so does a Library asset
+// (/view/mock?asset=<id>), at a version with &v=<n>. The path is a query because the server serves
+// anything ending in an extension as a file, not as the app.
 //
-// The model, its stats and the measure are real. The actions are a prototype.
+// Orbit, four view styles, a measure tool, and the inspect panel. Along the
+// bottom is the asset's version strip: click a version to view it, or
+// compare two side by side with their cameras linked. When Mycelium is on
+// this machine, the panel lists the threads that mention the asset.
+//
+// The models, their stats and the measure are real. The versions, threads
+// and actions are mock (src/mock/catalog.ts).
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useParams, useSearchParams } from "react-router";
-import { Check, Clapperboard, Columns2, Download, Focus, Images, Ruler, TriangleAlert } from "lucide-react";
+import { Bot, Check, Clapperboard, Columns2, Download, ExternalLink, Focus, Images, MessageSquare, Ruler, TriangleAlert, User, X } from "lucide-react";
 import { useDocumentTitle } from "@/components/brand";
 import { ShellSlot } from "@/components/shell-slots";
 import { Crumb } from "@/components/title-bar";
@@ -17,129 +21,137 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/componen
 import { Tooltip } from "@/components/ui/tooltip";
 import { useTheme } from "@/components/theme-provider";
 import { cn } from "@/lib/utils";
-import { bytes } from "@/mock/catalog";
+import { ago, bytes, findAsset, latest, threadsFor, useAssets, useMycelium, type Asset, type Version } from "@/mock/catalog";
 import { ModelView, type Measure, type ModelStats, type ViewStyle } from "@/viewer/model-view";
 
-const STYLES: { id: ViewStyle; label: string; key: string }[] = [
-  { id: "shaded", label: "Shaded", key: "z" },
-  { id: "wireframe", label: "Wireframe", key: "x" },
-  { id: "normals", label: "Normals", key: "c" },
-  { id: "uv", label: "UV", key: "v" },
+const STYLES: { id: ViewStyle; label: string }[] = [
+  { id: "shaded", label: "Shaded" },
+  { id: "wireframe", label: "Wireframe" },
+  { id: "normals", label: "Normals" },
+  { id: "uv", label: "UV" },
 ];
 
 export function ViewerPage() {
   const { project = "" } = useParams();
-  const file = useSearchParams()[0].get("file") ?? "";
-  const src = project === "mock" ? `/mock/models/${file}` : `/api/projects/${encodeURIComponent(project)}/files/${file}`;
-  const name = file.split("/").pop() ?? file;
-  useDocumentTitle(name);
-  return <Viewer key={src} src={src} project={project === "mock" ? "samples" : project} file={file} name={name} />;
+  const [search] = useSearchParams();
+  const file = search.get("file") ?? undefined;
+  const assets = useAssets();
+  const asset = findAsset(assets, project, file, search.get("asset") ?? undefined);
+  // a bare file the catalog doesn't know: one version, itself
+  const bare: Asset | undefined = !asset && file
+    ? {
+        id: file, name: file.split("/").pop()!, path: file, project, format: "glb", tags: [], threads: 0, to: "",
+        versions: [{ v: 1, hash: "", by: "julia", agent: false, note: "on disk", at: 0, src: `/api/projects/${encodeURIComponent(project)}/files/${file}`, bytes: 0, triangles: 0 }],
+      }
+    : undefined;
+  const a = asset ?? bare;
+  useDocumentTitle(a?.name);
+  if (!a) return <p className="p-6 text-label text-faint">{assets.length ? "No such asset." : "Loading…"}</p>;
+  // ?v=2 opens a version, as a geumul:<id>@v2 link from a thread would
+  const asked = Number(search.get("v"));
+  const start = asked >= 1 && asked <= a.versions.length ? asked : latest(a).v;
+  return <Viewer key={a.id} asset={a} start={start} />;
 }
 
-function Viewer({ src, project, file, name }: { src: string; project: string; file: string; name: string }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const view = useRef<ModelView>(null);
-  const [stats, setStats] = useState<ModelStats>();
-  const [error, setError] = useState<string>();
+function Viewer({ asset, start }: { asset: Asset; start: number }) {
+  const [v, setV] = useState(start);
+  const [compare, setCompare] = useState<number>();
   const [style, setStyle] = useState<ViewStyle>("shaded");
   const [measuring, setMeasuring] = useState(false);
-  const [measure, setMeasure] = useState<Measure>({ points: 0 });
+  const [stats, setStats] = useState<ModelStats>();
   const [note, setNote] = useState<string>();
-  const dark = useTheme().mode === "dark";
-
-  useEffect(() => {
-    const v = new ModelView(canvas.current!, dark);
-    view.current = v;
-    v.onMeasure = setMeasure;
-    v.load(src).then(setStats, (e: Error) => setError(e.message));
-    (window as unknown as { __viewer?: ModelView }).__viewer = v;
-    return () => v.dispose();
-  }, [src, dark]);
-  useEffect(() => view.current?.setStyle(style), [style, stats]);
-  useEffect(() => view.current?.setMeasuring(measuring), [measuring]);
+  const mycelium = useMycelium();
+  const leader = useRef<ModelView>(null);
+  const setLeader = useCallback((m: ModelView) => {
+    leader.current = m;
+  }, []);
+  const getLeader = useCallback(() => leader.current, []);
+  const version = asset.versions[v - 1];
+  const other = compare ? asset.versions[compare - 1] : undefined;
 
   const act = (what: string) => {
     setNote(what);
     window.setTimeout(() => setNote(undefined), 3200);
+  };
+  const startCompare = () => {
+    setMeasuring(false);
+    setCompare(v > 1 ? v - 1 : asset.versions.length > 1 ? 2 : undefined);
   };
 
   return (
     <>
       <ShellSlot name="crumb">
         <Crumb>
-          <span className="truncate text-muted-foreground">{project}</span>
+          <span className="truncate text-muted-foreground">{asset.project}</span>
           <span aria-hidden className="text-faint">›</span>
-          <span className="truncate font-medium">{name}</span>
+          <span className="truncate font-medium">{asset.name}</span>
+          <span className="ml-1 rounded bg-muted px-1 font-mono text-micro text-muted-foreground">v{v}</span>
         </Crumb>
-      </ShellSlot>
-      <ShellSlot name="headerRight">
-        <nav aria-label="Mode" className="flex h-7 items-center rounded-md border border-border bg-bg p-0.5">
-          <span aria-current="page" className="flex h-full items-center rounded bg-surface px-2.5 text-label font-medium text-text shadow-sm">View</span>
-        </nav>
       </ShellSlot>
       <ShellSlot name="statusLeft">
         <span>three.js</span>
-        <span className="font-mono">{file}</span>
+        <span className="font-mono">{asset.path}</span>
+        {version.hash && <span className="font-mono text-faint">objects/{version.hash}</span>}
       </ShellSlot>
       <ShellSlot name="statusRight">
         {stats && <span className="tabular-nums">{stats.triangles.toLocaleString()} triangles · {bytes(stats.bytes)}</span>}
       </ShellSlot>
 
       <ResizablePanelGroup className="min-h-0 flex-1">
-        <ResizablePanel id="viewer-stage" minSize="40%" className="relative flex min-w-0 bg-viewport-bg">
-          <canvas ref={canvas} className="size-full" data-viewer-canvas />
-          {/* view styles */}
-          <div className="absolute top-3 left-3 flex h-8 items-center rounded-md border border-border bg-bg/90 p-0.5 shadow-sm backdrop-blur">
-            {STYLES.map((s) => (
-              <button key={s.id} type="button" onClick={() => setStyle(s.id)} aria-pressed={style === s.id}
-                className={cn("flex h-full items-center rounded px-2.5 text-label transition-colors", style === s.id ? "bg-surface font-medium text-text shadow-sm" : "text-muted-foreground hover:text-text")}>
-                {s.label}
-              </button>
-            ))}
-          </div>
-          <div className="absolute top-3 right-3 flex gap-1.5">
-            <Tooltip content="Measure: click two points" side="bottom">
-              <button type="button" aria-pressed={measuring} aria-label="Measure" onClick={() => setMeasuring((m) => !m)}
-                className={cn("flex size-8 items-center justify-center rounded-md border shadow-sm backdrop-blur", measuring ? "border-red/60 bg-red/10 text-red" : "border-border bg-bg/90 text-muted-foreground hover:text-text")}>
-                <Ruler className="size-4" />
-              </button>
-            </Tooltip>
-            <Tooltip content="Frame the model" side="bottom">
-              <button type="button" aria-label="Frame the model" onClick={() => view.current?.frameAll()}
-                className="flex size-8 items-center justify-center rounded-md border border-border bg-bg/90 text-muted-foreground shadow-sm backdrop-blur hover:text-text">
-                <Focus className="size-4" />
-              </button>
-            </Tooltip>
-          </div>
-          {measuring && (
-            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-md border border-border bg-bg/90 px-2.5 py-1 text-micro text-muted-foreground shadow-sm">
-              {measure.points === 0 ? "Click a point on the model" : measure.points === 1 ? "Click a second point" : "Click again to start over"}
+        <ResizablePanel id="viewer-stage" minSize="40%" className="flex min-w-0 flex-col">
+          <div className="relative flex min-h-0 flex-1">
+            {other ? (
+              <>
+                <Stage key={`c${other.v}`} src={other.src} style={style} label={<VersionLabel ver={other} />} follow={getLeader} />
+                <div className="w-px bg-border" />
+                <Stage key={`m${v}`} src={version.src} style={style} label={<VersionLabel ver={version} />} onView={setLeader} onStats={setStats} />
+              </>
+            ) : (
+              <Stage key={`m${v}`} src={version.src} style={style} measuring={measuring} onStats={setStats} onView={setLeader} />
+            )}
+            {/* view styles */}
+            <div className="absolute top-3 left-3 flex h-8 items-center rounded-md border border-border bg-bg/90 p-0.5 shadow-sm backdrop-blur">
+              {STYLES.map((s) => (
+                <button key={s.id} type="button" onClick={() => setStyle(s.id)} aria-pressed={style === s.id}
+                  className={cn("flex h-full items-center rounded px-2.5 text-label transition-colors", style === s.id ? "bg-surface font-medium text-text shadow-sm" : "text-muted-foreground hover:text-text")}>
+                  {s.label}
+                </button>
+              ))}
             </div>
-          )}
-          {measure.label && (
-            <span className="pointer-events-none absolute -translate-x-1/2 -translate-y-[140%] rounded bg-red px-1.5 py-0.5 font-mono text-micro text-white tabular-nums shadow"
-              style={{ left: measure.label.x, top: measure.label.y }}>
-              {length(measure.label.metres)}
-            </span>
-          )}
-          {error && <p role="alert" className="absolute inset-x-0 top-1/2 text-center text-label text-red">Couldn't load {name}: {error}</p>}
-          {note && (
-            <div role="status" className="absolute bottom-3 left-3 max-w-md rounded-md border border-border bg-bg px-3 py-2 text-label shadow-md">
-              {note}
+            <div className="absolute top-3 right-3 flex gap-1.5">
+              {!other && (
+                <Tooltip content="Measure: click two points" side="bottom">
+                  <button type="button" aria-pressed={measuring} aria-label="Measure" onClick={() => setMeasuring((m) => !m)}
+                    className={cn("flex size-8 items-center justify-center rounded-md border shadow-sm backdrop-blur", measuring ? "border-red/60 bg-red/10 text-red" : "border-border bg-bg/90 text-muted-foreground hover:text-text")}>
+                    <Ruler className="size-4" />
+                  </button>
+                </Tooltip>
+              )}
+              <Tooltip content="Frame the model" side="bottom">
+                <button type="button" aria-label="Frame the model" onClick={() => leader.current?.frameAll()}
+                  className="flex size-8 items-center justify-center rounded-md border border-border bg-bg/90 text-muted-foreground shadow-sm backdrop-blur hover:text-text">
+                  <Focus className="size-4" />
+                </button>
+              </Tooltip>
             </div>
-          )}
+            {note && <div role="status" className="absolute bottom-3 left-3 max-w-md rounded-md border border-border bg-bg px-3 py-2 text-label shadow-md">{note}</div>}
+          </div>
+          <VersionStrip asset={asset} v={v} setV={setV} compare={compare} setCompare={setCompare} onCompare={startCompare} />
         </ResizablePanel>
         <ResizableHandle withHandle />
-        <ResizablePanel id="viewer-inspect" defaultSize="280px" minSize="230px" maxSize="400px" groupResizeBehavior="preserve-pixel-size" className="flex flex-col">
+        <ResizablePanel id="viewer-inspect" defaultSize="290px" minSize="240px" maxSize="420px" groupResizeBehavior="preserve-pixel-size" className="flex flex-col">
           <section aria-label="Inspect" className="flex min-h-0 flex-1 flex-col bg-bg">
             <header className="flex h-8 flex-shrink-0 items-center border-b border-border bg-surface px-3 text-label text-muted-foreground">Inspect</header>
-            <div className="min-h-0 flex-1 overflow-y-auto">{stats ? <Inspect stats={stats} /> : <p className="px-3 py-2 text-label text-faint">{error ? "—" : "Loading…"}</p>}
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              {stats ? <Inspect stats={stats} /> : <p className="px-3 py-2 text-label text-faint">Loading…</p>}
+              {/* only when Mycelium is on this machine; otherwise there's no section at all */}
+              {mycelium && asset.threads > 0 && <Threads asset={asset} current={v} onPick={setV} />}
               <Section title="Actions">
                 <div className="flex flex-col gap-1 px-2 pb-3">
-                  <Action icon={<Images className="size-3.5" />} label="Render a sheet" hint="6 angles, light and dark" onClick={() => act(`Prototype: this would run geumul render ${file} --sheet, and put the sheet in the inbox.`)} />
-                  <Action icon={<Download className="size-3.5" />} label="Export…" hint="GLB, USDZ, STL" onClick={() => act("Prototype: export to GLB, USDZ or STL, with a scale and up-axis.")} />
-                  <Action icon={<Columns2 className="size-3.5" />} label="Compare with…" hint="another model or version" onClick={() => act("Prototype: pick another model or an earlier version, and see them side by side in Review.")} />
-                  <Action icon={<Clapperboard className="size-3.5" />} label="Make a scene from it" hint="lights, camera, shots" onClick={() => act(`Prototype: this would run geumul new with ${name} as its first object, and open it in Edit.`)} />
+                  <Action icon={<Images className="size-3.5" />} label="Render a sheet" hint="6 angles, light and dark" onClick={() => act(`Prototype: geumul render ${asset.path} --sheet, saved as a new file next to it.`)} />
+                  <Action icon={<Download className="size-3.5" />} label="Export…" hint="GLB, USDZ, STL" onClick={() => act("Prototype: export this version to GLB, USDZ or STL, with a scale and up-axis.")} />
+                  <Action icon={<Columns2 className="size-3.5" />} label="Compare versions" hint="side by side, cameras linked" onClick={startCompare} />
+                  <Action icon={<Clapperboard className="size-3.5" />} label="Make a scene from it" hint="lights, camera, shots" onClick={() => act(`Prototype: geumul new with ${asset.name} as its first object, opened in the studio.`)} />
                 </div>
               </Section>
             </div>
@@ -149,6 +161,146 @@ function Viewer({ src, project, file, name }: { src: string; project: string; fi
     </>
   );
 }
+
+/** One canvas and its ModelView. `onView` receives the view; `follow` gives the view this one's camera moves with. */
+function Stage({ src, style, measuring = false, label, onStats, onView, follow }: {
+  src: string; style: ViewStyle; measuring?: boolean; label?: ReactNode; onStats?: (s: ModelStats) => void;
+  onView?: (v: ModelView) => void; follow?: () => ModelView | null;
+}) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const view = useRef<ModelView>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState<string>();
+  const [measure, setMeasure] = useState<Measure>({ points: 0 });
+  const dark = useTheme().mode === "dark";
+  const statsCb = useRef(onStats);
+  useEffect(() => {
+    statsCb.current = onStats;
+  });
+
+  useEffect(() => {
+    const v = new ModelView(canvas.current!, dark);
+    view.current = v;
+    onView?.(v);
+    v.onMeasure = setMeasure;
+    v.load(src).then((s) => { setLoaded(true); statsCb.current?.(s); }, (e: Error) => setError(e.message));
+    (window as unknown as { __viewer?: ModelView }).__viewer = v;
+    return () => v.dispose();
+  }, [src, dark, onView]);
+  useEffect(() => {
+    if (follow) view.current?.follow(follow());
+  });
+  useEffect(() => view.current?.setStyle(style), [style, loaded]);
+  useEffect(() => view.current?.setMeasuring(measuring), [measuring]);
+
+  return (
+    <div className="relative min-w-0 flex-1 bg-viewport-bg">
+      <canvas ref={canvas} className="size-full" data-viewer-canvas />
+      {label && <div className="pointer-events-none absolute bottom-3 left-3">{label}</div>}
+      {measuring && (
+        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-md border border-border bg-bg/90 px-2.5 py-1 text-micro text-muted-foreground shadow-sm">
+          {measure.points === 0 ? "Click a point on the model" : measure.points === 1 ? "Click a second point" : "Click again to start over"}
+        </div>
+      )}
+      {measure.label && (
+        <span className="pointer-events-none absolute -translate-x-1/2 -translate-y-[140%] rounded bg-red px-1.5 py-0.5 font-mono text-micro text-white tabular-nums shadow"
+          style={{ left: measure.label.x, top: measure.label.y }}>
+          {length(measure.label.metres)}
+        </span>
+      )}
+      {error && <p role="alert" className="absolute inset-x-0 top-1/2 text-center text-label text-red">Couldn't load it: {error}</p>}
+    </div>
+  );
+}
+
+function VersionLabel({ ver }: { ver: Version }) {
+  return (
+    <span className="flex items-center gap-1.5 rounded-md border border-border bg-bg/90 px-2 py-1 text-label shadow-sm">
+      <span className="font-mono font-medium">v{ver.v}</span>
+      <span className="text-muted-foreground">{ver.note}</span>
+    </span>
+  );
+}
+
+// ---------- versions ----------
+
+function VersionStrip({ asset, v, setV, compare, setCompare, onCompare }: {
+  asset: Asset; v: number; setV: (v: number) => void; compare?: number; setCompare: (v?: number) => void; onCompare: () => void;
+}) {
+  const many = asset.versions.length > 1;
+  return (
+    <div className="flex flex-shrink-0 items-stretch gap-2 border-t border-border bg-surface px-3 py-2">
+      <div className="flex flex-col justify-center pr-1">
+        <span className="text-micro font-medium tracking-wide text-muted-foreground uppercase">Versions</span>
+        <span className="text-micro text-faint">{asset.versions.length} · newest right</span>
+      </div>
+      <ol className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto">
+        {asset.versions.map((ver) => {
+          const isMain = ver.v === v, isOther = ver.v === compare;
+          return (
+            <li key={ver.v}>
+              <button type="button" aria-pressed={isMain}
+                onClick={() => (compare !== undefined && !isMain ? setCompare(ver.v) : setV(ver.v))}
+                className={cn("flex h-full w-[210px] flex-col rounded-md border px-2.5 py-1.5 text-left transition-colors",
+                  isMain ? "border-accent bg-bg shadow-sm" : isOther ? "border-border2 border-dashed bg-bg" : "border-border hover:bg-bg")}>
+                <span className="flex items-center gap-1.5 text-label">
+                  <span className="font-mono font-semibold">v{ver.v}</span>
+                  {ver.agent ? <Bot className="size-3 text-muted-foreground" /> : <User className="size-3 text-muted-foreground" />}
+                  <span className="text-muted-foreground">{ver.agent ? `@${ver.by}` : "you"}</span>
+                  <span className="ml-auto text-micro text-faint">{ago(ver.at)}</span>
+                </span>
+                <span className="truncate text-micro text-muted-foreground">{ver.note}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      {many && (compare === undefined ? (
+        <button type="button" onClick={onCompare} className="flex items-center gap-1.5 self-center rounded-md border border-border bg-bg px-2.5 py-1.5 text-label hover:bg-hairline">
+          <Columns2 className="size-3.5" />Compare
+        </button>
+      ) : (
+        <button type="button" onClick={() => setCompare(undefined)} className="flex items-center gap-1.5 self-center rounded-md border border-accent bg-accent-soft px-2.5 py-1.5 text-label">
+          <X className="size-3.5" />End compare
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ---------- threads ----------
+
+function Threads({ asset, current, onPick }: { asset: Asset; current: number; onPick: (v: number) => void }) {
+  const threads = threadsFor(asset);
+  const newest = latest(asset).v;
+  return (
+    <Section title={`Threads · ${threads.length}`}>
+      <ul className="flex flex-col gap-1 px-2">
+        {threads.map((t, i) => (
+          <li key={i} className="rounded-md border border-border px-2.5 py-2">
+            <div className="flex items-center gap-1.5 text-micro">
+              <MessageSquare className="size-3 text-muted-foreground" />
+              <span className="font-medium text-text">#{t.room}</span>
+              <span className="text-muted-foreground">@{t.author}</span>
+              <span className="ml-auto text-faint">{ago(t.at)}</span>
+            </div>
+            <p className="mt-1 line-clamp-2 text-label text-muted-foreground">{t.snippet}</p>
+            <div className="mt-1.5 flex items-center gap-2 text-micro">
+              <button type="button" onClick={() => onPick(t.v)}
+                className={cn("rounded px-1.5 py-px font-mono", t.v === current ? "bg-accent-soft text-accent" : "bg-muted text-muted-foreground hover:text-text")}>
+                about v{t.v}
+              </button>
+              {t.v < newest && <span className="text-faint">{newest - t.v} version{newest - t.v === 1 ? "" : "s"} behind</span>}
+              <a href="#mycelium" onClick={(e) => e.preventDefault()} className="ml-auto flex items-center gap-1 text-accent hover:underline">Open<ExternalLink className="size-3" /></a>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
+// ---------- inspect ----------
 
 function length(m: number): string {
   return m >= 1 ? `${m.toFixed(2)} m` : m >= 0.01 ? `${(m * 100).toFixed(1)} cm` : `${(m * 1000).toFixed(1)} mm`;
@@ -204,7 +356,6 @@ function Inspect({ stats }: { stats: ModelStats }) {
             </li>
           ))}
         </ul>
-        <Row k="Textures">{stats.textures}</Row>
       </Section>
       <Section title="Checks">
         <ul className="flex flex-col gap-1 px-3">

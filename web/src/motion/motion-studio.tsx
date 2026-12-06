@@ -191,33 +191,14 @@ const SECTION = "px-3 pt-3 pb-1 text-micro font-medium text-muted-foreground";
 
 // ---------- the preview, with the rig as an overlay ----------
 
-/** The trailer as a blob: the app's server sends whole files, without byte ranges, so a plain src can't seek. */
-function usePreviewUrl() {
-  const [url, setUrl] = useState<string>();
-  useEffect(() => {
-    let made: string | undefined, gone = false;
-    void fetch(PREVIEW).then((r) => r.blob()).then((b) => {
-      if (gone) return;
-      made = URL.createObjectURL(new Blob([b], { type: "video/mp4" }));
-      setUrl(made);
-    });
-    return () => {
-      gone = true;
-      if (made) URL.revokeObjectURL(made);
-    };
-  }, []);
-  return url;
-}
-
 function Preview({ t, video, tracks, rig, setRig, onSelect }: {
   t: number; video: React.RefObject<HTMLVideoElement | null>; tracks: Tracked[];
   rig: (typeof RIGS)[number]; setRig: (r: (typeof RIGS)[number]) => void; onSelect: (p: string) => void;
 }) {
-  const src = usePreviewUrl();
   const lens = valueAt(tracks.find((tr) => tr.path === "camera.lens")!, t) as number;
   return (
     <div className="relative min-w-0 flex-1 overflow-hidden bg-black">
-      <video ref={video} src={src} muted playsInline preload="auto"
+      <video ref={video} src={PREVIEW} muted playsInline preload="auto"
         onLoadedData={(e) => { e.currentTarget.currentTime = t; }} className="size-full object-contain" />
       <div className="absolute top-2 left-2 flex gap-1.5">
         <Pill>{timecode(t)}</Pill>

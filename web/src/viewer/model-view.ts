@@ -31,8 +31,15 @@ export interface Measure {
 export class ModelView {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(35, 1, 0.01, 1000);
-  private controls: OrbitControls;
+  readonly camera = new THREE.PerspectiveCamera(35, 1, 0.01, 1000);
+  readonly controls: OrbitControls;
+  /** In a compare, the other view: this one's camera moves with it. */
+  private leader?: ModelView;
+
+  follow(leader: ModelView | null) {
+    this.leader = leader ?? undefined;
+    this.controls.enabled = !this.leader;
+  }
   private model?: THREE.Object3D;
   private originals = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
   private grid: THREE.GridHelper;
@@ -65,7 +72,11 @@ export class ModelView {
     this.resize();
     const loop = () => {
       this.frame = requestAnimationFrame(loop);
-      this.controls.update();
+      if (this.leader) {
+        this.camera.position.copy(this.leader.camera.position);
+        this.camera.quaternion.copy(this.leader.camera.quaternion);
+        this.controls.target.copy(this.leader.controls.target);
+      } else this.controls.update();
       this.renderer.render(this.scene, this.camera);
       this.reportMeasure();
     };

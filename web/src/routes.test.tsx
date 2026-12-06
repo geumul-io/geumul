@@ -181,14 +181,14 @@ describe("the studio", () => {
   });
 
   it("hides a dock from its toggle", async () => {
-    studio("/studio/shelf/logo/review");
-    await screen.findAllByText("Nothing to review yet.");
+    studio();
+    await screen.findByText("Changes from you and the agent will show here.");
     await userEvent.click(screen.getByRole("button", { name: "Hide the log" }));
     expect(screen.queryByText("Changes from you and the agent will show here.")).not.toBeInTheDocument();
   });
 
-  it("is not found under a mode that doesn't exist", async () => {
-    studio("/studio/shelf/logo/sculpt");
+  it("has no modes: a path under a scene is not found", async () => {
+    studio("/studio/shelf/logo/review");
     expect(await screen.findByText(/Nothing at/)).toBeInTheDocument();
   });
 });
@@ -199,15 +199,15 @@ describe("other pages", () => {
     expect(await screen.findByText("History comes in v1")).toBeInTheDocument();
   });
 
-  it("/library lists models with a search", async () => {
+  it("/library lists thousands of assets, drawing only what's on screen, with a search", async () => {
     renderApp("/library");
-    expect(await screen.findByPlaceholderText("Search models")).toBeInTheDocument();
-    expect(screen.getByText("Chair")).toBeInTheDocument();
-    const search = screen.getByPlaceholderText("Search models");
+    const search = await screen.findByPlaceholderText("Search names, paths, tags");
+    expect(screen.getByText(/of 2,406 assets/)).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /\.glb|\.fbx|\.obj|\.usdz|\.stl|Chair/ }).length).toBeLessThan(200);
     search.focus();
-    await userEvent.type(search, "gear", { skipClick: true });
-    expect(screen.queryByText("Chair")).not.toBeInTheDocument();
-    expect(screen.getByText("Gear")).toBeInTheDocument();
+    await userEvent.type(search, "desk lamp", { skipClick: true });
+    expect(await screen.findByText("Desk lamp")).toBeInTheDocument();
+    expect(screen.getByText("1 of 2,406 assets")).toBeInTheDocument();
   });
 
   it("names the path it couldn't find, with a way home", async () => {

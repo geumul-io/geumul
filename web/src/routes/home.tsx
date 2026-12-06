@@ -1,10 +1,11 @@
-// Home: recent models first, then the projects and their scenes. The models
-// are mock (src/mock/catalog.ts) until the server can walk a project's files.
+// Home: recent models first, then what changed lately (new versions, by you or
+// an agent), then the projects and their scenes. The assets and versions are
+// mock (src/mock/catalog.ts) until the server reads .geumul/assets.jsonl.
 
-import { Box } from "lucide-react";
+import { Bot, Box, User } from "lucide-react";
 import { Link } from "react-router";
-import { useModels } from "@/mock/catalog";
-import { ModelCard } from "@/routes/library";
+import { ago, useAssets } from "@/mock/catalog";
+import { AssetCard } from "@/routes/library";
 import { EmptyNote, EmptyState } from "@/components/empty-state";
 import { studioPath } from "@/components/nav-rail";
 import { Crumb } from "@/components/title-bar";
@@ -18,7 +19,9 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 export function HomePage() {
   const { projects } = useProjects();
-  const models = useModels();
+  const assets = useAssets();
+  // every version from the 60 newest assets, newest first
+  const changes = assets.slice(0, 60).flatMap((a) => a.versions.filter((v) => v.v > 1).map((v) => ({ a, v }))).sort((x, y) => x.v.at - y.v.at).slice(0, 6);
   return (
     <>
       <ShellSlot name="crumb">
@@ -39,7 +42,31 @@ export function HomePage() {
               <Link to="/library" className="text-label text-accent hover:underline">Library</Link>
             </div>
             <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
-              {models.slice(0, 6).map((m) => <li key={m.id}><ModelCard m={m} meta="short" /></li>)}
+              {assets.slice(0, 6).map((a) => <li key={a.id} className="h-[172px]"><AssetCard a={a} compact /></li>)}
+            </ul>
+          </section>
+
+          <section aria-labelledby="changed">
+            <h2 id="changed" className="mb-2 text-ui font-medium text-text">Recently changed</h2>
+            <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
+              {changes.map(({ a, v }) => (
+                <li key={`${a.id}@${v.v}`}>
+                  <Link to={a.to} className="flex items-center gap-3 px-3 py-2 hover:bg-hairline">
+                    {a.thumb ? <img src={a.thumb} alt="" className="size-9 rounded bg-viewport-bg object-contain" /> : <span className="size-9 rounded bg-muted" />}
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-baseline gap-2 text-label">
+                        <span className="font-medium text-text">{a.name}</span>
+                        <span className="font-mono text-micro text-muted-foreground">v{v.v - 1} → v{v.v}</span>
+                      </span>
+                      <span className="block truncate text-micro text-muted-foreground">{v.note}</span>
+                    </span>
+                    <span className="flex items-center gap-1 text-micro text-muted-foreground">
+                      {v.agent ? <Bot className="size-3" /> : <User className="size-3" />}{v.agent ? `@${v.by}` : "you"}
+                    </span>
+                    <span className="w-20 text-right text-micro text-faint">{ago(v.at)}</span>
+                  </Link>
+                </li>
+              ))}
             </ul>
           </section>
 

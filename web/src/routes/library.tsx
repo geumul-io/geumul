@@ -1,74 +1,307 @@
-// The Library: every model across projects, as cards. Search by name, filter
-// by project, click to view. The list is mock (src/mock/catalog.ts) until
-// the server can walk a project's files.
+// The Library: every asset across projects, built for thousands. A windowed
+// grid (only the rows on screen are drawn), search, facets (tags, format,
+// project, triangles, size), bulk select with shift-click, and adding many
+// at once by dropping files or with `geumul add`. Cards show the latest
+// version, a thread count when Mycelium mentions the asset, and a placeholder
+// while a thumbnail still renders. The data is mock (src/mock/catalog.ts).
 
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { Link } from "react-router";
-import { Search } from "lucide-react";
+import { Check, FolderInput, Images, MessageSquare, Plus, Search, Tag, Upload, X } from "lucide-react";
 import { ShellSlot } from "@/components/shell-slots";
 import { Crumb } from "@/components/title-bar";
 import { cn } from "@/lib/utils";
-import { bytes, useModels, type ModelEntry } from "@/mock/catalog";
+import { FORMATS, bytes, latest, useAssets, useMycelium, type Asset, type Format } from "@/mock/catalog";
+
+const TRI_BUCKETS = [
+  { id: "1k", label: "under 1k", test: (n: number) => n < 1_000 },
+  { id: "10k", label: "1k–10k", test: (n: number) => n >= 1_000 && n < 10_000 },
+  { id: "100k", label: "10k–100k", test: (n: number) => n >= 10_000 && n < 100_000 },
+  { id: "big", label: "over 100k", test: (n: number) => n >= 100_000 },
+];
+const SIZE_BUCKETS = [
+  { id: "s", label: "under 100 KB", test: (n: number) => n < 100_000 },
+  { id: "m", label: "100 KB–1 MB", test: (n: number) => n >= 100_000 && n < 1_000_000 },
+  { id: "l", label: "over 1 MB", test: (n: number) => n >= 1_000_000 },
+];
+const SORTS = { recent: "Recent", name: "Name", triangles: "Triangles", size: "Size" } as const;
+
+interface Filters {
+  tags: Set<string>;
+  formats: Set<Format>;
+  projects: Set<string>;
+  tris?: string;
+  size?: string;
+}
+
+function counts<T>(assets: Asset[], values: (a: Asset) => T[]): [T, number][] {
+  const m = new Map<T, number>();
+  for (const a of assets) for (const v of values(a)) m.set(v, (m.get(v) ?? 0) + 1);
+  return [...m].sort((x, y) => y[1] - x[1]);
+}
 
 export function LibraryPage() {
-  const models = useModels();
+  const assets = useAssets();
+  const mycelium = useMycelium();
   const [q, setQ] = useState("");
-  const [project, setProject] = useState<string>();
-  const projects = [...new Set(models.map((m) => m.project))];
-  const shown = models.filter((m) => (!project || m.project === project) && `${m.name} ${m.file}`.toLowerCase().includes(q.toLowerCase()));
+  const [sort, setSort] = useState<keyof typeof SORTS>("recent");
+  const [f, setF] = useState<Filters>({ tags: new Set(), formats: new Set(), projects: new Set() });
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [anchor, setAnchor] = useState<number>();
+  const [dragging, setDragging] = useState(false);
+  const [adding, setAdding] = useState<number>();
+
+  const shown = useMemo(() => {
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    const out = assets.filter((a) => {
+      const l = latest(a);
+      const hay = `${a.name} ${a.path} ${a.tags.join(" ")}`.toLowerCase();
+      return words.every((w) => hay.includes(w))
+        && (!f.tags.size || a.tags.some((t) => f.tags.has(t)))
+        && (!f.formats.size || f.formats.has(a.format))
+        && (!f.projects.size || f.projects.has(a.project))
+        && (!f.tris || TRI_BUCKETS.find((b) => b.id === f.tris)!.test(l.triangles))
+        && (!f.size || SIZE_BUCKETS.find((b) => b.id === f.size)!.test(l.bytes));
+    });
+    const by = { recent: (a: Asset) => latest(a).at, name: (a: Asset) => a.name, triangles: (a: Asset) => -latest(a).triangles, size: (a: Asset) => -latest(a).bytes }[sort];
+    return out.sort((a, b) => (by(a) < by(b) ? -1 : by(a) > by(b) ? 1 : 0));
+  }, [assets, q, f, sort]);
+
+  const tags = useMemo(() => counts(assets, (a) => a.tags).slice(0, 14), [assets]);
+  const projects = useMemo(() => counts(assets, (a) => [a.project]), [assets]);
+  const formats = useMemo(() => new Map(counts(assets, (a) => [a.format])), [assets]);
+  const rendering = assets.filter((a) => !a.thumb).length;
+
+  const toggleIn = (k: "tags" | "formats" | "projects", v: string) =>
+    setF((old) => {
+      const s = new Set(old[k] as Set<string>);
+      if (s.has(v)) s.delete(v);
+      else s.add(v);
+      return { ...old, [k]: s };
+    });
+  const select = (i: number, shift: boolean) => {
+    const id = shown[i].id;
+    setSelected((old) => {
+      const s = new Set(old);
+      if (shift && anchor !== undefined) {
+        const [a, b] = [Math.min(anchor, i), Math.max(anchor, i)];
+        for (let j = a; j <= b; j++) s.add(shown[j].id);
+      } else if (s.has(id)) s.delete(id);
+      else s.add(id);
+      return s;
+    });
+    setAnchor(i);
+  };
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault();
+    setDragging(false);
+    setAdding(e.dataTransfer.files.length || 1);
+    window.setTimeout(() => setAdding(undefined), 4000);
+  };
+  const active = f.tags.size + f.formats.size + f.projects.size + (f.tris ? 1 : 0) + (f.size ? 1 : 0);
+
   return (
     <>
       <ShellSlot name="crumb"><Crumb>Library</Crumb></ShellSlot>
       <ShellSlot name="headerRight">
         <span className="rounded border border-yellow/40 bg-yellow/10 px-1.5 py-0.5 font-mono text-micro text-yellow">prototype · mock data</span>
       </ShellSlot>
-      <ShellSlot name="statusRight"><span className="tabular-nums">{shown.length} of {models.length} models</span></ShellSlot>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex max-w-5xl flex-col gap-4 px-6 py-6">
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="flex h-8 w-64 items-center gap-2 rounded-md border border-border bg-bg px-2.5 focus-within:border-accent">
-              <Search className="size-3.5 text-muted-foreground" />
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search models" className="min-w-0 flex-1 bg-transparent text-label outline-none placeholder:text-faint" />
-            </label>
-            <div role="group" aria-label="Project" className="flex flex-wrap gap-1.5">
-              {[undefined, ...projects].map((p) => (
-                <button key={p ?? "all"} type="button" onClick={() => setProject(p)} aria-pressed={project === p}
-                  className={cn("h-7 rounded-full border px-3 text-label transition-colors", project === p ? "border-accent bg-accent-soft text-text" : "border-border text-muted-foreground hover:text-text")}>
-                  {p ?? "All projects"}
+      <ShellSlot name="statusLeft">
+        <span className="font-mono">.geumul/assets.jsonl</span>
+        {rendering > 0 && <span className="flex items-center gap-1"><span className="size-1.5 animate-pulse rounded-full bg-accent" />rendering {rendering} thumbnails</span>}
+      </ShellSlot>
+      <ShellSlot name="statusRight"><span className="tabular-nums">{shown.length.toLocaleString()} of {assets.length.toLocaleString()} assets</span></ShellSlot>
+
+      <div className="relative flex min-h-0 flex-1" onDragOver={(e) => { e.preventDefault(); setDragging(true); }} onDrop={onDrop}>
+        <aside aria-label="Filters" className="flex w-[220px] flex-shrink-0 flex-col gap-4 overflow-y-auto border-r border-border px-3 py-4">
+          <FacetGroup title="Tags">
+            <div className="flex flex-wrap gap-1">
+              {tags.map(([t, n]) => (
+                <button key={t} type="button" onClick={() => toggleIn("tags", t)} aria-pressed={f.tags.has(t)}
+                  className={cn("flex h-6 items-center gap-1 rounded-full border px-2 text-micro", f.tags.has(t) ? "border-accent bg-accent-soft text-text" : "border-border text-muted-foreground hover:text-text")}>
+                  {t}<span className="text-faint tabular-nums">{n}</span>
                 </button>
               ))}
             </div>
+          </FacetGroup>
+          <FacetGroup title="Format">
+            {FORMATS.map((fm) => <CheckRow key={fm} on={f.formats.has(fm)} onClick={() => toggleIn("formats", fm)} label={<span className="font-mono">.{fm}</span>} n={formats.get(fm) ?? 0} />)}
+          </FacetGroup>
+          <FacetGroup title="Triangles">
+            {TRI_BUCKETS.map((b) => <CheckRow key={b.id} radio on={f.tris === b.id} onClick={() => setF((o) => ({ ...o, tris: o.tris === b.id ? undefined : b.id }))} label={b.label} />)}
+          </FacetGroup>
+          <FacetGroup title="File size">
+            {SIZE_BUCKETS.map((b) => <CheckRow key={b.id} radio on={f.size === b.id} onClick={() => setF((o) => ({ ...o, size: o.size === b.id ? undefined : b.id }))} label={b.label} />)}
+          </FacetGroup>
+          <FacetGroup title="Project">
+            {projects.map(([p, n]) => <CheckRow key={p} on={f.projects.has(p)} onClick={() => toggleIn("projects", p)} label={p} n={n} />)}
+          </FacetGroup>
+          {active > 0 && (
+            <button type="button" onClick={() => setF({ tags: new Set(), formats: new Set(), projects: new Set() })} className="self-start text-label text-accent hover:underline">
+              Clear {active} filter{active === 1 ? "" : "s"}
+            </button>
+          )}
+        </aside>
+
+        <div className="relative flex min-w-0 flex-1 flex-col">
+          <div className="flex flex-shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 py-2.5">
+            <label className="flex h-8 w-72 items-center gap-2 rounded-md border border-border bg-bg px-2.5 focus-within:border-accent">
+              <Search className="size-3.5 text-muted-foreground" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search names, paths, tags" className="min-w-0 flex-1 bg-transparent text-label outline-none placeholder:text-faint" />
+              {q && <button type="button" aria-label="Clear the search" onClick={() => setQ("")}><X className="size-3.5 text-muted-foreground" /></button>}
+            </label>
+            <div className="flex h-8 items-center rounded-md border border-border bg-bg p-0.5">
+              {(Object.keys(SORTS) as (keyof typeof SORTS)[]).map((s) => (
+                <button key={s} type="button" onClick={() => setSort(s)} aria-pressed={sort === s}
+                  className={cn("flex h-full items-center rounded px-2.5 text-label", sort === s ? "bg-surface font-medium text-text shadow-sm" : "text-muted-foreground hover:text-text")}>
+                  {SORTS[s]}
+                </button>
+              ))}
+            </div>
+            <span className="flex-1" />
+            <span className="hidden text-micro text-faint lg:inline">or <code className="font-mono">geumul add ./models</code></span>
+            <button type="button" onClick={() => setDragging(true)} className="btn-accent flex h-8 items-center gap-1.5 rounded-md px-3 text-label font-medium"><Plus className="size-3.5" />Add</button>
           </div>
-          <ul className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-4">
-            {shown.map((m) => <li key={m.id}><ModelCard m={m} /></li>)}
-          </ul>
-          {shown.length === 0 && <p className="text-label text-faint">No models match.</p>}
+          {adding && (
+            <div role="status" className="flex items-center gap-2 border-b border-border bg-accent-soft px-4 py-1.5 text-label">
+              <span className="size-1.5 animate-pulse rounded-full bg-accent" />
+              Prototype: adding {adding} file{adding === 1 ? "" : "s"}. Each is hashed into .geumul/objects, gets a line in assets.jsonl, then a thumbnail.
+            </div>
+          )}
+          <Grid assets={shown} selected={selected} onSelect={select} mycelium={mycelium} />
+          {selected.size > 0 && (
+            <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-lg border border-border bg-elevated px-2 py-1.5 shadow-xl">
+              <span className="px-2 text-label font-medium tabular-nums">{selected.size} selected</span>
+              <span className="mx-1 h-5 w-px bg-border" />
+              <BulkAction icon={<Tag className="size-3.5" />} label="Tag" />
+              <BulkAction icon={<FolderInput className="size-3.5" />} label="Move to project" />
+              <BulkAction icon={<Images className="size-3.5" />} label="Render thumbnails" />
+              <BulkAction icon={<Upload className="size-3.5" />} label="Export" />
+              <span className="mx-1 h-5 w-px bg-border" />
+              <button type="button" onClick={() => setSelected(new Set())} className="flex h-7 items-center rounded-md px-2 text-label text-muted-foreground hover:bg-hairline hover:text-text">Clear</button>
+            </div>
+          )}
         </div>
+
+        {dragging && (
+          <div className="absolute inset-3 z-20 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-accent bg-bg/90 text-center backdrop-blur-sm"
+            onClick={() => setDragging(false)} onDragLeave={() => setDragging(false)}>
+            <Upload className="size-8 text-accent" />
+            <div className="text-ui font-medium">Drop models to add them</div>
+            <div className="text-label text-muted-foreground">GLB, glTF, FBX, OBJ, USDZ or STL, one or a thousand. Folders keep their paths.</div>
+            <div className="mt-1 text-micro text-faint">From a terminal: <code className="font-mono">geumul add ./models --tag kitbash</code></div>
+          </div>
+        )}
       </div>
     </>
   );
 }
 
-export function ModelCard({ m, meta = "full" }: { m: ModelEntry; meta?: "full" | "short" }) {
+function FacetGroup({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <Link to={m.to} className="group block overflow-hidden rounded-lg border border-border bg-bg transition-colors hover:border-accent">
-      <div className="aspect-[4/3] bg-viewport-bg">
-        <img src={m.thumb} alt="" className="size-full object-contain transition-transform group-hover:scale-[1.03]" />
-      </div>
-      <div className="border-t border-border px-3 py-2">
-        <div className="flex items-baseline justify-between gap-2">
-          <span className="truncate text-label font-medium text-text">{m.name}</span>
-          <span className="font-mono text-[11px] text-faint">{m.file.split(".").pop()}</span>
+    <div>
+      <h3 className="mb-1.5 text-micro font-medium tracking-wide text-muted-foreground uppercase">{title}</h3>
+      <div className="flex flex-col gap-px">{children}</div>
+    </div>
+  );
+}
+
+function CheckRow({ on, onClick, label, n, radio }: { on: boolean; onClick: () => void; label: ReactNode; n?: number; radio?: boolean }) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={on} className="flex h-7 items-center gap-2 rounded px-1 text-label text-muted-foreground hover:bg-hairline hover:text-text">
+      <span className={cn("flex size-3.5 items-center justify-center border", radio ? "rounded-full" : "rounded-sm", on ? "border-accent bg-accent text-accent-fg" : "border-border2")}>
+        {on && <Check className="size-2.5" />}
+      </span>
+      <span className="min-w-0 flex-1 truncate text-left">{label}</span>
+      {n !== undefined && <span className="font-mono text-[11px] text-faint tabular-nums">{n.toLocaleString()}</span>}
+    </button>
+  );
+}
+
+function BulkAction({ icon, label }: { icon: ReactNode; label: string }) {
+  return (
+    <button type="button" className="flex h-7 items-center gap-1.5 rounded-md px-2 text-label text-muted-foreground hover:bg-hairline hover:text-text">
+      {icon}{label}
+    </button>
+  );
+}
+
+// ---------- the windowed grid ----------
+
+const CARD_MIN = 184, GAP = 12, ROW = 236, PAD = 16;
+
+function Grid({ assets, selected, onSelect, mycelium }: { assets: Asset[]; selected: Set<string>; onSelect: (i: number, shift: boolean) => void; mycelium: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [{ width, height, top }, setView] = useState({ width: 900, height: 700, top: 0 });
+  useEffect(() => {
+    const el = box.current!;
+    const measure = () => setView({ width: el.clientWidth, height: el.clientHeight, top: el.scrollTop });
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    el.addEventListener("scroll", measure, { passive: true });
+    measure();
+    return () => {
+      ro.disconnect();
+      el.removeEventListener("scroll", measure);
+    };
+  }, []);
+  const cols = Math.max(1, Math.floor((width - 2 * PAD + GAP) / (CARD_MIN + GAP)));
+  const rows = Math.ceil(assets.length / cols);
+  const first = Math.max(0, Math.floor((top - PAD) / ROW) - 2);
+  const last = Math.min(rows, Math.ceil((top + height) / ROW) + 2);
+  const cardW = (width - 2 * PAD - (cols - 1) * GAP) / cols;
+  const cells: number[] = [];
+  for (let row = first; row < last; row++) for (let c = 0; c < cols; c++) if (row * cols + c < assets.length) cells.push(row * cols + c);
+  return (
+    <div ref={box} className="relative min-h-0 flex-1 overflow-y-auto" data-library-grid>
+      <div style={{ height: rows * ROW + 2 * PAD }} />
+      {cells.map((i) => (
+        <div key={assets[i].id} className="absolute" style={{ left: PAD + (i % cols) * (cardW + GAP), top: PAD + Math.floor(i / cols) * ROW, width: cardW, height: ROW - GAP }}>
+          <AssetCard a={assets[i]} selected={selected.has(assets[i].id)} selecting={selected.size > 0} onSelect={(shift) => onSelect(i, shift)} mycelium={mycelium} />
         </div>
-        {meta === "full" ? (
-          <>
-            <div className="mt-0.5 truncate text-micro text-muted-foreground">{m.project}</div>
-            <div className="mt-0.5 font-mono text-[11px] text-faint tabular-nums">{m.triangles.toLocaleString()} triangles · {bytes(m.bytes)}</div>
-          </>
+      ))}
+      {assets.length === 0 && <p className="absolute top-8 left-6 text-label text-faint">No assets match.</p>}
+    </div>
+  );
+}
+
+export function AssetCard({ a, selected, selecting, onSelect, mycelium, compact }: {
+  a: Asset; selected?: boolean; selecting?: boolean; onSelect?: (shift: boolean) => void; mycelium?: boolean; compact?: boolean;
+}) {
+  const l = latest(a);
+  return (
+    <div className={cn("group relative flex h-full flex-col overflow-hidden rounded-lg border bg-bg transition-colors", selected ? "border-accent ring-2 ring-accent-soft" : "border-border hover:border-border2")}>
+      <Link to={a.to} className="relative block min-h-0 flex-1 bg-viewport-bg">
+        {a.thumb ? (
+          <img src={a.thumb} alt="" loading="lazy" className="size-full object-contain" />
         ) : (
-          <div className="mt-0.5 truncate text-micro text-muted-foreground">{m.project}</div>
+          <div className="flex size-full animate-pulse flex-col items-center justify-center gap-1 bg-muted/60 text-micro text-faint">
+            <Images className="size-4" />rendering…
+          </div>
         )}
+        <span className="absolute top-1.5 right-1.5 rounded bg-bg/90 px-1 font-mono text-[10.5px] text-muted-foreground shadow-sm">v{l.v}</span>
+        {mycelium && a.threads > 0 && (
+          <span title={`${a.threads} Mycelium thread${a.threads === 1 ? "" : "s"}`} className="absolute right-1.5 bottom-1.5 flex items-center gap-0.5 rounded-full bg-bg/90 px-1.5 text-[10.5px] text-muted-foreground shadow-sm">
+            <MessageSquare className="size-2.5" />{a.threads}
+          </span>
+        )}
+      </Link>
+      {onSelect && (
+        <button type="button" aria-label={selected ? `Deselect ${a.name}` : `Select ${a.name}`} aria-pressed={selected}
+          onClick={(e) => onSelect(e.shiftKey)}
+          className={cn("absolute top-1.5 left-1.5 flex size-5 items-center justify-center rounded border shadow-sm transition-opacity",
+            selected ? "border-accent bg-accent text-accent-fg" : "border-border2 bg-bg/90 opacity-0 group-hover:opacity-100", selecting && "opacity-100")}>
+          {selected && <Check className="size-3" />}
+        </button>
+      )}
+      <div className="border-t border-border px-2.5 py-1.5">
+        <div className="flex items-baseline justify-between gap-2">
+          <Link to={a.to} className="truncate text-label font-medium text-text hover:underline">{a.name}</Link>
+          <span className="font-mono text-[10.5px] text-faint">.{a.format}</span>
+        </div>
+        <div className="truncate text-micro text-muted-foreground">{a.project}</div>
+        {!compact && <div className="font-mono text-[10.5px] text-faint tabular-nums">{l.triangles.toLocaleString()} tris · {bytes(l.bytes)}</div>}
       </div>
-    </Link>
+    </div>
   );
 }
