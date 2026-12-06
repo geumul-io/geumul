@@ -118,7 +118,7 @@ describe("writes through the server", () => {
   it("takes writes from the CLI or the app (as the person, whatever the body says), never another site", async () => {
     const { root, slug } = project();
     await serve();
-    writeFileSync(path.join(geumulHome(), "config.json"), JSON.stringify({ person: "julia" }));
+    writeFileSync(path.join(geumulHome(), "config.toml"), '[user]\nname = "julia"\n');
     writeFileSync(path.join(root, "models", "a.glb"), "a");
     const body = JSON.stringify({ files: [path.join(root, "models", "a.glb")], by: "agent:pretend" });
     const post = (headers: Record<string, string>) => api(`/api/projects/${slug}/assets/add`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body });

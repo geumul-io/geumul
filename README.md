@@ -113,8 +113,8 @@ npx geumul gc                                  # deletes stored bytes no version
 
 - **The log.** `.geumul/assets.jsonl` records events about an asset:
   `add`, `version`, `tag`, `untag`, `rename`, `move` and `remove`. Each line
-  says when it happened and who did it: the person, or `agent:<name>` from
-  `GEUMUL_AGENT` or Mycelium's agent handle. An asset is a stable, opaque id
+  says when it happened and who did it: `agent:<name>` from `GEUMUL_AGENT` or
+  Mycelium's agent handle, else the person, `[user] name` in the config. An asset is a stable, opaque id
   (`a_7k2p9qxm`: 8 random Crockford base32 characters, never from the file
   name), so renaming a file keeps its history. Any command takes the path, the
   id or the token, `geumul:7k2p9qxm` or `geumul:7k2p9qxm@v3`. Lines are only ever
@@ -143,6 +143,24 @@ The app reads the same data over the API:
 
 A page that sends `{ type: "watch-assets" }` on the live socket hears about
 each change, including lines another process appended.
+
+### Settings
+
+In TOML, as Mycelium keeps them. There are two files: `~/.geumul/config.toml`
+(yours) and `<project>/.geumul/config.toml` (the project's, which is committed
+and wins). A setting that neither file gives takes its default.
+
+```bash
+npx geumul config --sources                    # every setting, and where each came from
+npx geumul config set user.name julia          # yours; --scope project for the project's
+npx geumul config get server.public_url
+```
+
+| Setting | Default | What it does |
+|---|---|---|
+| `[user] name` | your login name | who you are in the asset log |
+| `[server] public_url` | `http://127.0.0.1:5180` | the base for links (`geumul ref --url`) |
+| `[mycelium] enabled`, `cli`, `room`, `backlinks` | | read and checked, not used yet |
 
 ### Working on it
 

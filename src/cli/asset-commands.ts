@@ -15,6 +15,7 @@ import { BadOp, perform } from "../assets/ops.ts";
 import { parseRef, tokenOf } from "../assets/ref.ts";
 import { AssetError, AssetStore, type Added, type Row, type VersionRow } from "../assets/store.ts";
 import { cliWho } from "../identity.ts";
+import { loadConfig } from "../config.ts";
 import { registerProject } from "../registry.ts";
 
 export const ASSET_USAGE = `  geumul add <files|folders|globs> [--note "…"] [--tag t]…
@@ -22,7 +23,8 @@ export const ASSET_USAGE = `  geumul add <files|folders|globs> [--note "…"] [-
   geumul assets [query] [--tag t]… [--format glb]
                                                  the assets: id, version, path, size, tags, and "changed on disk"
   geumul versions <asset>                       an asset's versions, oldest first
-  geumul ref <asset> [--version [n]]            its token for a Mycelium message: geumul:7k2p9qxm, or …@v3
+  geumul ref <asset> [--version [n]] [--url]    its token for a Mycelium message: geumul:7k2p9qxm, or …@v3;
+                                                 --url: a link to the version, from [server] public_url
   geumul restore <asset> [v] [--force]          put v (or the token's version) back as the working file, recorded as a new version
   geumul tag <asset> <tag>… · geumul untag <asset> <tag>…
   geumul mv <asset> <path|folder>               rename or move it; its history goes with it
@@ -34,7 +36,7 @@ const COMMON = { valued: ["project", "port"], bare: ["json"] };
 
 /** A write: through the server, or here under the lock when there's none. */
 async function write(op: string, body: Record<string, unknown>, root: string, flags: Map<string, string | true>, io: Io): Promise<{ result: unknown; note?: string }> {
-  const by = cliWho();
+  const by = cliWho(root);
   if (!writeLocally()) {
     const project = registerProject(root);
     let server: Awaited<ReturnType<typeof chooseServer>> | undefined;
@@ -169,7 +171,7 @@ function versionLine(v: VersionRow): string {
 /** `geumul ref <asset> [--version [n]]`: the token a Mycelium message carries, geumul:7k2p9qxm or geumul:7k2p9qxm@v3. */
 export function ref(argv: string[], io: Io, cwd: string): ExitCode {
   const t0 = performance.now();
-  const { args, flags } = parseArgs(argv, { valued: COMMON.valued, bare: COMMON.bare, optional: { version: /^v?\d+$/ } });
+  const { args, flags } = parseArgs(argv, { valued: COMMON.valued, bare: [...COMMON.bare, "url"], optional: { version: /^v?\d+$/ } });
   if (args.length !== 1) throw new UsageError("ref takes one asset: its path, id or token");
   const root = projectFor(cwd, flags.get("project") as string | undefined);
   let found;
@@ -184,7 +186,12 @@ export function ref(argv: string[], io: Io, cwd: string): ExitCode {
   const v = given === undefined ? parseRef(args[0])?.v : given === true ? asset.head.v : Number(String(given).replace(/^v/, ""));
   if (v !== undefined && !list.some((x) => x.v === v)) throw new UsageError(`${asset.path} has no v${v} (it has v1–v${asset.versions})`);
   const token = tokenOf(asset.id, v);
-  io.out(flags.has("json") ? JSON.stringify({ token, id: asset.id, path: asset.path, ...(v === undefined ? {} : { v }) }) : token);
+  // A link to the version's bytes, from [server] public_url.
+  const project = flags.has("url") ? registerProject(root) : null;
+  if (flags.has("url") && !project) throw new UsageError(`${root} isn't a project (no git repository), so it has no link`);
+  const url = project ? `${loadConfig(root).get("server.public_url").value}/api/projects/${encodeURIComponent(project.slug)}/assets/${asset.id}/v/${v ?? asset.head.v}` : undefined;
+  if (flags.has("json")) io.out(JSON.stringify({ token, id: asset.id, path: asset.path, ...(v === undefined ? {} : { v }), ...(url ? { url } : {}) }));
+  else io.out(url ?? token);
   timing(io, "ref", performance.now() - t0, asset.path);
   return EXIT.ok;
 }

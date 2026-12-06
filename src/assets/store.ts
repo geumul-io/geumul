@@ -36,6 +36,7 @@ stats/
 stat-cache.json
 *.lock
 *.tmp
+# config.toml is the project's settings: commit it.
 `;
 
 export interface Row extends Asset {

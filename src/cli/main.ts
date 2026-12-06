@@ -14,6 +14,7 @@ import {
 import { registerProject } from "../registry.ts";
 import { changes, newScene, ScenesProblems, setScene } from "./scene-commands.ts";
 import { inspect } from "./inspect-command.ts";
+import { config, CONFIG_USAGE } from "./config-command.ts";
 import { add, ASSET_USAGE, gc, listAssets, move, ref, remove, restore, tag, versions } from "./asset-commands.ts";
 import { render, RENDER_USAGE } from "./render-command.ts";
 import { candidates, launchChromium } from "../render/browser.ts";
@@ -39,6 +40,8 @@ usage:
   geumul inspect <scene|model.glb>              the scene or model as text: warnings, tree, sizes, materials
 
 ${ASSET_USAGE}
+
+${CONFIG_USAGE}
 
   A <scene> is its name (the file name without .scene.json) or a path to its file.
   --project <dir> works on another project; --json prints one JSON object.
@@ -93,6 +96,8 @@ export async function main(
         return await listAssets(rest, io, cwd);
       case "versions":
         return versions(rest, io, cwd);
+      case "config":
+        return config(rest, io, cwd);
       case "ref":
         return ref(rest, io, cwd);
       case "restore":

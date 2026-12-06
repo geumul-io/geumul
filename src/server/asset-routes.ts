@@ -93,9 +93,9 @@ export function assetRoutes(opts: AssetRoutesOptions) {
   poll.unref();
 
   /** Who a write is by: the CLI says (an agent, or the person at the machine); the app is the person. */
-  function whoOf(req: IncomingMessage, by: unknown): string {
+  function whoOf(req: IncomingMessage, by: unknown, root: string): string {
     if (opts.cliOk(req) && typeof by === "string" && WHO.test(by)) return by;
-    return person();
+    return person(root);
   }
 
   async function write(req: IncomingMessage, res: ServerResponse, slug: string, op: string) {
@@ -111,7 +111,7 @@ export function assetRoutes(opts: AssetRoutesOptions) {
       return json(res, 400, { error: e instanceof BadRequest ? e.message : "the body isn't JSON" });
     }
     try {
-      const { result, ids } = await perform(store, op, b, whoOf(req, b.by));
+      const { result, ids } = await perform(store, op, b, whoOf(req, b.by, store.root));
       if (ids.length) push(slug, ids);
       return json(res, 200, result);
     } catch (e) {
