@@ -1,18 +1,18 @@
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import http from "node:http";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { findRunningServer, HOST, NotBuiltError, parseRange, startAppServer, type AppServer } from "../src/server/app-server.ts";
 import { readRegistry, registerProject } from "../src/registry.ts";
+import { tempDir } from "./temp.ts";
 
 let webDir: string;
 let server: AppServer | undefined;
 
 beforeAll(() => {
   // A stand-in for dist/web: a page, a fingerprinted asset, and a secret next door.
-  const parent = mkdtempSync(path.join(tmpdir(), "geumul-web-"));
+  const parent = tempDir("geumul-web-");
   webDir = path.join(parent, "web");
   mkdirSync(path.join(webDir, "assets"), { recursive: true });
   writeFileSync(path.join(webDir, "index.html"), "<!doctype html><title>geumul</title>");
@@ -98,7 +98,7 @@ describe("startAppServer", () => {
   });
 
   it("says the app isn't built when there is nothing to serve", async () => {
-    const empty = mkdtempSync(path.join(tmpdir(), "geumul-empty-"));
+    const empty = tempDir("geumul-empty-");
     await expect(startAppServer({ webDir: empty, port: 0 })).rejects.toBeInstanceOf(NotBuiltError);
   });
 
@@ -188,12 +188,12 @@ describe("byte ranges, so a video can seek", () => {
 describe("the API", () => {
   const origin = () => server!.url.replace(/\/$/, "");
   beforeEach(() => {
-    process.env.GEUMUL_HOME = mkdtempSync(path.join(tmpdir(), "geumul-home-"));
+    process.env.GEUMUL_HOME = tempDir("geumul-home-");
     process.env.GEUMUL_MYCELIUM_THEME = path.join(process.env.GEUMUL_HOME, "theme.json");
   });
 
   it("lists registered projects, marking missing ones", async () => {
-    const work = mkdtempSync(path.join(tmpdir(), "geumul-api-"));
+    const work = tempDir("geumul-api-");
     mkdirSync(path.join(work, "shelf", ".git"), { recursive: true });
     registerProject(path.join(work, "shelf"));
     server = await startAppServer({ webDir, port: 0 });
@@ -202,7 +202,7 @@ describe("the API", () => {
   });
 
   it("forgets a project only when the app itself asks", async () => {
-    const work = mkdtempSync(path.join(tmpdir(), "geumul-api-"));
+    const work = tempDir("geumul-api-");
     mkdirSync(path.join(work, "old", ".git"), { recursive: true });
     registerProject(path.join(work, "old"));
     server = await startAppServer({ webDir, port: 0 });
@@ -227,7 +227,7 @@ describe("the API", () => {
   });
 
   it("serves a project's video in ranges, and only the kinds a scene can name", async () => {
-    const work = mkdtempSync(path.join(tmpdir(), "geumul-api-"));
+    const work = tempDir("geumul-api-");
     mkdirSync(path.join(work, "film", ".git"), { recursive: true });
     mkdirSync(path.join(work, "film", "media"));
     writeFileSync(path.join(work, "film", "media", "take.mp4"), Buffer.alloc(500, 7));
