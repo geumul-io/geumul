@@ -19,6 +19,8 @@ to hear about scene and asset changes.
   GET  /api/projects/:slug/activity           the project's record, newest first (see activity.py)
   POST /api/render                            `geumul render`'s work
   WS   /api/live                              hello; watch / camera / unwatch / watch-assets / unwatch-assets
+  GET  /api/mycelium/rooms, /threads?ref=     the rooms window's, asked of the mycelium CLI (see mycelium.py)
+  POST /api/mycelium/post                     posts as the person: from the app's own page only
 
 Any web page can send requests to 127.0.0.1, so the server checks who is
 asking: the Host header must name this server (stops DNS rebinding), a
@@ -39,6 +41,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs
 
 from aiohttp import WSMsgType, web
 
@@ -81,8 +84,12 @@ from geumul.server.http import (
     url_parts,
 )
 from geumul.server.hub import SceneHub, SceneNotFound
+from geumul.server.mycelium import MAX_SNAPSHOT, Relay, RelayError
 from geumul.setup.browser import NoBrowserError
 from geumul.setup.layout import web_dir
+
+#: A post may carry a snapshot: a PNG as a data URL, a third bigger than the PNG.
+POST_LIMIT = MAX_SNAPSHOT * 4 // 3 + 64 * 1024
 
 #: What the page may fetch from a project: what a scene can name, and nothing else.
 PROJECT_FILE_TYPES = {
@@ -225,7 +232,15 @@ async def start_app_server(
     def local_ok(req: web.BaseRequest) -> bool:
         return cli_ok(req) or origin_ok(req)
 
+    def page_ok(req: web.BaseRequest) -> bool:
+        """The app's own page and nothing else, not even the CLI: an Origin it sends must be
+        ours, and without one (a GET) the browser must say the request is same-origin."""
+        if "origin" in req.headers:
+            return origin_ok(req)
+        return req.headers.get("sec-fetch-site") == "same-origin"
+
     assets = AssetRoutes(cli_ok, local_ok)
+    relay = Relay()
     held: dict[str, RenderEngine] = {}
 
     def engine() -> RenderEngine:
@@ -349,6 +364,8 @@ async def start_app_server(
                 if forget_project(slug)
                 else json_reply(404, {"error": "no such project"})
             )
+        if pathname.startswith("/api/mycelium/"):
+            return await mycelium_route(req, route, search)
         if route == "POST /api/render":
             if not local_ok(req):
                 return json_reply(403, {"error": "renders are asked for by the geumul CLI only"})
@@ -374,6 +391,34 @@ async def start_app_server(
         if (m := _FILE.match(pathname)) and req.method in ("GET", "HEAD"):
             return await serve_project_file(req, m.group(1), m.group(2))
         return json_reply(404, {"error": f"no route {route}"})
+
+    async def mycelium_route(req: web.BaseRequest, route: str, search: str) -> Reply:
+        """The rooms window and the composer: the app's own page only, as it posts as the person."""
+        if route not in (
+            "GET /api/mycelium/rooms",
+            "GET /api/mycelium/threads",
+            "POST /api/mycelium/post",
+        ):
+            return json_reply(404, {"error": f"no route {route}"})
+        if not page_ok(req):
+            return json_reply(403, {"error": "Mycelium is reached from the geumul app only"})
+        try:
+            if route == "GET /api/mycelium/rooms":
+                return json_reply(200, await relay.rooms())
+            if route == "GET /api/mycelium/threads":
+                ref = parse_qs(search[1:]).get("ref", [""])[0]
+                return json_reply(200, await relay.threads(ref))
+            if not is_json(req):
+                return json_reply(415, {"error": "send JSON"})
+            try:
+                body = json.loads(await read_body(req, POST_LIMIT))
+            except BadRequest as e:
+                return json_reply(400, {"error": str(e)})
+            except ValueError:
+                return json_reply(400, {"error": "the body isn't JSON"})
+            return json_reply(200, await relay.post(body))
+        except RelayError as e:
+            return json_reply(e.status, {"error": str(e)})
 
     async def scene_route(req: web.BaseRequest, m: re.Match[str]) -> Reply | None:
         try:

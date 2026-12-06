@@ -1,0 +1,259 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Julia Valenti
+
+"""The Mycelium relay (/api/mycelium/*) against a stand-in mycelium CLI
+(fixtures/fake_mycelium.py): who may ask, the shapes it answers, and what it
+posts, as the person, with what was on screen."""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import json
+import os
+import shlex
+import sys
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+
+import aiohttp
+import pytest
+
+from geumul.server.app import AppServer, start_app_server
+from geumul.server.mycelium import context_line
+
+FAKE = Path(__file__).parent / "fixtures" / "fake_mycelium.py"
+PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 32
+TOKEN = "geumul:7k2p9qxm"
+
+
+@pytest.fixture
+def calls(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Callable[[], list[list[str]]]:
+    """Points [mycelium] cli at the stand-in; returns what it was asked, in order."""
+    log = tmp_path / "mycelium-calls.jsonl"
+    monkeypatch.setenv("FAKE_MYCELIUM_LOG", str(log))
+    cfg = Path(os.environ["GEUMUL_HOME"])
+    cfg.mkdir(parents=True, exist_ok=True)
+    cli = f"{shlex.quote(sys.executable)} {shlex.quote(str(FAKE))}"
+    (cfg / "config.toml").write_text(f"[mycelium]\ncli = {json.dumps(cli)}\n")
+
+    def read() -> list[list[str]]:
+        return [json.loads(x) for x in log.read_text().splitlines()] if log.exists() else []
+
+    return read
+
+
+def run(
+    test: Callable[[AppServer, aiohttp.ClientSession, dict[str, str]], Awaitable[None]],
+) -> None:
+    async def go() -> None:
+        server = await start_app_server(port=0)
+        try:
+            async with aiohttp.ClientSession() as s:
+                page = {
+                    "Origin": f"http://127.0.0.1:{server.port}",
+                    "Sec-Fetch-Site": "same-origin",
+                }
+                await test(server, s, page)
+        finally:
+            await server.close()
+
+    asyncio.run(go())
+
+
+def sent(calls: list[list[str]]) -> list[list[str]]:
+    return [c for c in calls if c[1:3] in (["room", "send"], ["board", "send"])]
+
+
+def test_only_the_apps_own_page_may_ask(calls: Callable[[], list[list[str]]]) -> None:
+    async def t(server: AppServer, s: aiohttp.ClientSession, page: dict[str, str]) -> None:
+        rooms = f"{server.url}api/mycelium/rooms"
+        post = f"{server.url}api/mycelium/post"
+        body = json.dumps({"room": "geumul", "text": "hi", "context": {"token": TOKEN}})
+        js = {"Content-Type": "application/json"}
+        # Not the CLI (it can run mycelium itself), not another site.
+        for headers in ({}, {"Origin": "https://evil.example"}, {"Sec-Fetch-Site": "cross-site"},
+                        {"Origin": page["Origin"], "Sec-Fetch-Site": "cross-site"}):  # fmt: skip
+            assert (await s.get(rooms, headers=headers)).status == 403, headers
+            assert (await s.post(post, data=body, headers={**js, **headers})).status == 403, headers
+        assert sent(calls()) == []
+        # A same-origin GET carries no Origin; the browser's Sec-Fetch-Site says where it's from.
+        assert (await s.get(rooms, headers={"Sec-Fetch-Site": "same-origin"})).status == 200
+        assert (await s.post(post, data=body, headers={**js, **page})).status == 200
+        assert (
+            await s.post(post, data=body, headers={"Content-Type": "text/plain", **page})
+        ).status == 415
+        assert (await s.get(f"{server.url}api/mycelium/nope", headers=page)).status == 404
+
+    run(t)
+
+
+def test_rooms_most_recently_active_first_with_their_members(
+    calls: Callable[[], list[list[str]]],
+) -> None:
+    async def t(server: AppServer, s: aiohttp.ClientSession, page: dict[str, str]) -> None:
+        r = await s.get(f"{server.url}api/mycelium/rooms", headers=page)
+        got = await r.json()
+        assert [x["room"] for x in got] == ["geumul", "furniture-kit"]
+        assert got[0]["url"] == "http://localhost:3000/rooms/geumul"
+        assert got[0]["last_activity"] == "2026-12-06T06:00:00+00:00"
+        assert got[0]["members"] == [
+            {"handle": "julia", "kind": "person", "working": False},
+            {"handle": "lead", "kind": "agent", "working": True},
+            {"handle": "coder", "kind": "agent", "working": False},
+        ]
+
+    run(t)
+
+
+def test_threads_every_channel_then_each_thread_naming_the_asset(
+    calls: Callable[[], list[list[str]]],
+) -> None:
+    async def t(server: AppServer, s: aiohttp.ClientSession, page: dict[str, str]) -> None:
+        r = await s.get(f"{server.url}api/mycelium/threads?ref={TOKEN}@v3", headers=page)
+        got = await r.json()
+        assert [(x["room"], x["thread_id"], x["kind"], x["mentions"]) for x in got] == [
+            ("geumul", "t_chair", "task", 2),
+            ("geumul", None, "channel", 1),
+            ("furniture-kit", None, "channel", 0),
+        ]
+        chair = got[0]
+        assert chair["title"] == "Chair: a thinner back rail"
+        assert chair["last_activity"] == "2026-12-06T06:30:00Z"
+        assert chair["url"] == "http://localhost:3000/rooms/geumul/board/t_chair"
+        # any version: the search is by the asset, not the version asked about
+        assert next(c for c in calls() if c[1:3] == ["room", "search"])[5:7] == ["--ref", TOKEN]
+        # asked again, it's kept: no second search
+        searches = len([c for c in calls() if c[1:3] == ["room", "search"]])
+        await s.get(f"{server.url}api/mycelium/threads?ref={TOKEN}", headers=page)
+        assert len([c for c in calls() if c[1:3] == ["room", "search"]]) == searches
+        for bad in ("", "?ref=chair", "?ref=geumul:x"):
+            r = await s.get(f"{server.url}api/mycelium/threads{bad}", headers=page)
+            assert r.status == 400, bad
+
+    run(t)
+
+
+def test_posts_as_the_person_with_what_was_on_screen(calls: Callable[[], list[list[str]]]) -> None:
+    async def t(server: AppServer, s: aiohttp.ClientSession, page: dict[str, str]) -> None:
+        post = f"{server.url}api/mycelium/post"
+        js = {"Content-Type": "application/json", **page}
+        context = {
+            "token": f"{TOKEN}@v3",
+            "camera": {"position": [0, 1.23456, 3], "target": [0, 0.4, 0], "fov": 35},
+            "selection": ["seat", "back"],
+            "clip": {"name": "Wave", "time": 0.5},
+            "point": [0.1, 0.2, 0.3],
+        }
+        snapshot = "data:image/png;base64," + base64.b64encode(PNG).decode()
+        body = {
+            "room": "geumul",
+            "text": "can the back rail go thinner?",
+            "context": context,
+            "snapshot": snapshot,
+        }
+        r = await s.post(post, data=json.dumps(body), headers=js)
+        assert r.status == 200
+        assert await r.json() == {
+            "room": "geumul",
+            "thread": None,
+            "message_id": "m-sent",
+            "url": "http://localhost:3000/rooms/geumul#m-sent",
+        }
+        (channel,) = sent(calls())
+        # as whoever the CLI is: never --as
+        assert "--as" not in channel and "--handle" not in channel
+        text = channel[channel.index("--body") + 1]
+        assert text.startswith(
+            "can the back rail go thinner?\n\n↳ geumul:7k2p9qxm@v3 · camera at [0, 1.235, 3]"
+        )
+        assert "selected: seat, back · clip Wave at 0.5 s · point [0.1, 0.2, 0.3]" in text
+        assert text.splitlines()[-1].startswith("[[uploads/geumul-view-") and text.endswith(
+            ".png]]"
+        )
+
+        # in a thread: the task's thread, by its id
+        body = {"room": "geumul", "thread": "t_chair", "text": "here", "context": {"token": TOKEN}}
+        r = await s.post(post, data=json.dumps(body), headers=js)
+        assert (await r.json())["url"] == "http://localhost:3000/rooms/geumul/board/t_chair#m-sent"
+        assert sent(calls())[-1][1:4] == ["board", "send", "t_chair"]
+
+        before = len(sent(calls()))
+        for wrong, status in (
+            ({"room": "nope", "text": "x", "context": {"token": TOKEN}}, 404),
+            ({"room": "geumul", "thread": "t_nope", "text": "x", "context": {"token": TOKEN}}, 404),
+            ({"room": "geumul", "text": "no context"}, 400),
+            ({"room": "geumul", "text": "  ", "context": {"token": TOKEN}}, 400),
+            (
+                {
+                    "room": "geumul",
+                    "text": "x",
+                    "context": {"token": TOKEN},
+                    "snapshot": "data:image/png;base64,AAAA",
+                },
+                400,
+            ),
+            (
+                {
+                    "room": "geumul",
+                    "text": "x",
+                    "context": {"token": TOKEN},
+                    "snapshot": "https://evil.example/x.png",
+                },
+                400,
+            ),
+        ):
+            r = await s.post(post, data=json.dumps(wrong), headers=js)
+            assert r.status == status, wrong
+        assert len(sent(calls())) == before
+
+    run(t)
+
+
+def test_no_mycelium_here_is_a_503(
+    calls: Callable[[], list[list[str]]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def t(server: AppServer, s: aiohttp.ClientSession, page: dict[str, str]) -> None:
+        r = await s.get(f"{server.url}api/mycelium/rooms", headers=page)
+        assert r.status == 503
+        assert "Cannot reach the Mycelium hub" in (await r.json())["error"]
+
+    monkeypatch.setenv("FAKE_MYCELIUM_FAIL", "1")
+    run(t)
+    monkeypatch.delenv("FAKE_MYCELIUM_FAIL")
+
+    # turned off, the CLI isn't even asked
+    cfg = Path(os.environ["GEUMUL_HOME"]) / "config.toml"
+    cfg.write_text(cfg.read_text() + "enabled = false\n")
+    before = len(calls())
+
+    async def off(server: AppServer, s: aiohttp.ClientSession, page: dict[str, str]) -> None:
+        r = await s.get(f"{server.url}api/mycelium/rooms", headers=page)
+        assert r.status == 503
+        assert "turned off" in (await r.json())["error"]
+
+    run(off)
+    assert len(calls()) == before
+
+    # and a CLI that isn't there
+    cfg.write_text('[mycelium]\ncli = "/no/such/mycelium"\n')
+    run(t_missing)
+
+
+async def t_missing(server: AppServer, s: aiohttp.ClientSession, page: dict[str, str]) -> None:
+    r = await s.get(f"{server.url}api/mycelium/rooms", headers=page)
+    assert r.status == 503
+    assert "no Mycelium here" in (await r.json())["error"]
+
+
+def test_the_context_line_reads_plainly() -> None:
+    line = context_line(
+        {
+            "token": "geumul:scene/kitchen",
+            "camera": {"position": [1, 2, 3], "target": [0, 0, 0], "fov": float("nan")},
+        }
+    )
+    assert line == "↳ geumul:scene/kitchen · camera at [1, 2, 3] looking at [0, 0, 0], fov ?°"
+    assert context_line({"token": TOKEN, "selection": []}) == f"↳ {TOKEN}"
