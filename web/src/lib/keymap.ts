@@ -140,9 +140,9 @@ export const KEYMAP: Binding[] = [
 
   // ── Studio ────────────────────────────────────────────────────────────────
   // T R Y, a row of their own: W E R (Unity) and G R S (Blender) both clash with WASD.
-  { id: "tool.move", keys: ["t"], label: "Move tool", group: "Studio", scope: "studio", planned: true },
-  { id: "tool.rotate", keys: ["r"], label: "Rotate tool", group: "Studio", scope: "studio", planned: true },
-  { id: "tool.scale", keys: ["y"], label: "Scale tool", group: "Studio", scope: "studio", planned: true },
+  { id: "tool.move", keys: ["t"], label: "Move handles on the selected object", group: "Studio", scope: "studio" },
+  { id: "tool.rotate", keys: ["r"], label: "Rotate handles on the selected object", group: "Studio", scope: "studio" },
+  { id: "tool.scale", keys: ["y"], label: "Scale handles on the selected object", group: "Studio", scope: "studio" },
   { id: "selection.clear", keys: ["Escape"], label: "Select nothing", group: "Studio", scope: "studio", palette: false },
   // lead (1cd36e60): every value written in the studio is a step; the eyes aren't (they're the view's)
   { id: "edit.undo", keys: ["mod+z"], label: "Undo the last change you made", group: "Studio", scope: "studio" },
