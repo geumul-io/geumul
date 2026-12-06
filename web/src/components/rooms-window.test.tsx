@@ -8,7 +8,7 @@ import { renderApp } from "@/test/render-app";
 const CHAIR = "/view/furniture-studio?file=models/chair.glb";
 const LAMP = "/view/furniture-studio?file=models/desk-lamp.glb";
 /** Its token: read once the world is made (renderApp makes it). */
-const chair = () => `geumul:${STUDIO.chair.slice(2)}`;
+const chair = () => `geumul:furniture-studio/${STUDIO.chair.slice(2)}`;
 
 /** The viewer has drawn (its canvas; jsdom has no WebGL, so no model). */
 // dev:mock finds the asset among 103 projects' assets first: on a loaded runner that's more than waitFor's 1s

@@ -18,6 +18,7 @@
  * with a redirect to the sample file in `web/public/mock/` (samples.ts).
  */
 
+import { parseRef } from "../lib/context-line.ts";
 import type { LogEntry } from "../scene/changes.ts";
 import { diffScenes } from "../scene/changes.ts";
 import { applySceneEdits, type Edit } from "../scene/edit.ts";
@@ -376,9 +377,9 @@ async function myceliumRoute(req: Request, method: string, rest: string[], q: UR
   if (rest.join("/") === "rooms" && method === "GET") return json(rooms(state));
   if (rest.join("/") === "threads" && method === "GET") {
     const ref = q.get("ref");
-    if (!ref || !/^geumul:(?:[0-9a-hjkmnp-tv-z]{8}|scene\/[A-Za-z0-9][A-Za-z0-9_-]*)(@v\d+)?$/.test(ref)) return json({ error: "send ?ref=geumul:<id> or geumul:scene/<name>" }, 400);
+    if (!ref || !parseRef(ref)) return json({ error: "send ?ref=geumul:<project>/<id> or geumul:<project>/scene/<name>" }, 400);
     // the pendant lamp, open: its story plays
-    if (PENDANT.id && ref.startsWith(`geumul:${PENDANT.id.slice(2)}`)) cue();
+    if (PENDANT.id && parseRef(ref)?.asset === PENDANT.id) cue();
     return json(threads(state, ref));
   }
   if (rest.join("/") === "post" && method === "POST") {

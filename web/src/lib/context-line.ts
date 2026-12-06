@@ -1,0 +1,101 @@
+// What a message from the app says it's about, read back: the reference, and
+// the line under the person's text. geumul-cli/src/geumul/context_line.py
+// writes it; schema/context-line.json holds both to the same cases, and
+// docs/mycelium-wakes.md says why it's text.
+//
+//   geumul:furniture-studio/7k2p9qxm@v3     a model, at a version
+//   geumul:furniture-studio/scene/kitchen   a scene
+//   geumul:7k2p9qxm, geumul:scene/kitchen   the same, from before the project was named
+//
+// A reader takes the parts it knows and keeps the rest in `other`: a part
+// added later (how to reach the person's geumul) breaks nothing here.
+
+const SLUG = "[a-z0-9]+(?:-[a-z0-9]+)*";
+const BODY = "[0-9a-hjkmnp-tv-z]{8}";
+const SCENE = "[A-Za-z0-9][A-Za-z0-9_-]*";
+const TOKEN = new RegExp(`^geumul:(?:scene/(${SCENE})|(?:(${SLUG})/)?(?:(${BODY})|scene/(${SCENE})))(?:@v(\\d+))?$`);
+/** Any reference, in text: the shape the server accepts, found anywhere. */
+export const TOKEN_IN_TEXT = new RegExp(`geumul:(?:(?:${SLUG})/)?(?:${BODY}|scene/${SCENE})(?:@v\\d+)?`, "g");
+
+export interface Ref {
+  /** Null in the older forms. */
+  project: string | null;
+  /** "a_7k2p9qxm". */
+  asset: string | null;
+  scene: string | null;
+  v: number | null;
+}
+
+export function parseRef(text: string): Ref | null {
+  const m = TOKEN.exec(text.trim());
+  if (!m) return null;
+  return { project: m[2] ?? null, asset: m[3] ? `a_${m[3]}` : null, scene: m[1] ?? m[4] ?? null, v: m[5] ? Number(m[5]) : null };
+}
+
+/** A reference to a model (`asset`, "a_…") or a scene in a project; the older form with no project. */
+export function refOf(project: string | null, what: { asset: string } | { scene: string }, v?: number): string {
+  const it = "asset" in what ? what.asset.replace(/^a_/, "") : `scene/${what.scene}`;
+  return `geumul:${project ? `${project}/` : ""}${it}${v ? `@v${v}` : ""}`;
+}
+
+/** The same thing, whatever the version and whether the project is named: what two references share when they're about one thing. */
+export function sameThing(ref: string): string | null {
+  const r = parseRef(ref);
+  return r && refOf(null, r.asset ? { asset: r.asset } : { scene: r.scene! });
+}
+
+export interface Pin {
+  label: string;
+  point?: (number | null)[];
+}
+
+/** The line, read. Each part is there only when the line has it. */
+export interface ContextRead {
+  ref: Ref;
+  change?: number;
+  selection?: string[];
+  pins?: Pin[];
+  clip?: { name: string; time: number | null };
+  camera?: { position: (number | null)[]; target: (number | null)[]; fov: number | null };
+  point?: (number | null)[];
+  /** The parts this reader doesn't know, as written. */
+  other: string[];
+}
+
+const num = (s: string): number | null => (s === "?" ? null : Number.isFinite(Number(s)) ? Number(s) : null);
+const vec = (s: string) => s.split(",").map(num);
+const VEC = "([-\\d.?e]+(?:,[-\\d.?e]+)*|\\?)";
+const MARK = "(?:[\\u2460-\\u2473]|\\(\\d+\\))";
+const markIndex = (m: string) => (m.startsWith("(") ? Number(m.slice(1, -1)) - 1 : m.charCodeAt(0) - 0x2460);
+
+/** The line under a message's text (from "↳ "), read; null when it isn't one. */
+export function readContextLine(line: string): ContextRead | null {
+  const parts = line.replace(/^↳ /, "").split(" · ");
+  const ref = parseRef(parts[0] ?? "");
+  if (!ref) return null;
+  const out: ContextRead = { ref, other: [] };
+  let m: RegExpExecArray | null;
+  for (const part of parts.slice(1)) {
+    if ((m = /^change (\d+)$/.exec(part))) out.change = Number(m[1]);
+    else if ((m = /^selected: (.+)$/.exec(part))) out.selection = m[1].split(", ");
+    else if ((m = /^pins: (.+)$/.exec(part)))
+      out.pins = m[1].split(", ").map((p) => ({ label: p.replace(new RegExp(`^${MARK} `), "") }));
+    else if ((m = /^clip (.+) at (\S+) s$/.exec(part))) out.clip = { name: m[1], time: num(m[2]) };
+    else if ((m = new RegExp(`^view from ${VEC} to ${VEC} at (\\S+)°$`).exec(part)))
+      out.camera = { position: vec(m[1]), target: vec(m[2]), fov: num(m[3]) };
+    else if ((m = new RegExp(`^point ${VEC}$`).exec(part))) out.point = vec(m[1]);
+    else if ((m = /^pinned (.+)$/.exec(part)) && out.pins) {
+      for (const [, mark, at] of m[1].matchAll(new RegExp(`(${MARK}) ${VEC}`, "g"))) {
+        const pin = out.pins[markIndex(mark)];
+        if (pin) pin.point = vec(at);
+      }
+    } else out.other.push(part);
+  }
+  return out;
+}
+
+/** The context line in a message's text, read; null when it has none. */
+export function contextOf(text: string): ContextRead | null {
+  const line = text.split("\n").find((l) => l.startsWith("↳ geumul:"));
+  return line ? readContextLine(line) : null;
+}

@@ -188,7 +188,7 @@ geumul add models/ 'textures/*.png' --tag chair --note "first pass"   # asset fi
 geumul assets chair --format glb           # id, version, path, size, clips, tags, "changed on disk"
 geumul assets walk --animated              # models with animation clips; query matches clip names too
 geumul versions models/chair.glb           # v1, v2, … who, when, and the note
-geumul ref models/chair.glb --version      # geumul:7k2p9qxm@v2, a stable reference token
+geumul ref models/chair.glb --version      # geumul:shelf/7k2p9qxm@v2, a stable reference token
 geumul restore models/chair.glb v1         # v1's bytes back, recorded as a new version
 geumul tag models/chair.glb hero           # add a tag (`geumul untag` removes it)
 geumul mv models/chair.glb models/old/     # move a file and keep its history
@@ -202,7 +202,7 @@ geumul gc                                  # delete stored bytes that no version
   made it: `agent:<name>` from `GEUMUL_AGENT` (or `MYCELIUM_AGENT_HANDLE`),
   otherwise `[user] name` from settings. Every asset gets a stable opaque id
   (`a_7k2p9qxm`), so renaming or moving a file preserves its history. Commands
-  accept a path, id, or token (`geumul:7k2p9qxm` / `geumul:7k2p9qxm@v3`).
+  accept a path, id, or token (`geumul:shelf/7k2p9qxm@v3`, or the older `geumul:7k2p9qxm`).
 - **The bytes.** Each version is stored once by SHA-256 in `.geumul/objects/`
   and fsynced before the log line is written, so a crash never leaves a dangling
   reference (`geumul gc` cleans up unreferenced objects).

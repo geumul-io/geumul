@@ -16,10 +16,11 @@ MyceliumPosted. The CLI is ``[mycelium] cli`` (default ``mycelium``);
 ``[mycelium] enabled = false`` turns the relay off. Either way, no Mycelium
 here is a 503 the rooms window explains.
 
-What was on screen goes into the message itself, as a line under the text:
-the asset's token (so `mycelium room search --ref` finds it), the camera,
-the selection, the clip and the clicked point; and the snapshot, uploaded
-to the room, as its [[uploads/…]] link.
+What was on screen goes into the message itself, as a line under the text
+(geumul/context_line.py; docs/mycelium-wakes.md says why): the reference first,
+so `mycelium room search --ref` finds it, then the scene's change number, the
+selection and the numbers; and the snapshot, uploaded to the room, as its
+[[uploads/…]] link.
 """
 
 from __future__ import annotations
@@ -29,7 +30,6 @@ import base64
 import binascii
 import contextlib
 import json
-import math
 import re
 import shlex
 import tempfile
@@ -39,6 +39,9 @@ from typing import Any
 from urllib.parse import quote
 
 from geumul.config import GeumulConfig
+from geumul.context_line import context_line, parse_token
+from geumul.home import read_registry
+from geumul.scene.files import read_log, resolve_scene
 
 #: How long one CLI call may take before the relay gives up on it.
 TIMEOUT_S = 15.0
@@ -53,8 +56,6 @@ THREADS_S = 30.0
 PAGES = 5
 LIMIT = 200
 
-#: An asset's token, or a scene's ("geumul:scene/kitchen"), with or without a version.
-_TOKEN = re.compile(r"^geumul:(?:[0-9a-hjkmnp-tv-z]{8}|scene/[A-Za-z0-9][A-Za-z0-9_-]*)(@v\d+)?$")
 _UPLOAD = re.compile(r"\[\[uploads/[^\]\s]+\]\]")
 _DATA_PNG = re.compile(r"^data:image/png;base64,([A-Za-z0-9+/=\s]+)$")
 
@@ -207,9 +208,14 @@ class Relay:
         return key, title
 
     async def threads(self, ref: str) -> list[dict[str, Any]]:
-        if not _TOKEN.match(ref):
-            raise RelayError(400, "send ?ref=geumul:<id> or geumul:scene/<name>")
-        asset = ref.split("@", 1)[0]
+        named = parse_token(ref)
+        if not named:
+            raise RelayError(
+                400, "send ?ref=geumul:<project>/<id> or geumul:<project>/scene/<name>"
+            )
+        asset = named.base
+        # and as messages from before the project was named say it
+        forms = [asset, *([named.older] if named.project else [])]
         now = time.monotonic()
         if (kept := self._found.get(asset)) and now - kept[0] < THREADS_S:
             return kept[1]
@@ -227,11 +233,11 @@ class Relay:
                 "url": await self.room_url(name),
             }
 
-        async def hits(name: str) -> list[dict[str, Any]]:
+        async def hits(name: str, form: str) -> list[dict[str, Any]]:
             found: list[dict[str, Any]] = []
             cursor: str | None = None
             for _ in range(PAGES):
-                argv = ["room", "search", "--room", name, "--ref", asset, "--limit", str(LIMIT)]
+                argv = ["room", "search", "--room", name, "--ref", form, "--limit", str(LIMIT)]
                 try:
                     got = await _json(*argv, *(["--cursor", cursor] if cursor else []))
                 except RelayError:
@@ -248,12 +254,22 @@ class Relay:
                     break
             return found
 
-        found = await asyncio.gather(*(hits(r["name"]) for r in listed))
-        messages = [(r["name"], m) for r, ms in zip(listed, found, strict=True) for m in ms]
-        if asset.startswith("geumul:scene/"):
+        asks = [(r["name"], form) for r in listed for form in forms]
+        found = await asyncio.gather(*(hits(n, form) for n, form in asks))
+        messages: list[tuple[str, dict[str, Any]]] = []
+        seen: set[tuple[str, str]] = set()
+        for (name, _), ms in zip(asks, found, strict=True):
+            for m in ms:
+                key = (name, str(m.get("id") or id(m)))
+                if key not in seen:  # a message naming it both ways counts once
+                    seen.add(key)
+                    messages.append((name, m))
+        if named.scene:
             # a scene's name can begin another's (campus-hq, campus-hq-floor-1): only the scene itself
-            named = re.compile(re.escape(asset) + r"(?:@v\d+)?(?![A-Za-z0-9_/-])")
-            messages = [(n, m) for n, m in messages if named.search(str(m.get("content") or ""))]
+            exact = re.compile(
+                "|".join(re.escape(f) for f in forms) + r"(?:@v\d+)?(?![A-Za-z0-9_/-])"
+            )
+            messages = [(n, m) for n, m in messages if exact.search(str(m.get("content") or ""))]
         # every thread's title at once: each is a CLI call, and the CLI takes a second to start
         wanted = sorted({(name, t) for name, m in messages if (t := _thread_of(m.get("episode")))})
         titles = dict(
@@ -311,7 +327,7 @@ class Relay:
         if thread and not await self._thread(room, thread):
             raise RelayError(404, f'no thread "{thread}" in {room}')
 
-        parts = [text.rstrip(), "", context_line(context)]
+        parts = [text.rstrip(), "", context_line(context, scene_change(str(context["token"])))]
         if snapshot:
             parts.append(await self._upload(room, snapshot))
         content = "\n".join(parts)
@@ -370,30 +386,18 @@ def _iso(v: Any) -> str:
     return v if isinstance(v, str) and v else "1970-01-01T00:00:00Z"
 
 
-def _num(v: Any) -> str:
-    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
-        return "?"
-    return f"{round(v, 3):g}"
-
-
-def _vec(v: Any) -> str:
-    return f"[{', '.join(_num(x) for x in v)}]" if isinstance(v, list) else "?"
-
-
-def context_line(context: dict[str, Any]) -> str:
-    """What was on screen, as one line under the text: the token first, so a search by ref finds it."""
-    bits = [str(context["token"])]
-    cam = context.get("camera")
-    if isinstance(cam, dict):
-        bits.append(
-            f"camera at {_vec(cam.get('position'))} looking at {_vec(cam.get('target'))}, fov {_num(cam.get('fov'))}°"
-        )
-    sel = context.get("selection")
-    if isinstance(sel, list) and sel:
-        bits.append("selected: " + ", ".join(str(s) for s in sel))
-    clip = context.get("clip")
-    if isinstance(clip, dict):
-        bits.append(f"clip {clip.get('name')} at {_num(clip.get('time'))} s")
-    if isinstance(context.get("point"), list):
-        bits.append(f"point {_vec(context['point'])}")
-    return "↳ " + " · ".join(bits)
+def scene_change(ref: str) -> int | None:
+    """How many changes a scene's log has now, for a reference to a scene in a
+    project on this machine's list; None for anything else."""
+    named = parse_token(ref)
+    if not named or not named.scene or not named.project:
+        return None
+    try:
+        p = next((x for x in read_registry() if x["slug"] == named.project), None)
+        if not p:
+            return None
+        root = Path(p["path"])
+        scene = resolve_scene(root, named.scene, root)
+        return len(read_log(root, scene)) if scene else None
+    except (OSError, ValueError):
+        return None

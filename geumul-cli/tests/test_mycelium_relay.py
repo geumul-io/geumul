@@ -20,7 +20,6 @@ import aiohttp
 import pytest
 
 from geumul.server.app import AppServer, start_app_server
-from geumul.server.mycelium import context_line
 
 FAKE = Path(__file__).parent / "fixtures" / "fake_mycelium.py"
 PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 32
@@ -201,9 +200,10 @@ def test_posts_as_the_person_with_what_was_on_screen(calls: Callable[[], list[li
         assert "--as" not in channel and "--handle" not in channel
         text = channel[channel.index("--body") + 1]
         assert text.startswith(
-            "can the back rail go thinner?\n\n↳ geumul:7k2p9qxm@v3 · camera at [0, 1.235, 3]"
+            "can the back rail go thinner?\n\n↳ geumul:7k2p9qxm@v3 · selected: seat, back"
+            " · clip Wave at 0.5 s · view from 0,1.235,3"
         )
-        assert "selected: seat, back · clip Wave at 0.5 s · point [0.1, 0.2, 0.3]" in text
+        assert text.splitlines()[2].endswith(" · point 0.1,0.2,0.3")
         assert text.splitlines()[-1].startswith("[[uploads/geumul-view-") and text.endswith(
             ".png]]"
         )
@@ -282,12 +282,53 @@ async def t_missing(server: AppServer, s: aiohttp.ClientSession, page: dict[str,
     assert "no Mycelium here" in (await r.json())["error"]
 
 
-def test_the_context_line_reads_plainly() -> None:
-    line = context_line(
-        {
-            "token": "geumul:scene/kitchen",
-            "camera": {"position": [1, 2, 3], "target": [0, 0, 0], "fov": float("nan")},
-        }
-    )
-    assert line == "↳ geumul:scene/kitchen · camera at [1, 2, 3] looking at [0, 0, 0], fov ?°"
-    assert context_line({"token": TOKEN, "selection": []}) == f"↳ {TOKEN}"
+def test_threads_for_a_reference_with_its_project_find_the_older_form_too(
+    calls: Callable[[], list[list[str]]],
+) -> None:
+    async def t(server: AppServer, s: aiohttp.ClientSession, page: dict[str, str]) -> None:
+        r = await s.get(
+            f"{server.url}api/mycelium/threads?ref=geumul:shelf/7k2p9qxm@v3", headers=page
+        )
+        got = await r.json()
+        # each form finds its own messages (the stand-in gives each form two in t_chair, one in the channel)
+        assert [(x["room"], x["thread_id"], x["mentions"]) for x in got][:2] == [
+            ("geumul", "t_chair", 4),
+            ("geumul", None, 2),
+        ]
+        refs = [c[5:7] for c in calls() if c[1:3] == ["room", "search"] and "geumul" in c]
+        assert ["--ref", "geumul:shelf/7k2p9qxm"] in refs and ["--ref", TOKEN] in refs
+
+    run(t)
+
+
+def test_a_post_about_a_scene_says_its_change_number(
+    calls: Callable[[], list[list[str]]], home: Path
+) -> None:
+    from geumul.home import register_project
+    from geumul.scene.edit import Edit
+    from geumul.scene.files import resolve_scene, write_scene
+
+    shelf = home / "shelf"
+    (shelf / ".git").mkdir(parents=True)
+    (shelf / "scenes").mkdir()
+    (shelf / "scenes" / "desk.scene.json").write_text('{ "geumul": 1, "objects": {} }\n')
+    assert register_project(shelf)
+    ref = resolve_scene(shelf, "desk", shelf)
+    assert ref
+    for n in (1, 2):
+        write_scene(shelf, ref, [Edit(["meta", "n"], n)], "agent")
+
+    async def t(server: AppServer, s: aiohttp.ClientSession, page: dict[str, str]) -> None:
+        for token, line in (
+            ("geumul:shelf/scene/desk", "↳ geumul:shelf/scene/desk · change 2"),
+            # not on this machine's list, or the older form: no number to give
+            ("geumul:elsewhere/scene/desk", "↳ geumul:elsewhere/scene/desk"),
+            ("geumul:scene/desk", "↳ geumul:scene/desk"),
+        ):
+            body = {"room": "geumul", "text": "here", "context": {"token": token}}
+            r = await s.post(f"{server.url}api/mycelium/post", json=body, headers=page)
+            assert r.status == 200
+            text = sent(calls())[-1][-1]
+            assert text.splitlines()[-1] == line
+
+    run(t)

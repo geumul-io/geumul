@@ -1699,7 +1699,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "geumul:<id>, or a scene's geumul:scene/<name>; any version."
+            "description": "geumul:<project>/<id>, or a scene's geumul:<project>/scene/<name>; any version. Messages naming it in the older form (geumul:<id>, geumul:scene/<name>) are found too."
           }
         ],
         "responses": {
@@ -4048,7 +4048,7 @@
             "properties": {
               "token": {
                 "type": "string",
-                "description": "\"geumul:chair@v3\", or a scene's \"geumul:scene/kitchen\"."
+                "description": "\"geumul:furniture-studio/7k2p9qxm@v3\", or a scene's \"geumul:furniture-studio/scene/kitchen\". The message carries it, with the rest of the context, as one line under the text: schema/context-line.json."
               },
               "camera": {
                 "type": "object",
@@ -4102,6 +4102,29 @@
                 "type": "array",
                 "items": {
                   "type": "number"
+                }
+              },
+              "pins": {
+                "type": "array",
+                "description": "Pins put on the scene, in order: ① is the first.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "point": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      }
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "point"
+                  ],
+                  "additionalProperties": false
                 }
               }
             },

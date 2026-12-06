@@ -15,6 +15,7 @@
 // "camera") shared by the viewport, the outliner and properties.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { refOf } from "@/lib/context-line";
 import { useProvideScreenContext, type ScreenContext } from "@/lib/room-context";
 import { useParams, useSearchParams } from "react-router";
 import { Clapperboard, ListTree, ScrollText, SlidersHorizontal } from "lucide-react";
@@ -125,12 +126,12 @@ function Studio({ project, scene }: { project: string; scene: string }) {
   const camera = useRef<{ position: number[]; target: number[]; fov: number }>(undefined);
   const screen = useCallback(
     (): ScreenContext => ({
-      token: `geumul:scene/${scene}`,
+      token: refOf(project, { scene }),
       label: scene,
       ...(camera.current ? { camera: camera.current } : {}),
       ...(shownSelection ? { selection: [shownSelection] } : {}),
     }),
-    [scene, shownSelection],
+    [project, scene, shownSelection],
   );
   useProvideScreenContext(screen);
   const { preview, commit } = live;
