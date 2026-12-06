@@ -1,0 +1,492 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Julia Valenti
+
+"""The local server behind `geumul app`, as src/server/app-server.ts runs it.
+One runs per user, on 127.0.0.1:5180. It serves the built web app, a small
+JSON API, and a WebSocket the page holds open to know the server is there and
+to hear about scene and asset changes.
+
+  GET  /api/health                            { ok, name: "geumul", version, stamp, background }
+  POST /api/stop                              stops a server `geumul render` started in the background
+  GET  /api/projects                          { projects }
+  POST /api/projects/:slug/forget             takes a project off the list
+  GET  /api/projects/:slug/scenes/:scene      the scene as the page gets it (ScenePush)
+  POST /api/projects/:slug/scenes/:scene/set  { edits: [{ path, value }] }: as the person from the app,
+                                              as the agent from the CLI; the server is the one writer
+  GET  /api/projects/:slug/files/<path>       a GLB, texture, HDRI or video from the project
+  …/assets, …/objects, …/thumbs               see assets.py
+  GET  /api/theme                             ~/.mycelium/theme.json, or 204
+  POST /api/render                            `geumul render`'s work
+  WS   /api/live                              hello; watch / camera / unwatch / watch-assets / unwatch-assets
+
+Any web page can send requests to 127.0.0.1, so the server checks who is
+asking: the Host header must name this server (stops DNS rebinding), a
+WebSocket must come from the app's own origin, and a write from that origin or
+from none (the CLI: a browser always sends one).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import math
+import os
+import re
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from aiohttp import WSMsgType, web
+
+from geumul import __version__
+from geumul.home import forget_project, list_projects, read_registry, register_project
+from geumul.js import js_round, stringify
+from geumul.scene.edit import Edit, json_parse
+from geumul.scene.files import SceneError, inside, resolve_scene
+from geumul.scene.paths import parse_path
+from geumul.server.assets import AssetRoutes
+from geumul.server.http import (
+    BadRequest,
+    Reply,
+    URIError,
+    decode_uri_component,
+    is_json,
+    json_reply,
+    read_body,
+    send,
+    send_file,
+    url_parts,
+)
+from geumul.server.hub import SceneHub, SceneNotFound
+from geumul.setup.layout import web_dir
+
+HOST = "127.0.0.1"
+DEFAULT_PORT = 5180
+#: What the page may fetch from a project: what a scene can name, and nothing else.
+PROJECT_FILE_TYPES = {".glb", ".gltf", ".bin", ".png", ".jpg", ".jpeg", ".webp", ".hdr", ".gif", ".mp4", ".webm"}
+#: How often the server pings each open page, so a dead socket is noticed.
+PING_S = 15.0
+
+_FORGET = re.compile(r"^/api/projects/([^/]+)/forget$")
+_SCENE = re.compile(r"^/api/projects/([^/]+)/scenes/([^/]+)(/set)?$")
+_FILE = re.compile(r"^/api/projects/([^/]+)/files/(.+)$")
+
+
+class NotBuiltError(Exception):
+    """The web app isn't built, so there is nothing to serve."""
+
+
+def mycelium_theme_path() -> Path:
+    """Mycelium's theme file, which geumul follows so the two apps match."""
+    env = os.environ.get("GEUMUL_MYCELIUM_THEME")
+    return Path(env) if env else Path.home() / ".mycelium" / "theme.json"
+
+
+def source_stamp(root: Path | None = None) -> str:
+    """Which build this server runs: the newest change to geumul's code or the
+    web app's pages, in base 36. The CLI compares it with a running server's."""
+    newest = 0.0
+    for f in Path(__file__).resolve().parents[1].rglob("*.py"):
+        with contextlib.suppress(OSError):
+            newest = max(newest, f.stat().st_mtime * 1000)
+    for name in ("index.html", "render.html"):
+        with contextlib.suppress(OSError):
+            newest = max(newest, ((root or web_dir()) / name).stat().st_mtime * 1000)
+    return _base36(js_round(newest))
+
+
+def _base36(n: int) -> str:
+    digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+    out = ""
+    while True:
+        n, r = divmod(n, 36)
+        out = digits[r] + out
+        if not n:
+            return out
+
+
+def _is_vec3(v: Any) -> bool:
+    return (
+        isinstance(v, list)
+        and len(v) == 3
+        and all(isinstance(n, int | float) and not isinstance(n, bool) and math.isfinite(n) for n in v)
+    )
+
+
+def parse_camera(m: dict[str, Any]) -> dict[str, Any] | None:
+    fov = m.get("fov")
+    if not _is_vec3(m.get("position")) or not _is_vec3(m.get("target")):
+        return None
+    if not isinstance(fov, int | float) or isinstance(fov, bool) or not (1 < fov < 179):
+        return None
+    return {"position": m["position"], "target": m["target"], "fov": fov}
+
+
+def parse_edits(body: str) -> list[Edit]:
+    """``{ edits: [{ path: "lights.key.intensity" | [..], value }] }`` from the page."""
+    try:
+        parsed = json_parse(body)
+    except ValueError:
+        raise BadRequest("the body isn't JSON") from None
+    edits = parsed.get("edits") if isinstance(parsed, dict) else None
+    if not isinstance(edits, list) or not edits:
+        raise BadRequest("send { edits: [{ path, value }] }")
+    out: list[Edit] = []
+    for e in edits:
+        p = e.get("path") if isinstance(e, dict) else None
+        value = e.get("value") if isinstance(e, dict) else None
+        if isinstance(p, str):
+            try:
+                out.append(Edit(parse_path(p), value))
+            except ValueError as err:
+                raise BadRequest(str(err)) from None
+        elif isinstance(p, list) and all(isinstance(x, str) or (isinstance(x, int | float) and not isinstance(x, bool)) for x in p):
+            out.append(Edit(p, value))
+        else:
+            raise BadRequest("each edit needs a path")
+    return out
+
+
+@dataclass
+class AppServer:
+    url: str
+    port: int
+    runner: web.ServerRunner
+    closers: list[Callable[[], Any]] = field(default_factory=list)
+
+    async def close(self) -> None:
+        for c in self.closers:
+            r = c()
+            if asyncio.iscoroutine(r):
+                await r
+        await self.runner.cleanup()
+
+
+async def start_app_server(
+    *,
+    port: int = DEFAULT_PORT,
+    web_root: Path | None = None,
+    version: str | None = __version__,
+    on_idle: Callable[[], Any] | None = None,
+    idle_s: float | None = None,
+    ping_s: float = PING_S,
+) -> AppServer:
+    root = Path(os.path.abspath(web_root or web_dir()))
+    index = root / "index.html"
+    if not index.is_file():
+        raise NotBuiltError(f"the web app isn't built (no {index}); run `npm run build` first")
+    stamp = source_stamp(root)
+    background = on_idle is not None
+    hub = SceneHub()
+    cameras: dict[str, dict[str, Any]] = {}
+    sockets: set[web.WebSocketResponse] = set()
+    bound = {"port": 0}  # known once listening; the request checks read it
+
+    def host_ok(req: web.BaseRequest) -> bool:
+        host = req.headers.get("host", "")
+        return host in (f"{HOST}:{bound['port']}", f"localhost:{bound['port']}")
+
+    def origin_ok(req: web.BaseRequest) -> bool:
+        """The app's own page: its exact origin, and when the browser says, from the same origin."""
+        origin = req.headers.get("origin")
+        site = req.headers.get("sec-fetch-site")
+        return origin in (f"http://{HOST}:{bound['port']}", f"http://localhost:{bound['port']}") and site in (None, "same-origin")
+
+    def cli_ok(req: web.BaseRequest) -> bool:
+        """The CLI: no Origin, and no Sec-Fetch-Site (or "none", a typed URL). A
+        browser sends Sec-Fetch-Site on every request and Origin on every POST."""
+        return "origin" not in req.headers and req.headers.get("sec-fetch-site") in (None, "none")
+
+    def local_ok(req: web.BaseRequest) -> bool:
+        return cli_ok(req) or origin_ok(req)
+
+    assets = AssetRoutes(cli_ok, local_ok)
+
+    # Idle: no page connected and no request for idle_s.
+    idle: dict[str, asyncio.TimerHandle | None] = {"timer": None}
+
+    def touch() -> None:
+        if not idle_s or not on_idle:
+            return
+        if idle["timer"]:
+            idle["timer"].cancel()
+
+        def fire() -> None:
+            if sockets:
+                touch()
+            else:
+                on_idle()
+
+        idle["timer"] = asyncio.get_running_loop().call_later(idle_s, fire)
+
+    async def handler(req: web.BaseRequest) -> web.StreamResponse:
+        touch()
+        pathname, search = url_parts(req.raw_path)
+        if req.headers.get("upgrade", "").lower() == "websocket":
+            if pathname != "/api/live" or not host_ok(req) or not origin_ok(req):
+                return await Reply(403).send(req)
+            return await live(req)
+        if not host_ok(req):
+            r: web.StreamResponse | Reply = send(421, "wrong host\n")
+        else:
+            r = await (api(req, pathname, search) if pathname.startswith("/api/") else serve_static(req, pathname))
+        return await r.send(req) if isinstance(r, Reply) else r
+
+    async def api(req: web.BaseRequest, pathname: str, search: str) -> web.StreamResponse | Reply:
+        route = f"{req.method} {pathname}"
+        if route == "GET /api/health":
+            return json_reply(200, {"ok": True, "name": "geumul", "version": version, "stamp": stamp, "background": background})
+        if route == "POST /api/stop":
+            # Only a server `geumul render` started in the background stops on request.
+            if not local_ok(req) or not on_idle:
+                return json_reply(403, {"error": "only a background server stops on request"})
+            if not is_json(req):
+                return json_reply(415, {"error": "send JSON"})
+            asyncio.get_running_loop().call_later(0.01, on_idle)
+            return json_reply(200, {"ok": True})
+        if route == "GET /api/projects":
+            try:
+                return json_reply(200, {"projects": list_projects()})
+            except Exception as e:  # noqa: BLE001
+                return json_reply(500, {"error": str(e)})
+        if route == "GET /api/theme":
+            try:
+                # Passed on as data; the page checks it before using it.
+                return json_reply(200, json_parse(mycelium_theme_path().read_text(encoding="utf-8")))
+            except (OSError, ValueError):
+                return send(204)
+        if (m := _FORGET.match(pathname)) and req.method == "POST":
+            if not origin_ok(req):
+                return json_reply(403, {"error": "writes come from the geumul app only"})
+            try:
+                slug = decode_uri_component(m.group(1))
+            except URIError:
+                return send(400)
+            return json_reply(200, {"ok": True}) if forget_project(slug) else json_reply(404, {"error": "no such project"})
+        if route == "POST /api/render":
+            if not local_ok(req):
+                return json_reply(403, {"error": "renders are asked for by the geumul CLI only"})
+            if not is_json(req):
+                return json_reply(415, {"error": "send JSON"})
+            return await render_route(req)
+        if m := _SCENE.match(pathname):
+            r = await scene_route(req, m)
+            if r is not None:
+                return r
+        r2 = await assets.handle(req, pathname, search)
+        if r2 is not None:
+            return r2
+        if (m := _FILE.match(pathname)) and req.method in ("GET", "HEAD"):
+            return await serve_project_file(req, m.group(1), m.group(2))
+        return json_reply(404, {"error": f"no route {route}"})
+
+    async def scene_route(req: web.BaseRequest, m: re.Match[str]) -> Reply | None:
+        try:
+            slug, name = decode_uri_component(m.group(1)), decode_uri_component(m.group(2))
+        except URIError as e:
+            return json_reply(500, {"error": str(e)})
+        try:
+            if not m.group(3) and req.method == "GET":
+                return json_reply(200, hub.snapshot(slug, name))
+            if m.group(3) and req.method == "POST":
+                # The studio (the person) or the CLI (an agent's `geumul set`): never another site.
+                if not local_ok(req):
+                    return json_reply(403, {"error": "writes come from the geumul app or CLI only"})
+                if not is_json(req):
+                    return json_reply(415, {"error": "send JSON"})
+                edits = parse_edits(await read_body(req))
+                try:
+                    return json_reply(200, hub.write(slug, name, edits, "agent" if cli_ok(req) else "julia"))
+                except (SceneError, SceneNotFound):
+                    raise
+                except Exception as e:  # noqa: BLE001 - the writer couldn't place an edit
+                    return json_reply(422, {"errors": [str(e)]})
+        except SceneNotFound as e:
+            return json_reply(404, {"error": str(e)})
+        except SceneError as e:
+            return json_reply(422, {"errors": str(e).split("\n")})
+        except BadRequest as e:
+            return json_reply(400, {"error": str(e)})
+        except Exception as e:  # noqa: BLE001
+            return json_reply(500, {"error": str(e)})
+        return None
+
+    async def render_route(req: web.BaseRequest) -> Reply:
+        """``{ root, target, cwd, options }``: the project's folder, the scene or
+        model to render, the folder `geumul render` ran in, and its flags."""
+        try:
+            body = json.loads(await read_body(req))
+        except BadRequest as e:
+            return json_reply(400, {"error": str(e)})
+        except ValueError:
+            return json_reply(400, {"error": "the body isn't JSON"})
+        b = body if isinstance(body, dict) else {}
+        root_, target, cwd, options = b.get("root"), b.get("target"), b.get("cwd"), b.get("options")
+        if not isinstance(root_, str) or not isinstance(target, str) or not isinstance(cwd, str) or not options:
+            return json_reply(400, {"error": "send { root, target, cwd, options }"})
+        project = register_project(root_)
+        if not project:
+            return json_reply(422, {"error": f"{root_} isn't in a project (no git repository above it)"})
+        proot = Path(project["path"])
+        if re.search(r"\.(glb|gltf)$", target, re.I):
+            file = Path(os.path.abspath(os.path.join(cwd, target)))
+            if not inside(proot, file):
+                return json_reply(422, {"error": f"{target} is outside the project; copy it in first"})
+            if not file.exists():
+                return json_reply(422, {"error": f"no such file {target}"})
+        elif not resolve_scene(proot, target, Path(cwd)):
+            return json_reply(422, {"error": f'no scene "{target}" in {project["slug"]}'})
+        # The renderer itself arrives with the render step of the port.
+        return json_reply(503, {"error": "this geumul server can't render yet"})
+
+    async def serve_project_file(req: web.BaseRequest, slug_part: str, rel_part: str) -> web.StreamResponse | Reply:
+        try:
+            slug, rel = decode_uri_component(slug_part), decode_uri_component(rel_part)
+        except URIError:
+            return send(400)
+        project = next((p for p in read_registry() if p["slug"] == slug), None)
+        if not project:
+            return json_reply(404, {"error": f'no project "{slug}"'})
+        segments = rel.split("/")
+        # Hidden folders (.git, .env) stay hidden; .geumul is where builds land.
+        if any(s in ("", ".", "..") or (s.startswith(".") and s != ".geumul") for s in segments):
+            return send(403)
+        proot = Path(project["path"])
+        target = Path(os.path.normpath(os.path.join(proot, *segments)))
+        if os.path.splitext(target)[1].lower() not in PROJECT_FILE_TYPES or not inside(proot, target):
+            return send(403)
+        # The page asks with ?v=<mtime>, so a changed file is a new URL.
+        return await send_file(req, target, {"Cache-Control": "no-cache"})
+
+    async def serve_static(req: web.BaseRequest, pathname: str) -> web.StreamResponse | Reply:
+        if req.method not in ("GET", "HEAD"):
+            return Reply(405, {"Allow": "GET, HEAD"})
+        try:
+            rel = decode_uri_component(pathname)
+        except URIError:
+            return send(400)
+        file = Path(os.path.normpath(str(root) + os.sep + rel.lstrip("/")))
+        # Never serve anything outside the web app's folder.
+        if file != root and not str(file).startswith(str(root) + os.sep):
+            return send(403)
+        # A path with no extension is a page in the app: hand it the app, and let
+        # the router decide. A missing file with an extension is a real 404.
+        target = index if os.path.splitext(file)[1] == "" else file
+        # Vite fingerprints everything under assets/; the page itself must not stick.
+        cache = "public, max-age=31536000, immutable" if rel.startswith("/assets/") else "no-cache"
+        return await send_file(req, target, {"Cache-Control": cache})
+
+    # The live socket: hello, then what the page asks to watch.
+    async def live(req: web.BaseRequest) -> web.StreamResponse:
+        ws = web.WebSocketResponse(heartbeat=ping_s, autoping=True)
+        await ws.prepare(req)
+        sockets.add(ws)
+        touch()
+        unwatch: list[Callable[[], None] | None] = [None, None]  # scene, assets
+        # Pushes come from plain calls (the hub, the asset poll): queued, and sent in order.
+        outbox: asyncio.Queue[str] = asyncio.Queue()
+
+        async def writer() -> None:
+            while True:
+                text = await outbox.get()
+                with contextlib.suppress(Exception):
+                    await ws.send_str(text)
+
+        sender = asyncio.get_running_loop().create_task(writer())
+
+        def send_json(m: dict[str, Any]) -> None:
+            if not ws.closed:
+                outbox.put_nowait(stringify(m))
+
+        def drop(i: int) -> None:
+            if unwatch[i]:
+                unwatch[i]()  # type: ignore[misc]
+                unwatch[i] = None
+
+        try:
+            send_json({"type": "hello", "version": version})
+            async for msg in ws:
+                if msg.type != WSMsgType.TEXT:
+                    continue
+                try:
+                    m = json.loads(msg.data)
+                except ValueError:
+                    continue
+                if not isinstance(m, dict):
+                    continue
+                kind, project, scene = m.get("type"), m.get("project"), m.get("scene")
+                if kind == "watch" and isinstance(project, str) and isinstance(scene, str):
+                    drop(0)  # one scene per page: a new watch replaces the last
+                    try:
+                        unwatch[0] = hub.subscribe(project, scene, send_json)
+                    except Exception as e:  # noqa: BLE001
+                        send_json({"type": "scene-missing", "project": project, "scene": scene, "error": str(e)})
+                elif kind == "camera" and isinstance(project, str) and isinstance(scene, str):
+                    if cam := parse_camera(m):
+                        cameras[f"{project}/{scene}"] = cam
+                elif kind == "unwatch":
+                    drop(0)
+                elif kind == "watch-assets" and (
+                    isinstance(project, str) or m.get("projects") == "*" or isinstance(m.get("projects"), list)
+                ):
+                    drop(1)
+                    projects = m.get("projects")
+                    asked = ["*"] if projects == "*" else projects if isinstance(projects, list) else [project]
+                    offs = [assets.watch(s, send_json) for s in asked if isinstance(s, str)]
+                    unwatch[1] = lambda offs=offs: [off() for off in offs] and None
+                elif kind == "unwatch-assets":
+                    drop(1)
+        finally:
+            drop(0)
+            drop(1)
+            sockets.discard(ws)
+            sender.cancel()
+        return ws
+
+    server = web.Server(handler, handler_cancellation=True)
+    runner = web.ServerRunner(server, handle_signals=False)
+    await runner.setup()
+    site = web.TCPSite(runner, HOST, port, reuse_address=False)
+    await site.start()
+    srv = site._server  # noqa: SLF001 - the one way to learn the port 0 picked
+    assert srv is not None
+    bound["port"] = srv.sockets[0].getsockname()[1]
+    assets.start()
+    touch()
+
+    async def close_sockets() -> None:
+        for ws in list(sockets):
+            with contextlib.suppress(Exception):
+                await ws.close()
+
+    def stop_timers() -> None:
+        if idle["timer"]:
+            idle["timer"].cancel()
+        hub.close()
+        assets.close()
+
+    return AppServer(f"http://{HOST}:{bound['port']}/", bound["port"], runner, [stop_timers, close_sockets])
+
+
+def find_running_server(port: int, timeout_s: float = 0.8) -> dict[str, Any] | None:
+    """Whether a geumul server answers on ``port``: its health reply, or None."""
+    import http.client
+
+    try:
+        c = http.client.HTTPConnection(HOST, port, timeout=timeout_s)
+        c.request("GET", "/api/health")
+        r = c.getresponse()
+        body = json.loads(r.read() or b"{}")
+        c.close()
+    except (OSError, ValueError):
+        return None
+    if r.status != 200 or not isinstance(body, dict) or body.get("name") != "geumul":
+        return None
+    return {"version": body.get("version"), "stamp": body.get("stamp"), "background": bool(body.get("background"))}
+
+
+def now_ms() -> float:
+    return time.perf_counter() * 1000
