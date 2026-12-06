@@ -36,9 +36,11 @@ What this does:
   into `~/.geumul`, verifies its SHA-256 checksum, and adds `~/.geumul/bin` to
   your shell `PATH`.
 - Runs `geumul install`, which writes `~/.geumul/config.toml`, **asks before
-  downloading Playwright's headless Chromium (~130 MB)** for `geumul render`,
-  checks for an optional Blender install, and **asks to link the agent skill**
-  into `~/.claude/skills/geumul` when `~/.claude` exists.
+  downloading Playwright's headless Chromium and FFmpeg (~130 MB download,
+  ~290 MB on disk)** for `geumul render`, checks for an optional Blender install
+  (`geumul install --blender` fetches Blender 4.5.17 LTS, ~360 MB), and **asks
+  to link the agent skill** into `~/.claude/skills/geumul` when `~/.claude`
+  exists.
 - For non-interactive or agent installs, pass `--yes`:
   `curl -fsSL https://raw.githubusercontent.com/geumul-io/geumul/main/install.sh | bash -s -- --yes`
 
