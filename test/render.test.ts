@@ -222,3 +222,34 @@ describe.skipIf(!(built && browser))("geumul render", () => {
     }
   }, 90_000);
 });
+
+describe.skipIf(!(built && browser))("asset thumbnails", () => {
+  it("are rendered as WebP the first time they're asked for, from the stored bytes, then served from .geumul/thumbs", async () => {
+    const { AssetStore } = await import("../src/assets/store.ts");
+    const root = mkdtempSync(path.join(tmpdir(), "geumul-thumb-"));
+    mkdirSync(path.join(root, ".git"));
+    mkdirSync(path.join(root, "models"));
+    copyFileSync(LOGO_GLB, path.join(root, "models", "logo.glb"));
+    const { slug } = registerProject(root)!;
+    const [a] = await new AssetStore(root).add([path.join(root, "models", "logo.glb")], { by: "agent:tester" });
+    const server = await startAppServer({ webDir: defaultWebDir(), port: 0 });
+    try {
+      const { assets } = (await (await fetch(new URL(`/api/projects/${slug}/assets`, server.url))).json()) as { assets: { thumb: string }[] };
+      const t0 = performance.now();
+      const res = await fetch(new URL(assets[0].thumb, server.url));
+      const coldMs = performance.now() - t0;
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toBe("image/webp");
+      const b = Buffer.from(await res.arrayBuffer());
+      expect(b.toString("latin1", 0, 4)).toBe("RIFF");
+      expect(b.toString("latin1", 8, 12)).toBe("WEBP");
+      const cached = path.join(root, ".geumul", "thumbs", `${a.hash}.webp`);
+      expect(readFileSync(cached).equals(b)).toBe(true);
+      const t1 = performance.now();
+      expect((await fetch(new URL(assets[0].thumb, server.url))).status).toBe(200);
+      console.log(`[assets] thumbnail: ${Math.round(coldMs)}ms to render (browser start included), ${Math.round(performance.now() - t1)}ms from the cache`);
+    } finally {
+      await server.close();
+    }
+  }, 60_000);
+});

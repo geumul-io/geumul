@@ -10,21 +10,24 @@
 //   POST /api/projects/:slug/scenes/:scene/set    { edits: [{ path, value }] }: as Julia from the app, as the
 //                                                 agent from the CLI (`geumul set`); the server is the one writer
 //   GET  /api/projects/:slug/files/<path>         a GLB, texture, HDRI or video from the project
+//   …/assets, …/objects, …/thumbs                 a project's assets and versions: see asset-routes.ts
 //   GET  /api/theme                               ~/.mycelium/theme.json, or 204 if there's none
 //   POST /api/render                              `geumul render`'s work (see render/jobs.ts)
 //   WS   /api/live                                { type: "hello", version } on connect; then
 //        send { type: "watch", project, scene } to get ScenePush and LogPush messages, and
-//        { type: "camera", project, scene, position, target, fov } as Julia's camera moves
+//        { type: "camera", project, scene, position, target, fov } as Julia's camera moves;
+//        { type: "watch-assets", project } to get AssetPush messages as the project's assets change
 //
 // Files (the app's and a project's) are sent with Accept-Ranges, and a Range
 // request gets 206, so a <video> can seek.
 //
 // Any web page can send requests to 127.0.0.1, so the server checks who is
-// asking: the Host header must name this server (stops DNS rebinding), and a
-// write or a WebSocket must come from the app's own origin.
+// asking: the Host header must name this server (stops DNS rebinding), a
+// WebSocket must come from the app's own origin, and a write from that origin
+// or from none (the CLI: a browser always sends one).
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { createReadStream, existsSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -39,6 +42,10 @@ import { NoBrowserError } from "../render/browser.ts";
 import { RenderEngine } from "../render/engine.ts";
 import { render as runRender, RenderInputError, type RenderOptions, type RenderTarget } from "../render/jobs.ts";
 import { registerProject } from "../registry.ts";
+import { BadRequest, json, readBody, send, sendFile } from "./http.ts";
+import { assetRoutes, type AssetPush } from "./asset-routes.ts";
+
+export { parseRange } from "./http.ts";
 import { resolveScene as findScene } from "../scene/files.ts";
 import type { StudioCamera } from "../scene/render-types.ts";
 
@@ -55,34 +62,9 @@ export function myceliumThemePath(): string {
   return process.env.GEUMUL_MYCELIUM_THEME ?? path.join(homedir(), ".mycelium", "theme.json");
 }
 
-const TYPES: Record<string, string> = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".webp": "image/webp",
-  ".bin": "application/octet-stream",
-  ".mp4": "video/mp4",
-  ".webm": "video/webm",
-  ".gif": "image/gif",
-  ".ico": "image/x-icon",
-  ".woff2": "font/woff2",
-  ".woff": "font/woff",
-  ".glb": "model/gltf-binary",
-  ".gltf": "model/gltf+json",
-  ".hdr": "image/vnd.radiance",
-  ".txt": "text/plain; charset=utf-8",
-};
 
 /** What the page may fetch from a project: what a scene can name, and nothing else. */
 const PROJECT_FILE_TYPES = new Set([".glb", ".gltf", ".bin", ".png", ".jpg", ".jpeg", ".webp", ".hdr", ".gif", ".mp4", ".webm"]);
-
-/** The most a request body may be: edits are small. */
-const MAX_BODY = 64 * 1024;
 
 /** How often the server pings each open page, so a dead socket is noticed. */
 const PING_MS = 15_000;
@@ -125,6 +107,11 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
   /** Julia's camera in each scene the studio has open, by "<slug>/<scene>". */
   const cameras = new Map<string, StudioCamera>();
   let engine: RenderEngine | undefined;
+  const assets = assetRoutes({
+    localOk: (req) => localOk(req),
+    engine: () => (engine ??= new RenderEngine(`http://${HOST}:${port}/`)),
+    baseUrl: () => `http://${HOST}:${port}/`,
+  });
 
   let port = 0; // known once listening; the request checks below read it
   const hostOk = (req: IncomingMessage) => {
@@ -219,6 +206,7 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
         return json(res, 500, { error: (e as Error).message });
       }
     }
+    if (await assets.handle(req, res, url)) return;
     const file = url.pathname.match(/^\/api\/projects\/([^/]+)\/files\/(.+)$/);
     if (file && (req.method === "GET" || req.method === "HEAD")) return serveProjectFile(req, res, file[1], file[2]);
     return json(res, 404, { error: `no route ${route}` });
@@ -329,7 +317,8 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
     ws.send(JSON.stringify({ type: "hello", version }));
     // One scene per page: a new watch replaces the last.
     let unwatch: (() => void) | undefined;
-    const sendJson = (m: HubMessage | Record<string, unknown>) => {
+    let unwatchAssets: (() => void) | undefined;
+    const sendJson = (m: HubMessage | AssetPush | Record<string, unknown>) => {
       if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m));
     };
     ws.on("message", (data) => {
@@ -353,9 +342,19 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
       } else if (msg.type === "unwatch") {
         unwatch?.();
         unwatch = undefined;
+      } else if (msg.type === "watch-assets" && typeof msg.project === "string") {
+        // One project's assets per page, as with scenes.
+        unwatchAssets?.();
+        unwatchAssets = assets.watch(msg.project, sendJson);
+      } else if (msg.type === "unwatch-assets") {
+        unwatchAssets?.();
+        unwatchAssets = undefined;
       }
     });
-    ws.on("close", () => unwatch?.());
+    ws.on("close", () => {
+      unwatch?.();
+      unwatchAssets?.();
+    });
   });
   const pinger = setInterval(() => {
     for (const ws of wss.clients) {
@@ -380,6 +379,7 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
       clearInterval(pinger);
       clearTimeout(idleTimer);
       hub.close();
+      assets.close();
       await engine?.close();
       for (const ws of wss.clients) ws.terminate();
       wss.close();
@@ -389,7 +389,6 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
   };
 }
 
-class BadRequest extends Error {}
 
 const isVec3 = (v: unknown): v is [number, number, number] => Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === "number" && Number.isFinite(n));
 
@@ -398,21 +397,6 @@ function parseCamera(m: { position?: unknown; target?: unknown; fov?: unknown })
   return { position: m.position, target: m.target, fov: m.fov };
 }
 
-function readBody(req: IncomingMessage): Promise<string> {
-  return new Promise((resolve, reject) => {
-    let size = 0;
-    const chunks: Buffer[] = [];
-    req.on("data", (c: Buffer) => {
-      size += c.length;
-      if (size > MAX_BODY) {
-        reject(new BadRequest("the request is too large"));
-        req.destroy();
-      } else chunks.push(c);
-    });
-    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
-    req.on("error", reject);
-  });
-}
 
 /** `{ edits: [{ path: "lights.key.intensity" | [..], value }] }` from the page. */
 function parseEdits(body: string) {
@@ -435,75 +419,6 @@ function parseEdits(body: string) {
     if (Array.isArray(e?.path) && e.path.every((x) => typeof x === "string" || typeof x === "number")) return { path: e.path as (string | number)[], value: e.value };
     throw new BadRequest("each edit needs a path");
   });
-}
-
-/**
- * Sends a file the caller has already checked may be served, honouring a
- * Range header so a <video> can seek: one range gets 206 and Content-Range,
- * one that can't be met gets 416, and anything else (several ranges, or an
- * If-Range) gets the whole file. Streamed, not read into memory.
- */
-async function sendFile(req: IncomingMessage, res: ServerResponse, file: string, headers: Record<string, string>): Promise<void> {
-  let size: number;
-  try {
-    const st = await stat(file);
-    if (!st.isFile()) throw new Error("not a file");
-    size = st.size;
-  } catch {
-    return send(res, 404, "text", "not found\n");
-  }
-  const base = { "content-type": TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream", "accept-ranges": "bytes", ...headers };
-  const range = req.headers["if-range"] === undefined ? parseRange(req.headers.range, size) : undefined;
-  if (range === "unsatisfiable") {
-    res.writeHead(416, { ...base, "content-range": `bytes */${size}` });
-    res.end();
-    return;
-  }
-  const [start, end] = range ?? [0, size - 1];
-  const length = size === 0 ? 0 : end - start + 1;
-  res.writeHead(range ? 206 : 200, {
-    ...base,
-    "content-length": String(length),
-    ...(range ? { "content-range": `bytes ${start}-${end}/${size}` } : {}),
-  });
-  if (req.method === "HEAD" || length === 0) {
-    res.end();
-    return;
-  }
-  const stream = createReadStream(file, { start, end });
-  stream.on("error", () => res.destroy());
-  stream.pipe(res);
-}
-
-/**
- * `bytes=0-99`, `bytes=100-` or `bytes=-100` against a file of `size` bytes:
- * [start, end] inclusive, "unsatisfiable", or undefined for no usable range
- * (none given, a unit other than bytes, or several ranges).
- */
-export function parseRange(header: string | undefined, size: number): [number, number] | "unsatisfiable" | undefined {
-  if (!header) return undefined;
-  const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
-  if (!m || (m[1] === "" && m[2] === "")) return undefined;
-  if (m[1] === "") {
-    // The last N bytes.
-    const n = Number(m[2]);
-    if (n === 0 || size === 0) return "unsatisfiable";
-    return [Math.max(0, size - n), size - 1];
-  }
-  const start = Number(m[1]);
-  const end = m[2] === "" ? size - 1 : Math.min(Number(m[2]), size - 1);
-  if (start >= size || start > end) return "unsatisfiable";
-  return [start, end];
-}
-
-function json(res: ServerResponse, status: number, body: unknown) {
-  res.writeHead(status, { "content-type": TYPES[".json"], "cache-control": "no-store" });
-  res.end(JSON.stringify(body));
-}
-
-function send(res: ServerResponse, status: number, type?: "text", body?: string) {
-  res.writeHead(status, type ? { "content-type": TYPES[".txt"] } : {});
-  res.end(body);
 }
 
 function listen(server: Server, port: number): Promise<void> {
