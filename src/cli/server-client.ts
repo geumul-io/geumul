@@ -10,14 +10,14 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { parsePort } from "./args.ts";
 import { UsageError, warn, type Io } from "./output.ts";
 import { geumulHome } from "../registry.ts";
 import { DEFAULT_PORT, defaultWebDir, findRunningServer, HOST } from "../server/app-server.ts";
 import { sourceStamp } from "../server/stamp.ts";
+import { ENTRY } from "../paths.ts";
 
-const BIN = fileURLToPath(new URL("../../bin/geumul.mjs", import.meta.url));
+const BIN = ENTRY;
 
 /** --port, GEUMUL_PORT, or 5180. */
 export function portFrom(flags: Map<string, string | true>): number {

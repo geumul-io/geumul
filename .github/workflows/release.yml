@@ -1,0 +1,176 @@
+name: release
+
+# A release is a tag, and nothing else: push vX.Y.Z (or vX.Y.Z-rc.N) and this
+# builds a tarball per platform, checks each one runs and renders, and
+# publishes them with checksums.txt. The tag is the only version: nothing is
+# committed back. (Ported from Mycelium's release.yml.)
+#
+# Run by hand (Actions → release → Run workflow), it is a dry run: the same
+# matrix builds and tries each tarball and uploads it, with checksums.txt, as
+# run artefacts, and no release is made.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version to stamp into the dry run's tarballs
+        default: 0.0.0-dryrun
+
+permissions:
+  contents: read
+
+jobs:
+  # Prerelease tags (rc, alpha, beta, preview) never become "Latest", so the
+  # /releases/latest redirect that install.sh and `geumul update` follow skips
+  # them. Nor does a stable tag a newer stable tag has already passed: two
+  # releases can run side by side, and deciding by version rather than by
+  # finishing order keeps an older one from taking "Latest" back.
+  detect-release-type:
+    name: Detect release type
+    runs-on: ubuntu-latest
+    outputs:
+      is_prerelease: ${{ steps.detect.outputs.is_prerelease }}
+      version: ${{ steps.detect.outputs.version }}
+      promote: ${{ steps.detect.outputs.promote }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: detect
+        env:
+          DRY_RUN_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            tag="v${DRY_RUN_VERSION#v}"
+            echo "→ dry run as $tag: nothing is published"
+          else
+            tag="${GITHUB_REF_NAME}"
+          fi
+          version="${tag#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::$tag isn't vX.Y.Z or vX.Y.Z-<pre>"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [[ "$tag" =~ (rc|alpha|beta|preview)[0-9.]* ]]; then
+            echo "is_prerelease=true" >> "$GITHUB_OUTPUT"
+            echo "promote=false" >> "$GITHUB_OUTPUT"
+            echo "→ $tag is a prerelease (not taking Latest)"
+            exit 0
+          fi
+          echo "is_prerelease=false" >> "$GITHUB_OUTPUT"
+          # Through the checkout's own credentials, so this works on a private repo too.
+          newest=$(git ls-remote --tags --refs origin 'v*' | sed 's#.*refs/tags/##' \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          if [ "$tag" = "$newest" ]; then
+            echo "promote=true" >> "$GITHUB_OUTPUT"
+            echo "→ $tag is a stable release, and the newest"
+          else
+            echo "promote=false" >> "$GITHUB_OUTPUT"
+            echo "→ $tag is a stable release, but $newest is newer: not taking Latest"
+          fi
+
+  # One tarball per platform, each built and tried on a machine of its own
+  # kind: a pinned Node, the bundled app, the web app and the skill
+  # (scripts/package.sh). Nothing is cross-built.
+  package:
+    needs: detect-release-type
+    name: Package ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { target: linux-x64, runner: ubuntu-latest }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm }
+          - { target: darwin-arm64, runner: macos-latest }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.14.0
+          cache: npm
+      - run: npm ci
+      # For package.sh's render check: the headless shell geumul renders with.
+      - name: Install the headless Chromium
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            npx playwright-core install --with-deps chromium-headless-shell
+          else
+            npx playwright-core install chromium-headless-shell
+          fi
+      - name: Package and try it
+        env:
+          SKIP_NPM_CI: '1'
+        run: scripts/package.sh ${{ matrix.target }} ${{ needs.detect-release-type.outputs.version }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: geumul-${{ matrix.target }}
+          path: dist/release/geumul-${{ matrix.target }}.tar.gz
+          if-no-files-found: error
+
+  # A dry run's checksums, kept with its tarballs, so install.sh can be tried against them.
+  dry-run-checksums:
+    if: github.event_name == 'workflow_dispatch'
+    needs: package
+    name: Checksums (dry run)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: geumul-*
+          merge-multiple: true
+          path: dist
+      - working-directory: dist
+        run: |
+          sha256sum geumul-*.tar.gz > checksums.txt
+          cat checksums.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: checksums
+          path: dist/checksums.txt
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push'
+    needs: [detect-release-type, package]
+    name: Publish the release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to create the release and upload its files
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: geumul-*
+          merge-multiple: true
+          path: dist
+
+      - name: Generate checksums
+        working-directory: dist
+        run: |
+          sha256sum geumul-*.tar.gz > checksums.txt
+          cat checksums.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: geumul ${{ github.ref_name }}
+          # A prerelease stays out of /releases/latest, which install.sh and
+          # `geumul update` follow; testers ask for it by version.
+          prerelease: ${{ needs.detect-release-type.outputs.is_prerelease == 'true' }}
+          # By version, not by date: left to its default, whichever release
+          # was created last would take "Latest", an older one included.
+          make_latest: ${{ needs.detect-release-type.outputs.promote == 'true' && 'true' || 'false' }}
+          body: |
+            ## Install
+
+            One tarball per platform: `geumul-linux-x64.tar.gz`, `geumul-linux-arm64.tar.gz`, `geumul-darwin-arm64.tar.gz` (Apple silicon). Each holds its own Node; check it against `checksums.txt`.
+
+            ## What's changed
+
+            See [the commits in this release](https://github.com/${{ github.repository }}/commits/${{ github.ref_name }}).
+          files: |
+            dist/geumul-*.tar.gz
+            dist/checksums.txt
+          fail_on_unmatched_files: true
