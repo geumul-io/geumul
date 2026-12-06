@@ -189,7 +189,9 @@ def _blender_step(want: bool, yes: bool) -> Step:
 def _project_step(cwd: Path) -> Step:
     root = project_root(cwd)
     if root is None:
-        return Step("project", "skipped", f"{cwd} isn't in a git repository")
+        return Step(
+            "project", "skipped", f"{cwd} isn't in a project (no git repository or .geumul folder)"
+        )
     entry = register_project(cwd)
     if entry is None:
         return Step("project", "skipped", f"{root} couldn't be added")
