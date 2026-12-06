@@ -43,6 +43,16 @@ from cases import CASES
 
 PARTS = ["schema", "cli", "render", "api", "ws"]
 
+# Settings only the Python geumul has. TS is being deleted, so its goldens
+# won't gain them: `geumul config` may list these on top of the golden's, and
+# nothing else. Each needs a reason; keep the list short.
+ALLOWED_SETTINGS = {
+    "update.channel": "`geumul update`'s channel, stable or nightly (release plan, phase 1)",
+    "update.check": "whether commands say once a day that an update is out (release plan, phase 1)",
+    "tools.blender": "where Blender is, found or fetched by `geumul install` (release plan, phase 1)",
+}
+NEW_SETTING = re.compile(r"^stdout\.settings\.(.+): not in the golden ")
+
 # ── images ────────────────────────────────────────────────────────────────
 # How far a picture may be from its golden (see README.md, "Pictures"): a pixel
 # differs when a channel is more than `pixel` apart (0-255); a picture differs
@@ -536,7 +546,14 @@ class Run:
                     for d in compare(golden["stdout"], shape(got["stdout"]), "stdout")
                 ]
             else:
-                failures += compare(golden["stdout"], got["stdout"], "stdout")
+                for d in compare(golden["stdout"], got["stdout"], "stdout"):
+                    m = NEW_SETTING.match(d)
+                    if m and m.group(1) in ALLOWED_SETTINGS:
+                        notes.append(
+                            f"{m.group(1)}: allowed, {ALLOWED_SETTINGS[m.group(1)]}"
+                        )
+                    else:
+                        failures.append(d)
         if case.get("compare") != "shape":
             gk, ak = (
                 [line_kind(l) for l in golden["stderr"]],
