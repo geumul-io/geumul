@@ -1,0 +1,174 @@
+name: desktop
+
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Mycelium Contributors
+# Copyright 2026 Julia Valenti
+# From Mycelium's desktop.yml at 93221371: one job per platform, the Developer
+# ID in a keychain that lives only for the job, the build, then signing,
+# notarizing and the disk image (scripts/package-mac.sh). geumul's: macOS
+# arm64 and a Linux AppImage, no Windows; what the app carries is this
+# machine's release build of geumul (scripts/stage.sh); a pull request that
+# changes the app runs it too; and no updater yet.
+#
+# The desktop app, built for:
+#
+#   macos-arm64    geumul-macos-arm64.dmg, signed with the project's Developer
+#                  ID and notarized by Apple (signed ad hoc while there are no
+#                  secrets: then open it with right-click → Open, or Privacy &
+#                  Security → Open Anyway)
+#   linux-x86_64   geumul-linux-x86_64.AppImage, a preview (a failure there is
+#                  reported but holds nothing back)
+#
+# Run by hand (Actions → desktop → Run workflow), or by a pull request that
+# changes the app, it's a dry run: versioned 0.0.0-dev, and what it builds is
+# kept as the run's artifacts. release.yml will call it with a release's
+# version (PR 3).
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: The release's version (the tag without its v)
+        required: true
+        type: string
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - geumul-desktop/**
+      - scripts/package.sh
+      - .github/workflows/desktop.yml
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build geumul for ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-arm64
+            runner: macos-latest
+            out: geumul-macos-arm64.dmg
+            experimental: false
+          # The oldest supported Ubuntu: an AppImage runs on systems with the
+          # glibc it was built against or newer.
+          - platform: linux-x86_64
+            runner: ubuntu-22.04
+            out: geumul-linux-x86_64.AppImage
+            experimental: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            geumul-desktop/package-lock.json
+      - name: Install uv
+        uses: ./.github/actions/setup-uv
+      - name: Set up Python
+        run: uv python install 3.12
+
+      - name: Install Tauri's Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev libxdo-dev libssl-dev patchelf file
+
+      - name: Set the version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          VERSION="${VERSION:-0.0.0-dev}"
+          VERSION="${VERSION#v}"
+          sed -i.bak "s/\"version\": \"[^\"]*\"/\"version\": \"$VERSION\"/" geumul-desktop/src-tauri/tauri.conf.json
+          rm -f geumul-desktop/src-tauri/tauri.conf.json.bak
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "building $VERSION"
+
+      - name: Build the web app
+        run: npm ci && npm run build
+
+      - name: Stage the geumul the app carries
+        env:
+          SKIP_WEB_BUILD: '1'
+          UV_PYTHON: '3.12'
+        run: |
+          cd geumul-desktop
+          npm ci
+          bash scripts/stage.sh "$VERSION"
+
+      # The Developer ID certificate goes into a keychain that lives only for
+      # this job, beside Apple's intermediate, and the notarization key into a
+      # file. Without the secrets the app is signed ad hoc.
+      - name: Set up signing and notarization
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          if [ -z "$APPLE_CERTIFICATE" ]; then
+            echo "no Developer ID certificate; the app will be signed ad hoc"
+            exit 0
+          fi
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(openssl rand -base64 24)"
+          printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/developer-id.p12"
+          curl -fsSL -o "$RUNNER_TEMP/DeveloperIDG2CA.cer" https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/developer-id.p12" -k "$keychain" -f pkcs12 \
+            -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          # The .p12 usually carries Apple's intermediate already; importing it
+          # again is refused as a duplicate, which is fine.
+          security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$keychain" 2>/dev/null \
+            || echo "Apple's intermediate is already in the keychain"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm -f "$RUNNER_TEMP/developer-id.p12"
+          identity="$(security find-identity -v -p codesigning "$keychain" \
+            | awk '/Developer ID Application/ { print $2; exit }')"
+          if [ -z "$identity" ]; then
+            echo "the certificate didn't import as a valid signing identity" >&2
+            exit 1
+          fi
+          echo "SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
+          if [ -n "$APPLE_API_KEY" ]; then
+            printf '%s' "$APPLE_API_KEY" > "$RUNNER_TEMP/notary.p8"
+            {
+              echo "APPLE_API_KEY=$RUNNER_TEMP/notary.p8"
+              echo "APPLE_API_KEY_ID=$APPLE_API_KEY_ID"
+              echo "APPLE_API_ISSUER=$APPLE_API_ISSUER"
+            } >> "$GITHUB_ENV"
+          fi
+
+      - name: Build and package
+        working-directory: geumul-desktop
+        env:
+          OUT: ${{ matrix.out }}
+        run: |
+          out="$PWD/../dist/desktop/$OUT"
+          case "$RUNNER_OS" in
+            macOS)
+              npx tauri build --bundles app --config src-tauri/tauri.bundle.conf.json
+              bash scripts/package-mac.sh "$out"
+              ;;
+            Linux) bash scripts/package-linux.sh "$out" ;;
+          esac
+          ls -la "$out"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: geumul-desktop-${{ matrix.platform }}
+          path: dist/desktop/geumul-*
+          if-no-files-found: error

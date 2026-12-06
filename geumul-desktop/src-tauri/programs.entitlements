@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  From mycelium-desktop (Copyright 2026 Mycelium Contributors, Apache-2.0).
+  What the programs inside the app need under the hardened runtime that
+  notarization requires (scripts/package-mac.sh). The app itself needs none.
+  - allow-jit, allow-unsigned-executable-memory: Node (Playwright's driver,
+    which geumul runs to draw pictures) and Python's ctypes generate code
+    at runtime.
+  - disable-library-validation: geumul (a PyInstaller build) loads libraries
+    that weren't signed with this team's certificate.
+-->
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.cs.allow-jit</key>
+  <true/>
+  <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+  <true/>
+  <key>com.apple.security.cs.disable-library-validation</key>
+  <true/>
+</dict>
+</plist>

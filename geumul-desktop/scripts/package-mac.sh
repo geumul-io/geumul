@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Mycelium Contributors
+# Copyright 2026 Julia Valenti
+#
+# From mycelium-desktop's package-mac.sh: sign every program innermost first,
+# then the app; notarize the app and the disk image; the disk image by
+# dmgbuild. geumul's: its names, no background, no microphone entitlement,
+# and (until the updater, PR 3) no update archive.
+#
+# Sign the built app, notarize it, and wrap it in the disk image people download.
+#
+# Signing: every program inside the app is signed, innermost first, then the
+# app itself. The app carries geumul, added after Tauri built it, which
+# leaves the app's signature describing a bundle that no longer exists, and
+# macOS calls such an app "damaged" and won't open it.
+#
+# SIGN_IDENTITY is a Developer ID Application certificate in the keychain
+# (its name or SHA-1). Signed with one, each program runs under the hardened
+# runtime with src-tauri/programs.entitlements, which notarization requires.
+# Without one it signs ad hoc ("-"), and the app opens only after the person
+# allows it (right-click → Open, or Privacy & Security → Open Anyway).
+#
+# Notarizing: with APPLE_API_KEY (the path of an App Store Connect API key,
+# .p8), APPLE_API_KEY_ID and APPLE_API_ISSUER, the app and then the disk image
+# go to Apple and come back with a ticket stapled on, so macOS opens them
+# without asking, offline too.
+#
+# Usage: bash scripts/package-mac.sh [out.dmg]
+# Run after: npx tauri build --bundles app --config src-tauri/tauri.bundle.conf.json
+# APP overrides the app to package.
+
+set -euo pipefail
+# `file` describes some bundled files with bytes that aren't valid UTF-8; awk
+# in a UTF-8 locale dies on them and cuts the program list short.
+export LC_ALL=C
+
+here="$(cd "$(dirname "$0")/.." && pwd)"
+app="${APP:-$here/src-tauri/target/release/bundle/macos/geumul.app}"
+out="${1:-$here/src-tauri/target/release/bundle/dmg/geumul-macos-arm64.dmg}"
+identity="${SIGN_IDENTITY:--}"
+entitlements="$here/src-tauri/programs.entitlements"
+
+if [ ! -d "$app" ]; then
+  echo "no app at $app; build it first" >&2
+  exit 1
+fi
+if [ ! -x "$app/Contents/Resources/geumul/geumul" ]; then
+  echo "$app doesn't carry geumul (scripts/stage.sh, then build with tauri.bundle.conf.json)" >&2
+  exit 1
+fi
+
+if [ "$identity" = "-" ]; then
+  signing=(--force --sign - --timestamp=none)
+else
+  signing=(--force --sign "$identity" --timestamp --options runtime)
+fi
+notarizing=0
+if [ "$identity" != "-" ] && [ -n "${APPLE_API_KEY:-}" ]; then
+  notarizing=1
+  apple=(--key "$APPLE_API_KEY" --key-id "${APPLE_API_KEY_ID:?}" --issuer "${APPLE_API_ISSUER:?}")
+fi
+
+# Send a file to Apple and wait; stop with Apple's log when it isn't accepted.
+notarize() {
+  local result status id
+  result="$(xcrun notarytool submit "$1" "${apple[@]}" --wait --output-format json || true)"
+  status="$(printf '%s' "$result" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status",""))' 2>/dev/null || true)"
+  if [ "$status" != "Accepted" ]; then
+    echo "Apple didn't accept $(basename "$1"): ${status:-no answer}" >&2
+    echo "$result" >&2
+    id="$(printf '%s' "$result" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("id",""))' 2>/dev/null || true)"
+    [ -n "$id" ] && xcrun notarytool log "$id" "${apple[@]}" >&2
+    exit 1
+  fi
+}
+
+echo "signing the programs inside the app…"
+# Deepest paths first, so anything that contains code is signed after it.
+# Executables carry the entitlements; libraries don't take any.
+find "$app/Contents" -type f -print0 \
+  | xargs -0 file --no-pad \
+  | awk -F': ' '/Mach-O/ { kind = ($2 ~ /executable/) ? "exe" : "lib"; print gsub("/", "/", $1) "\t" kind "\t" $1 }' \
+  | sort -rn \
+  | cut -f2- \
+  | while IFS=$'\t' read -r kind program; do
+      if [ "$kind" = exe ] && [ "$identity" != "-" ]; then
+        codesign "${signing[@]}" --entitlements "$entitlements" "$program"
+      else
+        codesign "${signing[@]}" "$program"
+      fi
+    done
+
+echo "signing the app…"
+codesign "${signing[@]}" "$app"
+codesign --verify --deep --strict "$app"
+echo "signature verified"
+
+# The app's geumul runs, from inside the signed app.
+got="$("$app/Contents/Resources/geumul/geumul" --version)"
+echo "the app's geumul: $got"
+# Running it mustn't have written into the app (a __pycache__, say), which
+# would break the signature on the person's Mac.
+codesign --verify --deep --strict "$app"
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+if [ "$notarizing" = 1 ]; then
+  echo "notarizing the app (a few minutes)…"
+  ditto -c -k --keepParent "$app" "$tmp/geumul.zip"
+  notarize "$tmp/geumul.zip"
+  xcrun stapler staple "$app"
+fi
+
+echo "making the disk image…"
+mkdir -p "$(dirname "$out")"
+rm -f "$out"
+uv run --with dmgbuild dmgbuild -s "$here/scripts/dmg-settings.py" -D app="$app" geumul "$out"
+if [ "$identity" != "-" ]; then
+  codesign --force --sign "$identity" --timestamp "$out"
+fi
+if [ "$notarizing" = 1 ]; then
+  echo "notarizing the disk image…"
+  notarize "$out"
+  xcrun stapler staple "$out"
+fi
+echo "made $out"
