@@ -1,0 +1,9 @@
+{
+  "geumul": 1,
+  "lights": {
+    "key": {
+      "type": "directional"
+    }
+  },
+  "variants": []
+}

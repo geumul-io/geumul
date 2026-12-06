@@ -1,0 +1,7 @@
+// A scene with mistakes, for the error paths: a missing material and a bad colour.
+{
+  "geumul": 1,
+  "objects": { "cube": { "build": { "primitive": "box" }, "material": "nope" } },
+  "materials": { "clay": { "baseColor": "clay-coloured" } },
+  "lights": { "key": { "type": "directional" } }
+}

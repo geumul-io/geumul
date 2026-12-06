@@ -1,0 +1,17 @@
+{
+  "geumul": 1,
+  "lights": {
+    "key": {
+      "type": "directional"
+    }
+  },
+  "variants": {
+    "a": {
+      "variants": {
+        "b": {
+          "x": 1
+        }
+      }
+    }
+  }
+}

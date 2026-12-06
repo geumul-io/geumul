@@ -26,8 +26,10 @@ def registry_path() -> Path:
 
 
 def project_root(start: Path | str) -> Path | None:
-    """The git top level containing ``start``, or None outside a repository."""
-    current = Path(start).resolve()
+    """The git top level containing ``start``, or None outside a repository. Like
+    the TypeScript's path.resolve, symlinks are kept as they are (on a Mac,
+    /tmp stays /tmp, not /private/tmp), so both register the same path."""
+    current = Path(os.path.abspath(start))
     while True:
         if (current / ".git").exists():
             return current

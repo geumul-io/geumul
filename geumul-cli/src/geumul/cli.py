@@ -20,7 +20,7 @@ import typer
 from typer._click import exceptions as click_exc
 
 from geumul import __version__
-from geumul.commands import config, doctor, install, update
+from geumul.commands import assets, config, doctor, install, scenes, update
 from geumul.error_handler import exit_code, format_error
 from geumul.exceptions import GeumulError
 from geumul.output import err
@@ -76,6 +76,20 @@ def main(
     ctx.ensure_object(dict)
     ctx.obj["verbose"] = verbose
     ctx.obj["json"] = json_output
+    if ctx.invoked_subcommand and ctx.invoked_subcommand != "help":
+        _register_here()
+
+
+def _register_here() -> None:
+    """Every command adds the repository it runs in to the project list, as the
+    TypeScript CLI's main does (so the studio lists it). Never fails the command."""
+    from geumul.home import register_project
+    from geumul.output import warn
+
+    try:
+        register_project(os.getcwd())
+    except Exception as e:  # noqa: BLE001
+        warn(f"couldn't add this project to the project list: {e}")
 
 
 app.command(name="doctor")(doctor.doctor)
@@ -83,6 +97,10 @@ app.command(name="install")(install.install)
 app.command(name="uninstall")(install.uninstall)
 app.command(name="update")(update.update)
 app.add_typer(config.app, name="config")
+for _name in ("add", "assets", "versions", "ref", "restore", "tag", "untag", "mv", "rm", "gc"):
+    app.command(name=_name)(getattr(assets, _name))
+for _name in ("new", "set", "changes"):
+    app.command(name=_name)(getattr(scenes, _name))
 
 
 def run(argv: list[str] | None = None) -> int:
@@ -95,6 +113,9 @@ def run(argv: list[str] | None = None) -> int:
 
 def invoke(argv: list[str] | None = None) -> int:
     """Runs the app on ``argv`` and returns its exit code, every error said as one line."""
+    from geumul import cli_options
+
+    cli_options.RAW_ARGV = list(sys.argv[1:] if argv is None else argv)
     try:
         # Not standalone, click returns an Exit's code rather than raising it.
         rv = app(args=argv, prog_name="geumul", standalone_mode=False)
@@ -107,7 +128,8 @@ def invoke(argv: list[str] | None = None) -> int:
         err("[geumul] error: stopped")
         return 130
     except (click_exc.UsageError, GeumulError) as e:
-        err(format_error(e))
+        for line in getattr(e, "lines", None) or [None]:  # a scene's problems: a line each
+            err(format_error(e) if line is None else f"[geumul] error: {line}")
         return exit_code(e)
     except Exception as e:  # an engine failure: one line, the stack with GEUMUL_DEBUG
         if os.environ.get("GEUMUL_DEBUG"):

@@ -14,7 +14,8 @@
 // panel draws from it. Selection is a key ("objects.net", "lights.key",
 // "camera") shared by the viewport, the outliner and properties.
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useProvideScreenContext, type ScreenContext } from "@/lib/room-context";
 import { useParams, useSearchParams } from "react-router";
 import { Clapperboard, ListTree, ScrollText, SlidersHorizontal } from "lucide-react";
 import { useDefaultLayout, usePanelRef } from "react-resizable-panels";
@@ -93,6 +94,18 @@ function Studio({ project, scene }: { project: string; scene: string }) {
   const [selected, setSelected] = useState<SelectKey>();
   // A selection whose thing is gone (renamed or removed in the file) clears.
   const shownSelection = selected && live.data && (selected === "camera" || exists(live.data, selected)) ? selected : undefined;
+  // what the rooms window's message is about: this scene, what's selected, and the camera where it last stopped
+  const camera = useRef<{ position: number[]; target: number[]; fov: number }>(undefined);
+  const screen = useCallback(
+    (): ScreenContext => ({
+      token: `geumul:scene/${scene}`,
+      label: scene,
+      ...(camera.current ? { camera: camera.current } : {}),
+      ...(shownSelection ? { selection: [shownSelection] } : {}),
+    }),
+    [scene, shownSelection],
+  );
+  useProvideScreenContext(screen);
   const { preview, commit } = live;
   const io = useMemo(() => ({ preview, commit: (p: (string | number)[], v: unknown) => void commit(p, v) }), [preview, commit]);
 
@@ -122,7 +135,7 @@ function Studio({ project, scene }: { project: string; scene: string }) {
       )}
     </Panel>
   );
-  const centre = <Centre log={docks.log} live={live} selected={shownSelection} onSelect={setSelected} shot={shotOpen ? shot : undefined} animating={animating} onCloseAnimate={() => animate(false)} />;
+  const centre = <Centre log={docks.log} live={live} cameraRef={camera} selected={shownSelection} onSelect={setSelected} shot={shotOpen ? shot : undefined} animating={animating} onCloseAnimate={() => animate(false)} />;
 
   return (
     <>
@@ -248,6 +261,7 @@ function WideLayout({ docks, outliner, properties, centre }: { docks: Docks; out
 function Centre({
   log,
   live,
+  cameraRef,
   selected,
   onSelect,
   shot,
@@ -256,6 +270,8 @@ function Centre({
 }: {
   log: boolean;
   live: SceneState;
+  /** Kept up to date with the camera, where it last stopped. */
+  cameraRef: { current: { position: number[]; target: number[]; fov: number } | undefined };
   selected?: SelectKey;
   onSelect: (key: SelectKey | undefined) => void;
   /** An open shot: the preview takes the viewport, and its dock takes the log's place, with the log as a tab. */
@@ -281,7 +297,10 @@ function Centre({
       <ResizablePanel id={PANEL_VIEWPORT} minSize={VIEWPORT_PANEL.min} className="flex min-h-0 flex-col">
         <div className="relative min-h-0 flex-1">
           <SceneErrors errors={live.push?.errors ?? []} kept={!!live.push?.data} />
-          <Viewport data={live.data} files={live.push?.files} selected={selected} onSelect={onSelect} onCamera={live.reportCamera} />
+          <Viewport data={live.data} files={live.push?.files} selected={selected} onSelect={onSelect} onCamera={(c) => {
+            cameraRef.current = c;
+            live.reportCamera(c);
+          }} />
         </div>
       </ResizablePanel>
       {animating ? (

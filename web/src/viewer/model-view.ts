@@ -173,6 +173,17 @@ export class ModelView {
     this.controls.target.copy(c);
   }
 
+  /** Where the camera is and looks, in metres, and its vertical field of view. */
+  cameraState(): { position: number[]; target: number[]; fov: number } {
+    const r = (n: number) => Math.round(n * 1000) / 1000;
+    return { position: this.camera.position.toArray().map(r), target: this.controls.target.toArray().map(r), fov: r(this.camera.fov) };
+  }
+
+  /** What the canvas shows now, as a PNG data URL (the buffer is kept, so it's the last frame drawn). */
+  snapshot(): string {
+    return this.renderer.domElement.toDataURL("image/png");
+  }
+
   get clipName() {
     return this.action?.getClip().name;
   }

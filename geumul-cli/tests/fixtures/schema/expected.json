@@ -1,0 +1,475 @@
+{
+ "beyond-hdri-missing.scene.json": {
+  "errors": [
+   "beyond-hdri-missing.scene.json environment.hdri: no such file env/sky.hdr"
+  ],
+  "warnings": null
+ },
+ "beyond-length-underflow.scene.json": {
+  "errors": [
+   "beyond-length-underflow.scene.json objects.a.build.radius: must be more than 0"
+  ],
+  "warnings": null
+ },
+ "beyond-material-missing.scene.json": {
+  "errors": [
+   "beyond-material-missing.scene.json objects.a.material: no material named \"nope\" in materials"
+  ],
+  "warnings": null
+ },
+ "beyond-source-missing.scene.json": {
+  "errors": [
+   "beyond-source-missing.scene.json objects.a.source: no such file models/missing.glb"
+  ],
+  "warnings": null
+ },
+ "beyond-target-missing.scene.json": {
+  "errors": [
+   "beyond-target-missing.scene.json lights.l.target: no object named \"nope\""
+  ],
+  "warnings": null
+ },
+ "beyond-texture-missing.scene.json": {
+  "errors": [
+   "beyond-texture-missing.scene.json materials.m.baseColorTexture: no such file textures/missing.png"
+  ],
+  "warnings": null
+ },
+ "beyond-variant-bad-value.scene.json": {
+  "errors": [
+   "beyond-variant-bad-value.scene.json variants.v → materials.m.roughness: must be between 0 and 1"
+  ],
+  "warnings": null
+ },
+ "beyond-variant-both.scene.json": {
+  "errors": [
+   "beyond-variant-both.scene.json variants.v → objects.a: has both source and build; give it one"
+  ],
+  "warnings": null
+ },
+ "beyond-variant-unknown-object.scene.json": {
+  "errors": [
+   "beyond-variant-unknown-object.scene.json variants.v.objects.nope: the base scene has no object named \"nope\"; a variant can only change what's there"
+  ],
+  "warnings": null
+ },
+ "invalid-angle.scene.json": {
+  "errors": [
+   "invalid-angle.scene.json lights.l.angle: must be between 0.1 and 90"
+  ],
+  "warnings": null
+ },
+ "invalid-at-two.scene.json": {
+  "errors": [
+   "invalid-at-two.scene.json objects.a.at: must be a list of three: [x, y, z]"
+  ],
+  "warnings": null
+ },
+ "invalid-background.scene.json": {
+  "errors": [
+   "invalid-background.scene.json camera.background: must be a hex colour such as \"#d9d9d9\""
+  ],
+  "warnings": null
+ },
+ "invalid-box-negative.scene.json": {
+  "errors": [
+   "invalid-box-negative.scene.json objects.a.build.size: must be more than 0"
+  ],
+  "warnings": null
+ },
+ "invalid-box-null.scene.json": {
+  "errors": [
+   "invalid-box-null.scene.json objects.a.build.size: must be a list of three: [x, y, z]"
+  ],
+  "warnings": null
+ },
+ "invalid-box-zero-string.scene.json": {
+  "errors": [
+   "invalid-box-zero-string.scene.json objects.a.build.size: must be more than 0"
+  ],
+  "warnings": null
+ },
+ "invalid-box-zero.scene.json": {
+  "errors": [
+   "invalid-box-zero.scene.json objects.a.build.size: must be more than 0"
+  ],
+  "warnings": null
+ },
+ "invalid-build-no-primitive.scene.json": {
+  "errors": [
+   "invalid-build-no-primitive.scene.json objects.a.build.primitive: must be one of box, sphere, cylinder, cone, torus, plane"
+  ],
+  "warnings": null
+ },
+ "invalid-camera-string.scene.json": {
+  "errors": [
+   "invalid-camera-string.scene.json camera: must be an object"
+  ],
+  "warnings": null
+ },
+ "invalid-checks.scene.json": {
+  "errors": [
+   "invalid-checks.scene.json checks: must be an object"
+  ],
+  "warnings": null
+ },
+ "invalid-color-name.scene.json": {
+  "errors": [
+   "invalid-color-name.scene.json materials.m.baseColor: must be a hex colour such as \"#d9d9d9\""
+  ],
+  "warnings": null
+ },
+ "invalid-color-short.scene.json": {
+  "errors": [
+   "invalid-color-short.scene.json materials.m.baseColor: must be a hex colour such as \"#d9d9d9\""
+  ],
+  "warnings": null
+ },
+ "invalid-direction-zero.scene.json": {
+  "errors": [
+   "invalid-direction-zero.scene.json lights.l.direction: can't be [0, 0, 0]"
+  ],
+  "warnings": null
+ },
+ "invalid-env-intensity.scene.json": {
+  "errors": [
+   "invalid-env-intensity.scene.json environment.intensity: must be at least 0"
+  ],
+  "warnings": null
+ },
+ "invalid-exposure.scene.json": {
+  "errors": [
+   "invalid-exposure.scene.json look.exposure: must be between -10 and 10"
+  ],
+  "warnings": null
+ },
+ "invalid-fit.scene.json": {
+  "errors": [
+   "invalid-fit.scene.json camera.fit: must be between 0.05 and 1"
+  ],
+  "warnings": null
+ },
+ "invalid-fov.scene.json": {
+  "errors": [
+   "invalid-fov.scene.json camera.fov: must be between 1 and 170"
+  ],
+  "warnings": null
+ },
+ "invalid-geumul-2.scene.json": {
+  "errors": [
+   "invalid-geumul-2.scene.json geumul: must be 1, the only version so far"
+  ],
+  "warnings": null
+ },
+ "invalid-hdri.scene.json": {
+  "errors": [
+   "invalid-hdri.scene.json environment.hdri: must be a .hdr file"
+  ],
+  "warnings": null
+ },
+ "invalid-intensity-negative.scene.json": {
+  "errors": [
+   "invalid-intensity-negative.scene.json lights.l.intensity: must be at least 0"
+  ],
+  "warnings": null
+ },
+ "invalid-length-plus.scene.json": {
+  "errors": [
+   "invalid-length-plus.scene.json objects.a.at.0: \"+5cm\" isn't a length; write a number, or one with a unit such as \"44cm\""
+  ],
+  "warnings": null
+ },
+ "invalid-length-unit.scene.json": {
+  "errors": [
+   "invalid-length-unit.scene.json objects.a.at.0: \"5 parsecs\" isn't a length; write a number, or one with a unit such as \"44cm\""
+  ],
+  "warnings": null
+ },
+ "invalid-light-no-type.scene.json": {
+  "errors": [
+   "invalid-light-no-type.scene.json lights.l.type: must be \"point\", \"spot\" or \"directional\" (glTF's light types)"
+  ],
+  "warnings": null
+ },
+ "invalid-light-type.scene.json": {
+  "errors": [
+   "invalid-light-type.scene.json lights.l.type: must be \"point\", \"spot\" or \"directional\" (glTF's light types)"
+  ],
+  "warnings": null
+ },
+ "invalid-material-array.scene.json": {
+  "errors": [
+   "invalid-material-array.scene.json materials.m: must be an object"
+  ],
+  "warnings": null
+ },
+ "invalid-material-number.scene.json": {
+  "errors": [
+   "invalid-material-number.scene.json objects.a.material: must be the name of a material"
+  ],
+  "warnings": null
+ },
+ "invalid-no-geumul.scene.json": {
+  "errors": [
+   "invalid-no-geumul.scene.json geumul: missing; the first line should be \"geumul\": 1"
+  ],
+  "warnings": null
+ },
+ "invalid-not-object.scene.json": {
+  "errors": [
+   "invalid-not-object.scene.json: the scene must be a JSON object"
+  ],
+  "warnings": null
+ },
+ "invalid-object-both.scene.json": {
+  "errors": [
+   "invalid-object-both.scene.json objects.a: has both source and build; give it one"
+  ],
+  "warnings": null
+ },
+ "invalid-object-neither.scene.json": {
+  "errors": [
+   "invalid-object-neither.scene.json objects.a: needs a source (a .glb file) or a build (such as { \"primitive\": \"box\" })"
+  ],
+  "warnings": null
+ },
+ "invalid-object-string.scene.json": {
+  "errors": [
+   "invalid-object-string.scene.json objects.a: must be an object"
+  ],
+  "warnings": null
+ },
+ "invalid-objects-array.scene.json": {
+  "errors": [
+   "invalid-objects-array.scene.json objects: must be an object keyed by name"
+  ],
+  "warnings": null
+ },
+ "invalid-opacity.scene.json": {
+  "errors": [
+   "invalid-opacity.scene.json materials.m.opacity: must be between 0 and 1"
+  ],
+  "warnings": null
+ },
+ "invalid-plane-size.scene.json": {
+  "errors": [
+   "invalid-plane-size.scene.json objects.a.build.size: must be [width, depth]"
+  ],
+  "warnings": null
+ },
+ "invalid-primitive.scene.json": {
+  "errors": [
+   "invalid-primitive.scene.json objects.a.build.primitive: must be one of box, sphere, cylinder, cone, torus, plane"
+  ],
+  "warnings": null
+ },
+ "invalid-rotate-string.scene.json": {
+  "errors": [
+   "invalid-rotate-string.scene.json objects.a.rotate.0: must be a number"
+  ],
+  "warnings": null
+ },
+ "invalid-roughness.scene.json": {
+  "errors": [
+   "invalid-roughness.scene.json materials.m.roughness: must be between 0 and 1"
+  ],
+  "warnings": null
+ },
+ "invalid-scale-negative.scene.json": {
+  "errors": [
+   "invalid-scale-negative.scene.json objects.a.scale.1: must be at least 5e-324"
+  ],
+  "warnings": null
+ },
+ "invalid-scale-zero.scene.json": {
+  "errors": [
+   "invalid-scale-zero.scene.json objects.a.scale: must be at least 5e-324"
+  ],
+  "warnings": null
+ },
+ "invalid-shadow.scene.json": {
+  "errors": [
+   "invalid-shadow.scene.json lights.l.shadow: must be true or false"
+  ],
+  "warnings": null
+ },
+ "invalid-size-big.scene.json": {
+  "errors": [
+   "invalid-size-big.scene.json camera.size: must be [width, height] in pixels, up to 8192"
+  ],
+  "warnings": null
+ },
+ "invalid-size-float.scene.json": {
+  "errors": [
+   "invalid-size-float.scene.json camera.size: must be [width, height] in pixels, up to 8192"
+  ],
+  "warnings": null
+ },
+ "invalid-source-absolute.scene.json": {
+  "errors": [
+   "invalid-source-absolute.scene.json objects.a.source: must be a path inside the project, not an absolute path or URL"
+  ],
+  "warnings": null
+ },
+ "invalid-source-empty.scene.json": {
+  "errors": [
+   "invalid-source-empty.scene.json objects.a.source: must be a file path"
+  ],
+  "warnings": null
+ },
+ "invalid-source-ext.scene.json": {
+  "errors": [
+   "invalid-source-ext.scene.json objects.a.source: must be a .glb or .gltf file"
+  ],
+  "warnings": null
+ },
+ "invalid-source-url.scene.json": {
+  "errors": [
+   "invalid-source-url.scene.json objects.a.source: must be a path inside the project, not an absolute path or URL"
+  ],
+  "warnings": null
+ },
+ "invalid-sphere-radius.scene.json": {
+  "errors": [
+   "invalid-sphere-radius.scene.json objects.a.build.radius: must be more than 0"
+  ],
+  "warnings": null
+ },
+ "invalid-syntax.scene.json": {
+  "errors": [
+   "invalid-syntax.scene.json: line 4, column 1: expected a }",
+   "invalid-syntax.scene.json: line 4, column 1: expected a }"
+  ],
+  "warnings": null
+ },
+ "invalid-target-number.scene.json": {
+  "errors": [
+   "invalid-target-number.scene.json lights.l.target: must be a list of three: [x, y, z]"
+  ],
+  "warnings": null
+ },
+ "invalid-texture-ext.scene.json": {
+  "errors": [
+   "invalid-texture-ext.scene.json materials.m.baseColorTexture: must be a .png or .jpg or .jpeg or .webp file"
+  ],
+  "warnings": null
+ },
+ "invalid-tonemapping.scene.json": {
+  "errors": [
+   "invalid-tonemapping.scene.json look.toneMapping: must be \"pbr-neutral\" (Khronos PBR Neutral, on both renderers) or \"none\""
+  ],
+  "warnings": null
+ },
+ "invalid-units.scene.json": {
+  "errors": [
+   "invalid-units.scene.json units: must be one of mm, cm, m, km, in, ft"
+  ],
+  "warnings": null
+ },
+ "invalid-up.scene.json": {
+  "errors": [
+   "invalid-up.scene.json up: must be \"+y\", glTF's convention; geumul converts imports to it"
+  ],
+  "warnings": null
+ },
+ "invalid-variant-nested.scene.json": {
+  "errors": [
+   "invalid-variant-nested.scene.json variants.a.variants.b.x: a variant can't hold variants"
+  ],
+  "warnings": null
+ },
+ "invalid-variant-number.scene.json": {
+  "errors": [
+   "invalid-variant-number.scene.json variants.a: must be an object of overrides"
+  ],
+  "warnings": null
+ },
+ "invalid-variants-array.scene.json": {
+  "errors": [
+   "invalid-variants-array.scene.json variants: must be an object keyed by variant name"
+  ],
+  "warnings": null
+ },
+ "invalid-view-three.scene.json": {
+  "errors": [
+   "invalid-view-three.scene.json camera.view: must be one of front, back, left, right, top, iso, or [azimuth, elevation] in degrees"
+  ],
+  "warnings": null
+ },
+ "invalid-view.scene.json": {
+  "errors": [
+   "invalid-view.scene.json camera.view: must be one of front, back, left, right, top, iso, or [azimuth, elevation] in degrees"
+  ],
+  "warnings": null
+ },
+ "invalid-visible.scene.json": {
+  "errors": [
+   "invalid-visible.scene.json objects.a.visible: must be true or false"
+  ],
+  "warnings": null
+ },
+ "valid-camera-transparent.scene.json": {
+  "errors": [],
+  "warnings": []
+ },
+ "valid-dark.scene.json": {
+  "errors": [],
+  "warnings": [
+   "lights: the scene has no lights and no environment, so it will render dark"
+  ]
+ },
+ "valid-env-only.scene.json": {
+  "errors": [],
+  "warnings": []
+ },
+ "valid-everything.scene.json": {
+  "errors": [],
+  "warnings": []
+ },
+ "valid-jsonc.scene.json": {
+  "errors": [],
+  "warnings": []
+ },
+ "valid-length-strings.scene.json": {
+  "errors": [],
+  "warnings": []
+ },
+ "valid-metallic-between.scene.json": {
+  "errors": [],
+  "warnings": [
+   "materials.m.metallic: is between 0.1 and 0.9; real materials are metal (1) or not (0)"
+  ]
+ },
+ "valid-minimal.scene.json": {
+  "errors": [],
+  "warnings": [
+   "lights: the scene has no lights and no environment, so it will render dark"
+  ]
+ },
+ "valid-scale-number.scene.json": {
+  "errors": [],
+  "warnings": []
+ },
+ "valid-script-build.scene.json": {
+  "errors": [],
+  "warnings": [
+   "objects.a.build.script: scripts run in Blender, which v0 doesn't drive yet; this object is left out"
+  ]
+ },
+ "valid-units-ft.scene.json": {
+  "errors": [],
+  "warnings": []
+ },
+ "valid-unknown-fields.scene.json": {
+  "errors": [],
+  "warnings": [
+   "extra: isn't a scene field; geumul ignores it",
+   "objects.a.colour: isn't a field here; expected one of source, build, at, rotate, scale, material, visible",
+   "camera.zoom: isn't a field here; expected one of view, fit, fov, size, background"
+  ]
+ },
+ "valid-variant-empty.scene.json": {
+  "errors": [],
+  "warnings": []
+ }
+}

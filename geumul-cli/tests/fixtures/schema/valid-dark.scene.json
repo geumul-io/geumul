@@ -1,0 +1,10 @@
+{
+  "geumul": 1,
+  "objects": {
+    "a": {
+      "build": {
+        "primitive": "box"
+      }
+    }
+  }
+}

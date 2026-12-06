@@ -1,0 +1,20 @@
+{
+  "geumul": 1,
+  "lights": {
+    "key": {
+      "type": "directional"
+    }
+  },
+  "materials": {
+    "m": {}
+  },
+  "variants": {
+    "v": {
+      "materials": {
+        "m": {
+          "roughness": 5
+        }
+      }
+    }
+  }
+}

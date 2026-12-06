@@ -54,6 +54,20 @@ def project(flag: str | None, cwd: Path | None = None) -> Answer:
     return Answer(root, "the git repository here" if root else "none: not in a git repository")
 
 
+def project_folder(flag: str | None, cwd: Path | None = None) -> Path:
+    """The folder a project command works in, as the TypeScript's projectFor
+    finds it: ``--project`` (or GEUMUL_PROJECT) as given, else the git
+    repository here, else here."""
+    here = Path(cwd or os.getcwd())
+    given = flag or os.environ.get("GEUMUL_PROJECT")
+    if given:
+        root = Path(os.path.abspath(here / given))
+        if not root.is_dir():
+            raise UsageError(f"no such project folder {given}")
+        return root
+    return project_root(here) or Path(os.path.abspath(here))
+
+
 def explain(config: GeumulConfig) -> list[tuple[str, str | None, str]]:
     """(what, value, where from) for each answer, as ``config --sources`` prints them."""
     w = writes_as(config)

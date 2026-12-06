@@ -1,0 +1,278 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Julia Valenti
+
+"""Scene files on disk, as src/scene/files.ts keeps them: finding them in a
+project, the files they name, writing edits back atomically under
+.geumul/scenes.lock, and the change log beside them in
+.geumul/studio/<scene>.log.jsonl (the same lines either CLI appends)."""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import secrets
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from geumul.js import js_round, locale_key, stringify
+from geumul.lock import locked, scenes_lock
+from geumul.scene import jsonc
+from geumul.scene.changes import MISSING, diff_scenes
+from geumul.scene.edit import Edit, apply_scene_edits
+
+SCENE_SUFFIX = ".scene.json"
+SKIP_DIRS = frozenset({"node_modules", "dist", "build", "target", "vendor"})
+MAX_DEPTH = 6
+#: How recent a change of Julia's an agent's write warns about overwriting.
+OVERWRITE_WINDOW_MS = 60_000
+
+
+@dataclass(frozen=True)
+class SceneRef:
+    #: The name in URLs and on the command line: the file name without .scene.json.
+    name: str
+    #: Absolute.
+    file: Path
+    #: From the project root, with forward slashes.
+    rel: str
+
+
+def _rel(root: Path, file: Path | str) -> str:
+    return os.path.relpath(file, root).replace(os.sep, "/")
+
+
+def _base_name(file: Path | str) -> str:
+    return os.path.basename(file)[: -len(SCENE_SUFFIX)]
+
+
+def find_scenes(root: Path) -> list[SceneRef]:
+    """Every *.scene.json in the project, skipping hidden folders and dependencies."""
+    found: list[tuple[Path, str]] = []
+
+    def walk(d: Path, depth: int) -> None:
+        try:
+            entries = list(os.scandir(d))
+        except OSError:
+            return
+        for e in sorted(entries, key=lambda e: locale_key(e.name)):
+            if e.name.startswith("."):
+                continue
+            full = d / e.name
+            if e.is_dir(follow_symlinks=False):
+                if depth < MAX_DEPTH and e.name not in SKIP_DIRS:
+                    walk(full, depth + 1)
+            elif e.is_file(follow_symlinks=False) and e.name.endswith(SCENE_SUFFIX):
+                found.append((full, _rel(root, full)))
+
+    walk(Path(root), 0)
+    # Two scenes with the same file name are told apart by their folder.
+    counts: dict[str, int] = {}
+    for f, _ in found:
+        counts[_base_name(f)] = counts.get(_base_name(f), 0) + 1
+    return [
+        SceneRef(
+            rel[: -len(SCENE_SUFFIX)].replace("/", "~")
+            if counts[_base_name(f)] > 1
+            else _base_name(f),
+            f,
+            rel,
+        )
+        for f, rel in found
+    ]
+
+
+def resolve_scene(root: Path, name_or_path: str, cwd: Path | None = None) -> SceneRef | None:
+    """A scene by its name, or by a path to its file."""
+    if name_or_path.endswith(SCENE_SUFFIX):
+        file = Path(os.path.abspath(os.path.join(cwd or os.getcwd(), name_or_path)))
+        for s in find_scenes(root):
+            if s.file == file:
+                return s
+        if file.exists():
+            return SceneRef(_base_name(file), file, _rel(root, file))
+        return None
+    return next((s for s in find_scenes(root) if s.name == name_or_path), None)
+
+
+def inside(root: Path | str, file: Path | str) -> bool:
+    rel = os.path.relpath(file, root)
+    if rel.startswith("..") or os.path.isabs(rel):
+        return False
+    # Follow links: a link inside the project to a file outside it doesn't count.
+    if not os.path.lexists(file):
+        return True  # doesn't exist yet; the plain check above holds
+    try:
+        real = os.path.relpath(
+            os.path.realpath(file, strict=True), os.path.realpath(root, strict=True)
+        )
+    except OSError:
+        return True
+    return not real.startswith("..") and not os.path.isabs(real)
+
+
+def resolve_ref(root: Path, scene_file: Path, ref: str) -> Path | None:
+    """Where a file a scene names lives: ./ and ../ from the scene's folder, else
+    from the project root. None if it would leave the project."""
+    base = os.path.dirname(scene_file) if ref.startswith(("./", "../")) else str(root)
+    full = Path(os.path.abspath(os.path.join(base, ref)))
+    return full if inside(root, full) else None
+
+
+def exists_file(file: Path | None) -> bool:
+    return file is not None and file.is_file()
+
+
+def problem_line(ref: SceneRef, p: dict[str, Any]) -> str:
+    """``scenes/logo.scene.json lights.key.intensity: must be a number``."""
+    return f"{ref.rel} {p['path']}: {p['message']}" if p["path"] else f"{ref.rel}: {p['message']}"
+
+
+class SceneError(Exception):
+    def __init__(self, ref: SceneRef, problems: list[dict[str, Any]]) -> None:
+        super().__init__("\n".join(problem_line(ref, p) for p in problems))
+        self.problems = problems
+
+
+# ── the change log ───────────────────────────────────────────────────────────
+
+
+def log_file(root: Path, ref: SceneRef) -> Path:
+    return Path(root) / ".geumul" / "studio" / f"{ref.name}.log.jsonl"
+
+
+def append_log(root: Path, ref: SceneRef, entries: list[dict[str, Any]]) -> None:
+    if not entries:
+        return
+    file = log_file(root, ref)
+    file.parent.mkdir(parents=True, exist_ok=True)
+    with open(file, "ab") as f:
+        f.write("".join(stringify(e) + "\n" for e in entries).encode("utf-8"))
+
+
+def _json_line(line: str) -> Any:
+    def reject(c: str) -> Any:
+        raise ValueError(c)
+
+    return json.loads(
+        line, object_pairs_hook=lambda p: jsonc.js_ordered(dict(p)), parse_constant=reject
+    )
+
+
+def read_log(root: Path, ref: SceneRef) -> list[dict[str, Any]]:
+    try:
+        text = log_file(root, ref).read_bytes().decode("utf-8", "replace")
+    except OSError:
+        return []
+    out = []
+    for line in text.split("\n"):
+        if not line.strip():
+            continue
+        try:
+            out.append(_json_line(line))
+        except ValueError:
+            continue  # a torn last line from a crash: skip it
+    return out
+
+
+def parse_time_ms(text: Any) -> float:
+    """Date.parse for the times geumul writes (ISO 8601); NaN for anything else."""
+    if not isinstance(text, str):
+        return math.nan
+    try:
+        t = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return math.nan
+    if t.tzinfo is None:
+        # Date.parse: a date alone is UTC, a date with a time is local.
+        t = t.replace(tzinfo=UTC) if len(text) <= 10 else t.astimezone()
+    return t.timestamp() * 1000
+
+
+def iso(now: datetime) -> str:
+    return now.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def unlogged(
+    root: Path, ref: SceneRef, changes: list[dict[str, Any]], now: datetime, window_ms: float = 5000
+) -> list[dict[str, Any]]:
+    """The changes from a diff that the log doesn't hold yet."""
+    now_ms = now.timestamp() * 1000
+    recent = [e for e in read_log(root, ref) if now_ms - parse_time_ms(e.get("at")) < window_ms]
+    return [
+        c for c in changes
+        if not any(e.get("path") == c["path"] and _json(e.get("to", MISSING)) == _json(c.get("to", MISSING)) for e in recent)
+    ]  # fmt: skip
+
+
+def _json(v: Any) -> str | None:
+    """JSON.stringify, with undefined (MISSING) as None."""
+    return None if v is MISSING else stringify(v)
+
+
+# ── writing ──────────────────────────────────────────────────────────────────
+
+
+@dataclass
+class WriteResult:
+    text: str
+    raw: Any
+    changes: list[dict[str, Any]]
+    #: Julia's recent values this write overwrote, as warning lines.
+    warnings: list[str] = field(default_factory=list)
+
+
+def write_scene(
+    root: Path, ref: SceneRef, edits: list[Edit], who: str, now: datetime | None = None
+) -> WriteResult:
+    """Writes edits into a scene file and logs them, holding the project's scenes
+    lock, so another process writing the same file waits its turn. Refuses any
+    edit that would leave the file with an error; the write is atomic."""
+    with locked(scenes_lock(Path(root))):
+        return _write_locked(Path(root), ref, edits, who, now or datetime.now(UTC))
+
+
+def _write_locked(
+    root: Path, ref: SceneRef, edits: list[Edit], who: str, now: datetime
+) -> WriteResult:
+    from geumul.scene.validate import read_scene
+
+    before = ref.file.read_bytes().decode("utf-8", "replace")
+    text = apply_scene_edits(before, edits)
+    after = read_scene(text, exists=lambda f: exists_file(resolve_ref(root, ref.file, f)))
+    errors = [p for p in after.problems if p["level"] == "error"]
+    if errors:
+        raise SceneError(ref, errors)
+    changes = diff_scenes(read_scene(before).raw, after.raw)
+
+    warnings: list[str] = []
+    if who == "agent":
+        log = read_log(root, ref)
+        now_ms = now.timestamp() * 1000
+        for c in changes:
+            last = next((e for e in reversed(log) if e.get("path") == c["path"]), None)
+            age = now_ms - parse_time_ms(last.get("at")) if last else math.inf
+            if last and last.get("who") == "julia" and age < OVERWRITE_WINDOW_MS:
+                warnings.append(
+                    f"overwrote Julia's {c['path']} ({_short(c.get('from', MISSING))} → {_short(c.get('to', MISSING))}), "
+                    f"set {int(js_round(age / 1000))}s ago"
+                )
+
+    if text != before:
+        tmp = ref.file.with_name(f"{ref.file.name}.{os.getpid()}.{secrets.token_hex(3)}.tmp")
+        try:
+            tmp.write_bytes(text.encode("utf-8"))
+            tmp.replace(ref.file)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+        append_log(root, ref, [{**c, "who": who, "at": iso(now)} for c in changes])
+    return WriteResult(text, after.raw, changes, warnings)
+
+
+def _short(v: Any) -> str:
+    if v is MISSING:
+        return "undefined"  # as the template string writes JSON.stringify(undefined)
+    return v if isinstance(v, str) else stringify(v)

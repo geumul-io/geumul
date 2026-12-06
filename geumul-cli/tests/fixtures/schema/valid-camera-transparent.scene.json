@@ -1,0 +1,16 @@
+{
+  "geumul": 1,
+  "lights": {
+    "key": {
+      "type": "directional"
+    }
+  },
+  "camera": {
+    "view": "top",
+    "background": "transparent",
+    "size": [
+      1600.0,
+      1200
+    ]
+  }
+}
