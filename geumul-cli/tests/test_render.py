@@ -1,0 +1,112 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Julia Valenti
+
+"""`geumul render`'s side of the work that needs no browser: views, the
+options it sends the server (as JSON.stringify would), and the usage errors.
+The pictures themselves are parity's (parity/cases.py, the render part)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from geumul.commands.render import render_options
+from geumul.exceptions import UsageError
+from geumul.render.jobs import file_label, parse_view, view_label
+
+
+def test_views() -> None:
+    assert parse_view("3/4") == "iso"
+    assert parse_view(" Front ") == "front"
+    assert parse_view("30,-10") == [30, -10]
+    assert parse_view("12.5, 45") == [12.5, 45]
+    assert view_label([12.5, 45]) == "12.5,45"
+    assert file_label([30, -10]) == "az30el-10"
+    with pytest.raises(ValueError, match="elevation 90 is out of range"):
+        parse_view("0,90")
+    with pytest.raises(ValueError, match="isn't a view"):
+        parse_view("sideways")
+
+
+def opts(**flags: Any) -> dict[str, Any]:
+    return render_options(flags, flags.pop("views", []) if "views" in flags else [])
+
+
+def test_the_options_as_the_server_gets_them() -> None:
+    assert opts() == {
+        "views": [],
+        "camera": "scene",
+        "background": "theme",
+        "theme": "dark",
+        "clean": False,
+        "unique": False,
+    }
+    o = opts(views=["iso", "0,20"], size="400x300", fit="0.5", clean=True)
+    assert (o["views"], o["size"], o["fit"], o["clean"]) == (
+        ["iso", [0, 20]],
+        [400, 300],
+        0.5,
+        True,
+    )
+    assert opts(size="240")["size"] == [240, 240]
+    assert opts(sheet=True)["sheet"] == ["light", "dark"]
+    assert opts(sheet="dark")["sheet"] == ["dark"]
+    assert opts(variants=True)["variants"] == []
+    assert opts(variants="A,C")["variants"] == ["A", "C"]
+    assert opts(turntable=True)["turntable"] == {"frames": 24, "gif": False}
+    assert opts(turntable="8", swing="35", gif=True)["turntable"] == {
+        "frames": 8,
+        "swing": 35,
+        "gif": True,
+    }
+    # Keys in renderOptions' order, the unset ones left out.
+    assert list(opts(variant="B", fit="1", size="64")) == [
+        "views", "variant", "camera", "fit", "size", "background", "theme", "clean", "unique",
+    ]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("flags", "message"),
+    [
+        ({"fit": "0"}, '--fit must be more than 0 and at most 1, not "0"'),
+        ({"fit": "x"}, '--fit must be more than 0 and at most 1, not "x"'),
+        ({"size": "8x8"}, "--size must be WxH or one number, 16 to 8192 pixels"),
+        (
+            {"background": "red"},
+            '--background must be transparent or a colour such as #ffffff, not "red"',
+        ),
+        ({"theme": "sepia"}, '--theme must be dark or light, not "sepia"'),
+        ({"camera": "drone"}, '--camera must be scene or studio, not "drone"'),
+        ({"sheet": "dim"}, '--sheet takes light, dark or light+dark, not "dim"'),
+        (
+            {"variant": "A", "variants": True},
+            "--variant renders one variant and --variants a lineup",
+        ),
+        ({"turntable": "1"}, '--turntable takes 2 to 360 frames, not "1"'),
+        ({"swing": "20"}, "--swing goes with --turntable"),
+        ({"gif": True}, "--gif goes with --turntable"),
+        ({"sheet": True, "turntable": True}, "--sheet and --turntable make different pictures"),
+        ({"camera": "studio", "sheet": True}, "--camera studio renders one view, not --sheet"),
+        (
+            {"camera": "studio", "views": ["iso"]},
+            "--camera studio and --view both say where the camera is",
+        ),
+        ({"views": ["0,95"]}, "--view elevation 95 is out of range"),
+    ],
+)
+def test_what_render_refuses(flags: dict[str, Any], message: str) -> None:
+    with pytest.raises(UsageError) as e:
+        opts(**flags)
+    assert message in str(e.value)
+
+
+def test_render_needs_a_target(project: Any, geumul: Any) -> None:
+    code, _out, err = geumul("render")
+    assert code == 2
+    assert err.startswith("[geumul] error: render needs a scene or a model.")
+    code, _out, err = geumul("render", "a", "b")
+    assert (code, err.strip()) == (
+        2,
+        '[geumul] error: render takes one scene or model, got "b" as well',
+    )

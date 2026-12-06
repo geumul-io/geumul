@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import functools
 import inspect
+import re
 from typing import TYPE_CHECKING, Any
 
 import typer
@@ -55,6 +56,22 @@ _CTX = "cli_context"
 #: The command line as given (without the program), for the rare option Typer
 #: can't describe; set by ``cli.invoke``.
 RAW_ARGV: list[str] = []
+
+
+def optional_value(flag: str, pattern: str) -> str | None:
+    """The word after ``flag`` on the command line when it matches ``pattern``, as
+    the TypeScript's parseArgs takes an optional value (``--version`` or
+    ``--version 3``). Typer has no such option, so the flag is a bool and its
+    value, which arrives as an argument, is taken back here."""
+    argv = RAW_ARGV
+    for i, a in enumerate(argv):
+        if a == "--":
+            break
+        if a.startswith(flag + "="):
+            return a.split("=", 1)[1]
+        if a == flag and i + 1 < len(argv) and re.fullmatch(pattern, argv[i + 1]):
+            return argv[i + 1]
+    return None
 
 
 def declared(signature: inspect.Signature) -> set[str]:
