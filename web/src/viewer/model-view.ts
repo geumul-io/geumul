@@ -5,7 +5,8 @@
 
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
+import { fetchWithProgress, LoadError, type Progress } from "@/lib/fetch-progress";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { rgb } from "@/studio/grid";
 import { readViewportColors, watchTheme } from "@/studio/viewport-colors";
@@ -133,11 +134,21 @@ export class ModelView {
     loop();
   }
 
-  async load(url: string): Promise<ModelStats> {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
-    const buf = await res.arrayBuffer();
-    const gltf = await new GLTFLoader().parseAsync(buf, "");
+  /**
+   * Loads a model, saying how far along it is: `onProgress` as its bytes arrive, then `onPreparing` while three.js
+   * reads them. Throws a LoadError whose message says why, in words.
+   */
+  async load(url: string, { onProgress, onPreparing, signal, bytes }: { onProgress?: (p: Progress) => void; onPreparing?: () => void; signal?: AbortSignal; bytes?: number } = {}): Promise<ModelStats> {
+    const buf = await fetchWithProgress(url, (p) => onProgress?.(p), { signal, size: bytes });
+    onPreparing?.();
+    // a frame for "Preparing" to show before the parse holds the thread
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    let gltf: GLTF;
+    try {
+      gltf = await new GLTFLoader().parseAsync(buf, "");
+    } catch (e) {
+      throw new LoadError(`it isn't a model three.js can read (${(e as Error).message})`);
+    }
     const model = gltf.scene;
     // stand it on the grid, centred
     const box = new THREE.Box3().setFromObject(model);
