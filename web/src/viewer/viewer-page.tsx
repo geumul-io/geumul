@@ -732,6 +732,8 @@ function useViewerKeys({ leader, model, setV, count, compare, startCompare, endC
   useKeyAction("camera.walk", () => m()?.walk(), { enabled: model });
   useKeyAction("camera.frame", () => m()?.frame(), { enabled: model });
   useKeyAction("camera.frameAll", () => m()?.frameAll(true), { enabled: model });
+  // the canvas answers the double-click itself (ModelView.focusAt); this says the viewer does
+  useKeyAction("camera.focus", () => false, { enabled: model });
   useKeyAction("camera.view", (chord) => m()?.rig.view(VIEW_ANGLES[Number(chord) - 1]), { enabled: model });
   useKeyAction("camera.viewOpposite", (chord) => m()?.rig.view(OPPOSITE_ANGLES[Number(chord.slice(-1)) - 1]), { enabled: model });
   useKeyAction("camera.ortho", () => m()?.rig.toggleOrtho(), { enabled: model });

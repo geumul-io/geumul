@@ -199,6 +199,21 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
     };
     renderer.domElement.addEventListener("pointerdown", onDown);
     renderer.domElement.addEventListener("pointerup", onUp);
+    // A double-click on an object selects it and glides to frame it, orbiting about it (keymap `camera.focus`).
+    const onDoubleClick = (e: MouseEvent) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(ndc, camera);
+      const key = view.pick(ray);
+      const object = key ? view.objectFor(key) : undefined;
+      const s = stage.current;
+      if (!key || !object || !s) return;
+      onSelectRef.current?.(key);
+      const to = fitTo(s, object, camera.position.clone().sub(controls.target).normalize());
+      if (to) rig.flyTo(to.position, to.target);
+    };
+    renderer.domElement.addEventListener("dblclick", onDoubleClick);
 
     return () => {
       cancelAnimationFrame(frame);
@@ -208,6 +223,7 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
       resize.disconnect();
       renderer.domElement.removeEventListener("pointerdown", onDown);
       renderer.domElement.removeEventListener("pointerup", onUp);
+      renderer.domElement.removeEventListener("dblclick", onDoubleClick);
       controls.dispose();
       view.dispose();
       outline.geometry.dispose();
@@ -323,6 +339,8 @@ function useStudioCameraKeys(
     return glideTo(picked ?? s?.view.root);
   }, { enabled });
   useKeyAction("camera.frameAll", () => glideTo(stage.current?.view.root), { enabled });
+  // the canvas answers the double-click itself; this says the studio does
+  useKeyAction("camera.focus", () => false, { enabled });
   // 0: through the scene's own camera, as the first view is framed
   useKeyAction("camera.scene", () => {
     const s = stage.current;
