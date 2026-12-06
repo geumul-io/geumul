@@ -30,6 +30,9 @@ export interface RigOptions {
 export type Angles = readonly [number, number];
 
 /** 1–4: front, right, top, iso; with Shift, the opposite side. */
+/** The near plane, as a fraction of the camera's distance: see fitClipPlanes. */
+export const NEAR_FRACTION = 100;
+
 export const VIEW_ANGLES: readonly Angles[] = [[0, 0], [90, 0], [0, 89.9], [45, 30]];
 export const OPPOSITE_ANGLES: readonly Angles[] = [[180, 0], [-90, 0], [0, -89.9], [-135, 30]];
 
@@ -260,13 +263,18 @@ export class CameraRig {
     this.stopWalk();
   }
 
-  /** Near and far follow the camera, so a chair up close and a campus from afar both draw without clipping. */
+  /**
+   * Near and far follow the camera, so a chair up close and a campus from afar both draw without clipping. Near is a
+   * hundredth of the distance (or of the scene's radius, if that's less): any closer and the depth buffer can't tell
+   * surfaces a few millimetres apart (a floor's finish over its slab, the shadow catcher under it), and they flicker
+   * in and out of each other as the camera moves.
+   */
   private fitClipPlanes(): void {
     const bounds = this.opts.bounds();
     if (!bounds) return;
     const d = Math.max(this.camera.position.distanceTo(this.controls.target), 1e-4);
     const far = (this.camera.position.distanceTo(bounds.center) + bounds.radius * 2) * 1.5;
-    const near = Math.min(d, bounds.radius) / 1000;
+    const near = Math.min(d, bounds.radius) / NEAR_FRACTION;
     if (Math.abs(this.camera.far - far) / far > 0.05 || Math.abs(this.camera.near - near) / near > 0.05) {
       this.camera.near = near;
       this.camera.far = Math.max(far, near * 10);

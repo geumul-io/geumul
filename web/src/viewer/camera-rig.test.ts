@@ -3,6 +3,9 @@ import type { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { describe, expect, it } from "vitest";
 import { CameraRig, GLIDE, ORTHO_FOV, OPPOSITE_ANGLES, VIEW_ANGLES } from "@/viewer/camera-rig";
 
+/** The smallest gap in depth a 24-bit depth buffer tells apart at distance `z`: the near plane sets it. */
+const depthStep = (camera: THREE.PerspectiveCamera, z: number) => (z * z * (1 / camera.near - 1 / camera.far)) / 2 ** 24;
+
 /** A camera looking at the origin from `at`, over a scene of radius `r`, with `keys` held. */
 function rig(at: [number, number, number], r: number, keys: Record<string, string[]> = {}, minElevation?: number) {
   const camera = new THREE.PerspectiveCamera(35, 1.5, 0.01, 1000);
@@ -25,6 +28,17 @@ function rig(at: [number, number, number], r: number, keys: Record<string, strin
 }
 
 describe("CameraRig", () => {
+  it("keeps the near plane far enough out that surfaces millimetres apart don't flicker through each other", () => {
+    // a 50 m campus from 30 m: a floor's finish is 3 mm over its slab, the shadow catcher 4 cm under it
+    const campus = rig([0, 15, 26], 25);
+    campus.run(1 / 60);
+    expect(depthStep(campus.camera, 30)).toBeLessThan(0.0005);
+    // and walking up to a wall, inside the scene, nothing a step away is cut off
+    const walking = rig([0, 1.6, 1], 25);
+    walking.run(1 / 60);
+    expect(walking.camera.near).toBeLessThanOrEqual(0.02);
+  });
+
   it("scales its speed to the distance, so a chair and a campus both fly", () => {
     // a 40 cm chair from a metre away, a 300 m campus from 500 m
     expect(rig([0, 0, 1], 0.2).rig.speed()).toBeCloseTo(0.5);
