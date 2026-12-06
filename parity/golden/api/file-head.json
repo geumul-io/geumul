@@ -1,0 +1,10 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "model/gltf-binary",
+    "content-length": "93288",
+    "accept-ranges": "bytes",
+    "cache-control": "no-cache"
+  },
+  "body": null
+}

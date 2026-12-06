@@ -1,0 +1,11 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "image/webp",
+    "accept-ranges": "bytes",
+    "cache-control": "private, max-age=31536000, immutable"
+  },
+  "body": {
+    "image": "strip.webp"
+  }
+}

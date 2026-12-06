@@ -1,0 +1,20 @@
+{
+  "geumul": 1,
+  "lights": {
+    "key": {
+      "type": "directional"
+    }
+  },
+  "extra": true,
+  "objects": {
+    "a": {
+      "build": {
+        "primitive": "box"
+      },
+      "colour": "red"
+    }
+  },
+  "camera": {
+    "zoom": 2
+  }
+}

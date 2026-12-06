@@ -1,0 +1,22 @@
+{
+  "exit": 0,
+  "stdout": {
+    "path": "<project>/scenes/example.scene.json",
+    "changes": [
+      {
+        "path": "materials.brass.roughness",
+        "from": 0.3,
+        "to": 0.25
+      },
+      {
+        "path": "lights.key.intensity",
+        "from": 3,
+        "to": 4
+      }
+    ],
+    "warnings": []
+  },
+  "stderr": [
+    "[geumul] set · <n>ms · 2 changes · scenes/example.scene.json"
+  ]
+}

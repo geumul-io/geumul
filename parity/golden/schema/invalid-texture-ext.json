@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-texture-ext.scene.json",
+    "errors": [
+      "invalid-texture-ext.scene.json materials.m.baseColorTexture: must be a .png or .jpg or .jpeg or .webp file"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-texture-ext.scene.json",
+    "[geumul] error: invalid-texture-ext.scene.json materials.m.baseColorTexture: must be a .png or .jpg or .jpeg or .webp file"
+  ]
+}

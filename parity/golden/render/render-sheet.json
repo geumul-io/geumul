@@ -1,0 +1,22 @@
+{
+  "exit": 0,
+  "stdout": {
+    "paths": [
+      "<project>/.geumul/renders/example.sheet.png"
+    ],
+    "cold": "<volatile>",
+    "startMs": "<volatile>",
+    "size": [
+      240,
+      240
+    ],
+    "what": "sheet dark",
+    "warnings": [],
+    "ms": "<volatile>",
+    "browser": "<volatile>",
+    "serverStarted": "<volatile>"
+  },
+  "stderr": [
+    "[geumul] render · <n>ms · warm · preview · 240x240 · sheet dark · example"
+  ]
+}

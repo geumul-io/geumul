@@ -1,0 +1,237 @@
+{
+  "exit": 0,
+  "stdout": {
+    "kind": "scene",
+    "file": "scenes/example.scene.json",
+    "units": "cm",
+    "size": [
+      0.44,
+      0.252,
+      0.44
+    ],
+    "triangles": 5484,
+    "warnings": [],
+    "objects": [
+      {
+        "name": "plinth",
+        "build": {
+          "primitive": "cylinder",
+          "radius": 0.22,
+          "height": 0.06
+        },
+        "triangles": 192,
+        "size": [
+          0.44,
+          0.06,
+          0.44
+        ],
+        "at": [
+          0,
+          0.03,
+          0
+        ],
+        "rotate": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "material": "stone",
+        "visible": true
+      },
+      {
+        "name": "ball",
+        "build": {
+          "primitive": "sphere",
+          "radius": 0.09
+        },
+        "triangles": 2208,
+        "size": [
+          0.18,
+          0.18,
+          0.18
+        ],
+        "at": [
+          -0.06,
+          0.15,
+          0.02
+        ],
+        "rotate": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "material": "brass",
+        "visible": true
+      },
+      {
+        "name": "ring",
+        "build": {
+          "primitive": "torus",
+          "radius": 0.08,
+          "tube": 0.016
+        },
+        "triangles": 3072,
+        "size": [
+          0.17563163846671986,
+          0.192,
+          0.1363395411966486
+        ],
+        "at": [
+          0.09,
+          0.156,
+          -0.03
+        ],
+        "rotate": [
+          0,
+          35,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "material": "glaze",
+        "visible": true
+      },
+      {
+        "name": "block",
+        "build": {
+          "primitive": "box",
+          "size": [
+            0.08,
+            0.08,
+            0.08
+          ]
+        },
+        "triangles": 12,
+        "size": [
+          0.10253702112892615,
+          0.08000000000000002,
+          0.10253702112892615
+        ],
+        "at": [
+          0.06,
+          0.1,
+          0.1
+        ],
+        "rotate": [
+          0,
+          20,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "material": "clay",
+        "visible": true
+      }
+    ],
+    "materials": {
+      "stone": {
+        "baseColor": "#cfc8bd",
+        "roughness": 0.85,
+        "metallic": 0,
+        "emissive": "#000000",
+        "emissiveStrength": 1,
+        "opacity": 1
+      },
+      "brass": {
+        "baseColor": "#d6a64f",
+        "roughness": 0.25,
+        "metallic": 1,
+        "emissive": "#000000",
+        "emissiveStrength": 1,
+        "opacity": 1
+      },
+      "glaze": {
+        "baseColor": "#2f6f8f",
+        "roughness": 0.15,
+        "metallic": 0,
+        "emissive": "#000000",
+        "emissiveStrength": 1,
+        "opacity": 1
+      },
+      "clay": {
+        "baseColor": "#c8694a",
+        "roughness": 0.7,
+        "metallic": 0,
+        "emissive": "#000000",
+        "emissiveStrength": 1,
+        "opacity": 1
+      }
+    },
+    "lights": {
+      "key": {
+        "type": "directional",
+        "color": "#ffffff",
+        "intensity": 4,
+        "at": [
+          0,
+          2,
+          0
+        ],
+        "direction": [
+          -0.6,
+          -1,
+          -0.5
+        ],
+        "angle": 30,
+        "shadow": true
+      },
+      "rim": {
+        "type": "spot",
+        "color": "#cfe0ff",
+        "intensity": 40,
+        "at": [
+          -0.4,
+          0.5,
+          -0.6
+        ],
+        "direction": [
+          -0.4,
+          -1,
+          -0.3
+        ],
+        "angle": 25,
+        "shadow": false,
+        "target": "ball"
+      }
+    },
+    "camera": {
+      "view": "iso",
+      "fit": 0.8,
+      "fov": 30,
+      "size": [
+        1600,
+        1200
+      ],
+      "background": "transparent"
+    },
+    "look": {
+      "toneMapping": "pbr-neutral",
+      "exposure": 0
+    },
+    "environment": {
+      "hdri": "studio",
+      "intensity": 0.6,
+      "rotate": 0
+    },
+    "variants": []
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · example"
+  ]
+}

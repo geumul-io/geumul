@@ -204,6 +204,9 @@ export function inspectScene(root: string, ref: SceneRef): InspectReport {
       tris = primitiveTriangles(o.build);
       what = o.build.primitive;
       mat ||= "default clay";
+    } else if (!o.source) {
+      // A build made by a script, which v0 leaves out (the check warned).
+      what = "script, left out";
     } else {
       what = o.source!;
       const file = loaded.files.find((f) => f.ref === o.source)?.file;

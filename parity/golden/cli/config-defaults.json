@@ -1,0 +1,38 @@
+{
+  "exit": 0,
+  "stdout": {
+    "settings": {
+      "user.name": {
+        "value": "<login>",
+        "source": "default (the login name)"
+      },
+      "server.public_url": {
+        "value": "http://127.0.0.1:5180",
+        "source": "default"
+      },
+      "mycelium.enabled": {
+        "value": false,
+        "source": "default"
+      },
+      "mycelium.cli": {
+        "value": "mycelium",
+        "source": "default"
+      },
+      "mycelium.room": {
+        "source": "default"
+      },
+      "mycelium.backlinks": {
+        "value": false,
+        "source": "default"
+      }
+    },
+    "writesAs": {
+      "value": "agent:tester",
+      "source": "env GEUMUL_AGENT"
+    },
+    "problems": []
+  },
+  "stderr": [
+    "[geumul] config · <n>ms · project <project>"
+  ]
+}

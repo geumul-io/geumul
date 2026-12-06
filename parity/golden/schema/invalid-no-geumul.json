@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-no-geumul.scene.json",
+    "errors": [
+      "invalid-no-geumul.scene.json geumul: missing; the first line should be \"geumul\": 1"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-no-geumul.scene.json",
+    "[geumul] error: invalid-no-geumul.scene.json geumul: missing; the first line should be \"geumul\": 1"
+  ]
+}

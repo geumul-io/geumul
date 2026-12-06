@@ -1,0 +1,11 @@
+{
+  "exit": 0,
+  "stdout": {
+    "id": "a_<6>",
+    "path": "docs/notes.txt",
+    "deleted": false
+  },
+  "stderr": [
+    "[geumul] rm · <n>ms · docs/notes.txt · file kept · history kept"
+  ]
+}

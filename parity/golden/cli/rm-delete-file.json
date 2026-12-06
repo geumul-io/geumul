@@ -1,0 +1,11 @@
+{
+  "exit": 0,
+  "stdout": {
+    "id": "a_<5>",
+    "path": "textures/swatch.png",
+    "deleted": true
+  },
+  "stderr": [
+    "[geumul] rm · <n>ms · textures/swatch.png · file deleted · history kept"
+  ]
+}

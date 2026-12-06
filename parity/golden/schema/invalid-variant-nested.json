@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-variant-nested.scene.json",
+    "errors": [
+      "invalid-variant-nested.scene.json variants.a.variants.b.x: a variant can't hold variants"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-variant-nested.scene.json",
+    "[geumul] error: invalid-variant-nested.scene.json variants.a.variants.b.x: a variant can't hold variants"
+  ]
+}

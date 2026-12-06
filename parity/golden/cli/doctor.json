@@ -1,0 +1,16 @@
+{
+  "exit": 0,
+  "stdout": {
+    "ok": "bool",
+    "checks": [
+      {
+        "name": "str",
+        "ok": "bool",
+        "detail": "str"
+      }
+    ]
+  },
+  "stderr": [
+    "timing:doctor"
+  ]
+}

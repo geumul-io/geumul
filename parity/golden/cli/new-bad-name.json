@@ -1,0 +1,7 @@
+{
+  "exit": 2,
+  "stdout": null,
+  "stderr": [
+    "[geumul] error: \"bad name\" isn't a scene name; use letters, digits, - and _"
+  ]
+}

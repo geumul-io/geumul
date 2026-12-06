@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-light-no-type.scene.json",
+    "errors": [
+      "invalid-light-no-type.scene.json lights.l.type: must be \"point\", \"spot\" or \"directional\" (glTF's light types)"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-light-no-type.scene.json",
+    "[geumul] error: invalid-light-no-type.scene.json lights.l.type: must be \"point\", \"spot\" or \"directional\" (glTF's light types)"
+  ]
+}

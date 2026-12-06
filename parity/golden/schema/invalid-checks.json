@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-checks.scene.json",
+    "errors": [
+      "invalid-checks.scene.json checks: must be an object"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-checks.scene.json",
+    "[geumul] error: invalid-checks.scene.json checks: must be an object"
+  ]
+}

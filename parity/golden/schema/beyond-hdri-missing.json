@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "beyond-hdri-missing.scene.json",
+    "errors": [
+      "beyond-hdri-missing.scene.json environment.hdri: no such file env/sky.hdr"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · beyond-hdri-missing.scene.json",
+    "[geumul] error: beyond-hdri-missing.scene.json environment.hdri: no such file env/sky.hdr"
+  ]
+}

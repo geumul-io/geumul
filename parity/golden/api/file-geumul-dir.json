@@ -1,0 +1,11 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "image/png",
+    "accept-ranges": "bytes",
+    "cache-control": "no-cache"
+  },
+  "body": {
+    "image": "file-geumul-dir.png"
+  }
+}

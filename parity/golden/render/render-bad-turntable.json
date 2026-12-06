@@ -1,0 +1,7 @@
+{
+  "exit": 2,
+  "stdout": null,
+  "stderr": [
+    "[geumul] error: --turntable takes 2 to 360 frames, not \"1\""
+  ]
+}

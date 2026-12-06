@@ -1,0 +1,386 @@
+{
+  "exit": 0,
+  "stdout": {
+    "kind": "scene",
+    "file": "valid-everything.scene.json",
+    "units": "cm",
+    "size": [
+      0.47999998927116405,
+      0.829499998435378,
+      0.47999998927116405
+    ],
+    "triangles": 5828,
+    "warnings": [],
+    "objects": [
+      {
+        "name": "chair",
+        "source": "models/chair.glb",
+        "triangles": 188,
+        "size": [
+          0.47999998927116405,
+          0.7574999984353781,
+          0.47999998927116405
+        ],
+        "at": [
+          0,
+          0.002,
+          0
+        ],
+        "rotate": [
+          0,
+          90,
+          0
+        ],
+        "scale": [
+          1,
+          1.5,
+          1
+        ],
+        "material": "wood",
+        "visible": true
+      },
+      {
+        "name": "cube",
+        "build": {
+          "primitive": "box",
+          "size": [
+            0.1,
+            0.1016,
+            0.005
+          ]
+        },
+        "triangles": 12,
+        "size": [
+          0.1,
+          0.1016,
+          0.005
+        ],
+        "at": [
+          0,
+          0,
+          0
+        ],
+        "rotate": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "material": "paint",
+        "visible": true
+      },
+      {
+        "name": "dice",
+        "build": {
+          "primitive": "box",
+          "size": [
+            0.03,
+            0.03,
+            0.03
+          ]
+        },
+        "triangles": 12,
+        "size": [
+          0.03,
+          0.03,
+          0.03
+        ],
+        "at": [
+          0,
+          0,
+          0
+        ],
+        "rotate": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "visible": true
+      },
+      {
+        "name": "ball",
+        "build": {
+          "primitive": "sphere",
+          "radius": 0.05
+        },
+        "triangles": 2208,
+        "size": [
+          0.1,
+          0.1,
+          0.1
+        ],
+        "at": [
+          0,
+          0,
+          0
+        ],
+        "rotate": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "visible": true
+      },
+      {
+        "name": "can",
+        "build": {
+          "primitive": "cylinder",
+          "radius": 0.03,
+          "height": 0.12
+        },
+        "triangles": 192,
+        "size": [
+          0.06,
+          0.12,
+          0.06
+        ],
+        "at": [
+          0,
+          0,
+          0
+        ],
+        "rotate": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "visible": true
+      },
+      {
+        "name": "hat",
+        "build": {
+          "primitive": "cone",
+          "radius": 0.03,
+          "height": 0.1
+        },
+        "triangles": 144,
+        "size": [
+          0.06,
+          0.1,
+          0.06
+        ],
+        "at": [
+          0,
+          0,
+          0
+        ],
+        "rotate": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "visible": true
+      },
+      {
+        "name": "ring",
+        "build": {
+          "primitive": "torus",
+          "radius": 0.06,
+          "tube": 0.01
+        },
+        "triangles": 3072,
+        "size": [
+          0.13999999999999999,
+          0.13999999999999999,
+          0.02
+        ],
+        "at": [
+          0,
+          0,
+          0
+        ],
+        "rotate": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "visible": true
+      },
+      {
+        "name": "floor",
+        "build": {
+          "primitive": "plane",
+          "size": [
+            1,
+            0.6096
+          ]
+        },
+        "triangles": 2,
+        "size": [
+          1,
+          0,
+          0.6096
+        ],
+        "at": [
+          0,
+          0,
+          0
+        ],
+        "rotate": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "visible": false
+      }
+    ],
+    "materials": {
+      "wood": {
+        "baseColor": "#8a5a3c",
+        "roughness": 0.7,
+        "metallic": 0,
+        "emissive": "#000000",
+        "emissiveStrength": 0,
+        "opacity": 1,
+        "baseColorTexture": "textures/swatch.png"
+      },
+      "paint": {
+        "baseColor": "#aabbcc",
+        "roughness": 0.5,
+        "metallic": 0,
+        "emissive": "#000000",
+        "emissiveStrength": 1,
+        "opacity": 0.5
+      }
+    },
+    "lights": {
+      "sun": {
+        "type": "directional",
+        "color": "#fff4e8",
+        "intensity": 3,
+        "at": [
+          0,
+          2,
+          0
+        ],
+        "direction": [
+          -0.4,
+          -1,
+          -0.3
+        ],
+        "angle": 30,
+        "shadow": true
+      },
+      "bulb": {
+        "type": "point",
+        "color": "#ffffff",
+        "intensity": 50,
+        "at": [
+          0,
+          0.4,
+          0
+        ],
+        "direction": [
+          -0.4,
+          -1,
+          -0.3
+        ],
+        "angle": 30,
+        "shadow": false
+      },
+      "spot": {
+        "type": "spot",
+        "color": "#ffffff",
+        "intensity": 100,
+        "at": [
+          0.3,
+          0.6,
+          0.3
+        ],
+        "direction": [
+          -0.4,
+          -1,
+          -0.3
+        ],
+        "angle": 20,
+        "shadow": false,
+        "target": "chair"
+      },
+      "spot2": {
+        "type": "spot",
+        "color": "#ffffff",
+        "intensity": 100,
+        "at": [
+          0,
+          2,
+          0
+        ],
+        "direction": [
+          -0.4,
+          -1,
+          -0.3
+        ],
+        "angle": 90,
+        "shadow": false,
+        "target": [
+          0,
+          0.1,
+          0
+        ]
+      }
+    },
+    "camera": {
+      "view": [
+        30,
+        20
+      ],
+      "fit": 1,
+      "fov": 170,
+      "size": [
+        8192,
+        1
+      ],
+      "background": "#101010"
+    },
+    "look": {
+      "toneMapping": "none",
+      "exposure": -2.5
+    },
+    "environment": {
+      "hdri": "none",
+      "intensity": 0,
+      "rotate": -45
+    },
+    "variants": [
+      "red",
+      "wide"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · valid-everything.scene.json"
+  ]
+}

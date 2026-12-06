@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "beyond-source-missing.scene.json",
+    "errors": [
+      "beyond-source-missing.scene.json objects.a.source: no such file models/missing.glb"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · beyond-source-missing.scene.json",
+    "[geumul] error: beyond-source-missing.scene.json objects.a.source: no such file models/missing.glb"
+  ]
+}

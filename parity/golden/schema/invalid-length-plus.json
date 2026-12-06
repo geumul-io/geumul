@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-length-plus.scene.json",
+    "errors": [
+      "invalid-length-plus.scene.json objects.a.at.0: \"+5cm\" isn't a length; write a number, or one with a unit such as \"44cm\""
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-length-plus.scene.json",
+    "[geumul] error: invalid-length-plus.scene.json objects.a.at.0: \"+5cm\" isn't a length; write a number, or one with a unit such as \"44cm\""
+  ]
+}

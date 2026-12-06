@@ -1,0 +1,93 @@
+{
+  "exit": 0,
+  "stdout": {
+    "kind": "scene",
+    "file": "valid-units-ft.scene.json",
+    "units": "ft",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "triangles": 12,
+    "warnings": [],
+    "objects": [
+      {
+        "name": "a",
+        "build": {
+          "primitive": "box",
+          "size": [
+            1,
+            1,
+            1
+          ]
+        },
+        "triangles": 12,
+        "size": [
+          1,
+          1,
+          1
+        ],
+        "at": [
+          0.3048,
+          0,
+          0
+        ],
+        "rotate": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "visible": true
+      }
+    ],
+    "materials": {},
+    "lights": {
+      "key": {
+        "type": "directional",
+        "color": "#ffffff",
+        "intensity": 3,
+        "at": [
+          0,
+          2,
+          0
+        ],
+        "direction": [
+          -0.4,
+          -1,
+          -0.3
+        ],
+        "angle": 30,
+        "shadow": false
+      }
+    },
+    "camera": {
+      "view": "iso",
+      "fit": 0.8,
+      "fov": 35,
+      "size": [
+        1600,
+        1200
+      ],
+      "background": "transparent"
+    },
+    "look": {
+      "toneMapping": "pbr-neutral",
+      "exposure": 0
+    },
+    "environment": {
+      "hdri": "studio",
+      "intensity": 1,
+      "rotate": 0
+    },
+    "variants": []
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · valid-units-ft.scene.json"
+  ]
+}

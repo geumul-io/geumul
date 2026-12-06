@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-opacity.scene.json",
+    "errors": [
+      "invalid-opacity.scene.json materials.m.opacity: must be between 0 and 1"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-opacity.scene.json",
+    "[geumul] error: invalid-opacity.scene.json materials.m.opacity: must be between 0 and 1"
+  ]
+}

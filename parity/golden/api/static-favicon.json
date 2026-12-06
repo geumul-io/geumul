@@ -1,0 +1,11 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "image/svg+xml",
+    "accept-ranges": "bytes",
+    "cache-control": "no-cache"
+  },
+  "body": {
+    "bytes": "<not compared>"
+  }
+}

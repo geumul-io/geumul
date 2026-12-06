@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-exposure.scene.json",
+    "errors": [
+      "invalid-exposure.scene.json look.exposure: must be between -10 and 10"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-exposure.scene.json",
+    "[geumul] error: invalid-exposure.scene.json look.exposure: must be between -10 and 10"
+  ]
+}

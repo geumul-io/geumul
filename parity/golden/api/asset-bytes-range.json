@@ -1,0 +1,15 @@
+{
+  "status": 206,
+  "headers": {
+    "content-type": "model/gltf-binary",
+    "content-length": "4",
+    "content-range": "bytes 0-3/14896",
+    "accept-ranges": "bytes",
+    "cache-control": "private, max-age=31536000, immutable",
+    "content-disposition": "inline; filename*=UTF-8''chair.glb"
+  },
+  "body": {
+    "sha256": "c74f919439792582aa4f0b188ec2a928675cdb3ba72797781ceb6dfaa86b313f",
+    "bytes": 4
+  }
+}

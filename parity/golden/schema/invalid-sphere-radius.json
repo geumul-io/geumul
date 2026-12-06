@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-sphere-radius.scene.json",
+    "errors": [
+      "invalid-sphere-radius.scene.json objects.a.build.radius: must be more than 0"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-sphere-radius.scene.json",
+    "[geumul] error: invalid-sphere-radius.scene.json objects.a.build.radius: must be more than 0"
+  ]
+}

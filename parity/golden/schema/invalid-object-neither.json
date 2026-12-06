@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-object-neither.scene.json",
+    "errors": [
+      "invalid-object-neither.scene.json objects.a: needs a source (a .glb file) or a build (such as { \"primitive\": \"box\" })"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-object-neither.scene.json",
+    "[geumul] error: invalid-object-neither.scene.json objects.a: needs a source (a .glb file) or a build (such as { \"primitive\": \"box\" })"
+  ]
+}

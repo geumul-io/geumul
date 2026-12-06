@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-length-unit.scene.json",
+    "errors": [
+      "invalid-length-unit.scene.json objects.a.at.0: \"5 parsecs\" isn't a length; write a number, or one with a unit such as \"44cm\""
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-length-unit.scene.json",
+    "[geumul] error: invalid-length-unit.scene.json objects.a.at.0: \"5 parsecs\" isn't a length; write a number, or one with a unit such as \"44cm\""
+  ]
+}

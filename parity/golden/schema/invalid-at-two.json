@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-at-two.scene.json",
+    "errors": [
+      "invalid-at-two.scene.json objects.a.at: must be a list of three: [x, y, z]"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-at-two.scene.json",
+    "[geumul] error: invalid-at-two.scene.json objects.a.at: must be a list of three: [x, y, z]"
+  ]
+}

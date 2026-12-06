@@ -1,0 +1,25 @@
+{
+  "exit": 0,
+  "stdout": {
+    "paths": [
+      "<project>/.geumul/renders/lineup.variants.png",
+      "<project>/.geumul/renders/lineup.red.png",
+      "<project>/.geumul/renders/lineup.night.png",
+      "<project>/.geumul/renders/lineup.no-arm.png"
+    ],
+    "cold": "<volatile>",
+    "startMs": "<volatile>",
+    "size": [
+      320,
+      180
+    ],
+    "what": "variants red,night,no-arm · dark",
+    "warnings": [],
+    "ms": "<volatile>",
+    "browser": "<volatile>",
+    "serverStarted": "<volatile>"
+  },
+  "stderr": [
+    "[geumul] render · <n>ms · warm · preview · 320x180 · variants red,night,no-arm · dark · lineup"
+  ]
+}

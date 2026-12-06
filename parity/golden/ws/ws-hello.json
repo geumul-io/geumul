@@ -1,0 +1,11 @@
+{
+  "messages": [
+    [
+      {
+        "type": "hello",
+        "version": "<version>"
+      }
+    ]
+  ],
+  "open": true
+}

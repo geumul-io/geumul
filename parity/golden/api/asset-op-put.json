@@ -1,0 +1,10 @@
+{
+  "status": 405,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store"
+  },
+  "body": {
+    "error": "PUT isn't allowed here"
+  }
+}

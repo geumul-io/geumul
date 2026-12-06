@@ -1,0 +1,12 @@
+{
+  "status": 422,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store"
+  },
+  "body": {
+    "errors": [
+      "scenes/example.scene.json materials.glaze.roughness: must be between 0 and 1"
+    ]
+  }
+}

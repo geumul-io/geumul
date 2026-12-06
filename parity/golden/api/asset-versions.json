@@ -1,0 +1,97 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store"
+  },
+  "body": {
+    "asset": {
+      "id": "a_<3>",
+      "path": "models/furniture/chair.glb",
+      "head": {
+        "v": 3,
+        "hash": "689543445c56b21ee9676230215ef8206d8e80c7f2f6f827ee9f0cb33681ef73",
+        "size": 14896,
+        "at": "<time>",
+        "by": "agent:tester",
+        "from": "v1"
+      },
+      "versions": 3,
+      "tags": [
+        "hero"
+      ],
+      "removed": false,
+      "createdAt": "<time>",
+      "updatedAt": "<time>",
+      "updatedBy": "agent:tester"
+    },
+    "versions": [
+      {
+        "v": 1,
+        "hash": "689543445c56b21ee9676230215ef8206d8e80c7f2f6f827ee9f0cb33681ef73",
+        "size": 14896,
+        "at": "<time>",
+        "by": "agent:tester",
+        "present": true,
+        "url": "/api/projects/parity-project/assets/a_<3>/v/1",
+        "stats": {
+          "triangles": 188,
+          "vertices": 312,
+          "size": [
+            0.48,
+            0.505,
+            0.48
+          ],
+          "materials": 2,
+          "textures": 0,
+          "clips": []
+        }
+      },
+      {
+        "v": 2,
+        "hash": "a7a989f68defc5bf7b96736a154a854501c620360dc4372faecf3f07d9e108e8",
+        "size": 28616,
+        "at": "<time>",
+        "by": "agent:tester",
+        "from": "disk",
+        "note": "taller back",
+        "present": true,
+        "url": "/api/projects/parity-project/assets/a_<3>/v/2",
+        "stats": {
+          "triangles": 396,
+          "vertices": 648,
+          "size": [
+            0.48,
+            0.99,
+            0.48
+          ],
+          "materials": 2,
+          "textures": 0,
+          "clips": []
+        }
+      },
+      {
+        "v": 3,
+        "hash": "689543445c56b21ee9676230215ef8206d8e80c7f2f6f827ee9f0cb33681ef73",
+        "size": 14896,
+        "at": "<time>",
+        "by": "agent:tester",
+        "from": "v1",
+        "present": true,
+        "url": "/api/projects/parity-project/assets/a_<3>/v/3",
+        "stats": {
+          "triangles": 188,
+          "vertices": 312,
+          "size": [
+            0.48,
+            0.505,
+            0.48
+          ],
+          "materials": 2,
+          "textures": 0,
+          "clips": []
+        }
+      }
+    ]
+  }
+}
