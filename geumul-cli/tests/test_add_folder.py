@@ -96,9 +96,9 @@ def test_adds_the_top_of_the_repository_a_folder_is_in(home: Path) -> None:
         (None, "Give the folder's full path."),
         ("relative/folder", "Give the folder's full path."),
         ("/no/such/folder/here", "That folder doesn't exist."),
-        ("FILE", "That's a file, not a folder."),
-        ("HOME", "That's your home folder. Pick a folder inside it."),
-        ("/", "Pick a folder, not the whole disk."),
+        ("FILE", "That's a file; choose the folder it's in."),
+        ("HOME", "That's your whole home folder; choose a folder inside it."),
+        ("/", "That's the whole disk; choose a folder inside it."),
     ],
 )
 def test_refuses_in_plain_words(home: Path, given: str | None, says: str) -> None:
@@ -224,7 +224,7 @@ def test_the_routes(home: Path, example: Path) -> None:
         r = await s.post(url, json={"path": str(home)}, headers=app)
         assert (r.status, await r.json()) == (
             400,
-            {"error": "That's your home folder. Pick a folder inside it."},
+            {"error": "That's your whole home folder; choose a folder inside it."},
         )
         # Another site may not; nor a body that isn't JSON.
         r = await s.post(url, json={"path": str(chair)}, headers={"Origin": "https://evil.example"})

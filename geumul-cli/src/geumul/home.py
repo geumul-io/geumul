@@ -79,7 +79,7 @@ def add_folder(path: object) -> dict[str, Any]:
     if not folder.exists():
         raise FolderRefused("That folder doesn't exist.")
     if not folder.is_dir():
-        raise FolderRefused("That's a file, not a folder.")
+        raise FolderRefused("That's a file; choose the folder it's in.")
     _refuse_too_wide(folder)
     root = project_root(folder) or folder
     _refuse_too_wide(root)
@@ -117,9 +117,9 @@ def add_example(source: Path) -> dict[str, Any]:
 
 def _refuse_too_wide(folder: Path) -> None:
     if folder == _home():
-        raise FolderRefused("That's your home folder. Pick a folder inside it.")
+        raise FolderRefused("That's your whole home folder; choose a folder inside it.")
     if folder.parent == folder:
-        raise FolderRefused("Pick a folder, not the whole disk.")
+        raise FolderRefused("That's the whole disk; choose a folder inside it.")
 
 
 def read_registry() -> list[dict[str, Any]]:
