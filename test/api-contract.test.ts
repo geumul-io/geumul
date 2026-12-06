@@ -27,8 +27,7 @@
  * GEUMUL_CONTRACT_WRITES=1, since they change that project.
  */
 
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
@@ -40,6 +39,7 @@ import { statusSchema, validate, type Schema, type Spec } from "../web/src/lib/o
 import { STUDIO } from "../web/src/mocks/fixtures.ts";
 import { handleMock, mockState, resetMock } from "../web/src/mocks/handlers.ts";
 import { mockSocket } from "../web/src/mocks/socket.ts";
+import { tempDir } from "./temp.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const SPEC: Spec = JSON.parse(readFileSync(path.join(ROOT, "schema", "openapi.json"), "utf8"));
@@ -199,7 +199,7 @@ function capture(): Io {
 
 /** A project made from parity's fixture, its models and the swatch added (the chair twice), and a server on it. */
 async function typescriptServer(): Promise<{ server: AppServer; params: Params }> {
-  const root = mkdtempSync(path.join(tmpdir(), "geumul-contract-"));
+  const root = tempDir("geumul-contract-");
   cpSync(path.join(ROOT, "parity", "project"), root, { recursive: true });
   mkdirSync(path.join(root, ".git"));
   const { slug } = registerProject(root)!;

@@ -20,6 +20,7 @@ else
   exit 2
 fi
 tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
 run() { "$B" -b --factory-startup --python "$here/build.py" -- --az 30 --el 10 "$@"; }
 
 run --out "$tmp/hero.png" --size 1024 --samples 128 --glb "$here/geumul-logo.glb"
@@ -29,4 +30,3 @@ run --out "$tmp/tt.png" --size 512 --samples 48 --turntable 8 --swing 35
 run --out "$tmp/ttd.png" --size 512 --samples 48 --turntable 8 --swing 35 --ink '#e8ebee'
 cp "$tmp/hero.png" "$here/geumul-logo-3d.png"
 py "$here/compose.py" "$tmp" "$here"
-rm -rf "$tmp"

@@ -2,12 +2,12 @@
 // no Sec-Fetch-Site, and a browser always sends both on a POST, so no page
 // (another site, a form, a sandboxed iframe) can pass as either.
 
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { registerProject } from "../src/registry.ts";
 import { startAppServer, type AppServer } from "../src/server/app-server.ts";
+import { tempDir } from "./temp.ts";
 
 let server: AppServer;
 let root: string;
@@ -15,9 +15,9 @@ let slug: string;
 let own: string;
 
 beforeAll(async () => {
-  const webDir = mkdtempSync(path.join(tmpdir(), "geumul-web-"));
+  const webDir = tempDir("geumul-web-");
   writeFileSync(path.join(webDir, "index.html"), "<!doctype html>");
-  root = mkdtempSync(path.join(tmpdir(), "geumul-checks-"));
+  root = tempDir("geumul-checks-");
   mkdirSync(path.join(root, ".git"));
   mkdirSync(path.join(root, "scenes"));
   writeFileSync(path.join(root, "scenes", "logo.scene.json"), JSON.stringify({ geumul: 1, objects: { o: { build: { primitive: "box" } } } }));

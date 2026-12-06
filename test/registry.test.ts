@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
@@ -11,6 +10,7 @@ import {
   registryPath,
   slugify,
 } from "../src/registry.ts";
+import { tempDir } from "./temp.ts";
 
 /** A fake git repository: a folder with a .git directory and a subfolder. */
 function repo(parent: string, name: string): string {
@@ -23,8 +23,8 @@ function repo(parent: string, name: string): string {
 let work: string;
 
 beforeEach(() => {
-  process.env.GEUMUL_HOME = mkdtempSync(path.join(tmpdir(), "geumul-home-"));
-  work = mkdtempSync(path.join(tmpdir(), "geumul-work-"));
+  process.env.GEUMUL_HOME = tempDir("geumul-home-");
+  work = tempDir("geumul-work-");
 });
 
 describe("projectRoot", () => {

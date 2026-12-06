@@ -2,8 +2,7 @@
 // over defaults, with the environment first for who the CLI writes as.
 
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { main } from "../src/cli/main.ts";
@@ -11,6 +10,7 @@ import type { Io } from "../src/cli/output.ts";
 import { loadConfig, projectConfigPath, userConfigPath } from "../src/config.ts";
 import { AssetStore } from "../src/assets/store.ts";
 import { logPath } from "../src/assets/log.ts";
+import { tempDir } from "./temp.ts";
 
 function capture(): Io & { stdout: string[]; stderr: string[] } {
   const stdout: string[] = [];
@@ -19,7 +19,7 @@ function capture(): Io & { stdout: string[]; stderr: string[] } {
 }
 
 function project(): string {
-  const root = mkdtempSync(path.join(tmpdir(), "geumul-config-"));
+  const root = tempDir("geumul-config-");
   execFileSync("git", ["init", "-q", root]);
   return root;
 }
@@ -30,7 +30,7 @@ const write = (file: string, text: string) => {
 };
 
 beforeEach(() => {
-  process.env.GEUMUL_HOME = mkdtempSync(path.join(tmpdir(), "geumul-home-"));
+  process.env.GEUMUL_HOME = tempDir("geumul-home-");
 });
 afterEach(() => {
   process.env.GEUMUL_AGENT = "tester";

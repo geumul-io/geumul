@@ -856,15 +856,17 @@ class Run:
 
     # ── all of it ─────────────────────────────────────────────────────────
     def main(self) -> int:
-        self.make_project(self.project, {HERE / "project": "."})
-        cases_files = {HERE / "schema-cases": "."}
-        cases_files[HERE / "project" / "textures"] = "textures"
-        cases_files[HERE / "project" / "models" / "chair.glb"] = "models/chair.glb"
-        self.make_project(self.schema_project, cases_files)
-        version = self.geumul_run(["--version"], cwd=self.project)
-        self.norm.version = version.stdout.strip()
-        print(f"geumul {self.norm.version} ({' '.join(self.geumul)}), in {self.work}")
+        # Everything after the work folder is made is in the try, so the
+        # finally removes it (unless --keep) however the run ends.
         try:
+            self.make_project(self.project, {HERE / "project": "."})
+            cases_files = {HERE / "schema-cases": "."}
+            cases_files[HERE / "project" / "textures"] = "textures"
+            cases_files[HERE / "project" / "models" / "chair.glb"] = "models/chair.glb"
+            self.make_project(self.schema_project, cases_files)
+            version = self.geumul_run(["--version"], cwd=self.project)
+            self.norm.version = version.stdout.strip()
+            print(f"geumul {self.norm.version} ({' '.join(self.geumul)}), in {self.work}")
             self.run_schema()
             for step in CASES:
                 try:

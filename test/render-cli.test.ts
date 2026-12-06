@@ -1,7 +1,7 @@
 // `geumul render`'s flags and `geumul inspect`'s text: everything that doesn't
 // need a browser. The renders themselves are in render.test.ts.
 
-import { mkdirSync, mkdtempSync, writeFileSync, copyFileSync } from "node:fs";
+import { mkdirSync, writeFileSync, copyFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,6 +12,7 @@ import { main } from "../src/cli/main.ts";
 import { RENDER_FLAGS, renderOptions } from "../src/cli/render-command.ts";
 import { parseView } from "../src/render/jobs.ts";
 import { readGltf } from "../src/scene/gltf.ts";
+import { tempDir } from "./temp.ts";
 
 const LOGO_GLB = fileURLToPath(new URL("../assets/logo/geumul-logo.glb", import.meta.url));
 
@@ -132,7 +133,7 @@ describe("inspect, on a model", () => {
   });
 
   it("puts the warnings first: unnamed materials, mirrored parts, a size that's off by 1000", () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "geumul-gltf-"));
+    const dir = tempDir("geumul-gltf-");
     const file = gltf(dir, {
       scene: 0,
       scenes: [{ nodes: [0] }],
@@ -160,7 +161,7 @@ describe("inspect, on a model", () => {
   });
 
   it("is a usage error for a file that isn't glTF", async () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "geumul-gltf-"));
+    const dir = tempDir("geumul-gltf-");
     writeFileSync(path.join(dir, "bad.glb"), "not a model");
     const c = capture();
     expect(await main(["inspect", "bad.glb"], { io: c.io, cwd: dir })).toBe(2);
@@ -170,7 +171,7 @@ describe("inspect, on a model", () => {
 
 describe("inspect, on a scene", () => {
   function project(scene: string) {
-    const root = mkdtempSync(path.join(tmpdir(), "geumul-inspect-"));
+    const root = tempDir("geumul-inspect-");
     mkdirSync(path.join(root, ".git"));
     mkdirSync(path.join(root, "scenes"));
     mkdirSync(path.join(root, "parts"));

@@ -1,8 +1,7 @@
 // The asset routes: the server writes for the CLI, lists and serves versions,
 // and pushes a change to a watching page, its own or one appended from outside.
 
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
@@ -13,13 +12,14 @@ import { registerProject, geumulHome } from "../src/registry.ts";
 import { HOST, startAppServer, type AppServer } from "../src/server/app-server.ts";
 import type { AssetPush } from "../src/server/asset-routes.ts";
 import type { Row, VersionRow } from "../src/assets/store.ts";
+import { tempDir } from "./temp.ts";
 
 let webDir: string;
 let server: AppServer | undefined;
 const sockets: WebSocket[] = [];
 
 beforeAll(() => {
-  webDir = mkdtempSync(path.join(tmpdir(), "geumul-web-"));
+  webDir = tempDir("geumul-web-");
   writeFileSync(path.join(webDir, "index.html"), "<!doctype html>");
 });
 
@@ -32,7 +32,7 @@ afterEach(async () => {
 });
 
 function project() {
-  const root = mkdtempSync(path.join(tmpdir(), "geumul-asrv-"));
+  const root = tempDir("geumul-asrv-");
   mkdirSync(path.join(root, ".git"));
   mkdirSync(path.join(root, "models"));
   const { slug } = registerProject(root)!;
