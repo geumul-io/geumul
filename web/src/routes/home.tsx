@@ -6,9 +6,9 @@ import { hasShots, SHOT } from "@/motion/data";
 import { Bot, Box, Play, User } from "lucide-react";
 import { Link } from "react-router";
 import { ago, isVideo, useAssets } from "@/lib/asset-model";
-import { AssetCard } from "@/routes/library";
+import { AssetCard } from "@/components/asset-gallery";
 import { EmptyNote, EmptyState } from "@/components/empty-state";
-import { studioPath } from "@/components/nav-rail";
+import { studioPath } from "@/lib/paths";
 import { Crumb } from "@/components/title-bar";
 import { ShellSlot } from "@/components/shell-slots";
 import { CopyField } from "@/components/ui/copy-field";
@@ -46,7 +46,7 @@ export function HomePage() {
               <EmptyNote>{loading ? "Reading each project's assets…" : <>No assets yet. Add some with <code className="font-mono">geumul add ./models</code>.</>}</EmptyNote>
             ) : (
               <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
-                {assets.slice(0, 6).map((a) => <li key={`${a.slug}/${a.id}`} className="h-[172px]"><AssetCard a={a} compact /></li>)}
+                {assets.slice(0, 6).map((a) => <AssetCard key={`${a.slug}/${a.id}`} a={a} />)}
               </ul>
             )}
           </section>

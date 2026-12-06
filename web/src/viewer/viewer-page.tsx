@@ -20,7 +20,7 @@ import { Crumb } from "@/components/title-bar";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { ago, bytes, clock, findAsset, isImage, isVideo, latest, useAssets, useVersions, type Asset, type Version } from "@/lib/asset-model";
+import { ago, bytes, clock, findAsset, isImage, isVideo, latest, tokenOf, useAssets, useVersions, type Asset, type Version } from "@/lib/asset-model";
 import { threadsFor, useMycelium } from "@/mock/catalog";
 import type { PaletteCommand } from "@/lib/commands";
 import { usePaletteCommands } from "@/lib/palette";
@@ -45,7 +45,7 @@ export function ViewerPage() {
     ? (() => {
         const head: Version = { v: 1, hash: "", by: "", agent: false, note: "on disk, not added", at: 0, src: `/api/projects/${encodeURIComponent(project)}/files/${file}`, bytes: 0 };
         const format = file.split(".").pop()?.toLowerCase() ?? "";
-        return { id: file, name: file.split("/").pop()!, path: file, project, slug: project, format, tags: [], threads: 0, to: "", head, count: 1, versions: [head], source: "api" };
+        return { id: file, name: file.split("/").pop()!, path: file, project, slug: project, place: project, format, tags: [], threads: 0, to: "", head, count: 1, versions: [head], source: "api" };
       })()
     : undefined;
   const a = asset ?? bare;
@@ -130,7 +130,7 @@ function Viewer({ asset, start, clip }: { asset: Asset; start: number; /** ?clip
 
   const frameModel = useCallback(() => leader.current?.frameAll(), []);
   // ⌘K, while this asset is open: its versions, and what the toolbar does
-  const token = `geumul:${asset.id.replace(/^a_/, "")}`;
+  const token = tokenOf(asset);
   const commands = useMemo<PaletteCommand[]>(() => {
     const here = "This asset";
     const list: PaletteCommand[] = [...versions].reverse().map((x) => ({
