@@ -27,7 +27,7 @@ type Tracked = Track & { owner: Owner };
 const RIGS = ["dolly", "orbit", "crane", "handheld"] as const;
 
 /** Which scenes have shots, in the mock: only the logo, for the trailer. */
-export const hasShots = (scene: string) => scene === "logo";
+export { hasShots } from "@/motion/data";
 
 export type Shot = ReturnType<typeof useShot>;
 

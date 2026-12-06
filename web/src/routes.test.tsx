@@ -202,12 +202,27 @@ describe("other pages", () => {
   it("/library lists thousands of assets, drawing only what's on screen, with a search", async () => {
     renderApp("/library");
     const search = await screen.findByPlaceholderText("Search names, paths, tags");
-    expect(screen.getByText(/of 2,406 assets/)).toBeInTheDocument();
+    expect(screen.getByText(/of 2,408 assets/)).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /\.glb|\.fbx|\.obj|\.usdz|\.stl|Chair/ }).length).toBeLessThan(200);
     search.focus();
     await userEvent.type(search, "desk lamp", { skipClick: true });
     expect(await screen.findByText("Desk lamp")).toBeInTheDocument();
-    expect(screen.getByText("1 of 2,406 assets")).toBeInTheDocument();
+    expect(screen.getByText("1 of 2,408 assets")).toBeInTheDocument();
+  });
+
+  it("/library finds animated models by facet and by clip name", async () => {
+    renderApp("/library");
+    const search = await screen.findByPlaceholderText("Search names, paths, tags");
+    const animated = screen.getByRole("button", { name: /Animated/ });
+    const count = Number(animated.textContent!.replace(/\D/g, ""));
+    expect(count / 2406).toBeGreaterThan(0.1);
+    expect(count / 2406).toBeLessThan(0.2);
+    await userEvent.click(animated);
+    expect(screen.getByText(`${count.toLocaleString()} of 2,408 assets`)).toBeInTheDocument();
+    search.focus();
+    await userEvent.type(search, "pick", { skipClick: true });
+    // the robot arm has a Pick clip; its name doesn't say so
+    expect(await screen.findByText("Robot arm")).toBeInTheDocument();
   });
 
   it("names the path it couldn't find, with a way home", async () => {

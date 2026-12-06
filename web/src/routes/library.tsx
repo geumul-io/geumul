@@ -7,7 +7,7 @@
 
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { Link } from "react-router";
-import { Check, FolderInput, Images, MessageSquare, Plus, Search, Tag, Upload, X } from "lucide-react";
+import { Check, FolderInput, Images, MessageSquare, Play, Plus, Search, Tag, Upload, X } from "lucide-react";
 import { ShellSlot } from "@/components/shell-slots";
 import { Crumb } from "@/components/title-bar";
 import { cn } from "@/lib/utils";
@@ -24,6 +24,11 @@ const SIZE_BUCKETS = [
   { id: "m", label: "100 KB–1 MB", test: (n: number) => n >= 100_000 && n < 1_000_000 },
   { id: "l", label: "over 1 MB", test: (n: number) => n >= 1_000_000 },
 ];
+const CLIP_BUCKETS = [
+  { id: "1", label: "1 clip", test: (n: number) => n === 1 },
+  { id: "2-5", label: "2–5 clips", test: (n: number) => n >= 2 && n <= 5 },
+  { id: "6+", label: "6 or more", test: (n: number) => n >= 6 },
+];
 const SORTS = { recent: "Recent", name: "Name", triangles: "Triangles", size: "Size" } as const;
 
 interface Filters {
@@ -32,6 +37,8 @@ interface Filters {
   projects: Set<string>;
   tris?: string;
   size?: string;
+  anim?: "animated" | "static";
+  clips?: string;
 }
 
 function counts<T>(assets: Asset[], values: (a: Asset) => T[]): [T, number][] {
@@ -55,13 +62,16 @@ export function LibraryPage() {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     const out = assets.filter((a) => {
       const l = latest(a);
-      const hay = `${a.name} ${a.path} ${a.tags.join(" ")}`.toLowerCase();
+      // clip names count too: "walk" finds models with a Walk clip
+      const hay = `${a.name} ${a.path} ${a.tags.join(" ")} ${a.clips?.map((c) => c.name).join(" ") ?? ""}`.toLowerCase();
       return words.every((w) => hay.includes(w))
         && (!f.tags.size || a.tags.some((t) => f.tags.has(t)))
         && (!f.formats.size || f.formats.has(a.format))
         && (!f.projects.size || f.projects.has(a.project))
         && (!f.tris || TRI_BUCKETS.find((b) => b.id === f.tris)!.test(l.triangles))
-        && (!f.size || SIZE_BUCKETS.find((b) => b.id === f.size)!.test(l.bytes));
+        && (!f.size || SIZE_BUCKETS.find((b) => b.id === f.size)!.test(l.bytes))
+        && (!f.anim || (f.anim === "animated") === !!a.clips)
+        && (!f.clips || (!!a.clips && CLIP_BUCKETS.find((b) => b.id === f.clips)!.test(a.clips.length)));
     });
     const by = { recent: (a: Asset) => latest(a).at, name: (a: Asset) => a.name, triangles: (a: Asset) => -latest(a).triangles, size: (a: Asset) => -latest(a).bytes }[sort];
     return out.sort((a, b) => (by(a) < by(b) ? -1 : by(a) > by(b) ? 1 : 0));
@@ -71,6 +81,8 @@ export function LibraryPage() {
   const projects = useMemo(() => counts(assets, (a) => [a.project]), [assets]);
   const formats = useMemo(() => new Map(counts(assets, (a) => [a.format])), [assets]);
   const rendering = assets.filter((a) => !a.thumb).length;
+  const animated = useMemo(() => assets.filter((a) => a.clips).length, [assets]);
+  const clipCounts = useMemo(() => CLIP_BUCKETS.map((b) => assets.filter((a) => a.clips && b.test(a.clips.length)).length), [assets]);
 
   const toggleIn = (k: "tags" | "formats" | "projects", v: string) =>
     setF((old) => {
@@ -98,7 +110,7 @@ export function LibraryPage() {
     setAdding(e.dataTransfer.files.length || 1);
     window.setTimeout(() => setAdding(undefined), 4000);
   };
-  const active = f.tags.size + f.formats.size + f.projects.size + (f.tris ? 1 : 0) + (f.size ? 1 : 0);
+  const active = f.tags.size + f.formats.size + f.projects.size + (f.tris ? 1 : 0) + (f.size ? 1 : 0) + (f.anim ? 1 : 0) + (f.clips ? 1 : 0);
 
   return (
     <>
@@ -123,6 +135,18 @@ export function LibraryPage() {
                 </button>
               ))}
             </div>
+          </FacetGroup>
+          <FacetGroup title="Animation">
+            <CheckRow radio on={f.anim === "animated"} onClick={() => setF((o) => ({ ...o, anim: o.anim === "animated" ? undefined : "animated" }))}
+              label={<span className="flex items-center gap-1.5"><Play className="size-3 fill-current" />Animated</span>} n={animated} />
+            <CheckRow radio on={f.anim === "static"} onClick={() => setF((o) => ({ ...o, anim: o.anim === "static" ? undefined : "static", clips: undefined }))} label="Static" n={assets.length - animated} />
+            {f.anim !== "static" && (
+              <div className="mt-1 ml-5 flex flex-col gap-px border-l border-border pl-2">
+                {CLIP_BUCKETS.map((b, i) => (
+                  <CheckRow key={b.id} radio on={f.clips === b.id} onClick={() => setF((o) => ({ ...o, clips: o.clips === b.id ? undefined : b.id }))} label={b.label} n={clipCounts[i]} />
+                ))}
+              </div>
+            )}
           </FacetGroup>
           <FacetGroup title="Format">
             {FORMATS.map((fm) => <CheckRow key={fm} on={f.formats.has(fm)} onClick={() => toggleIn("formats", fm)} label={<span className="font-mono">.{fm}</span>} n={formats.get(fm) ?? 0} />)}
@@ -272,7 +296,9 @@ export function AssetCard({ a, selected, selecting, onSelect, mycelium, compact 
   return (
     <div className={cn("group relative flex h-full flex-col overflow-hidden rounded-lg border bg-bg transition-colors", selected ? "border-accent ring-2 ring-accent-soft" : "border-border hover:border-border2")}>
       <Link to={a.to} className="relative block min-h-0 flex-1 bg-viewport-bg">
-        {a.thumb ? (
+        {a.thumb && a.strip ? (
+          <StripThumb src={a.thumb} strip={a.strip} />
+        ) : a.thumb ? (
           <img src={a.thumb} alt="" loading="lazy" className="size-full object-contain" />
         ) : (
           <div className="flex size-full animate-pulse flex-col items-center justify-center gap-1 bg-muted/60 text-micro text-faint">
@@ -280,6 +306,11 @@ export function AssetCard({ a, selected, selecting, onSelect, mycelium, compact 
           </div>
         )}
         <span className="absolute top-1.5 right-1.5 rounded bg-bg/90 px-1 font-mono text-[10.5px] text-muted-foreground shadow-sm">v{l.v}</span>
+        {a.clips && (
+          <span title={a.clips.map((c) => c.name).join(", ")} className="absolute bottom-1.5 left-1.5 flex items-center gap-1 rounded-full bg-bg/90 px-1.5 text-[10.5px] text-text shadow-sm">
+            <Play className="size-2.5 fill-current" />{a.clips.length} clip{a.clips.length === 1 ? "" : "s"}
+          </span>
+        )}
         {mycelium && a.threads > 0 && (
           <span title={`${a.threads} Mycelium thread${a.threads === 1 ? "" : "s"}`} className="absolute right-1.5 bottom-1.5 flex items-center gap-0.5 rounded-full bg-bg/90 px-1.5 text-[10.5px] text-muted-foreground shadow-sm">
             <MessageSquare className="size-2.5" />{a.threads}
@@ -303,5 +334,27 @@ export function AssetCard({ a, selected, selecting, onSelect, mycelium, compact 
         {!compact && <div className="font-mono text-[10.5px] text-faint tabular-nums">{l.triangles.toLocaleString()} tris · {bytes(l.bytes)}</div>}
       </div>
     </div>
+  );
+}
+
+/** The thumbnail, and on hover a looping strip of the first clip in its place. */
+function StripThumb({ src, strip }: { src: string; strip: { src: string; frames: number } }) {
+  const [frame, setFrame] = useState<number>();
+  useEffect(() => {
+    if (frame === undefined) return;
+    const id = window.setTimeout(() => setFrame((f) => (f === undefined ? f : (f + 1) % strip.frames)), 1000 / 12);
+    return () => window.clearTimeout(id);
+  }, [frame, strip.frames]);
+  return (
+    <span className="block size-full" onPointerEnter={() => setFrame(0)} onPointerLeave={() => setFrame(undefined)}>
+      {frame === undefined ? (
+        <img src={src} alt="" loading="lazy" className="size-full object-contain" />
+      ) : (
+        <span className="flex size-full items-center justify-center">
+          <span aria-hidden className="block w-full bg-no-repeat" data-strip
+            style={{ aspectRatio: "4 / 3", maxHeight: "100%", backgroundImage: `url(${strip.src})`, backgroundSize: `${strip.frames * 100}% 100%`, backgroundPosition: `${(frame / (strip.frames - 1)) * 100}% 0` }} />
+        </span>
+      )}
+    </span>
   );
 }

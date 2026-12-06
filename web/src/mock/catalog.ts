@@ -36,6 +36,15 @@ export interface Asset {
   /** Mycelium messages that mention it. */
   threads: number;
   to: string;
+  /** Its animation clips, if it's animated. */
+  clips?: Clip[];
+  /** A looping strip of its first clip, for the card's hover: one row of frames. */
+  strip?: { src: string; frames: number };
+}
+
+export interface Clip {
+  name: string;
+  seconds: number;
 }
 
 export const FORMATS = ["glb", "fbx", "obj", "usdz", "stl"] as const;
@@ -101,7 +110,27 @@ const hand = (id: Base, name: string, path: string, project: string, tags: strin
   id, name, path, project, format: "glb", tags, thumb: thumb(id), threads, to: mockTo(id),
   versions: versions(r0, n, model(id), BASES[id].bytes, BASES[id].triangles, newest),
 });
+// Animated, and real: the robot arm lives in the geumul project itself
+// (assets/robot-arm, made in Blender with three clips); the ball is a sample.
+const ARM: Asset = {
+  id: "robot-arm", name: "Robot arm", path: "assets/robot-arm/robot-arm.glb", project: "geumul", format: "glb", tags: ["rig", "mechanical", "hero"],
+  thumb: thumb("robot-arm"), threads: 1, to: mockTo("robot-arm"), strip: { src: "/mock/thumbs/robot-arm.strip.png", frames: 24 },
+  clips: [{ name: "Idle", seconds: 4.04 }, { name: "Wave", seconds: 2.04 }, { name: "Pick", seconds: 4.71 }],
+  versions: [
+    { v: 1, hash: "07a3e91fd2b4", by: "design", agent: true, note: "the rig: turret, shoulder, elbow, gripper", at: 75, src: "/mock/models/robot-arm.glb", bytes: 93288, triangles: 900 },
+    { v: 2, hash: "b85c2e40a1f7", by: "design", agent: true, note: "clips: Idle, Wave, Pick", at: 6, src: "/mock/models/robot-arm.glb", bytes: 93288, triangles: 900 },
+  ],
+};
+const BALL: Asset = {
+  id: "ball", name: "Bouncing ball", path: "anim/ball.glb", project: "game-props", format: "glb", tags: ["toy", "props"],
+  thumb: thumb("ball"), threads: 0, to: mockTo("ball"), strip: { src: "/mock/thumbs/ball.strip.png", frames: 24 },
+  clips: [{ name: "Bounce", seconds: 1.29 }, { name: "Squash", seconds: 1.04 }, { name: "Roll", seconds: 2.04 }],
+  versions: [{ v: 1, hash: "4d61b0c39ae2", by: "julia", agent: false, note: "imported", at: 140, src: "/mock/models/ball.glb", bytes: 29448, triangles: 960 }],
+};
+
 const HAND: Asset[] = [
+  ARM,
+  BALL,
   CHAIR,
   hand("lamp", "Desk lamp", "models/lamp.glb", "furniture-kit", ["lighting", "interior"], 1, 2, 38),
   hand("vase", "Vase", "models/vase.glb", "furniture-kit", ["ceramics", "decor"], 0, 4, 95),
@@ -144,7 +173,37 @@ function generate(count: number): Asset[] {
   return out;
 }
 
-const GENERATED = generate(2400);
+// ~15% of the generated ones are animated: rigs and bouncing things, which
+// have real sample files to show. A random of their own, so every other
+// generated asset stays as it was.
+const ANIMATED = {
+  arm: { nouns: ["robot arm", "arm", "manipulator", "gantry"], tags: ["rig", "mechanical"], clips: ["Idle", "Wave", "Pick", "Place", "Reach", "Home", "Weld", "Sort", "Inspect"], bytes: 93288, triangles: 900 },
+  ball: { nouns: ["ball", "bouncy ball", "blob", "mascot"], tags: ["toy", "props"], clips: ["Bounce", "Squash", "Roll", "Hop", "Walk", "Idle", "Jump", "Spin"], bytes: 29448, triangles: 960 },
+} as const;
+
+function animate(assets: Asset[]): Asset[] {
+  return assets.map((a, i) => {
+    const r = rng(9000 + i);
+    if (a.format === "obj" || a.format === "stl" || r() > 0.19) return a;
+    const kind = r() < 0.6 ? "arm" : "ball";
+    const k = ANIMATED[kind];
+    const noun = k.nouns[Math.floor(r() * k.nouns.length)];
+    const adj = a.name.split(" ")[0];
+    const x = r(), n = x < 0.4 ? 1 : x < 0.85 ? 2 + Math.floor(r() * 4) : 6 + Math.floor(r() * 3);
+    const pool = [...k.clips].sort(() => r() - 0.5).slice(0, n);
+    const scale = latest(a).bytes / 40000;
+    return {
+      ...a, name: `${adj} ${noun}`, tags: [...k.tags, ...a.tags.filter((t) => !Object.values(BASES).some((b) => (b.tags as readonly string[]).includes(t)))],
+      path: a.path.replace(/assets\/\w+\/[^.]+/, `anim/${kind}/${a.id}`),
+      thumb: a.thumb && thumb(kind === "arm" ? "robot-arm" : "ball"),
+      strip: { src: `/mock/thumbs/${kind === "arm" ? "robot-arm" : "ball"}.strip.png`, frames: 24 },
+      clips: pool.map((name) => ({ name, seconds: Math.round((0.8 + r() * 5) * 100) / 100 })),
+      versions: a.versions.map((v) => ({ ...v, src: model(kind === "arm" ? "robot-arm" as Base : "ball" as Base), bytes: Math.round(k.bytes * scale), triangles: Math.round(k.triangles * scale) })),
+    };
+  });
+}
+
+const GENERATED = animate(generate(2400));
 export const LOGO_PATH = "assets/logo/geumul-logo.glb";
 
 /** Every asset, newest first: the logo if a project has it, the hand-made ones, and the generated many. */

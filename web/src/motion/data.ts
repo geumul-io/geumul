@@ -4,6 +4,9 @@
 // a timeline could take: any path `geumul set` can change, carrying keys.
 
 export const SHOT = { id: "01", name: "push-in", duration: 8, fps: 24 };
+
+/** Which scenes have shots. Mock: only the logo has one. */
+export const hasShots = (scene: string) => scene === "logo";
 export const PREVIEW = "/motion/trailer.mp4";
 
 export type Ease = "smooth" | "in" | "out" | "linear" | "hold";

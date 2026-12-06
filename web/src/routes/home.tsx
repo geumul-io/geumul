@@ -2,7 +2,8 @@
 // an agent), then the projects and their scenes. The assets and versions are
 // mock (src/mock/catalog.ts) until the server reads .geumul/assets.jsonl.
 
-import { Bot, Box, User } from "lucide-react";
+import { hasShots, SHOT } from "@/motion/data";
+import { Bot, Box, Play, User } from "lucide-react";
 import { Link } from "react-router";
 import { ago, useAssets } from "@/mock/catalog";
 import { AssetCard } from "@/routes/library";
@@ -104,9 +105,14 @@ export function HomePage() {
                       ) : (
                         <div className="mt-1 flex flex-wrap gap-2">
                           {p.scenes.map((s) => (
-                            <Link key={s} to={studioPath(p.slug, s)} className="text-label text-accent hover:underline">
-                              {s}
-                            </Link>
+                            <span key={s} className="flex items-center gap-1">
+                              <Link to={studioPath(p.slug, s)} className="text-label text-accent hover:underline">{s}</Link>
+                              {hasShots(s) && (
+                                <Link to={`${studioPath(p.slug, s)}?shot=${SHOT.id}`} title="Open the shot" className="flex items-center gap-0.5 rounded bg-accent-soft px-1 text-[11px] text-accent hover:underline">
+                                  <Play className="size-2.5 fill-current" />{SHOT.id} {SHOT.name}
+                                </Link>
+                              )}
+                            </span>
                           ))}
                         </div>
                       )}

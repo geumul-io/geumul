@@ -22,6 +22,8 @@ export interface ModelStats {
   textures: number;
   hasUVs: boolean;
   hasNormals: boolean;
+  /** Its glTF animations, if it has any. */
+  animation?: { clips: { name: string; seconds: number }[]; nodes: number };
 }
 
 export interface Measure {
@@ -43,6 +45,7 @@ export class ModelView {
     this.controls.enabled = !this.leader;
   }
   private model?: THREE.Object3D;
+  private reach?: THREE.Box3;
   private originals = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
   private grid: THREE.GridHelper;
   private measureGroup = new THREE.Group();
@@ -53,6 +56,17 @@ export class ModelView {
   private checker = makeChecker();
   measuring = false;
   onMeasure?: (m: Measure) => void;
+
+  // ---- animation: one clip at a time, on a mixer
+  private mixer?: THREE.AnimationMixer;
+  private clipList: THREE.AnimationClip[] = [];
+  private action?: THREE.AnimationAction;
+  private clock = new THREE.Clock();
+  playing = false;
+  speed = 1;
+  loop = true;
+  /** Called when a clip that doesn't loop reaches its end. */
+  onEnded?: () => void;
 
   private unwatch: () => void;
 
@@ -80,6 +94,15 @@ export class ModelView {
     this.resize();
     const loop = () => {
       this.frame = requestAnimationFrame(loop);
+      const dt = this.clock.getDelta();
+      if (this.leader) this.mirrorClip(this.leader);
+      else if (this.mixer && this.action && this.playing) {
+        this.mixer.update(dt * this.speed);
+        if (!this.loop && this.action.time >= this.action.getClip().duration - 1e-3) {
+          this.playing = false;
+          this.onEnded?.();
+        }
+      }
       if (this.leader) {
         this.camera.position.copy(this.leader.camera.position);
         this.camera.quaternion.copy(this.leader.camera.quaternion);
@@ -99,21 +122,46 @@ export class ModelView {
     const model = gltf.scene;
     // stand it on the grid, centred
     const box = new THREE.Box3().setFromObject(model);
+    this.clipList = gltf.animations;
+    // and frame everywhere its clips take it, not only the rest pose
+    this.reach = box.clone();
+    if (this.clipList.length) {
+      const mixer = new THREE.AnimationMixer(model);
+      for (const clip of this.clipList) {
+        const a = mixer.clipAction(clip).play();
+        for (let i = 0; i <= 8; i++) {
+          a.time = (clip.duration * i) / 8;
+          mixer.update(0);
+          model.updateMatrixWorld(true);
+          this.reach.union(new THREE.Box3().setFromObject(model));
+        }
+        a.stop();
+      }
+      mixer.stopAllAction();
+      mixer.uncacheRoot(model);
+      model.updateMatrixWorld(true);
+    }
     const c = box.getCenter(new THREE.Vector3());
-    model.position.sub(new THREE.Vector3(c.x, box.min.y, c.z));
+    const shift = new THREE.Vector3(c.x, box.min.y, c.z);
+    model.position.sub(shift);
+    this.reach.translate(shift.negate());
     this.model = model;
     this.scene.add(model);
     const size = box.getSize(new THREE.Vector3());
     const span = Math.max(size.x, size.y, size.z) || 1;
     this.grid.scale.setScalar(Math.max(0.25, span));
     this.frameAll();
+    if (this.clipList.length) {
+      this.mixer = new THREE.AnimationMixer(model);
+      this.setClip(this.clipList[0].name);
+    }
     return this.stats(buf.byteLength, size);
   }
 
   /** Frame the model from three-quarters above, as the turntables do. */
   frameAll() {
     if (!this.model) return;
-    const box = new THREE.Box3().setFromObject(this.model);
+    const box = this.reach ?? new THREE.Box3().setFromObject(this.model);
     const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
     const r = size.length() / 2 || 1;
     const d = r / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2)) * 1.05;
@@ -123,6 +171,52 @@ export class ModelView {
     this.camera.far = d * 100;
     this.camera.updateProjectionMatrix();
     this.controls.target.copy(c);
+  }
+
+  get clipName() {
+    return this.action?.getClip().name;
+  }
+  get clipTime() {
+    return this.action?.time ?? 0;
+  }
+
+  setClip(name: string) {
+    const clip = this.clipList.find((c) => c.name === name);
+    if (!clip || !this.mixer) return;
+    this.action?.stop();
+    this.action = this.mixer.clipAction(clip);
+    this.action.setLoop(this.loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity);
+    this.action.clampWhenFinished = true;
+    this.action.reset().play();
+    this.mixer.update(0);
+  }
+
+  setLoop(on: boolean) {
+    this.loop = on;
+    this.action?.setLoop(on ? THREE.LoopRepeat : THREE.LoopOnce, Infinity);
+  }
+
+  /** Jump to a time in the current clip, in seconds. */
+  setTime(t: number) {
+    if (!this.action || !this.mixer) return;
+    this.action.enabled = true;
+    this.action.paused = false;
+    this.action.time = Math.max(0, Math.min(t, this.action.getClip().duration));
+    this.mixer.update(0);
+  }
+
+  play(on: boolean) {
+    if (on && this.action && !this.loop && this.action.time >= this.action.getClip().duration - 1e-3) this.setTime(0);
+    this.playing = on;
+    this.clock.getDelta();
+  }
+
+  // in a compare, the follower shows the leader's clip at the leader's time
+  private mirrorClip(l: ModelView) {
+    const name = l.clipName;
+    if (!name || !this.mixer) return;
+    if (this.clipName !== name) this.setClip(name);
+    this.setTime(l.clipTime);
   }
 
   setStyle(style: ViewStyle) {
@@ -170,6 +264,7 @@ export class ModelView {
 
   dispose() {
     this.unwatch();
+    this.mixer?.stopAllAction();
     cancelAnimationFrame(this.frame);
     this.ro.disconnect();
     this.canvas.removeEventListener("pointerdown", this.onDown);
@@ -252,7 +347,9 @@ export class ModelView {
         for (const t of [m.map, m.normalMap, m.roughnessMap, m.metalnessMap, m.emissiveMap]) if (t) textures.add(t);
       }
     });
+    const animated = new Set(this.clipList.flatMap((c) => c.tracks.map((tr) => tr.name.split(".")[0])));
     return {
+      animation: this.clipList.length ? { clips: this.clipList.map((c) => ({ name: c.name, seconds: c.duration })), nodes: animated.size } : undefined,
       bytes, triangles, vertices, meshes, hasUVs, hasNormals, textures: textures.size,
       size: [size.x, size.y, size.z],
       materials: [...mats].map(([name, m]) => ({ name, color: `#${m.color?.getHexString() ?? "888888"}`, metal: m.metalness ?? 0, rough: m.roughness ?? 1 })),
