@@ -580,6 +580,35 @@ describe("the command palette", () => {
     expect(screen.getByRole("button", { name: "Stop filtering by #wood" })).toBeInTheDocument();
   });
 
+  it("puts the viewer's tools on a rail whose buttons do what their keys do, and show them", async () => {
+    renderApp("/view/shelf?asset=a_00000001", { projects: [project("shelf")], assets: { shelf: [apiAsset("a_00000001", "models/chair.glb", { at: "2026-12-06T09:00:00Z" })] } });
+    const rail = await screen.findByRole("toolbar", { name: "Viewer" });
+    // each button shows its key
+    const measure = within(rail).getByRole("button", { name: /^Measure/ });
+    expect(measure).toHaveTextContent("M");
+    expect(within(rail).getByRole("button", { name: "Frame the model" })).toHaveTextContent("F");
+    // the button and its key run the same action: one turns measuring on, the other off
+    await userEvent.click(measure);
+    expect(measure).toHaveAttribute("aria-pressed", "true");
+    await userEvent.keyboard("m");
+    expect(measure).toHaveAttribute("aria-pressed", "false");
+    // the look opens to the side: a shading, X-ray (as X does) and a background
+    await userEvent.click(within(rail).getByRole("button", { name: "Look" }));
+    await userEvent.click(within(rail).getByRole("menuitemcheckbox", { name: "Wireframe" }));
+    expect(within(rail).getByRole("menuitemcheckbox", { name: "Wireframe" })).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(within(rail).getByRole("menuitemcheckbox", { name: /X-ray/ }));
+    expect(within(rail).getByRole("menuitemcheckbox", { name: /X-ray/ })).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(within(rail).getByRole("menuitemcheckbox", { name: "Dark" }));
+    expect(within(rail).getByRole("menuitemcheckbox", { name: "Dark" })).toHaveAttribute("aria-checked", "true");
+    await userEvent.keyboard("{Escape}");
+    expect(within(rail).queryByRole("menuitemcheckbox", { name: "Wireframe" })).toBeNull();
+    // and it folds to one button
+    await userEvent.click(within(rail).getByRole("button", { name: "Fold the toolbar" }));
+    expect(screen.queryByRole("toolbar", { name: "Viewer" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Show the toolbar" }));
+    expect(screen.getByRole("toolbar", { name: "Viewer" })).toBeInTheDocument();
+  });
+
   it("offers the open asset's versions and its token while the viewer has it", async () => {
     renderApp("/view/shelf?asset=a_00000009", { projects: [project("shelf")], assets: { shelf: shelf() } });
     expect(await screen.findByRole("img", { name: "v2" })).toBeInTheDocument();

@@ -14,18 +14,18 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useParams, useSearchParams } from "react-router";
-import { Bot, Check, Pause, Play, Repeat, Clapperboard, Columns2, Download, ExternalLink, Focus, Images, MessageSquare, Ruler, TriangleAlert, User, X } from "lucide-react";
+import { Bot, Check, Clapperboard, Columns2, Download, ExternalLink, Images, MessageSquare, TriangleAlert, User, X } from "lucide-react";
 import { useDocumentTitle } from "@/components/brand";
 import { ShellSlot } from "@/components/shell-slots";
 import { Crumb } from "@/components/title-bar";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
-import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { ago, bytes, clock, findAsset, isImage, isVideo, latest, tokenOf, useAssets, useVersions, type Asset, type Version } from "@/lib/asset-model";
 import { useThreads, type Thread } from "@/lib/mycelium";
 import type { PaletteCommand } from "@/lib/commands";
 import { usePaletteCommands } from "@/lib/palette";
 import { useHeldKeys, useKeyAction, useKeyScope } from "@/components/keymap-provider";
+import { ViewerRail } from "@/viewer/viewer-rail";
 import { OPPOSITE_ANGLES, VIEW_ANGLES } from "@/viewer/camera-rig";
 import { backdropProps, useBackdrop, type Backdrop } from "@/viewer/backdrop";
 import { ModelView, type Measure, type ModelStats, type ViewStyle } from "@/viewer/model-view";
@@ -236,41 +236,17 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
               <Stage key={`m${v}`} src={version.src} style={style} xray={xray} backdrop={backdrop} measuring={measuring} onStats={setStats} onView={setLeader}
                 poster={v === asset.head.v ? asset.thumb ?? undefined : undefined} />
             )}
-            {/* view styles */}
-            {!image && <div className="absolute top-3 left-3 flex h-8 items-center rounded-md border border-border bg-bg/90 p-0.5 shadow-sm backdrop-blur">
-              {STYLES.map((s) => (
-                <button key={s.id} type="button" onClick={() => setStyle(s.id)} aria-pressed={style === s.id}
-                  className={cn("flex h-full items-center rounded px-2.5 text-label transition-colors", style === s.id ? "bg-surface font-medium text-text shadow-sm" : "text-muted-foreground hover:text-text")}>
-                  {s.label}
-                </button>
-              ))}
-            </div>}
-            <div className="absolute top-3 right-3 flex gap-1.5">
-              {other && (
-                <button type="button" onClick={() => setCompare(undefined)} className="flex h-8 items-center gap-1.5 rounded-md border border-accent bg-bg/90 px-2.5 text-label shadow-sm backdrop-blur">
-                  <X className="size-3.5" />End compare
-                </button>
-              )}
-              {!other && !image && (
-                <Tooltip content="Measure: click two points" side="bottom">
-                  <button type="button" aria-pressed={measuring} aria-label="Measure" onClick={() => setMeasuring((m) => !m)}
-                    className={cn("flex size-8 items-center justify-center rounded-md border shadow-sm backdrop-blur", measuring ? "border-red/60 bg-red/10 text-red" : "border-border bg-bg/90 text-muted-foreground hover:text-text")}>
-                    <Ruler className="size-4" />
-                  </button>
-                </Tooltip>
-              )}
-              {!image && (
-                <Tooltip content="Frame the model" side="bottom">
-                  <button type="button" aria-label="Frame the model" onClick={() => leader.current?.frame()}
-                    className="flex size-8 items-center justify-center rounded-md border border-border bg-bg/90 text-muted-foreground shadow-sm backdrop-blur hover:text-text">
-                    <Focus className="size-4" />
-                  </button>
-                </Tooltip>
-              )}
-            </div>
+            {!image && (
+              <ViewerRail view={getLeader} style={style} styles={STYLES} setStyle={setStyle} measuring={measuring} canMeasure={!other} xray={xray} backdrop={backdrop}
+                clips={stats?.animation?.clips} firstClip={clip} key={`${v}:${compare}`} />
+            )}
+            {other && (
+              <button type="button" onClick={() => setCompare(undefined)} className="absolute top-3 right-3 flex h-8 items-center gap-1.5 rounded-md border border-accent bg-bg/90 px-2.5 text-label shadow-sm backdrop-blur">
+                <X className="size-3.5" />End compare
+              </button>
+            )}
             {note && <div role="status" className="absolute bottom-3 left-3 max-w-md rounded-md border border-border bg-bg px-3 py-2 text-label shadow-md">{note}</div>}
           </div>
-          {stats?.animation && <ClipBar key={`${v}:${compare}:${clip}`} clips={stats.animation.clips} first={clip} view={getLeader} />}
         </ResizablePanel>
         <ResizableHandle withHandle />
         <ResizablePanel id="viewer-inspect" defaultSize="290px" minSize="240px" maxSize="420px" groupResizeBehavior="preserve-pixel-size" className="flex flex-col">
@@ -496,95 +472,7 @@ function Versions({ versions, loading, v, setV, compare, setCompare }: {
 
 // ---------- animation ----------
 
-const SPEEDS = [0.25, 0.5, 1, 2];
 const secs = (s: number) => `${s.toFixed(2)} s`;
-
-/** Clip, play/pause, scrub, speed and loop for the model's glTF clips. Space plays and pauses. */
-function ClipBar({ clips, first, view }: { clips: { name: string; duration: number }[]; first?: string; view: () => ModelView | null }) {
-  const [clip, setClip] = useState(clips.find((c) => c.name === first)?.name ?? clips[0].name);
-  const [playing, setPlaying] = useState(true);
-  const [speed, setSpeed] = useState(1);
-  const [loop, setLoop] = useState(true);
-  const [t, setT] = useState(0);
-  const length = clips.find((c) => c.name === clip)?.duration ?? 1;
-  const scrubbing = useRef(false);
-
-  // one effect per setting: changing the speed mustn't restart the clip
-  useEffect(() => {
-    const m = view();
-    if (!m) return;
-    m.setClip(clip);
-    m.onEnded = () => setPlaying(false);
-  }, [view, clip]);
-  useEffect(() => view()?.play(playing), [view, playing]);
-  useEffect(() => {
-    const m = view();
-    if (m) m.speed = speed;
-  }, [view, speed]);
-  useEffect(() => view()?.setLoop(loop), [view, loop]);
-  // the time readout follows the view, a frame at a time
-  useEffect(() => {
-    let raf = 0;
-    const tick = () => {
-      raf = requestAnimationFrame(tick);
-      const m = view();
-      if (m && !scrubbing.current) setT((old) => (Math.abs(old - m.clipTime) > 1 / 120 ? m.clipTime : old));
-    };
-    tick();
-    return () => cancelAnimationFrame(raf);
-  }, [view]);
-  // Space plays and pauses; , and . step a frame (a 30th of a second); J and L change the clip
-  useKeyAction("anim.play", () => setPlaying((p) => !p));
-  const step = (by: number) => {
-    const m = view();
-    if (!m) return;
-    setPlaying(false);
-    const x = Math.max(0, Math.min(length, m.clipTime + by));
-    m.setTime(x);
-    setT(x);
-  };
-  useKeyAction("anim.frameBack", () => step(-1 / 30));
-  useKeyAction("anim.frameForward", () => step(1 / 30));
-  const otherClip = (by: number) => {
-    const i = clips.findIndex((c) => c.name === clip);
-    setClip(clips[(i + by + clips.length) % clips.length].name);
-    setPlaying(true);
-  };
-  useKeyAction("anim.clipPrev", () => otherClip(-1), { enabled: clips.length > 1 });
-  useKeyAction("anim.clipNext", () => otherClip(1), { enabled: clips.length > 1 });
-
-  return (
-    <div className="flex h-11 flex-shrink-0 items-center gap-2 border-t border-border bg-surface px-3" data-clip-bar>
-      <select aria-label="Clip" value={clip} onChange={(e) => { setClip(e.target.value); setPlaying(true); }}
-        className="h-7 rounded-md border border-border bg-bg px-1.5 text-label">
-        {clips.map((c) => <option key={c.name} value={c.name}>{c.name} · {c.duration.toFixed(1)} s</option>)}
-      </select>
-      <button type="button" aria-label={playing ? "Pause" : "Play"} onClick={() => setPlaying((p) => !p)}
-        className="flex size-7 items-center justify-center rounded-md border border-border bg-bg hover:bg-hairline">
-        {playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
-      </button>
-      <input type="range" aria-label="Scrub" min={0} max={length} step={1 / 240} value={Math.min(t, length)} className="min-w-0 flex-1 accent-[var(--accent)]"
-        onPointerDown={() => { scrubbing.current = true; setPlaying(false); }}
-        onPointerUp={() => { scrubbing.current = false; }}
-        onChange={(e) => { const x = Number(e.target.value); setT(x); view()?.setTime(x); }} />
-      <span className="w-[108px] text-right font-mono text-micro text-muted-foreground tabular-nums">{secs(Math.min(t, length))} / {secs(length)}</span>
-      <div className="flex h-7 items-center rounded-md border border-border bg-bg p-0.5">
-        {SPEEDS.map((s) => (
-          <button key={s} type="button" aria-pressed={speed === s} onClick={() => setSpeed(s)}
-            className={cn("h-full rounded px-1.5 font-mono text-[11px]", speed === s ? "bg-surface text-text shadow-sm" : "text-muted-foreground hover:text-text")}>
-            {s}×
-          </button>
-        ))}
-      </div>
-      <Tooltip content={loop ? "Looping" : "Plays once"} side="top">
-        <button type="button" aria-label="Loop" aria-pressed={loop} onClick={() => setLoop((l) => !l)}
-          className={cn("flex size-7 items-center justify-center rounded-md border", loop ? "border-accent bg-accent-soft text-accent" : "border-border bg-bg text-muted-foreground")}>
-          <Repeat className="size-3.5" />
-        </button>
-      </Tooltip>
-    </div>
-  );
-}
 
 function AnimationSection({ a }: { a: NonNullable<ModelStats["animation"]> }) {
   return (
