@@ -33,7 +33,8 @@
  */
 
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
@@ -100,6 +101,7 @@ function routes(p: Params, writes: boolean): Route[] {
     { path: "/api/mycelium/threads", method: "get", url: `/api/mycelium/threads?ref=${token}` },
     { path: "/api/mycelium/threads", method: "get", url: `/api/mycelium/threads?ref=${encodeURIComponent(`geumul:scene/${p.scene}`)}` },
     { path: "/api/mycelium/threads", method: "get", url: "/api/mycelium/threads", status: 400 },
+    { path: "/api/share", method: "get", url: "/api/share" },
   ];
   if (!writes) return reads;
   const a = (op: string) => `/api/projects/{slug}/assets/${op}`;
@@ -127,6 +129,7 @@ function routes(p: Params, writes: boolean): Route[] {
     { path: a("tag"), method: "post", url: at("tag"), body: {}, status: 400 },
     { path: a("rm"), method: "post", url: at("rm"), body: { asset: p.file } },
     { path: a("gc"), method: "post", url: at("gc"), body: { dryRun: true } },
+    { path: "/api/share/stop", method: "post", url: "/api/share/stop", body: {} },
     ...mycelium,
   ];
 }
@@ -184,16 +187,20 @@ describe("the mock against the spec", () => {
 
   it("covers every JSON route in the spec", () => {
     const listed = new Set(routes(mock(), true).map((r) => `${r.method} ${r.path}`));
+    // The shared door's routes are never the page's: checked against the server below.
+    const door = (op: unknown) => (op as Record<string, unknown>)["x-geumul-listener"] === "door";
     const json = Object.entries(SPEC.paths).flatMap(([p, ops]) =>
-      Object.entries(ops as Record<string, unknown>).filter(([, op]) => statusSchema(op, 200)).map(([m]) => `${m} ${p}`),
+      Object.entries(ops as Record<string, unknown>).filter(([, op]) => statusSchema(op, 200) && !door(op)).map(([m]) => `${m} ${p}`),
     );
     // Without a case: forget drops a story, the theme is a 204, the picker opens a window on the machine,
-    // and the example writes into the real home folder (the mock's are checked below).
+    // and the example writes into the real home folder (the mock's are checked below). Opening the
+    // shared door is the CLI's, never the page's: the server's is checked below.
     expect(json.filter((r) => !listed.has(r)).sort()).toEqual([
       "get /api/theme",
       "post /api/projects/example",
       "post /api/projects/pick",
       "post /api/projects/{slug}/forget",
+      "post /api/share",
     ]);
   });
 
@@ -237,12 +244,18 @@ function geumul(cwd: string, env: NodeJS.ProcessEnv, ...args: string[]): void {
 }
 
 /** A project made from parity's fixture, its models and the swatch added (the chair twice), and `geumul app` on it. */
-async function pythonServer(): Promise<{ server: ChildProcess; url: string; params: Params }> {
+async function pythonServer(): Promise<{ server: ChildProcess; url: string; params: Params; key: string }> {
   const root = tempDir("geumul-contract-");
   // its own GEUMUL_HOME: the project list, and [mycelium] cli set to the stand-in
   const home = tempDir("geumul-contract-home-");
   writeFileSync(path.join(home, "config.toml"), `[mycelium]\ncli = ${JSON.stringify(`python3 ${FAKE_MYCELIUM}`)}\n`);
-  const env = { ...process.env, GEUMUL_HOME: home };
+  // a key for the shared door, as `geumul share --key contract` keeps it (hashed, 0600), and the door
+  // allowed on loopback, since a test machine may have no private network
+  const key = `gsk_${randomBytes(32).toString("base64url")}`;
+  const hash = createHash("sha256").update(key).digest("hex");
+  writeFileSync(path.join(home, "share.json"), JSON.stringify({ version: 1, keys: [{ name: "contract", hash, created: new Date().toISOString() }] }), { mode: 0o600 });
+  chmodSync(path.join(home, "share.json"), 0o600);
+  const env = { ...process.env, GEUMUL_HOME: home, GEUMUL_SHARE_LOOPBACK: "1" };
   cpSync(path.join(ROOT, "parity", "project"), root, { recursive: true });
   mkdirSync(path.join(root, ".git"));
   geumul(root, env, "add", "models/robot-arm.glb", "models/chair.glb", "textures/swatch.png", "--tag", "fixture");
@@ -264,7 +277,7 @@ async function pythonServer(): Promise<{ server: ChildProcess; url: string; para
   const slug = projects.find((p) => p.path === root)!.slug;
   const res = await fetch(new URL(`/api/projects/${slug}/assets?q=chair.glb`, url));
   const id = ((await res.json()) as { assets: { id: string }[] }).assets[0].id;
-  return { server, url, params: { slug, scene: "lineup", id, tag: "fixture", root, file: "models/ball-copy.glb", room: "geumul", thread: "t_chair", pretendMycelium: true } };
+  return { server, url, key, params: { slug, scene: "lineup", id, tag: "fixture", root, file: "models/ball-copy.glb", room: "geumul", thread: "t_chair", pretendMycelium: true } };
 }
 
 /** The first project of a running server with a scene that reads clean and an asset (of two versions or more, if any). */
@@ -302,6 +315,7 @@ describe(EXTERNAL ? `the server at ${EXTERNAL} against the spec` : "the server a
   let server: ChildProcess | undefined;
   let base = EXTERNAL ?? "";
   let params: Params;
+  let key = "";
   // the relay answers the app's own page only: ask as it does
   const f: Fetch = (url, init) => {
     if (!url.startsWith("/api/mycelium/")) return fetch(new URL(url, base), init);
@@ -313,7 +327,7 @@ describe(EXTERNAL ? `the server at ${EXTERNAL} against the spec` : "the server a
     if (EXTERNAL) params = await discover(f);
     else {
       let url: string;
-      ({ server, url, params } = await pythonServer());
+      ({ server, url, params, key } = await pythonServer());
       base = url;
     }
   }, 60_000);
@@ -378,4 +392,63 @@ describe(EXTERNAL ? `the server at ${EXTERNAL} against the spec` : "the server a
     ws.close();
     expect(frameProblems(frames)).toEqual([]);
   }, 20_000);
+
+  it.skipIf(!!EXTERNAL)("opens the shared door, and answers through it in the spec's shapes", async () => {
+    const s = encodeURIComponent(params.slug);
+    const problems: string[] = [];
+    const open = await f("/api/share", json({ projects: [params.slug], address: "127.0.0.1", port: 0 }));
+    const state = (await open.json()) as { open: boolean; url: string; keys: string[] };
+    problems.push(...validate(state, ref("ShareState"), SPEC, OPTIONS));
+    expect(open.status).toBe(200);
+    expect(state.open && state.keys).toEqual(["contract"]);
+    const auth = { authorization: `Bearer ${key}` };
+    const door: Fetch = (url, init) => fetch(new URL(url, state.url), { ...init, headers: { ...(init?.headers as Record<string, string>), ...auth } });
+
+    const list: Route[] = [
+      { path: "/api/share/hello", method: "get", url: "/api/share/hello" },
+      { path: "/api/projects/{slug}/scenes/{scene}/changes", method: "get", url: `/api/projects/${s}/scenes/${params.scene}/changes` },
+      { path: "/api/projects/{slug}/scenes/{scene}/changes", method: "get", url: `/api/projects/${s}/scenes/no-such-scene/changes`, status: 404 },
+      { path: "/api/projects/{slug}/scenes/{scene}/set", method: "post", url: `/api/projects/${s}/scenes/${params.scene}/set`, body: { edits: [{ path: "camera.fov", value: 33 }] } },
+      { path: "/api/projects/{slug}/scenes", method: "post", url: `/api/projects/${s}/scenes`, body: { name: "through-the-door", from: "models/robot-arm.glb" } },
+      { path: "/api/projects/{slug}/scenes", method: "post", url: `/api/projects/${s}/scenes`, body: { name: "through-the-door" }, status: 422 },
+      { path: "/api/projects/{slug}/render", method: "post", url: `/api/projects/${s}/render`, body: { target: "../outside.glb", options: {} }, status: 422 },
+      { path: "/api/projects/{slug}/assets", method: "get", url: `/api/projects/${s}/assets` },
+      { path: "/api/projects/{slug}/activity", method: "get", url: `/api/projects/${s}/activity?limit=3` },
+    ];
+    const checked = await check(door, list, { skipSpecOnly: false });
+    problems.push(...checked.problems);
+
+    // the change log says whose key it was
+    const changes = (await (await door(`/api/projects/${s}/scenes/${params.scene}/changes`)).json()) as { changes: { who: string }[] };
+    expect(changes.changes.at(-1)!.who).toBe("agent:contract");
+    // a scene file, as text; an upload, as bytes
+    const file = await door(`/api/projects/${s}/scenes/through-the-door/file`);
+    expect(file.status).toBe(200);
+    expect(await file.text()).toContain('"source": "models/robot-arm.glb"');
+    const up = await door(`/api/projects/${s}/upload?path=models/from-the-door.glb&note=contract`, {
+      method: "POST",
+      headers: { "content-type": "application/octet-stream" },
+      body: readFileSync(path.join(params.root, "models", "robot-arm.glb")),
+    });
+    problems.push(...validate(await up.json(), ref("AddResult"), SPEC, OPTIONS));
+    expect(up.status).toBe(200);
+
+    // refused: no key, a browser; and a route that stays local isn't there at all
+    const refused = async (url: string, init: RequestInit, status: number) => {
+      const r = await fetch(new URL(url, state.url), init);
+      const label = `${init.method ?? "GET"} ${url} → ${r.status}`;
+      if (r.status !== status) problems.push(`${label}: expected ${status}`);
+      problems.push(...validate(await r.json(), ref("Error"), SPEC, OPTIONS).map((e) => `${label}: ${e}`));
+    };
+    await refused("/api/share/hello", {}, 401);
+    await refused("/api/share/hello", { headers: { ...auth, origin: "http://evil.example" } }, 403);
+    await refused("/api/projects", { headers: auth }, 404);
+    await refused("/api/projects/x/forget", { method: "POST", headers: { ...auth, "content-type": "application/json" }, body: "{}" }, 404);
+
+    // and Stop shuts it
+    const stop = await f("/api/share/stop", json({}));
+    expect(((await stop.json()) as { open: boolean }).open).toBe(false);
+    await expect(fetch(new URL("/api/share/hello", state.url), { headers: auth })).rejects.toThrow();
+    expect(problems).toEqual([]);
+  }, 30_000);
 });

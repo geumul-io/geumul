@@ -20,6 +20,7 @@ import { Kbd } from "@/components/ui/kbd";
 import type { PaletteCommand } from "@/lib/commands";
 import { PALETTE_KEY, PaletteProvider, usePalette, usePaletteCommands } from "@/lib/palette";
 import { OfflineBanner, ServerDot } from "@/components/server-status";
+import { ShareMarker } from "@/components/share-status";
 import { ShellSlotsProvider, SlotTarget } from "@/components/shell-slots";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { TitleBar } from "@/components/title-bar";
@@ -186,6 +187,7 @@ function Frame() {
           <PanelLeft className="size-3.5" />
         </DockToggle>
         <ServerDot />
+        <ShareMarker />
         <SlotTarget name="statusLeft" className="flex items-center gap-3" />
         <SlotTarget name="statusRight" className="ml-auto flex flex-shrink-0 items-center gap-3" />
         <KeymapHelpButton />

@@ -5,7 +5,8 @@
 
 import { formatPath, type Path } from "./paths.ts";
 
-export type Who = "agent" | "julia";
+/** The person, the agent at this machine, or an agent through a shared door: `agent:lead`. */
+export type Who = "agent" | "julia" | `agent:${string}`;
 
 export interface Change {
   path: string;
@@ -54,5 +55,5 @@ export function describeChange(c: Change): string {
   return `${c.path} ${showValue(c.from)} → ${showValue(c.to)}`;
 }
 
-/** Who as a person reads it: Julia, or the agent. */
-export const whoName = (who: Who) => (who === "julia" ? "Julia" : "agent");
+/** Who as a person reads it: Julia, the agent, or a shared door's key by its name (`agent:lead` is lead). */
+export const whoName = (who: Who) => (who === "julia" ? "Julia" : who.startsWith("agent:") && who.length > 6 ? who.slice(6) : "agent");

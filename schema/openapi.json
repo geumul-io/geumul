@@ -3,7 +3,7 @@
   "info": {
     "title": "geumul's local server",
     "version": "0",
-    "description": "The API `geumul app` serves on 127.0.0.1, for its own page and the CLI. The server is checked against it (test/api-contract.test.ts), and so is the mock the UI is designed on (web/src/mocks). Routes marked x-geumul-status are spec only: the mock answers them, the server doesn't yet. The Mycelium routes (/api/mycelium/*) refuse another site; a post must come from the app's own page (its Origin), never the CLI. Every request must carry Host 127.0.0.1:<port> or localhost:<port>; writes come from the app's own origin or from the CLI (no Origin), as JSON. /api/live is a WebSocket: components LiveRequest and LiveFrame are its messages."
+    "description": "The API `geumul app` serves on 127.0.0.1, for its own page and the CLI. The server is checked against it (test/api-contract.test.ts), and so is the mock the UI is designed on (web/src/mocks). Routes marked x-geumul-status are spec only: the mock answers them, the server doesn't yet. The Mycelium routes (/api/mycelium/*) refuse another site; a post must come from the app's own page (its Origin), never the CLI. Every request must carry Host 127.0.0.1:<port> or localhost:<port>; writes come from the app's own origin or from the CLI (no Origin), as JSON. /api/live is a WebSocket: components LiveRequest and LiveFrame are its messages. The shared door (x-geumul-listener: door) is a second listener `geumul share` opens on a private address: every request carries a key (security shareKey), none may come from a browser, and only its own routes answer there, plus a shared project's scene set, assets, objects, thumbs, files and activity. Every other route is a 404 there: the door is an allowlist, so a local route never comes through by default."
   },
   "servers": [
     {
@@ -1841,6 +1841,850 @@
           }
         }
       }
+    },
+    "/api/share": {
+      "get": {
+        "operationId": "shareState",
+        "description": "The shared door (`geumul share`): whether it's open, where, for which projects, and the keys' names. The status bar shows it.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareState"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from this machine's CLI or the app's own page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "shareOpen",
+        "description": "Opens the door (or points an open one at other projects): a second listener on a private address, for agents with a key. The CLI only: a page, even the app's own, can't open it.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareOpen"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a private address, no projects, or a bad port.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the CLI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Can't listen there (the port's taken, or the address isn't this machine's).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/share/stop": {
+      "post": {
+        "operationId": "shareStop",
+        "description": "Shuts the door. Keys are kept. From the CLI (`geumul share --stop`) or the studio's Stop.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareState"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from this machine's CLI or the app's own page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/share/hello": {
+      "get": {
+        "operationId": "doorHello",
+        "description": "The door's: who the key is, and what's shared.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareHello"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No key, or not one of the person's (revoked, mistyped). Says WWW-Authenticate: Bearer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A browser's request (it has an Origin or a Sec-Fetch-Site header), or a project that isn't shared.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "The Host isn't the door's own address and port."
+          },
+          "429": {
+            "description": "Too many wrong keys from this address in the last minute.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The person's share.json can be read by others, so its keys aren't used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such scene, asset or file; or not one of the door's routes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-geumul-listener": "door",
+        "security": [
+          {
+            "shareKey": []
+          }
+        ]
+      }
+    },
+    "/api/projects/{slug}/scenes/{scene}/file": {
+      "get": {
+        "operationId": "doorSceneFile",
+        "description": "The door's: a scene file's text, by the scene's name only (`geumul remote show`).",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug: one that's shared."
+          },
+          {
+            "name": "scene",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The scene's name, never a path."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file, as text/plain.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such scene.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No key, or not one of the person's (revoked, mistyped). Says WWW-Authenticate: Bearer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A browser's request (it has an Origin or a Sec-Fetch-Site header), or a project that isn't shared.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "The Host isn't the door's own address and port."
+          },
+          "429": {
+            "description": "Too many wrong keys from this address in the last minute.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The person's share.json can be read by others, so its keys aren't used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-geumul-listener": "door",
+        "security": [
+          {
+            "shareKey": []
+          }
+        ]
+      }
+    },
+    "/api/projects/{slug}/scenes/{scene}/changes": {
+      "get": {
+        "operationId": "doorSceneChanges",
+        "description": "The door's: a scene's change log, oldest first (`geumul --remote <name> changes`).",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug: one that's shared."
+          },
+          {
+            "name": "scene",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The scene's name, never a path."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SceneChanges"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such scene.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No key, or not one of the person's (revoked, mistyped). Says WWW-Authenticate: Bearer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A browser's request (it has an Origin or a Sec-Fetch-Site header), or a project that isn't shared.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "The Host isn't the door's own address and port."
+          },
+          "429": {
+            "description": "Too many wrong keys from this address in the last minute.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The person's share.json can be read by others, so its keys aren't used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-geumul-listener": "door",
+        "security": [
+          {
+            "shareKey": []
+          }
+        ]
+      }
+    },
+    "/api/projects/{slug}/scenes": {
+      "post": {
+        "operationId": "doorNewScene",
+        "description": "The door's: starts scenes/<name>.scene.json, from a model in the project or a cube (`geumul --remote <name> new`).",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug: one that's shared."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewScene"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewSceneMade"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a scene name, the scene exists, or `from` isn't a model inside the project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No key, or not one of the person's (revoked, mistyped). Says WWW-Authenticate: Bearer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A browser's request (it has an Origin or a Sec-Fetch-Site header), or a project that isn't shared.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "The Host isn't the door's own address and port."
+          },
+          "429": {
+            "description": "Too many wrong keys from this address in the last minute.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The person's share.json can be read by others, so its keys aren't used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such scene, asset or file; or not one of the door's routes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-geumul-listener": "door",
+        "security": [
+          {
+            "shareKey": []
+          }
+        ]
+      }
+    },
+    "/api/projects/{slug}/upload": {
+      "post": {
+        "operationId": "doorUpload",
+        "description": "The door's: a file's bytes, written at `path` in the project and added as an asset, or a new version of one (`geumul --remote <name> add`). Only asset files (models, pictures, video), never into a hidden folder, and never over a file the project doesn't keep versions of.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug: one that's shared."
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "From the project's top."
+          },
+          {
+            "name": "note",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Again for more."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not an asset file's path inside the project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A file the project doesn't keep is at that path, or the assets are locked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Bigger than the upload limit (500 MB; GEUMUL_SHARE_MAX_UPLOAD).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The asset couldn't be added.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No key, or not one of the person's (revoked, mistyped). Says WWW-Authenticate: Bearer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A browser's request (it has an Origin or a Sec-Fetch-Site header), or a project that isn't shared.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "The Host isn't the door's own address and port."
+          },
+          "429": {
+            "description": "Too many wrong keys from this address in the last minute.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The person's share.json can be read by others, so its keys aren't used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such scene, asset or file; or not one of the door's routes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-geumul-listener": "door",
+        "security": [
+          {
+            "shareKey": []
+          }
+        ]
+      }
+    },
+    "/api/projects/{slug}/render": {
+      "post": {
+        "operationId": "doorRender",
+        "description": "The door's: renders on the person's machine, as `geumul render` does there; the caller downloads the pictures by …/files.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug: one that's shared."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DoorRender"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DoorRendered"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No target or options.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "No such scene or model, or a model outside the project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The renderer failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No key, or not one of the person's (revoked, mistyped). Says WWW-Authenticate: Bearer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A browser's request (it has an Origin or a Sec-Fetch-Site header), or a project that isn't shared.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "The Host isn't the door's own address and port."
+          },
+          "429": {
+            "description": "Too many wrong keys from this address in the last minute.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The person's share.json can be read by others, so its keys aren't used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such scene, asset or file; or not one of the door's routes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-geumul-listener": "door",
+        "security": [
+          {
+            "shareKey": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -2036,9 +2880,18 @@
             "description": "Any JSON value."
           },
           "who": {
-            "enum": [
-              "agent",
-              "julia"
+            "anyOf": [
+              {
+                "enum": [
+                  "agent",
+                  "julia"
+                ]
+              },
+              {
+                "type": "string",
+                "pattern": "^agent:[a-z0-9-]{1,32}$",
+                "description": "An agent through a shared door, by its key's name (geumul share --key)."
+              }
             ]
           },
           "at": {
@@ -2213,6 +3066,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "file": {
+            "type": "string",
+            "description": "The door's only: the scene file, from the project's top."
           }
         },
         "required": [
@@ -3002,9 +3859,18 @@
             "description": "ISO 8601."
           },
           "who": {
-            "enum": [
-              "agent",
-              "julia"
+            "anyOf": [
+              {
+                "enum": [
+                  "agent",
+                  "julia"
+                ]
+              },
+              {
+                "type": "string",
+                "pattern": "^agent:[a-z0-9-]{1,32}$",
+                "description": "An agent through a shared door, by its key's name (geumul share --key)."
+              }
             ]
           },
           "path": {
@@ -3592,6 +4458,271 @@
           "project"
         ],
         "additionalProperties": false
+      },
+      "ShareState": {
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "boolean"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where agents reach the door, such as http://10.8.0.5:5180; null while it's shut."
+          },
+          "projects": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "const": "*"
+              }
+            ],
+            "description": "The shared projects' slugs, or \"*\" for every one; [] while shut."
+          },
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The keys' names."
+          },
+          "problem": {
+            "type": "string",
+            "description": "Why the keys can't be used (share.json is readable by others)."
+          }
+        },
+        "required": [
+          "open",
+          "url",
+          "projects",
+          "keys"
+        ],
+        "additionalProperties": false
+      },
+      "ShareOpen": {
+        "type": "object",
+        "properties": {
+          "projects": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1
+              },
+              {
+                "const": "*"
+              }
+            ]
+          },
+          "address": {
+            "type": "string",
+            "description": "A private address of this machine: 10/8, 172.16/12, 192.168/16, 100.64/10 or fd00::/8."
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65535,
+            "description": "The door's port; the app's own by default."
+          }
+        },
+        "required": [
+          "projects",
+          "address"
+        ],
+        "additionalProperties": false
+      },
+      "ShareHello": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "const": "geumul"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "by": {
+            "type": "string",
+            "description": "The key's name: who this caller's changes are said to be by."
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "slug": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "scenes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "slug",
+                "name",
+                "scenes"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "by",
+          "projects"
+        ],
+        "additionalProperties": false
+      },
+      "SceneChanges": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The scene file, from the project's top."
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogEntry"
+            }
+          }
+        },
+        "required": [
+          "path",
+          "changes"
+        ],
+        "additionalProperties": false
+      },
+      "NewScene": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+          },
+          "from": {
+            "type": "string",
+            "description": "A .glb or .gltf in the project, from its top."
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "NewSceneMade": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "DoorRender": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string",
+            "description": "A scene's name, or a model's path from the project's top."
+          },
+          "options": {
+            "type": "object",
+            "description": "`geumul render`'s flags, as the CLI sends them to /api/render."
+          }
+        },
+        "required": [
+          "target",
+          "options"
+        ],
+        "additionalProperties": false
+      },
+      "DoorRendered": {
+        "type": "object",
+        "properties": {
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The pictures, from the project's top: GET …/files/<path> downloads each."
+          },
+          "size": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "what": {
+            "type": "string"
+          },
+          "cold": {
+            "type": "boolean"
+          },
+          "startMs": {
+            "type": "number"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ms": {
+            "type": "number"
+          },
+          "browser": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "paths",
+          "size",
+          "what"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "securitySchemes": {
+      "shareKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "A key from `geumul share --key <name>`: gsk_ and 43 characters. Its name is who the change log says made each change (agent:<name>)."
       }
     }
   }

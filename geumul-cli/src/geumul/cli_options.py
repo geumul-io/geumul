@@ -198,10 +198,17 @@ def in_project(
         option = _option(param, str | None, None, PROJECT_FLAGS, PROJECT_HELP)
 
         def before(kwargs: dict[str, Any], _extras: dict[str, Any], _ctx: Any) -> None:
-            from geumul import caller
+            from geumul import caller, remote
             from geumul.exceptions import GeumulError, UsageError
 
             try:
+                if remote.ACTIVE:
+                    # On a remote, --project names its shared project; here is only where files come from.
+                    remote.PROJECT = kwargs.get(param)
+                    kwargs[param] = (
+                        caller.project_folder(None) if folder else caller.project(None).value
+                    )
+                    return
                 if folder:
                     kwargs[param] = caller.project_folder(kwargs.get(param))
                     return

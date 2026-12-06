@@ -21,7 +21,7 @@ from typing import Any
 
 import typer
 
-from geumul import cli_options
+from geumul import cli_options, remote
 from geumul.cli_options import emits_json, in_project
 from geumul.commands.scenes import ScenesProblems
 from geumul.exceptions import GeumulError, UsageError
@@ -192,6 +192,31 @@ def render_options(flags: dict[str, Any], views_given: list[str]) -> dict[str, A
     return opts
 
 
+def _render_remote(
+    ctx: typer.Context, target: str, options: dict[str, Any], started: float
+) -> None:
+    """Renders on the remote, then downloads the pictures into the folder this runs in."""
+    assert remote.ACTIVE is not None
+    c = remote.client()
+    if re.search(r"\.(glb|gltf)$", target, re.I):
+        target = remote.upload_path(os.path.abspath(target), Path.cwd())
+    body = c.render(target, options)
+    here = [str(c.download(p, Path.cwd() / os.path.basename(p))) for p in body["paths"]]
+    if ctx.obj.get("json"):
+        ms = round((time.perf_counter() - started) * 1000)
+        out_json({**body, "paths": here, "remote": [c.where(p) for p in body["paths"]], "ms": ms})
+    else:
+        for p in here:
+            out(p)
+    w, h = body["size"]
+    timing(
+        "render", started, remote.ACTIVE.name, f"{w}x{h}", body["what"], os.path.basename(target)
+    )
+    for line in body.get("warnings") or []:
+        warn(line)
+    raise typer.Exit(OK)
+
+
 @in_project(folder=True)
 @emits_json()
 def render(
@@ -248,6 +273,8 @@ def render(
         raise UsageError(f'render takes one scene or model, got "{positional[1]}" as well')
     target = positional[0]
     options = render_options(flags, view or [])
+    if remote.ACTIVE:
+        _render_remote(ctx, target, options, started)
     assert project is not None
 
     server = choose_server(port_from(port), studio=options["camera"] == "studio")
