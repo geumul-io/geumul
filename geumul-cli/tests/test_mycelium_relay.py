@@ -72,21 +72,29 @@ def sent(calls: list[list[str]]) -> list[list[str]]:
     return [c for c in calls if c[1:3] in (["room", "send"], ["board", "send"])]
 
 
-def test_only_the_apps_own_page_may_ask(calls: Callable[[], list[list[str]]]) -> None:
+def test_only_the_apps_own_page_may_post(calls: Callable[[], list[list[str]]]) -> None:
     async def t(server: AppServer, s: aiohttp.ClientSession, page: dict[str, str]) -> None:
         rooms = f"{server.url}api/mycelium/rooms"
         post = f"{server.url}api/mycelium/post"
         body = json.dumps({"room": "geumul", "text": "hi", "context": {"token": TOKEN}})
         js = {"Content-Type": "application/json"}
-        # Not the CLI (it can run mycelium itself), not another site.
-        for headers in ({}, {"Origin": "https://evil.example"}, {"Sec-Fetch-Site": "cross-site"},
+        # Another site: neither reads nor posts.
+        for headers in ({"Origin": "https://evil.example"}, {"Sec-Fetch-Site": "cross-site"},
                         {"Origin": page["Origin"], "Sec-Fetch-Site": "cross-site"}):  # fmt: skip
             assert (await s.get(rooms, headers=headers)).status == 403, headers
             assert (await s.post(post, data=body, headers={**js, **headers})).status == 403, headers
+        # No Origin: never a post (the CLI can't post as the person)...
+        assert (await s.post(post, data=body, headers=js)).status == 403
         assert sent(calls()) == []
-        # A same-origin GET carries no Origin; the browser's Sec-Fetch-Site says where it's from.
+        # ...but a read: a same-origin GET carries no Origin, and a webview (the desktop
+        # app's WebKit) may not send Sec-Fetch-Site either.
         assert (await s.get(rooms, headers={"Sec-Fetch-Site": "same-origin"})).status == 200
+        assert (await s.get(rooms)).status == 200
         assert (await s.post(post, data=body, headers={**js, **page})).status == 200
+        # the desktop app's window loads from the same origin; WebKit may leave out Sec-Fetch-Site
+        assert (
+            await s.post(post, data=body, headers={**js, "Origin": page["Origin"]})
+        ).status == 200
         assert (
             await s.post(post, data=body, headers={"Content-Type": "text/plain", **page})
         ).status == 415

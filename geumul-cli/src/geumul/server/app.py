@@ -233,11 +233,16 @@ async def start_app_server(
         return cli_ok(req) or origin_ok(req)
 
     def page_ok(req: web.BaseRequest) -> bool:
-        """The app's own page and nothing else, not even the CLI: an Origin it sends must be
-        ours, and without one (a GET) the browser must say the request is same-origin."""
+        """The Mycelium relay's callers. A post is the app's own page only: it must carry our
+        Origin (every browser and webview sends one on a POST), so neither another site nor
+        the CLI can post as the person. A read refuses what is visibly another site; one with
+        no Origin and no Sec-Fetch-Site is let through, since a webview may send neither (the
+        desktop app's WebKit) and a local process could run mycelium itself anyway."""
         if "origin" in req.headers:
             return origin_ok(req)
-        return req.headers.get("sec-fetch-site") == "same-origin"
+        if req.method != "GET":
+            return False
+        return req.headers.get("sec-fetch-site") in (None, "same-origin")
 
     assets = AssetRoutes(cli_ok, local_ok)
     relay = Relay()
