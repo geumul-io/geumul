@@ -27,7 +27,7 @@
  * GEUMUL_CONTRACT_WRITES=1, since they change that project.
  */
 
-import { cpSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -106,7 +106,7 @@ function routes(p: Params, writes: boolean): Route[] {
     { path: a("untag"), method: "post", url: at("untag"), body: { asset: p.id, tags: ["contract-tag"] } },
     { path: a("restore"), method: "post", url: at("restore"), body: { asset: p.id, v: "v1", force: true } },
     { path: a("restore"), method: "post", url: at("restore"), body: { asset: p.id, v: "v999" }, status: 422 },
-    { path: a("mv"), method: "post", url: at("mv"), body: { asset: p.id, to: `${p.root}/moved/${p.id}.glb` } },
+    { path: a("mv"), method: "post", url: at("mv"), body: { asset: p.id, to: `${p.root}/moved/${p.id}-${Date.now().toString(36)}.glb` } },
     { path: a("tag"), method: "post", url: at("tag"), body: {}, status: 400 },
     { path: a("rm"), method: "post", url: at("rm"), body: { asset: p.file } },
     { path: a("gc"), method: "post", url: at("gc"), body: { dryRun: true } },
@@ -215,7 +215,7 @@ async function typescriptServer(): Promise<{ server: AppServer; params: Params }
   return { server, params: { slug, scene: "lineup", id, tag: "fixture", root, file: "models/ball-copy.glb", room: "geumul" } };
 }
 
-/** The first project of a running server with a scene and an asset of two versions or more. */
+/** The first project of a running server with a scene that reads clean and an asset (of two versions or more, if any). */
 async function discover(f: Fetch): Promise<Params> {
   const { projects } = (await (await f("/api/projects")).json()) as { projects: { slug: string; path: string; scenes: string[]; missing: boolean }[] };
   for (const p of projects.filter((x) => !x.missing && x.scenes.length)) {
@@ -223,13 +223,28 @@ async function discover(f: Fetch): Promise<Params> {
     if (!res.ok) continue;
     const { assets } = (await res.json()) as { assets: { id: string; versions: number; tags: string[]; path: string }[] };
     const a = assets.find((x) => x.versions > 1) ?? assets[0];
-    // its writes add and remove a copy of the asset's own file, which needs GEUMUL_CONTRACT_WRITES=1
-    if (a) return { slug: p.slug, scene: p.scenes[0], id: a.id, tag: a.tags[0] ?? "none", root: p.path, file: a.path, room: "geumul" };
+    if (!a) continue;
+    // a scene with errors can't take a `set`: the first that reads clean
+    let scene: string | undefined;
+    for (const name of p.scenes) {
+      const got = await f(`/api/projects/${encodeURIComponent(p.slug)}/scenes/${encodeURIComponent(name)}`);
+      if (got.ok && !((await got.json()) as { errors?: unknown[] }).errors?.length) {
+        scene = name;
+        break;
+      }
+    }
+    if (!scene) continue;
+    // Its writes add and remove a copy of the asset's own file (needs GEUMUL_CONTRACT_WRITES=1),
+    // as `mv` moves the asset itself first: an rm by the asset's path would find nothing there.
+    const file = a.path.replace(/(\.[^./]+)?$/, (ext) => `-contract-${Date.now().toString(36)}${ext}`);
+    if (WRITES && existsSync(path.join(p.path, a.path))) cpSync(path.join(p.path, a.path), path.join(p.path, file));
+    return { slug: p.slug, scene, id: a.id, tag: a.tags[0] ?? "none", root: p.path, file, room: "geumul" };
   }
   throw new Error("no project with a scene and an asset on that server");
 }
 
 const EXTERNAL = process.env.GEUMUL_CONTRACT_URL;
+const WRITES = process.env.GEUMUL_CONTRACT_WRITES === "1";
 
 describe(EXTERNAL ? `the server at ${EXTERNAL} against the spec` : "the TypeScript server against the spec", () => {
   let server: AppServer | undefined;
@@ -250,7 +265,7 @@ describe(EXTERNAL ? `the server at ${EXTERNAL} against the spec` : "the TypeScri
   });
 
   it("answers its routes in the spec's shapes", async () => {
-    const writes = !EXTERNAL || process.env.GEUMUL_CONTRACT_WRITES === "1";
+    const writes = !EXTERNAL || WRITES;
     const { checked, problems } = await check(f, routes(params, writes), { skipSpecOnly: true });
     expect(problems).toEqual([]);
     // the spec-only routes are the ones a server may not answer yet
@@ -274,9 +289,10 @@ describe(EXTERNAL ? `the server at ${EXTERNAL} against the spec` : "the TypeScri
       }
     };
     await until("scene");
-    if (!EXTERNAL || process.env.GEUMUL_CONTRACT_WRITES === "1") {
-      await f(`/api/projects/${encodeURIComponent(params.slug)}/scenes/${params.scene}/set`, json({ edits: [{ path: "camera.fov", value: 33 }] }));
-      await f(`/api/projects/${encodeURIComponent(params.slug)}/assets/tag`, json({ asset: params.id, tags: ["live"] }));
+    if (!EXTERNAL || WRITES) {
+      // values it can't already have: an edit or a tag that changes nothing pushes nothing
+      await f(`/api/projects/${encodeURIComponent(params.slug)}/scenes/${params.scene}/set`, json({ edits: [{ path: "camera.fov", value: 30 + (Date.now() % 997) / 100 }] }));
+      await f(`/api/projects/${encodeURIComponent(params.slug)}/assets/tag`, json({ asset: params.id, tags: [`live-${Date.now().toString(36)}`] }));
       await until("log");
       await until("assets");
     }
