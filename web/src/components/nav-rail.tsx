@@ -2,9 +2,10 @@
 // Mycelium's rooms rail: the three pages, then each project and its scenes.
 // Folded, it is a strip of page icons and a monogram per project.
 
+import { hasShots, SHOT } from "@/motion/data";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router";
-import { ChevronDown, ChevronRight, History, Home, Library, MoreHorizontal, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { ChevronDown, ChevronRight, History, Home, Library, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Play } from "lucide-react";
 import { EmptyNote } from "@/components/empty-state";
 import { IconButton, iconButtonClass } from "@/components/ui/icon-button";
 import { RoomAvatar } from "@/components/ui/room-avatar";
@@ -16,7 +17,7 @@ import { cn } from "@/lib/utils";
 
 const PAGES = [
   { to: "/", label: "Home", icon: Home, v1: false },
-  { to: "/library", label: "Library", icon: Library, v1: true },
+  { to: "/library", label: "Library", icon: Library, v1: false },
   { to: "/history", label: "History", icon: History, v1: true },
 ] as const;
 
@@ -86,8 +87,13 @@ function ProjectRows({ project }: { project: Project }) {
             const active = pathname === to || pathname.startsWith(to + "/");
             return (
               <li key={scene}>
-                <Link to={to} aria-current={active ? "page" : undefined} className={cn(ROW, "pl-7", rowState(active))}>
+                <Link to={to} aria-current={active ? "page" : undefined} aria-description={hasShots(scene) ? "has a shot" : undefined} className={cn(ROW, "pl-7", rowState(active))}>
                   <span className="truncate">{scene}</span>
+                  {hasShots(scene) && (
+                    <span aria-hidden title={`${SHOT.id} ${SHOT.name}, a shot`} className="ml-auto flex flex-shrink-0 items-center gap-0.5 text-[11px] text-muted-foreground">
+                      <Play className="size-2.5 fill-current" />1
+                    </span>
+                  )}
                 </Link>
               </li>
             );

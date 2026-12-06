@@ -1,0 +1,514 @@
+// The Viewer: one asset, no scene, no modes. Any GLB in a project opens here
+// (/view/:project?file=<path>), and so does a Library asset
+// (/view/mock?asset=<id>), at a version with &v=<n>. The path is a query because the server serves
+// anything ending in an extension as a file, not as the app.
+//
+// Orbit, four view styles, a measure tool, and the inspect panel. Along the
+// bottom is the asset's version strip: click a version to view it, or
+// compare two side by side with their cameras linked. When Mycelium is on
+// this machine, the panel lists the threads that mention the asset.
+//
+// The models, their stats and the measure are real. The versions, threads
+// and actions are mock (src/mock/catalog.ts).
+
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useParams, useSearchParams } from "react-router";
+import { Bot, Check, Pause, Play, Repeat, Clapperboard, Columns2, Download, ExternalLink, Focus, Images, MessageSquare, Ruler, TriangleAlert, User, X } from "lucide-react";
+import { useDocumentTitle } from "@/components/brand";
+import { ShellSlot } from "@/components/shell-slots";
+import { Crumb } from "@/components/title-bar";
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
+import { Tooltip } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
+import { ago, bytes, findAsset, latest, threadsFor, useAssets, useMycelium, type Asset, type Version } from "@/mock/catalog";
+import { ModelView, type Measure, type ModelStats, type ViewStyle } from "@/viewer/model-view";
+
+const STYLES: { id: ViewStyle; label: string }[] = [
+  { id: "shaded", label: "Shaded" },
+  { id: "wireframe", label: "Wireframe" },
+  { id: "normals", label: "Normals" },
+  { id: "uv", label: "UV" },
+];
+
+export function ViewerPage() {
+  const { project = "" } = useParams();
+  const [search] = useSearchParams();
+  const file = search.get("file") ?? undefined;
+  const assets = useAssets();
+  const asset = findAsset(assets, project, file, search.get("asset") ?? undefined);
+  // a bare file the catalog doesn't know: one version, itself
+  const bare: Asset | undefined = !asset && file
+    ? {
+        id: file, name: file.split("/").pop()!, path: file, project, format: "glb", tags: [], threads: 0, to: "",
+        versions: [{ v: 1, hash: "", by: "julia", agent: false, note: "on disk", at: 0, src: `/api/projects/${encodeURIComponent(project)}/files/${file}`, bytes: 0, triangles: 0 }],
+      }
+    : undefined;
+  const a = asset ?? bare;
+  useDocumentTitle(a?.name);
+  if (!a) return <p className="p-6 text-label text-faint">{assets.length ? "No such asset." : "Loading…"}</p>;
+  // ?v=2 opens a version, as a geumul:<id>@v2 link from a thread would
+  const asked = Number(search.get("v"));
+  const start = asked >= 1 && asked <= a.versions.length ? asked : latest(a).v;
+  return <Viewer key={a.id} asset={a} start={start} />;
+}
+
+function Viewer({ asset, start }: { asset: Asset; start: number }) {
+  const [v, setV] = useState(start);
+  const [compare, setCompare] = useState<number>();
+  const [style, setStyle] = useState<ViewStyle>("shaded");
+  const [measuring, setMeasuring] = useState(false);
+  const [stats, setStats] = useState<ModelStats>();
+  const [note, setNote] = useState<string>();
+  const [tab, setTab] = useState<"inspect" | "versions">("inspect");
+  const mycelium = useMycelium();
+  const count = asset.versions.length;
+  // [ and ] step through versions, as a page flips
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest("input, textarea, [contenteditable]")) return;
+      if (e.key === "[") setV((x) => Math.max(1, x - 1));
+      if (e.key === "]") setV((x) => Math.min(count, x + 1));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [count]);
+  const leader = useRef<ModelView>(null);
+  const setLeader = useCallback((m: ModelView) => {
+    leader.current = m;
+  }, []);
+  const getLeader = useCallback(() => leader.current, []);
+  const version = asset.versions[v - 1];
+  const other = compare ? asset.versions[compare - 1] : undefined;
+
+  const act = (what: string) => {
+    setNote(what);
+    window.setTimeout(() => setNote(undefined), 3200);
+  };
+  const startCompare = () => {
+    setMeasuring(false);
+    setCompare(v > 1 ? v - 1 : asset.versions.length > 1 ? 2 : undefined);
+  };
+
+  return (
+    <>
+      <ShellSlot name="crumb">
+        <Crumb>
+          <span className="truncate text-muted-foreground">{asset.project}</span>
+          <span aria-hidden className="text-faint">›</span>
+          <span className="truncate font-medium">{asset.name}</span>
+          <button type="button" onClick={() => setTab("versions")} className="ml-1 rounded bg-muted px-1 font-mono text-micro text-muted-foreground hover:text-text">
+            v{v}{count > 1 && <span className="text-faint"> of {count}</span>}
+          </button>
+        </Crumb>
+      </ShellSlot>
+      <ShellSlot name="statusLeft">
+        <span>three.js</span>
+        <span className="font-mono">{asset.path}</span>
+        {version.hash && <span className="font-mono text-faint">objects/{version.hash}</span>}
+      </ShellSlot>
+      <ShellSlot name="statusRight">
+        {stats && <span className="tabular-nums">{stats.triangles.toLocaleString()} triangles · {bytes(stats.bytes)}</span>}
+      </ShellSlot>
+
+      <ResizablePanelGroup className="min-h-0 flex-1">
+        <ResizablePanel id="viewer-stage" minSize="40%" className="flex min-w-0 flex-col">
+          <div className="relative flex min-h-0 flex-1">
+            {other ? (
+              <>
+                <Stage key={`c${other.v}`} src={other.src} style={style} label={<VersionLabel ver={other} />} follow={getLeader} />
+                <div className="w-px bg-border" />
+                <Stage key={`m${v}`} src={version.src} style={style} label={<VersionLabel ver={version} />} onView={setLeader} onStats={setStats} />
+              </>
+            ) : (
+              <Stage key={`m${v}`} src={version.src} style={style} measuring={measuring} onStats={setStats} onView={setLeader} />
+            )}
+            {/* view styles */}
+            <div className="absolute top-3 left-3 flex h-8 items-center rounded-md border border-border bg-bg/90 p-0.5 shadow-sm backdrop-blur">
+              {STYLES.map((s) => (
+                <button key={s.id} type="button" onClick={() => setStyle(s.id)} aria-pressed={style === s.id}
+                  className={cn("flex h-full items-center rounded px-2.5 text-label transition-colors", style === s.id ? "bg-surface font-medium text-text shadow-sm" : "text-muted-foreground hover:text-text")}>
+                  {s.label}
+                </button>
+              ))}
+            </div>
+            <div className="absolute top-3 right-3 flex gap-1.5">
+              {other && (
+                <button type="button" onClick={() => setCompare(undefined)} className="flex h-8 items-center gap-1.5 rounded-md border border-accent bg-bg/90 px-2.5 text-label shadow-sm backdrop-blur">
+                  <X className="size-3.5" />End compare
+                </button>
+              )}
+              {!other && (
+                <Tooltip content="Measure: click two points" side="bottom">
+                  <button type="button" aria-pressed={measuring} aria-label="Measure" onClick={() => setMeasuring((m) => !m)}
+                    className={cn("flex size-8 items-center justify-center rounded-md border shadow-sm backdrop-blur", measuring ? "border-red/60 bg-red/10 text-red" : "border-border bg-bg/90 text-muted-foreground hover:text-text")}>
+                    <Ruler className="size-4" />
+                  </button>
+                </Tooltip>
+              )}
+              <Tooltip content="Frame the model" side="bottom">
+                <button type="button" aria-label="Frame the model" onClick={() => leader.current?.frameAll()}
+                  className="flex size-8 items-center justify-center rounded-md border border-border bg-bg/90 text-muted-foreground shadow-sm backdrop-blur hover:text-text">
+                  <Focus className="size-4" />
+                </button>
+              </Tooltip>
+            </div>
+            {note && <div role="status" className="absolute bottom-3 left-3 max-w-md rounded-md border border-border bg-bg px-3 py-2 text-label shadow-md">{note}</div>}
+          </div>
+          {stats?.animation && <ClipBar key={`${v}:${compare}`} clips={stats.animation.clips} view={getLeader} />}
+        </ResizablePanel>
+        <ResizableHandle withHandle />
+        <ResizablePanel id="viewer-inspect" defaultSize="290px" minSize="240px" maxSize="420px" groupResizeBehavior="preserve-pixel-size" className="flex flex-col">
+          <section aria-label="Inspect" className="flex min-h-0 flex-1 flex-col bg-bg">
+            <header role="tablist" className="flex h-8 flex-shrink-0 items-stretch gap-3 border-b border-border bg-surface px-3 text-label">
+              {(["inspect", "versions"] as const).map((id) => (
+                <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
+                  className={cn("-mb-px flex items-center gap-1.5 border-b-2", tab === id ? "border-accent text-text" : "border-transparent text-muted-foreground hover:text-text")}>
+                  {id === "inspect" ? "Inspect" : <>Versions<span className="rounded bg-muted px-1 font-mono text-[11px] text-muted-foreground">{count}</span></>}
+                </button>
+              ))}
+            </header>
+            {tab === "versions" ? (
+              <Versions asset={asset} v={v} setV={setV} compare={compare} setCompare={(c) => { setMeasuring(false); setCompare(c); }} mycelium={mycelium} />
+            ) : (
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              {stats?.animation && <AnimationSection a={stats.animation} />}
+              {stats ? <Inspect stats={stats} /> : <p className="px-3 py-2 text-label text-faint">Loading…</p>}
+              {/* only when Mycelium is on this machine; otherwise there's no section at all */}
+              {mycelium && asset.threads > 0 && <Threads asset={asset} current={v} onPick={setV} />}
+              <Section title="Actions">
+                <div className="flex flex-col gap-1 px-2 pb-3">
+                  <Action icon={<Images className="size-3.5" />} label="Render a sheet" hint="6 angles, light and dark" onClick={() => act(`Prototype: geumul render ${asset.path} --sheet, saved as a new file next to it.`)} />
+                  <Action icon={<Download className="size-3.5" />} label="Export…" hint="GLB, USDZ, STL" onClick={() => act("Prototype: export this version to GLB, USDZ or STL, with a scale and up-axis.")} />
+                  <Action icon={<Columns2 className="size-3.5" />} label="Compare versions" hint="side by side, cameras linked" onClick={() => { startCompare(); setTab("versions"); }} />
+                  <Action icon={<Clapperboard className="size-3.5" />} label="Make a scene from it" hint="lights, camera, shots" onClick={() => act(`Prototype: geumul new with ${asset.name} as its first object, opened in the studio.`)} />
+                </div>
+              </Section>
+            </div>
+            )}
+          </section>
+        </ResizablePanel>
+      </ResizablePanelGroup>
+    </>
+  );
+}
+
+/** One canvas and its ModelView. `onView` receives the view; `follow` gives the view this one's camera moves with. */
+function Stage({ src, style, measuring = false, label, onStats, onView, follow }: {
+  src: string; style: ViewStyle; measuring?: boolean; label?: ReactNode; onStats?: (s: ModelStats) => void;
+  onView?: (v: ModelView) => void; follow?: () => ModelView | null;
+}) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const view = useRef<ModelView>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState<string>();
+  const [measure, setMeasure] = useState<Measure>({ points: 0 });
+  const statsCb = useRef(onStats);
+  useEffect(() => {
+    statsCb.current = onStats;
+  });
+
+  useEffect(() => {
+    const v = new ModelView(canvas.current!);
+    view.current = v;
+    onView?.(v);
+    v.onMeasure = setMeasure;
+    v.load(src).then((s) => { setLoaded(true); statsCb.current?.(s); }, (e: Error) => setError(e.message));
+    (window as unknown as { __viewer?: ModelView }).__viewer = v;
+    return () => v.dispose();
+  }, [src, onView]);
+  useEffect(() => {
+    if (follow) view.current?.follow(follow());
+  });
+  useEffect(() => view.current?.setStyle(style), [style, loaded]);
+  useEffect(() => view.current?.setMeasuring(measuring), [measuring]);
+
+  return (
+    <div className="relative min-w-0 flex-1 bg-viewport-bg">
+      <canvas ref={canvas} className="size-full" data-viewer-canvas />
+      {label && <div className="pointer-events-none absolute bottom-3 left-3">{label}</div>}
+      {measuring && (
+        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-md border border-border bg-bg/90 px-2.5 py-1 text-micro text-muted-foreground shadow-sm">
+          {measure.points === 0 ? "Click a point on the model" : measure.points === 1 ? "Click a second point" : "Click again to start over"}
+        </div>
+      )}
+      {measure.label && (
+        <span className="pointer-events-none absolute -translate-x-1/2 -translate-y-[140%] rounded bg-red px-1.5 py-0.5 font-mono text-micro text-white tabular-nums shadow"
+          style={{ left: measure.label.x, top: measure.label.y }}>
+          {length(measure.label.metres)}
+        </span>
+      )}
+      {error && <p role="alert" className="absolute inset-x-0 top-1/2 text-center text-label text-red">Couldn't load it: {error}</p>}
+    </div>
+  );
+}
+
+function VersionLabel({ ver }: { ver: Version }) {
+  return (
+    <span className="flex items-center gap-1.5 rounded-md border border-border bg-bg/90 px-2 py-1 text-label shadow-sm">
+      <span className="font-mono font-medium">v{ver.v}</span>
+      <span className="text-muted-foreground">{ver.note}</span>
+    </span>
+  );
+}
+
+// ---------- versions ----------
+
+/** Every version, newest first, on a rail: click one to view it, or compare it with the one you're on. */
+function Versions({ asset, v, setV, compare, setCompare, mycelium }: {
+  asset: Asset; v: number; setV: (v: number) => void; compare?: number; setCompare: (v?: number) => void; mycelium: boolean;
+}) {
+  const threads = mycelium ? threadsFor(asset) : [];
+  const list = [...asset.versions].reverse();
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto py-2">
+      <p className="px-3 pb-2 text-micro text-faint">
+        {compare ? <>Comparing <b className="font-mono text-muted-foreground">v{compare}</b> with <b className="font-mono text-muted-foreground">v{v}</b>. Pick another to compare against.</> : <>Newest first. <kbd className="font-mono">[</kbd> <kbd className="font-mono">]</kbd> step through them.</>}
+      </p>
+      <ol>
+        {list.map((ver, i) => {
+          const isMain = ver.v === v, isOther = ver.v === compare;
+          const about = threads.filter((t) => t.v === ver.v).length;
+          return (
+            <li key={ver.v} className="group relative">
+              {/* the rail */}
+              {i < list.length - 1 && <span aria-hidden className="absolute top-5 bottom-0 left-[19px] w-px bg-border" />}
+              <div role="button" tabIndex={0} aria-current={isMain || undefined}
+                onClick={() => (compare !== undefined && !isMain ? setCompare(ver.v) : setV(ver.v))}
+                onKeyDown={(e) => e.key === "Enter" && setV(ver.v)}
+                className={cn("relative mx-1 flex cursor-pointer gap-2.5 rounded-md py-1.5 pr-2 pl-2.5", isMain ? "bg-accent-soft" : isOther ? "bg-muted" : "hover:bg-hairline")}>
+                <span className={cn("relative mt-1 size-2.5 flex-shrink-0 rounded-full border-2", isMain ? "border-accent bg-accent" : isOther ? "border-text bg-bg" : "border-border2 bg-bg")} />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1.5 text-label">
+                    <span className="font-mono font-semibold">v{ver.v}</span>
+                    {ver.agent ? <Bot className="size-3 text-muted-foreground" /> : <User className="size-3 text-muted-foreground" />}
+                    <span className="truncate text-muted-foreground">{ver.agent ? `@${ver.by}` : "you"}</span>
+                    {isOther && <span className="rounded bg-bg px-1 text-[11px] text-muted-foreground">left</span>}
+                    {isMain && compare !== undefined && <span className="rounded bg-bg px-1 text-[11px] text-muted-foreground">right</span>}
+                    <span className="ml-auto flex-shrink-0 text-micro text-faint">{ago(ver.at)}</span>
+                  </span>
+                  <span className="block text-micro text-muted-foreground">{ver.note}</span>
+                  <span className="mt-0.5 flex items-center gap-2 text-[11px] text-faint">
+                    <span className="font-mono">{ver.hash.slice(0, 7)}</span>
+                    {about > 0 && <span className="flex items-center gap-0.5"><MessageSquare className="size-3" />{about}</span>}
+                    {!isMain && !isOther && (
+                      <button type="button" onClick={(e) => { e.stopPropagation(); setCompare(ver.v); }}
+                        className="ml-auto hidden items-center gap-1 rounded px-1 text-muted-foreground group-hover:flex hover:text-text">
+                        <Columns2 className="size-3" />Compare
+                      </button>
+                    )}
+                  </span>
+                </span>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
+// ---------- animation ----------
+
+const SPEEDS = [0.25, 0.5, 1, 2];
+const secs = (s: number) => `${s.toFixed(2)} s`;
+
+/** Clip, play/pause, scrub, speed and loop for the model's glTF clips. Space plays and pauses. */
+function ClipBar({ clips, view }: { clips: { name: string; duration: number }[]; view: () => ModelView | null }) {
+  const [clip, setClip] = useState(clips[0].name);
+  const [playing, setPlaying] = useState(true);
+  const [speed, setSpeed] = useState(1);
+  const [loop, setLoop] = useState(true);
+  const [t, setT] = useState(0);
+  const length = clips.find((c) => c.name === clip)?.duration ?? 1;
+  const scrubbing = useRef(false);
+
+  // one effect per setting: changing the speed mustn't restart the clip
+  useEffect(() => {
+    const m = view();
+    if (!m) return;
+    m.setClip(clip);
+    m.onEnded = () => setPlaying(false);
+  }, [view, clip]);
+  useEffect(() => view()?.play(playing), [view, playing]);
+  useEffect(() => {
+    const m = view();
+    if (m) m.speed = speed;
+  }, [view, speed]);
+  useEffect(() => view()?.setLoop(loop), [view, loop]);
+  // the time readout follows the view, a frame at a time
+  useEffect(() => {
+    let raf = 0;
+    const tick = () => {
+      raf = requestAnimationFrame(tick);
+      const m = view();
+      if (m && !scrubbing.current) setT((old) => (Math.abs(old - m.clipTime) > 1 / 120 ? m.clipTime : old));
+    };
+    tick();
+    return () => cancelAnimationFrame(raf);
+  }, [view]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== " " || (e.target as HTMLElement).closest("input, textarea, button, select, [contenteditable]")) return;
+      e.preventDefault();
+      setPlaying((p) => !p);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  return (
+    <div className="flex h-11 flex-shrink-0 items-center gap-2 border-t border-border bg-surface px-3" data-clip-bar>
+      <select aria-label="Clip" value={clip} onChange={(e) => { setClip(e.target.value); setPlaying(true); }}
+        className="h-7 rounded-md border border-border bg-bg px-1.5 text-label">
+        {clips.map((c) => <option key={c.name} value={c.name}>{c.name} · {c.duration.toFixed(1)} s</option>)}
+      </select>
+      <button type="button" aria-label={playing ? "Pause" : "Play"} onClick={() => setPlaying((p) => !p)}
+        className="flex size-7 items-center justify-center rounded-md border border-border bg-bg hover:bg-hairline">
+        {playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
+      </button>
+      <input type="range" aria-label="Scrub" min={0} max={length} step={1 / 240} value={Math.min(t, length)} className="min-w-0 flex-1 accent-[var(--accent)]"
+        onPointerDown={() => { scrubbing.current = true; setPlaying(false); }}
+        onPointerUp={() => { scrubbing.current = false; }}
+        onChange={(e) => { const x = Number(e.target.value); setT(x); view()?.setTime(x); }} />
+      <span className="w-[108px] text-right font-mono text-micro text-muted-foreground tabular-nums">{secs(Math.min(t, length))} / {secs(length)}</span>
+      <div className="flex h-7 items-center rounded-md border border-border bg-bg p-0.5">
+        {SPEEDS.map((s) => (
+          <button key={s} type="button" aria-pressed={speed === s} onClick={() => setSpeed(s)}
+            className={cn("h-full rounded px-1.5 font-mono text-[11px]", speed === s ? "bg-surface text-text shadow-sm" : "text-muted-foreground hover:text-text")}>
+            {s}×
+          </button>
+        ))}
+      </div>
+      <Tooltip content={loop ? "Looping" : "Plays once"} side="top">
+        <button type="button" aria-label="Loop" aria-pressed={loop} onClick={() => setLoop((l) => !l)}
+          className={cn("flex size-7 items-center justify-center rounded-md border", loop ? "border-accent bg-accent-soft text-accent" : "border-border bg-bg text-muted-foreground")}>
+          <Repeat className="size-3.5" />
+        </button>
+      </Tooltip>
+    </div>
+  );
+}
+
+function AnimationSection({ a }: { a: NonNullable<ModelStats["animation"]> }) {
+  return (
+    <Section title={`Animation · ${a.clips.length} clip${a.clips.length === 1 ? "" : "s"}`}>
+      {a.clips.map((c) => <Row key={c.name} k={c.name}>{secs(c.duration)}</Row>)}
+      <Row k="Animated nodes">{a.nodes}</Row>
+    </Section>
+  );
+}
+
+// ---------- threads ----------
+
+function Threads({ asset, current, onPick }: { asset: Asset; current: number; onPick: (v: number) => void }) {
+  const threads = threadsFor(asset);
+  const newest = latest(asset).v;
+  return (
+    <Section title={`Threads · ${threads.length}`}>
+      <ul className="flex flex-col gap-1 px-2">
+        {threads.map((t, i) => (
+          <li key={i} className="rounded-md border border-border px-2.5 py-2">
+            <div className="flex items-center gap-1.5 text-micro">
+              <MessageSquare className="size-3 text-muted-foreground" />
+              <span className="font-medium text-text">#{t.room}</span>
+              <span className="text-muted-foreground">@{t.author}</span>
+              <span className="ml-auto text-faint">{ago(t.at)}</span>
+            </div>
+            <p className="mt-1 line-clamp-2 text-label text-muted-foreground">{t.snippet}</p>
+            <div className="mt-1.5 flex items-center gap-2 text-micro">
+              <button type="button" onClick={() => onPick(t.v)}
+                className={cn("rounded px-1.5 py-px font-mono", t.v === current ? "bg-accent-soft text-accent" : "bg-muted text-muted-foreground hover:text-text")}>
+                about v{t.v}
+              </button>
+              {t.v < newest && <span className="text-faint">{newest - t.v} version{newest - t.v === 1 ? "" : "s"} behind</span>}
+              <a href="#mycelium" onClick={(e) => e.preventDefault()} className="ml-auto flex items-center gap-1 text-accent hover:underline">Open<ExternalLink className="size-3" /></a>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
+// ---------- inspect ----------
+
+function length(m: number): string {
+  return m >= 1 ? `${m.toFixed(2)} m` : m >= 0.01 ? `${(m * 100).toFixed(1)} cm` : `${(m * 1000).toFixed(1)} mm`;
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div>
+      <h3 className="px-3 pt-3 pb-1.5 text-micro font-medium tracking-wide text-muted-foreground uppercase">{title}</h3>
+      {children}
+    </div>
+  );
+}
+
+function Row({ k, children }: { k: string; children: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between px-3 py-0.5 text-label">
+      <span className="text-muted-foreground">{k}</span>
+      <span className="font-mono text-micro tabular-nums">{children}</span>
+    </div>
+  );
+}
+
+function Inspect({ stats }: { stats: ModelStats }) {
+  const [w, h, d] = stats.size;
+  const span = Math.max(w, h, d);
+  const checks: [boolean, string, string][] = [
+    [span > 0.01 && span < 50, "Real-world scale", `${length(span)} at its largest`],
+    [stats.triangles < 100_000, "Triangle budget", "under 100k"],
+    [stats.hasNormals, "Normals", stats.hasNormals ? "on every mesh" : "missing on some"],
+    [stats.hasUVs, "UVs", stats.hasUVs ? "on every mesh" : "missing: textures won't map"],
+  ];
+  return (
+    <>
+      <Section title="Size">
+        <Row k="Width">{length(w)}</Row>
+        <Row k="Height">{length(h)}</Row>
+        <Row k="Depth">{length(d)}</Row>
+      </Section>
+      <Section title="Geometry">
+        <Row k="Triangles">{stats.triangles.toLocaleString()}</Row>
+        <Row k="Vertices">{stats.vertices.toLocaleString()}</Row>
+        <Row k="Meshes">{stats.meshes}</Row>
+        <Row k="File">{bytes(stats.bytes)}</Row>
+      </Section>
+      <Section title={`Materials · ${stats.materials.length}`}>
+        <ul className="flex flex-col px-3">
+          {stats.materials.map((m) => (
+            <li key={m.name} className="flex items-center gap-2 py-0.5 text-label">
+              <span className="size-3 rounded-sm border border-border" style={{ background: m.color }} />
+              <span className="min-w-0 flex-1 truncate">{m.name}</span>
+              <span className="font-mono text-[11px] text-faint">{m.metal > 0.5 ? "metal" : "dielectric"} · r {m.rough.toFixed(2)}</span>
+            </li>
+          ))}
+        </ul>
+      </Section>
+      <Section title="Checks">
+        <ul className="flex flex-col gap-1 px-3">
+          {checks.map(([ok, label, hint]) => (
+            <li key={label} className="flex items-start gap-2 text-label">
+              {ok ? <Check className="mt-0.5 size-3.5 text-green" /> : <TriangleAlert className="mt-0.5 size-3.5 text-yellow" />}
+              <span className="flex-1">{label}<span className="block text-micro text-faint">{hint}</span></span>
+            </li>
+          ))}
+        </ul>
+      </Section>
+    </>
+  );
+}
+
+function Action({ icon, label, hint, onClick }: { icon: ReactNode; label: string; hint: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="flex items-center gap-2.5 rounded-md border border-border px-2.5 py-1.5 text-left hover:bg-hairline">
+      <span className="text-muted-foreground">{icon}</span>
+      <span className="flex-1">
+        <span className="block text-label">{label}</span>
+        <span className="block text-micro text-faint">{hint}</span>
+      </span>
+    </button>
+  );
+}

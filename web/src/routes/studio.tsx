@@ -1,4 +1,6 @@
-// The studio: one scene, in Edit, Pick or Review. It takes the whole
+// The studio: one scene, and no modes. A scene with shots can open one
+// (?shot=01): its preview takes the viewport and a time dock takes
+// the log's place. That part is a prototype on mock data (src/motion). It takes the whole
 // workspace and nests its own panels in it, as Mycelium's room page nests its
 // main and inspector panels:
 //
@@ -13,9 +15,9 @@
 // "camera") shared by the viewport, the outliner and properties.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useParams } from "react-router";
-import { ListTree, ScrollText, SlidersHorizontal } from "lucide-react";
-import { useDefaultLayout } from "react-resizable-panels";
+import { useParams, useSearchParams } from "react-router";
+import { Clapperboard, ListTree, ScrollText, SlidersHorizontal } from "lucide-react";
+import { useDefaultLayout, usePanelRef } from "react-resizable-panels";
 import { DockToggle } from "@/components/app-shell";
 import { useDocumentTitle } from "@/components/brand";
 import { EmptyNote } from "@/components/empty-state";
@@ -40,13 +42,13 @@ import {
   layoutStorage,
 } from "@/lib/panel-layout";
 import { useStoredState } from "@/lib/stored-state";
+import { cn } from "@/lib/utils";
 import { NotFoundPage } from "@/routes/not-found";
-import { ModeSwitch } from "@/studio/mode-switch";
-import { modeFromSegment, type Mode } from "@/studio/modes";
 import { LogList, OutlinerList, PropertiesFor, SceneErrors } from "@/studio/panels";
 import type { SelectKey } from "@/studio/scene-view";
 import { useScene, type SceneState } from "@/studio/use-scene";
 import { Viewport } from "@/studio/viewport";
+import { COMPACT_DOCK, EmptyShotDock, ShotDock, ShotPreview, ShotsSection, TrackProperties, hasShots, useShot, type Shot } from "@/motion/motion-studio";
 
 const STUDIO_PANEL_IDS = [PANEL_OUTLINER, PANEL_CENTRE, PANEL_PROPERTIES];
 const CENTRE_PANEL_IDS = [PANEL_VIEWPORT, PANEL_LOG];
@@ -58,13 +60,11 @@ interface Docks {
 }
 
 export function StudioPage() {
-  const { project = "", scene = "", mode: segment } = useParams();
-  const mode = modeFromSegment(segment);
-  if (!mode) return <NotFoundPage />;
-  return <Studio project={project} scene={scene} mode={mode} />;
+  const { project = "", scene = "" } = useParams();
+  return <Studio project={project} scene={scene} />;
 }
 
-function Studio({ project, scene, mode }: { project: string; scene: string; mode: Mode }) {
+function Studio({ project, scene }: { project: string; scene: string }) {
   const [docks, setDocks] = useStoredState<Docks>("geumul:studio-docks", { outliner: true, properties: true, log: true });
   const toggle = (dock: keyof Docks) => setDocks((d) => ({ ...d, [dock]: !d[dock] }));
   useDocumentTitle(scene);
@@ -82,6 +82,14 @@ function Studio({ project, scene, mode }: { project: string; scene: string; mode
   }, []);
 
   const live = useScene(project, scene);
+  // A shot is open when the path says so (?shot=01), in Edit, on a scene that has shots.
+  const [search, setSearch] = useSearchParams();
+  const shotOpen = hasShots(scene) && search.get("shot") === "01";
+  // A scene without shots can still start one: Animate opens an empty dock.
+  const animating = !hasShots(scene) && search.get("shot") === "new";
+  const openShot = (open: boolean) => setSearch(open ? { shot: "01" } : {}, { replace: true });
+  const animate = (open: boolean) => setSearch(open ? { shot: "new" } : {}, { replace: true });
+  const shot = useShot(shotOpen);
   const [selected, setSelected] = useState<SelectKey>();
   // A selection whose thing is gone (renamed or removed in the file) clears.
   const shownSelection = selected && live.data && (selected === "camera" || exists(live.data, selected)) ? selected : undefined;
@@ -93,9 +101,12 @@ function Studio({ project, scene, mode }: { project: string; scene: string; mode
   const outliner = (
     <Panel title="Outliner">
       {live.data ? <OutlinerList data={live.data} selected={shownSelection} onSelect={setSelected} /> : <EmptyNote>Loading the scene…</EmptyNote>}
+      {live.data && hasShots(scene) && <ShotsSection openShot={shotOpen} onOpen={openShot} />}
     </Panel>
   );
-  const properties = (
+  const properties = shotOpen && shot.track ? (
+    <TrackProperties shot={shot} />
+  ) : (
     <Panel title="Properties" flush>
       {live.writeError && (
         <p role="alert" className="mx-3 mt-2 rounded-md border border-red/50 px-2 py-1 font-mono text-micro whitespace-pre-wrap text-red">
@@ -111,7 +122,7 @@ function Studio({ project, scene, mode }: { project: string; scene: string; mode
       )}
     </Panel>
   );
-  const centre = <Centre mode={mode} log={docks.log} live={live} selected={shownSelection} onSelect={setSelected} />;
+  const centre = <Centre log={docks.log} live={live} selected={shownSelection} onSelect={setSelected} shot={shotOpen ? shot : undefined} animating={animating} onCloseAnimate={() => animate(false)} />;
 
   return (
     <>
@@ -125,7 +136,10 @@ function Studio({ project, scene, mode }: { project: string; scene: string; mode
         </Crumb>
       </ShellSlot>
       <ShellSlot name="headerRight">
-        <ModeSwitch project={project} scene={scene} mode={mode} />
+        {/* No mode bar: geumul has no modes. */}
+        {shotOpen && (
+          <span className="rounded border border-yellow/40 bg-yellow/10 px-1.5 py-0.5 font-mono text-micro text-yellow">shots · prototype, mock data</span>
+        )}
       </ShellSlot>
       <ShellSlot name="statusLeft">
         <span>renderer —</span>
@@ -144,10 +158,21 @@ function Studio({ project, scene, mode }: { project: string; scene: string; mode
           <DockToggle label={docks.log ? "Hide the log" : "Show the log"} active={docks.log} onClick={() => toggle("log")}>
             <ScrollText className="size-3.5" />
           </DockToggle>
+          {hasShots(scene) && (
+            <DockToggle label={shotOpen ? "Close the shot" : "Open shot 01"} active={shotOpen} onClick={() => openShot(!shotOpen)}>
+              <Clapperboard className="size-3.5" />
+            </DockToggle>
+          )}
+          {!hasShots(scene) && (
+            <button type="button" aria-pressed={animating} onClick={() => animate(!animating)}
+              className={cn("ml-1 flex h-5 items-center gap-1 rounded px-1.5 text-micro transition-colors", animating ? "bg-accent-soft text-accent" : "text-muted-foreground hover:bg-hairline hover:text-text")}>
+              <Clapperboard className="size-3" />Animate
+            </button>
+          )}
         </span>
       </ShellSlot>
 
-      <div ref={box} className="flex min-h-0 flex-1" data-studio-mode={mode}>
+      <div ref={box} className="flex min-h-0 flex-1">
         {narrow ? (
           <>
             {centre}
@@ -221,23 +246,30 @@ function WideLayout({ docks, outliner, properties, centre }: { docks: Docks; out
 
 /** The viewport area over the log. Pick and Review swap only the viewport area. */
 function Centre({
-  mode,
   log,
   live,
   selected,
   onSelect,
+  shot,
+  animating,
+  onCloseAnimate,
 }: {
-  mode: Mode;
   log: boolean;
   live: SceneState;
   selected?: SelectKey;
   onSelect: (key: SelectKey | undefined) => void;
+  /** An open shot: the preview takes the viewport, and its dock takes the log's place, with the log as a tab. */
+  shot?: Shot;
+  /** Animate on a scene without shots: the viewport over an empty dock. */
+  animating?: boolean;
+  onCloseAnimate?: () => void;
 }) {
   const { defaultLayout, onLayoutChange, onLayoutChanged } = useDefaultLayout({
     id: STUDIO_CENTRE_GROUP_ID,
     storage: layoutStorage,
     panelIds: CENTRE_PANEL_IDS,
   });
+  if (shot) return <ShotCentre shot={shot} log={<LogList entries={live.log} />} />;
   return (
     <ResizablePanelGroup
       orientation="vertical"
@@ -247,16 +279,19 @@ function Centre({
       onLayoutChanged={log ? onLayoutChanged : undefined}
     >
       <ResizablePanel id={PANEL_VIEWPORT} minSize={VIEWPORT_PANEL.min} className="flex min-h-0 flex-col">
-        {mode === "edit" && (
-          <div className="relative min-h-0 flex-1">
-            <SceneErrors errors={live.push?.errors ?? []} kept={!!live.push?.data} />
-            <Viewport data={live.data} files={live.push?.files} selected={selected} onSelect={onSelect} onCamera={live.reportCamera} />
-          </div>
-        )}
-        {mode === "pick" && <PickArea />}
-        {mode === "review" && <ReviewArea />}
+        <div className="relative min-h-0 flex-1">
+          <SceneErrors errors={live.push?.errors ?? []} kept={!!live.push?.data} />
+          <Viewport data={live.data} files={live.push?.files} selected={selected} onSelect={onSelect} onCamera={live.reportCamera} />
+        </div>
       </ResizablePanel>
-      {log && (
+      {animating ? (
+        <>
+          <ResizableHandle withHandle />
+          <ResizablePanel id="shot-empty" defaultSize="140px" minSize="100px" className="flex flex-col">
+            <EmptyShotDock onClose={onCloseAnimate!} />
+          </ResizablePanel>
+        </>
+      ) : log && (
         <>
           <ResizableHandle withHandle />
           <ResizablePanel
@@ -277,6 +312,28 @@ function Centre({
   );
 }
 
+/** The centre with a shot open: the shot camera's preview over the time dock. */
+function ShotCentre({ shot, log }: { shot: Shot; log: ReactNode }) {
+  // With its groups closed the dock is just its rows, and the preview takes
+  // the rest; opening a group or another tab gives the height back.
+  const dock = usePanelRef();
+  const { compact } = shot;
+  useEffect(() => {
+    dock.current?.resize(compact ? COMPACT_DOCK : "38%");
+  }, [compact, dock]);
+  return (
+    <ResizablePanelGroup orientation="vertical" className="min-h-0 flex-1">
+      <ResizablePanel id="shot-preview" minSize="30%" className="flex min-h-0">
+        <ShotPreview shot={shot} />
+      </ResizablePanel>
+      <ResizableHandle withHandle />
+      <ResizablePanel id="shot-dock" panelRef={dock} defaultSize={COMPACT_DOCK} minSize="120px" className="flex min-h-0 flex-col">
+        <ShotDock shot={shot} log={log} />
+      </ResizablePanel>
+    </ResizablePanelGroup>
+  );
+}
+
 /** A studio panel: Mycelium's panel header, then its body. */
 function Panel({ title, children, flush }: { title: string; children: ReactNode; flush?: boolean }) {
   return (
@@ -293,29 +350,4 @@ function exists(data: NonNullable<SceneState["data"]>, key: SelectKey): boolean 
   const i = key.indexOf(".");
   const [kind, name] = [key.slice(0, i), key.slice(i + 1)];
   return kind === "objects" ? name in data.objects : kind === "lights" ? name in data.lights : false;
-}
-
-function PickArea() {
-  return (
-    <div className="flex size-full items-center justify-center bg-viewport-bg p-6" data-studio-area="pick">
-      <EmptyNote className="max-w-sm text-center">
-        No variants yet. An agent adds them with <code className="font-mono text-micro">geumul render --variants</code>.
-      </EmptyNote>
-    </div>
-  );
-}
-
-function ReviewArea() {
-  return (
-    <div className="grid size-full grid-cols-2 divide-x divide-border bg-viewport-bg" data-studio-area="review">
-      {["Now", "Before"].map((side) => (
-        <div key={side} className="flex flex-col">
-          <div className="px-3 py-2 text-label text-muted-foreground">{side}</div>
-          <div className="flex flex-1 items-center justify-center p-6">
-            <EmptyNote>Nothing to review yet.</EmptyNote>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
 }
