@@ -1,0 +1,22 @@
+{
+  "exit": 0,
+  "stdout": {
+    "paths": [
+      "<project>/.geumul/renders/robot-arm.iso.png"
+    ],
+    "cold": "<volatile>",
+    "startMs": "<volatile>",
+    "size": [
+      300,
+      300
+    ],
+    "what": "iso",
+    "warnings": [],
+    "ms": "<volatile>",
+    "browser": "<volatile>",
+    "serverStarted": "<volatile>"
+  },
+  "stderr": [
+    "[geumul] render · <n>ms · warm · preview · 300x300 · iso · robot-arm.glb"
+  ]
+}

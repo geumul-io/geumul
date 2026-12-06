@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-tonemapping.scene.json",
+    "errors": [
+      "invalid-tonemapping.scene.json look.toneMapping: must be \"pbr-neutral\" (Khronos PBR Neutral, on both renderers) or \"none\""
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-tonemapping.scene.json",
+    "[geumul] error: invalid-tonemapping.scene.json look.toneMapping: must be \"pbr-neutral\" (Khronos PBR Neutral, on both renderers) or \"none\""
+  ]
+}

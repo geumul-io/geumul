@@ -1,0 +1,58 @@
+{
+  "exit": 0,
+  "stdout": {
+    "assets": [
+      {
+        "id": "a_<4>",
+        "path": "models/robot-arm.glb",
+        "head": {
+          "v": 1,
+          "hash": "2b4903da0c5e6f069507d6032bc564c0a09a62ce0bc10288c060f44865faf5dd",
+          "size": 93288,
+          "at": "<time>",
+          "by": "agent:tester"
+        },
+        "versions": 1,
+        "tags": [],
+        "removed": false,
+        "createdAt": "<time>",
+        "updatedAt": "<time>",
+        "updatedBy": "agent:tester",
+        "name": "robot-arm.glb",
+        "format": "glb",
+        "disk": "ok",
+        "stats": {
+          "triangles": 900,
+          "vertices": 1664,
+          "size": [
+            0.32,
+            0.68,
+            0.74
+          ],
+          "materials": 4,
+          "textures": 0,
+          "clips": [
+            {
+              "name": "Idle",
+              "duration": 4.042,
+              "channels": 18
+            },
+            {
+              "name": "Wave",
+              "duration": 2.042,
+              "channels": 18
+            },
+            {
+              "name": "Pick",
+              "duration": 4.708,
+              "channels": 18
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "stderr": [
+    "[geumul] assets · <n>ms · 1 asset"
+  ]
+}

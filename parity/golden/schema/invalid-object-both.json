@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-object-both.scene.json",
+    "errors": [
+      "invalid-object-both.scene.json objects.a: has both source and build; give it one"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-object-both.scene.json",
+    "[geumul] error: invalid-object-both.scene.json objects.a: has both source and build; give it one"
+  ]
+}

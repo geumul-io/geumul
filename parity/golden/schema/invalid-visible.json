@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-visible.scene.json",
+    "errors": [
+      "invalid-visible.scene.json objects.a.visible: must be true or false"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-visible.scene.json",
+    "[geumul] error: invalid-visible.scene.json objects.a.visible: must be true or false"
+  ]
+}

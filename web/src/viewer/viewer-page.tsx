@@ -20,7 +20,7 @@ import { Crumb } from "@/components/title-bar";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { ago, bytes, clock, findAsset, isImage, isVideo, latest, useAssets, useVersions, type Asset, type Version } from "@/lib/asset-model";
+import { ago, bytes, clock, findAsset, isImage, isVideo, latest, tokenOf, useAssets, useVersions, type Asset, type Version } from "@/lib/asset-model";
 import { threadsFor, useMycelium } from "@/mock/catalog";
 import type { PaletteCommand } from "@/lib/commands";
 import { usePaletteCommands } from "@/lib/palette";
@@ -45,7 +45,7 @@ export function ViewerPage() {
     ? (() => {
         const head: Version = { v: 1, hash: "", by: "", agent: false, note: "on disk, not added", at: 0, src: `/api/projects/${encodeURIComponent(project)}/files/${file}`, bytes: 0 };
         const format = file.split(".").pop()?.toLowerCase() ?? "";
-        return { id: file, name: file.split("/").pop()!, path: file, project, slug: project, format, tags: [], threads: 0, to: "", head, count: 1, versions: [head], source: "api" };
+        return { id: file, name: file.split("/").pop()!, path: file, project, slug: project, place: project, format, tags: [], threads: 0, to: "", head, count: 1, versions: [head], source: "api" };
       })()
     : undefined;
   const a = asset ?? bare;
@@ -54,10 +54,25 @@ export function ViewerPage() {
   // ?v=2 opens a version, as a geumul:<id>@v2 link from a thread would
   const asked = Number(search.get("v"));
   const start = asked >= 1 && asked <= a.count ? asked : latest(a).v;
-  return <Viewer key={`${a.slug}/${a.id}`} asset={a} start={start} clip={search.get("clip") ?? undefined} />;
+  return <AssetViewer key={`${a.slug}/${a.id}`} asset={a} start={start} clip={search.get("clip") ?? undefined} />;
 }
 
-function Viewer({ asset, start, clip }: { asset: Asset; start: number; /** ?clip=Wave: the clip to play first. */ clip?: string }) {
+/**
+ * One asset, live: the page at /view, and the Library's preview window
+ * (`embedded`), where the window draws the header and the shell's crumb and
+ * status bar are left alone. Until the model has loaded, its still shows.
+ */
+export function AssetViewer({ asset, start = asset.head.v, clip, embedded = false, header, startTab = "inspect" }: {
+  asset: Asset;
+  start?: number;
+  /** ?clip=Wave: the clip to play first. */
+  clip?: string;
+  embedded?: boolean;
+  /** Drawn above the viewer, told the version on show (the preview window's title row). */
+  header?: (shown: { v: number; version: Version; count: number; showVersions: () => void }) => ReactNode;
+  /** The side panel's tab to open on. */
+  startTab?: "inspect" | "versions";
+}) {
   const [v, setV] = useState(start);
   const [compare, setCompare] = useState<number>();
   const [style, setStyle] = useState<ViewStyle>("shaded");
@@ -95,7 +110,7 @@ function Viewer({ asset, start, clip }: { asset: Asset; start: number; /** ?clip
     };
   }, [videos]);
   const [note, setNote] = useState<string>();
-  const [tab, setTab] = useState<"inspect" | "versions">("inspect");
+  const [tab, setTab] = useState<"inspect" | "versions">(startTab);
   const mycelium = useMycelium();
   const count = asset.count;
   const history = useVersions(asset);
@@ -130,7 +145,7 @@ function Viewer({ asset, start, clip }: { asset: Asset; start: number; /** ?clip
 
   const frameModel = useCallback(() => leader.current?.frameAll(), []);
   // ⌘K, while this asset is open: its versions, and what the toolbar does
-  const token = `geumul:${asset.id.replace(/^a_/, "")}`;
+  const token = tokenOf(asset);
   const commands = useMemo<PaletteCommand[]>(() => {
     const here = "This asset";
     const list: PaletteCommand[] = [...versions].reverse().map((x) => ({
@@ -161,6 +176,8 @@ function Viewer({ asset, start, clip }: { asset: Asset; start: number; /** ?clip
 
   return (
     <>
+      {header?.({ v, version, count, showVersions: () => setTab("versions") })}
+      {!embedded && <>
       <ShellSlot name="crumb">
         <Crumb>
           <span className="truncate text-muted-foreground">{asset.project}</span>
@@ -181,6 +198,7 @@ function Viewer({ asset, start, clip }: { asset: Asset; start: number; /** ?clip
           ? <span className="tabular-nums">{dims[v] && `${dims[v].w} × ${dims[v].h} px · `}{dims[v]?.duration !== undefined && `${clock(dims[v].duration!)} · `}{bytes(version.bytes)}</span>
           : stats && <span className="tabular-nums">{stats.triangles.toLocaleString()} triangles · {bytes(stats.bytes)}</span>}
       </ShellSlot>
+      </>}
 
       <ResizablePanelGroup className="min-h-0 flex-1">
         <ResizablePanel id="viewer-stage" minSize="40%" className="flex min-w-0 flex-col">
@@ -200,7 +218,8 @@ function Viewer({ asset, start, clip }: { asset: Asset; start: number; /** ?clip
                 <Stage key={`m${v}`} src={version.src} style={style} label={<VersionLabel ver={version} />} onView={setLeader} onStats={setStats} />
               </>
             ) : (
-              <Stage key={`m${v}`} src={version.src} style={style} measuring={measuring} onStats={setStats} onView={setLeader} />
+              <Stage key={`m${v}`} src={version.src} style={style} measuring={measuring} onStats={setStats} onView={setLeader}
+                poster={v === asset.head.v ? asset.thumb ?? undefined : undefined} />
             )}
             {/* view styles */}
             {!image && <div className="absolute top-3 left-3 flex h-8 items-center rounded-md border border-border bg-bg/90 p-0.5 shadow-sm backdrop-blur">
@@ -281,10 +300,12 @@ function Viewer({ asset, start, clip }: { asset: Asset; start: number; /** ?clip
 }
 
 /** One canvas and its ModelView. `onView` receives the view; `follow` gives the view this one's camera moves with. */
-function Stage({ src, style, measuring = false, label, onStats, onView, follow }: {
+function Stage({ src, style, measuring = false, label, onStats, onView, follow, poster }: {
   /** Null when this machine doesn't have the version's bytes. */
   src: string | null; style: ViewStyle; measuring?: boolean; label?: ReactNode; onStats?: (s: ModelStats) => void;
   onView?: (v: ModelView) => void; follow?: () => ModelView | null;
+  /** A still to show until the model has loaded. */
+  poster?: string;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef<ModelView>(null);
@@ -296,8 +317,17 @@ function Stage({ src, style, measuring = false, label, onStats, onView, follow }
     statsCb.current = onStats;
   });
 
+  const [noGl, setNoGl] = useState(false);
   useEffect(() => {
-    const v = new ModelView(canvas.current!);
+    let v: ModelView;
+    try {
+      v = new ModelView(canvas.current!);
+    } catch {
+      // No WebGL (turned off, or a test's DOM): say so here, rather than take the page or the Library with it.
+      // Said once the effect is done, as React asks of state set from an effect.
+      queueMicrotask(() => setNoGl(true));
+      return;
+    }
     view.current = v;
     onView?.(v);
     v.onMeasure = setMeasure;
@@ -315,6 +345,7 @@ function Stage({ src, style, measuring = false, label, onStats, onView, follow }
   return (
     <div className="relative min-w-0 flex-1 bg-viewport-bg">
       <canvas ref={canvas} className="size-full" data-viewer-canvas />
+      {poster && !loaded && !error && <img src={poster} alt="" data-viewer-poster className="pointer-events-none absolute inset-0 size-full object-contain p-6" />}
       {label && <div className="pointer-events-none absolute bottom-3 left-3">{label}</div>}
       {measuring && (
         <div className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-md border border-border bg-bg/90 px-2.5 py-1 text-micro text-muted-foreground shadow-sm">
@@ -328,6 +359,7 @@ function Stage({ src, style, measuring = false, label, onStats, onView, follow }
         </span>
       )}
       {error && <p role="alert" className="absolute inset-x-0 top-1/2 text-center text-label text-red">Couldn't load it: {error}</p>}
+      {noGl && <p role="alert" className="absolute inset-x-0 bottom-4 px-4 text-center text-label text-muted-foreground">This browser can&apos;t show 3D here: WebGL is turned off or unavailable.</p>}
       {!src && <p className="absolute inset-x-0 top-1/2 text-center text-label text-muted-foreground">This version's bytes aren't on this machine.</p>}
     </div>
   );

@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "beyond-texture-missing.scene.json",
+    "errors": [
+      "beyond-texture-missing.scene.json materials.m.baseColorTexture: no such file textures/missing.png"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · beyond-texture-missing.scene.json",
+    "[geumul] error: beyond-texture-missing.scene.json materials.m.baseColorTexture: no such file textures/missing.png"
+  ]
+}

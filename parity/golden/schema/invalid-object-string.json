@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-object-string.scene.json",
+    "errors": [
+      "invalid-object-string.scene.json objects.a: must be an object"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-object-string.scene.json",
+    "[geumul] error: invalid-object-string.scene.json objects.a: must be an object"
+  ]
+}

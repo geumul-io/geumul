@@ -1,0 +1,16 @@
+{
+  "exit": 0,
+  "stdout": {
+    "id": "a_<3>",
+    "path": "models/chair.glb",
+    "tags": [
+      "hero"
+    ],
+    "changed": [
+      "wip"
+    ]
+  },
+  "stderr": [
+    "[geumul] untag · <n>ms · models/chair.glb · -wip"
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "exit": 0,
+  "stdout": {
+    "assets": [
+      {
+        "id": "a_<6>",
+        "path": "notes.txt",
+        "v": 1,
+        "hash": "00ba245714cc9f4b22c5368c9715d7679a8787de3637417b83d13c80afc624d4",
+        "size": 62,
+        "result": "added",
+        "tagged": [
+          "doc"
+        ]
+      }
+    ]
+  },
+  "stderr": [
+    "[geumul] add · <n>ms · 1 added"
+  ]
+}

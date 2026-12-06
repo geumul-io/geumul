@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Mycelium Contributors
+//
+// From mycelium-frontend/src/components/uploads/upload-preview.tsx
+// (mycelium-io/mycelium 3b7a7013), its UploadPreviewDialog read for assets.
+// Given the set it was opened from (the Library as it's filtered), its arrows
+// and ← → step through them, wrapping at the ends.
+//
+// Changed for geumul: the window is the viewer itself, live (viewer-page.tsx's
+// AssetViewer): orbit and zoom, clips playing with their picker, the view
+// styles and measure, the Versions list with [ ]. The asset's still shows at
+// once while the viewer and the model load. One viewer is open at a time: a
+// step to the next asset disposes the last one's. Left out: zoom on images,
+// the filmstrip, copying images, text and PDF previews.
+
+import { lazy, Suspense, useState, type ReactNode } from "react";
+import { ChevronLeft, ChevronRight, Download } from "lucide-react";
+import { AssetThumb } from "@/components/asset-thumb";
+import { buttonVariants } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { IconButton } from "@/components/ui/icon-button";
+import { ago, bytes, type Asset, type Version } from "@/lib/asset-model";
+
+// three.js loads with the first preview, not with the Library.
+const AssetViewer = lazy(() => import("@/viewer/viewer-page").then((m) => ({ default: m.AssetViewer })));
+
+/** The next (or previous) asset of `set` from `current`, wrapping at the ends. */
+export function stepThrough(set: Asset[], current: Asset | null, step: 1 | -1): Asset | null {
+  if (!current || set.length === 0) return null;
+  const at = set.findIndex((a) => a.id === current.id && a.slug === current.slug);
+  if (at < 0) return set[0];
+  return set[(at + step + set.length) % set.length];
+}
+
+/** What the window opens on: an asset, and the viewer's side panel tab. */
+export interface Preview {
+  asset: Asset;
+  tab?: "inspect" | "versions";
+}
+
+export function AssetPreviewDialog({
+  preview,
+  onClose,
+  set = [],
+  onShow,
+}: {
+  preview: Preview | null;
+  onClose: () => void;
+  /** The assets it was opened among, in order. */
+  set?: Asset[];
+  /** Show another asset of `set`; without it the window can't step. */
+  onShow?: (asset: Asset) => void;
+}) {
+  // Keep the last asset drawn while the window animates closed.
+  const [shown, setShown] = useState(preview);
+  if (preview && preview !== shown) setShown(preview);
+
+  const asset = shown?.asset ?? null;
+  const stepping = Boolean(onShow) && set.length > 1;
+  const at = asset ? set.findIndex((a) => a.id === asset.id && a.slug === asset.slug) : -1;
+  const go = (step: 1 | -1) => {
+    const next = stepThrough(set, asset, step);
+    if (next && onShow) onShow(next);
+  };
+
+  return (
+    <Dialog open={preview !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        className="flex h-[calc(100dvh-2rem)] max-w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden p-0 sm:h-[calc(100dvh-4rem)] sm:max-w-[calc(100vw-4rem)]"
+        onKeyDown={(e) => {
+          const tag = (e.target as HTMLElement).tagName;
+          if (tag === "INPUT" || tag === "TEXTAREA" || tag === "VIDEO") return;
+          if (e.metaKey || e.ctrlKey || e.altKey || !stepping) return;
+          if (e.key === "ArrowRight") {
+            e.preventDefault();
+            go(1);
+          } else if (e.key === "ArrowLeft") {
+            e.preventDefault();
+            go(-1);
+          }
+        }}
+      >
+        {asset && (
+          <>
+            {/* Keyed by asset: stepping disposes the last viewer before the next one starts. */}
+            <div key={`${asset.slug}/${asset.id}`} className="flex min-h-0 flex-1 flex-col">
+              <Suspense
+                fallback={
+                  <>
+                    <Header asset={asset} version={asset.head} count={asset.count} />
+                    <div className="relative min-h-0 flex-1 bg-viewport-bg p-6">
+                      <AssetThumb a={asset} />
+                    </div>
+                  </>
+                }
+              >
+                <AssetViewer
+                  asset={asset}
+                  embedded
+                  startTab={shown?.tab}
+                  header={({ version, count, showVersions }) => <Header asset={asset} version={version} count={count} onVersions={showVersions} />}
+                />
+              </Suspense>
+            </div>
+            {stepping && onShow && (
+              <div className="flex flex-shrink-0 items-center gap-2 border-t border-border px-3 py-1.5">
+                <span aria-hidden className="w-16 flex-shrink-0" />
+                <div className="flex min-w-0 flex-1 items-center justify-center gap-1">
+                  <IconButton label="Previous asset" keys="←" side="top" onClick={() => go(-1)}>
+                    <ChevronLeft />
+                  </IconButton>
+                  <span className="min-w-0 truncate px-2 text-label text-muted-foreground">{asset.name}</span>
+                  <IconButton label="Next asset" keys="→" side="top" onClick={() => go(1)}>
+                    <ChevronRight />
+                  </IconButton>
+                </div>
+                <span className="w-16 flex-shrink-0 text-right tabular text-micro text-muted-foreground">
+                  {at + 1} of {set.length}
+                </span>
+              </div>
+            )}
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** The window's title row: the asset, the version on show (a click opens Versions), and its download. */
+function Header({ asset, version, count, onVersions }: { asset: Asset; version: Version; count: number; onVersions?: () => void }): ReactNode {
+  const who = version.agent ? `@${version.by}` : version.by;
+  return (
+    <div className="flex flex-shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border py-2.5 pr-12 pl-4">
+      <div className="min-w-0 flex-1">
+        <DialogTitle className="flex items-center gap-2 truncate text-label text-text">
+          {asset.name}
+          <button
+            type="button"
+            onClick={onVersions}
+            disabled={!onVersions}
+            title="Its versions"
+            className="rounded bg-muted px-1 font-mono text-micro text-muted-foreground hover:text-text disabled:hover:text-muted-foreground"
+          >
+            v{version.v}
+            {count > 1 && <span className="text-faint"> of {count}</span>}
+          </button>
+        </DialogTitle>
+        <DialogDescription className="truncate tabular text-micro text-muted-foreground">
+          {asset.project} · {asset.path}
+          {who && ` · ${who}`} · {ago(version.at)} · {bytes(version.bytes)}
+          {version.note && ` · ${version.note}`}
+        </DialogDescription>
+      </div>
+      {version.src && (
+        <a href={version.src} download={asset.path.split("/").pop()} className={buttonVariants({ variant: "ghost", size: "sm" })}>
+          <Download className="size-3.5" /> Download
+        </a>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "beyond-variant-bad-value.scene.json",
+    "errors": [
+      "beyond-variant-bad-value.scene.json variants.v → materials.m.roughness: must be between 0 and 1"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · beyond-variant-bad-value.scene.json",
+    "[geumul] error: beyond-variant-bad-value.scene.json variants.v → materials.m.roughness: must be between 0 and 1"
+  ]
+}

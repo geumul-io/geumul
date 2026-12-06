@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-scale-negative.scene.json",
+    "errors": [
+      "invalid-scale-negative.scene.json objects.a.scale.1: must be at least 5e-324"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-scale-negative.scene.json",
+    "[geumul] error: invalid-scale-negative.scene.json objects.a.scale.1: must be at least 5e-324"
+  ]
+}

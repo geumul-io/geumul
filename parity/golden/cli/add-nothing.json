@@ -1,0 +1,7 @@
+{
+  "exit": 2,
+  "stdout": null,
+  "stderr": [
+    "[geumul] error: add needs files, folders or globs, such as `geumul add models/`"
+  ]
+}

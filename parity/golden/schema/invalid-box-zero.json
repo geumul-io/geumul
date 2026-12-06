@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-box-zero.scene.json",
+    "errors": [
+      "invalid-box-zero.scene.json objects.a.build.size: must be more than 0"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-box-zero.scene.json",
+    "[geumul] error: invalid-box-zero.scene.json objects.a.build.size: must be more than 0"
+  ]
+}

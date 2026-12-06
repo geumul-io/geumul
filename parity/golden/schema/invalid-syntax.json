@@ -1,0 +1,16 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-syntax.scene.json",
+    "errors": [
+      "invalid-syntax.scene.json: line 4, column 1: expected a }",
+      "invalid-syntax.scene.json: line 4, column 1: expected a }"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-syntax.scene.json",
+    "[geumul] error: invalid-syntax.scene.json: line 4, column 1: expected a }",
+    "[geumul] error: invalid-syntax.scene.json: line 4, column 1: expected a }"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "beyond-material-missing.scene.json",
+    "errors": [
+      "beyond-material-missing.scene.json objects.a.material: no material named \"nope\" in materials"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · beyond-material-missing.scene.json",
+    "[geumul] error: beyond-material-missing.scene.json objects.a.material: no material named \"nope\" in materials"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "geumul": 1,
+  "lights": {
+    "l": {
+      "type": "point",
+      "shadow": 1
+    }
+  }
+}

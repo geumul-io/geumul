@@ -1,0 +1,364 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store"
+  },
+  "body": {
+    "type": "scene",
+    "project": "parity-project",
+    "scene": "lineup",
+    "file": "scenes/lineup.scene.json",
+    "version": 1,
+    "data": {
+      "geumul": 1,
+      "units": "cm",
+      "up": "+y",
+      "objects": {
+        "arm": {
+          "at": [
+            -0.3,
+            0,
+            0
+          ],
+          "rotate": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "visible": true,
+          "source": "models/robot-arm.glb"
+        },
+        "ball": {
+          "at": [
+            0,
+            0,
+            0
+          ],
+          "rotate": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.6,
+            0.6,
+            0.6
+          ],
+          "visible": true,
+          "source": "models/ball.glb"
+        },
+        "block": {
+          "at": [
+            0.26,
+            0.07,
+            0
+          ],
+          "rotate": [
+            0,
+            25,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "visible": true,
+          "build": {
+            "primitive": "box",
+            "size": [
+              0.14,
+              0.14,
+              0.14
+            ]
+          },
+          "material": "paint"
+        },
+        "floor": {
+          "at": [
+            0,
+            0,
+            0
+          ],
+          "rotate": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "visible": true,
+          "build": {
+            "primitive": "plane",
+            "size": [
+              1.4000000000000001,
+              0.8
+            ]
+          },
+          "material": "floor"
+        }
+      },
+      "materials": {
+        "paint": {
+          "baseColor": "#3a7bd5",
+          "roughness": 0.4,
+          "metallic": 0,
+          "emissive": "#000000",
+          "emissiveStrength": 1,
+          "opacity": 1
+        },
+        "floor": {
+          "baseColor": "#e9e4da",
+          "roughness": 0.95,
+          "metallic": 0,
+          "emissive": "#000000",
+          "emissiveStrength": 1,
+          "opacity": 1
+        }
+      },
+      "lights": {
+        "key": {
+          "type": "directional",
+          "color": "#ffffff",
+          "intensity": 3,
+          "at": [
+            0,
+            2,
+            0
+          ],
+          "direction": [
+            -0.5,
+            -1,
+            -0.4
+          ],
+          "angle": 30,
+          "shadow": true
+        },
+        "rim": {
+          "type": "spot",
+          "color": "#ffe2c0",
+          "intensity": 60,
+          "at": [
+            0.4,
+            0.7000000000000001,
+            -0.6
+          ],
+          "direction": [
+            -0.4,
+            -1,
+            -0.3
+          ],
+          "angle": 30,
+          "shadow": false,
+          "target": "block"
+        }
+      },
+      "environment": {
+        "hdri": "studio",
+        "intensity": 0.7,
+        "rotate": 0
+      },
+      "look": {
+        "toneMapping": "pbr-neutral",
+        "exposure": 0
+      },
+      "camera": {
+        "view": [
+          32,
+          18
+        ],
+        "fit": 0.85,
+        "fov": 30,
+        "size": [
+          1600,
+          900
+        ],
+        "background": "transparent"
+      },
+      "variants": {
+        "red": {
+          "materials": {
+            "paint": {
+              "baseColor": "#d0402f"
+            }
+          }
+        },
+        "night": {
+          "environment": {
+            "intensity": 0.15
+          },
+          "lights": {
+            "key": {
+              "intensity": 0.8
+            }
+          }
+        },
+        "no-arm": {
+          "objects": {
+            "arm": {
+              "visible": false
+            }
+          }
+        }
+      },
+      "checks": {}
+    },
+    "raw": {
+      "geumul": 1,
+      "units": "cm",
+      "objects": {
+        "arm": {
+          "source": "models/robot-arm.glb",
+          "at": [
+            -30,
+            0,
+            0
+          ]
+        },
+        "ball": {
+          "source": "models/ball.glb",
+          "at": [
+            0,
+            0,
+            0
+          ],
+          "scale": 0.6
+        },
+        "block": {
+          "build": {
+            "primitive": "box",
+            "size": [
+              14,
+              14,
+              14
+            ]
+          },
+          "at": [
+            26,
+            7,
+            0
+          ],
+          "rotate": [
+            0,
+            25,
+            0
+          ],
+          "material": "paint"
+        },
+        "floor": {
+          "build": {
+            "primitive": "plane",
+            "size": [
+              140,
+              80
+            ]
+          },
+          "material": "floor"
+        }
+      },
+      "materials": {
+        "paint": {
+          "baseColor": "#3a7bd5",
+          "roughness": 0.4
+        },
+        "floor": {
+          "baseColor": "#e9e4da",
+          "roughness": 0.95
+        }
+      },
+      "lights": {
+        "key": {
+          "type": "directional",
+          "intensity": 3,
+          "direction": [
+            -0.5,
+            -1,
+            -0.4
+          ],
+          "shadow": true
+        },
+        "rim": {
+          "type": "spot",
+          "color": "#ffe2c0",
+          "intensity": 60,
+          "at": [
+            40,
+            70,
+            -60
+          ],
+          "target": "block",
+          "angle": 30
+        }
+      },
+      "environment": {
+        "hdri": "studio",
+        "intensity": 0.7
+      },
+      "look": {
+        "toneMapping": "pbr-neutral",
+        "exposure": 0
+      },
+      "camera": {
+        "view": [
+          32,
+          18
+        ],
+        "fit": 0.85,
+        "fov": 30,
+        "size": [
+          1600,
+          900
+        ]
+      },
+      "variants": {
+        "red": {
+          "materials": {
+            "paint": {
+              "baseColor": "#d0402f"
+            }
+          }
+        },
+        "night": {
+          "environment": {
+            "intensity": 0.15
+          },
+          "lights": {
+            "key": {
+              "intensity": 0.8
+            }
+          }
+        },
+        "no-arm": {
+          "objects": {
+            "arm": {
+              "visible": false
+            }
+          }
+        }
+      }
+    },
+    "warnings": [],
+    "errors": [],
+    "files": {
+      "models/robot-arm.glb": {
+        "url": "/api/projects/parity-project/files/models/robot-arm.glb",
+        "mtime": "<volatile>"
+      },
+      "models/ball.glb": {
+        "url": "/api/projects/parity-project/files/models/ball.glb",
+        "mtime": "<volatile>"
+      }
+    },
+    "changed": [],
+    "log": []
+  }
+}

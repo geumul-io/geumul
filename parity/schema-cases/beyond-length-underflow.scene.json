@@ -1,0 +1,16 @@
+{
+  "geumul": 1,
+  "lights": {
+    "key": {
+      "type": "directional"
+    }
+  },
+  "objects": {
+    "a": {
+      "build": {
+        "primitive": "sphere",
+        "radius": "1e-400cm"
+      }
+    }
+  }
+}

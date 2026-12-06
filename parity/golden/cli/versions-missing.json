@@ -1,0 +1,7 @@
+{
+  "exit": 2,
+  "stdout": null,
+  "stderr": [
+    "[geumul] error: no asset at models/nope.glb; `geumul assets` lists them"
+  ]
+}

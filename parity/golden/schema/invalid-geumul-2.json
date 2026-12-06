@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-geumul-2.scene.json",
+    "errors": [
+      "invalid-geumul-2.scene.json geumul: must be 1, the only version so far"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-geumul-2.scene.json",
+    "[geumul] error: invalid-geumul-2.scene.json geumul: must be 1, the only version so far"
+  ]
+}

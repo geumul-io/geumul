@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-direction-zero.scene.json",
+    "errors": [
+      "invalid-direction-zero.scene.json lights.l.direction: can't be [0, 0, 0]"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-direction-zero.scene.json",
+    "[geumul] error: invalid-direction-zero.scene.json lights.l.direction: can't be [0, 0, 0]"
+  ]
+}

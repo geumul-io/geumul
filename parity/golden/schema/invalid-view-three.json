@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-view-three.scene.json",
+    "errors": [
+      "invalid-view-three.scene.json camera.view: must be one of front, back, left, right, top, iso, or [azimuth, elevation] in degrees"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-view-three.scene.json",
+    "[geumul] error: invalid-view-three.scene.json camera.view: must be one of front, back, left, right, top, iso, or [azimuth, elevation] in degrees"
+  ]
+}

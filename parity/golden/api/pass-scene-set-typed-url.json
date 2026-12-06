@@ -1,0 +1,156 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store"
+  },
+  "body": {
+    "text": "// An example scene: open it with `geumul app` and the studio, or change it\n// with `geumul set example lights.key.intensity=4` and watch the studio follow.\n//\n// Lengths are in `units` unless they say otherwise (\"44cm\"). Angles are\n// degrees. Light intensities are glTF's: lux for directional lights, candela\n// for point and spot lights.\n{\n  \"geumul\": 1,\n  \"units\": \"cm\",\n\n  \"objects\": {\n    \"plinth\": { \"build\": { \"primitive\": \"cylinder\", \"radius\": 22, \"height\": 6 }, \"at\": [0, 3, 0], \"material\": \"stone\" },\n    \"ball\": { \"build\": { \"primitive\": \"sphere\", \"radius\": 9 }, \"at\": [-6, 15, 3], \"material\": \"brass\" },\n    \"ring\": { \"build\": { \"primitive\": \"torus\", \"radius\": 8, \"tube\": 1.6 }, \"at\": [9, 15.6, -3], \"rotate\": [0, 35, 0], \"material\": \"glaze\" },\n    \"block\": { \"build\": { \"primitive\": \"box\", \"size\": [8, 8, 8] }, \"at\": [6, 10, 10], \"rotate\": [0, 20, 0], \"material\": \"clay\" }\n  },\n\n  \"materials\": {\n    \"stone\": { \"baseColor\": \"#cfc8bd\", \"roughness\": 0.85 },\n    \"brass\": { \"baseColor\": \"#d6a64f\", \"roughness\": 0.25, \"metallic\": 1 },\n    \"glaze\": { \"baseColor\": \"#2f6f8f\", \"roughness\": 0.2 },\n    \"clay\": { \"baseColor\": \"#c8694a\", \"roughness\": 0.7 }\n  },\n\n  \"lights\": {\n    \"key\": { \"type\": \"directional\", \"intensity\": 4, \"direction\": [-0.6, -1, -0.5], \"shadow\": true },\n    \"rim\": { \"type\": \"spot\", \"color\": \"#cfe0ff\", \"intensity\": 55, \"at\": [-40, 50, -60], \"target\": \"ball\", \"angle\": 25 }\n  },\n\n  \"environment\": { \"hdri\": \"studio\", \"intensity\": 0.6 },\n  \"look\": { \"toneMapping\": \"pbr-neutral\", \"exposure\": 0 },\n  \"camera\": { \"view\": \"iso\", \"fit\": 0.8, \"fov\": 30, \"size\": [1600, 1200] }\n}\n",
+    "raw": {
+      "geumul": 1,
+      "units": "cm",
+      "objects": {
+        "plinth": {
+          "build": {
+            "primitive": "cylinder",
+            "radius": 22,
+            "height": 6
+          },
+          "at": [
+            0,
+            3,
+            0
+          ],
+          "material": "stone"
+        },
+        "ball": {
+          "build": {
+            "primitive": "sphere",
+            "radius": 9
+          },
+          "at": [
+            -6,
+            15,
+            3
+          ],
+          "material": "brass"
+        },
+        "ring": {
+          "build": {
+            "primitive": "torus",
+            "radius": 8,
+            "tube": 1.6
+          },
+          "at": [
+            9,
+            15.6,
+            -3
+          ],
+          "rotate": [
+            0,
+            35,
+            0
+          ],
+          "material": "glaze"
+        },
+        "block": {
+          "build": {
+            "primitive": "box",
+            "size": [
+              8,
+              8,
+              8
+            ]
+          },
+          "at": [
+            6,
+            10,
+            10
+          ],
+          "rotate": [
+            0,
+            20,
+            0
+          ],
+          "material": "clay"
+        }
+      },
+      "materials": {
+        "stone": {
+          "baseColor": "#cfc8bd",
+          "roughness": 0.85
+        },
+        "brass": {
+          "baseColor": "#d6a64f",
+          "roughness": 0.25,
+          "metallic": 1
+        },
+        "glaze": {
+          "baseColor": "#2f6f8f",
+          "roughness": 0.2
+        },
+        "clay": {
+          "baseColor": "#c8694a",
+          "roughness": 0.7
+        }
+      },
+      "lights": {
+        "key": {
+          "type": "directional",
+          "intensity": 4,
+          "direction": [
+            -0.6,
+            -1,
+            -0.5
+          ],
+          "shadow": true
+        },
+        "rim": {
+          "type": "spot",
+          "color": "#cfe0ff",
+          "intensity": 55,
+          "at": [
+            -40,
+            50,
+            -60
+          ],
+          "target": "ball",
+          "angle": 25
+        }
+      },
+      "environment": {
+        "hdri": "studio",
+        "intensity": 0.6
+      },
+      "look": {
+        "toneMapping": "pbr-neutral",
+        "exposure": 0
+      },
+      "camera": {
+        "view": "iso",
+        "fit": 0.8,
+        "fov": 30,
+        "size": [
+          1600,
+          1200
+        ]
+      }
+    },
+    "changes": [
+      {
+        "path": "objects.ball.at",
+        "from": [
+          -6,
+          15,
+          2
+        ],
+        "to": [
+          -6,
+          15,
+          3
+        ]
+      }
+    ],
+    "warnings": []
+  }
+}

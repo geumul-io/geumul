@@ -1,0 +1,11 @@
+{
+  "exit": 0,
+  "stdout": {
+    "key": "server.public_url",
+    "value": "https://geumul.example",
+    "file": "<project>/.geumul/config.toml"
+  },
+  "stderr": [
+    "[geumul] config set · <n>ms · server.public_url = \"https://geumul.example\" · project"
+  ]
+}

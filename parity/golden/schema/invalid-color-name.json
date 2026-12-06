@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-color-name.scene.json",
+    "errors": [
+      "invalid-color-name.scene.json materials.m.baseColor: must be a hex colour such as \"#d9d9d9\""
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-color-name.scene.json",
+    "[geumul] error: invalid-color-name.scene.json materials.m.baseColor: must be a hex colour such as \"#d9d9d9\""
+  ]
+}

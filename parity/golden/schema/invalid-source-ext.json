@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-source-ext.scene.json",
+    "errors": [
+      "invalid-source-ext.scene.json objects.a.source: must be a .glb or .gltf file"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-source-ext.scene.json",
+    "[geumul] error: invalid-source-ext.scene.json objects.a.source: must be a .glb or .gltf file"
+  ]
+}

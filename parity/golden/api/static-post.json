@@ -1,0 +1,7 @@
+{
+  "status": 405,
+  "headers": {
+    "allow": "GET, HEAD"
+  },
+  "body": null
+}

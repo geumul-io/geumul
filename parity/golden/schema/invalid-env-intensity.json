@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-env-intensity.scene.json",
+    "errors": [
+      "invalid-env-intensity.scene.json environment.intensity: must be at least 0"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-env-intensity.scene.json",
+    "[geumul] error: invalid-env-intensity.scene.json environment.intensity: must be at least 0"
+  ]
+}

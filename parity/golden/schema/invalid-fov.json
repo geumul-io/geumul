@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-fov.scene.json",
+    "errors": [
+      "invalid-fov.scene.json camera.fov: must be between 1 and 170"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-fov.scene.json",
+    "[geumul] error: invalid-fov.scene.json camera.fov: must be between 1 and 170"
+  ]
+}

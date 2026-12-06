@@ -1,0 +1,89 @@
+{
+  "exit": 0,
+  "stdout": {
+    "kind": "scene",
+    "file": "valid-length-strings.scene.json",
+    "units": "m",
+    "size": [
+      2.4,
+      2.4,
+      2.4
+    ],
+    "triangles": 2208,
+    "warnings": [],
+    "objects": [
+      {
+        "name": "a",
+        "build": {
+          "primitive": "sphere",
+          "radius": 1.2
+        },
+        "triangles": 2208,
+        "size": [
+          2.4,
+          2.4,
+          2.4
+        ],
+        "at": [
+          0.0127,
+          -0.03,
+          0.1
+        ],
+        "rotate": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "visible": true
+      }
+    ],
+    "materials": {},
+    "lights": {
+      "key": {
+        "type": "directional",
+        "color": "#ffffff",
+        "intensity": 3,
+        "at": [
+          0,
+          2,
+          0
+        ],
+        "direction": [
+          -0.4,
+          -1,
+          -0.3
+        ],
+        "angle": 30,
+        "shadow": false
+      }
+    },
+    "camera": {
+      "view": "iso",
+      "fit": 0.8,
+      "fov": 35,
+      "size": [
+        1600,
+        1200
+      ],
+      "background": "transparent"
+    },
+    "look": {
+      "toneMapping": "pbr-neutral",
+      "exposure": 0
+    },
+    "environment": {
+      "hdri": "studio",
+      "intensity": 1,
+      "rotate": 0
+    },
+    "variants": []
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · valid-length-strings.scene.json"
+  ]
+}

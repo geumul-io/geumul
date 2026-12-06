@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-material-array.scene.json",
+    "errors": [
+      "invalid-material-array.scene.json materials.m: must be an object"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-material-array.scene.json",
+    "[geumul] error: invalid-material-array.scene.json materials.m: must be an object"
+  ]
+}

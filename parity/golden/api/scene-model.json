@@ -1,0 +1,219 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store"
+  },
+  "body": {
+    "type": "scene",
+    "project": "parity-project",
+    "scene": "logo",
+    "file": "scenes/logo.scene.json",
+    "version": 1,
+    "data": {
+      "geumul": 1,
+      "units": "cm",
+      "up": "+y",
+      "objects": {
+        "net": {
+          "at": [
+            -0.11,
+            0.01,
+            0
+          ],
+          "rotate": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "visible": true,
+          "source": "assets/logo/geumul-logo.glb"
+        },
+        "floor": {
+          "at": [
+            0,
+            0,
+            0
+          ],
+          "rotate": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "visible": false,
+          "build": {
+            "primitive": "plane",
+            "size": [
+              0.8,
+              0.8
+            ]
+          },
+          "material": "paper"
+        }
+      },
+      "materials": {
+        "paper": {
+          "baseColor": "#f2efe8",
+          "roughness": 0.9,
+          "metallic": 0,
+          "emissive": "#000000",
+          "emissiveStrength": 1,
+          "opacity": 1
+        }
+      },
+      "lights": {
+        "key": {
+          "type": "directional",
+          "color": "#ffffff",
+          "intensity": 2.5,
+          "at": [
+            0,
+            2,
+            0
+          ],
+          "direction": [
+            -0.4,
+            -0.7,
+            -1
+          ],
+          "angle": 30,
+          "shadow": true
+        },
+        "fill": {
+          "type": "point",
+          "color": "#ffe6c7",
+          "intensity": 1.5,
+          "at": [
+            0.4,
+            0.2,
+            0.4
+          ],
+          "direction": [
+            -0.4,
+            -1,
+            -0.3
+          ],
+          "angle": 30,
+          "shadow": false
+        }
+      },
+      "environment": {
+        "hdri": "studio",
+        "intensity": 0.8,
+        "rotate": 0
+      },
+      "look": {
+        "toneMapping": "pbr-neutral",
+        "exposure": 0
+      },
+      "camera": {
+        "view": [
+          20,
+          12
+        ],
+        "fit": 0.85,
+        "fov": 30,
+        "size": [
+          1600,
+          1200
+        ],
+        "background": "transparent"
+      },
+      "variants": {},
+      "checks": {}
+    },
+    "raw": {
+      "geumul": 1,
+      "units": "cm",
+      "objects": {
+        "net": {
+          "source": "assets/logo/geumul-logo.glb",
+          "at": [
+            -11,
+            1,
+            0
+          ]
+        },
+        "floor": {
+          "build": {
+            "primitive": "plane",
+            "size": [
+              80,
+              80
+            ]
+          },
+          "material": "paper",
+          "visible": false
+        }
+      },
+      "materials": {
+        "paper": {
+          "baseColor": "#f2efe8",
+          "roughness": 0.9
+        }
+      },
+      "lights": {
+        "key": {
+          "type": "directional",
+          "intensity": 2.5,
+          "direction": [
+            -0.4,
+            -0.7,
+            -1
+          ],
+          "shadow": true
+        },
+        "fill": {
+          "type": "point",
+          "color": "#ffe6c7",
+          "intensity": 1.5,
+          "at": [
+            40,
+            20,
+            40
+          ]
+        }
+      },
+      "environment": {
+        "hdri": "studio",
+        "intensity": 0.8
+      },
+      "look": {
+        "toneMapping": "pbr-neutral",
+        "exposure": 0
+      },
+      "camera": {
+        "view": [
+          20,
+          12
+        ],
+        "fit": 0.85,
+        "fov": 30,
+        "size": [
+          1600,
+          1200
+        ]
+      }
+    },
+    "warnings": [],
+    "errors": [],
+    "files": {
+      "assets/logo/geumul-logo.glb": {
+        "url": "/api/projects/parity-project/files/assets/logo/geumul-logo.glb",
+        "mtime": "<volatile>"
+      }
+    },
+    "changed": [],
+    "log": []
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "status": 206,
+  "headers": {
+    "content-type": "model/gltf-binary",
+    "content-length": "12",
+    "content-range": "bytes 0-11/93288",
+    "accept-ranges": "bytes",
+    "cache-control": "no-cache"
+  },
+  "body": {
+    "sha256": "85442c839749ebfff04c170d207d398ea58ff0ca577db3878df01d2355be7eb1",
+    "bytes": 12
+  }
+}

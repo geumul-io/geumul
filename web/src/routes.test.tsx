@@ -23,7 +23,7 @@ function apiAsset(id: string, path: string, o: { at?: string; versions?: number;
 }
 
 const banner = () => within(document.querySelector<HTMLElement>("[data-title-bar]")!);
-const projectsNav = () => screen.findByRole("navigation", { name: "Projects" });
+const projectsNav = () => screen.findByRole("complementary", { name: "Projects" });
 
 describe("the shell", () => {
   it("says geumul, and nothing of Mycelium", async () => {
@@ -68,25 +68,84 @@ describe("Home", () => {
 });
 
 describe("the rail", () => {
-  it("links each scene to its studio", async () => {
-    renderApp("/", { projects: [project("shelf", { scenes: ["logo"] })] });
+  const assets = {
+    older: [apiAsset("a_0000000o", "models/old.glb", { at: "2026-12-01T09:00:00Z" })],
+    shelf: [apiAsset("a_00000001", "models/chair.glb", { at: "2026-12-06T09:00:00Z", versions: 3 }), apiAsset("a_00000002", "models/lamp.glb", { at: "2026-12-06T08:00:00Z", versions: 2 })],
+  };
+  const projects = [project("older"), project("shelf", { scenes: ["logo", "desk"] })];
+
+  it("lists projects most recently changed first, each a link to its Library", async () => {
+    renderApp("/", { projects, assets });
     const nav = await projectsNav();
-    expect(await within(nav).findByRole("link", { name: "logo" })).toHaveAttribute("href", "/studio/shelf/logo");
+    await waitFor(() => expect(within(nav).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/library", "/p/shelf", "/p/older"]));
+    expect(within(nav).getByRole("link", { name: /shelf/ })).toHaveAttribute("href", "/p/shelf");
   });
 
-  it("greys a missing project and offers to forget it", async () => {
-    renderApp("/", { projects: [project("gone", { missing: true })] });
-    const nav = await projectsNav();
-    expect(await within(nav).findByText("(missing)")).toBeInTheDocument();
-    await userEvent.click(within(nav).getByRole("button", { name: "More for gone" }));
-    expect(await screen.findByRole("menuitem", { name: /forget/i })).toBeInTheDocument();
+  it("draws the open project's views under its row, with counts, and its scenes link to the studio", async () => {
+    renderApp("/p/shelf", { projects, assets });
+    const views = await screen.findByRole("navigation", { name: "shelf views" });
+    const row = (name: string) => within(views).getByRole("link", { name: new RegExp(`^${name}`) });
+    await waitFor(() => expect(row("Library")).toHaveTextContent("2"));
+    expect(row("Library")).toHaveAttribute("aria-current", "page");
+    expect(row("Scenes")).toHaveTextContent("2");
+    expect(row("Shots")).toHaveTextContent("1");
+    expect(row("History")).toHaveTextContent("5");
+    expect(screen.queryByRole("navigation", { name: "older views" })).toBeNull();
+    await userEvent.click(row("Scenes"));
+    expect(await within(screen.getByRole("main")).findByRole("link", { name: /^logo/ })).toHaveAttribute("href", "/studio/shelf/logo");
   });
 
-  it("folds to a strip with [ and remembers it", async () => {
+  it("narrows to what the filter names", async () => {
+    renderApp("/", { projects, assets });
+    const nav = await projectsNav();
+    await within(nav).findByRole("link", { name: /older/ });
+    const input = screen.getByLabelText("Filter projects");
+    input.focus(); // jsdom has no layout: a click would land on the rail's resize handle
+    await userEvent.type(input, "shel", { skipClick: true });
+    expect(within(nav).queryByRole("link", { name: /older/ })).toBeNull();
+    expect(within(nav).getByRole("link", { name: /shelf/ })).toBeInTheDocument();
+  });
+
+  it("goes to a project with ⌥ and its digit, and between views with ⌥ and their letters", async () => {
+    const { router } = renderApp("/", { projects, assets });
+    const nav = await projectsNav();
+    await within(nav).findByRole("link", { name: /older/ });
+    await userEvent.keyboard("{Alt>}2{/Alt}");
+    expect(router.state.location.pathname).toBe("/p/older");
+    await userEvent.keyboard("{Alt>}y{/Alt}");
+    expect(router.state.location.pathname).toBe("/p/older/history");
+    await userEvent.keyboard("{Alt>}[[{/Alt}"); // "[[" types one "["
+    expect(router.state.location.pathname).toBe("/p/shelf");
+  });
+
+  it("puts a missing project under Missing, greyed, with Forget in its menu", async () => {
+    renderApp("/", { projects: [project("shelf"), project("gone", { missing: true })] });
+    const nav = await projectsNav();
+    expect(await within(nav).findByText("Missing")).toBeInTheDocument();
+    const gone = within(nav).getByRole("link", { name: /gone/ });
+    expect(gone).toHaveAttribute("aria-disabled", "true");
+    await userEvent.pointer({ keys: "[MouseRight]", target: gone });
+    expect(await screen.findByRole("menuitem", { name: /Forget/ })).toBeInTheDocument();
+  });
+
+  it("files a project in a new folder from its menu, and keeps it there", async () => {
+    renderApp("/", { projects, assets });
+    const nav = await projectsNav();
+    await userEvent.pointer({ keys: "[MouseRight]", target: await within(nav).findByRole("link", { name: /older/ }) });
+    await userEvent.hover(await screen.findByRole("menuitem", { name: "Move to folder" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: /New folder/ }));
+    expect(await screen.findByLabelText("Folder name")).toHaveFocus();
+    await userEvent.keyboard("Clients{Enter}");
+    expect(await within(nav).findByRole("button", { name: "Clients folder, 1 project" })).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("geumul:project-folders")!).folders[0]).toMatchObject({ name: "Clients", projects: ["older"] });
+  });
+
+  it("folds to a strip of monograms with ⌥B and remembers it", async () => {
     renderApp("/", { projects: [project("shelf")] });
     await projectsNav();
-    await userEvent.keyboard("[[");  // "[[" types one "[": a lone one opens a key descriptor
+    await userEvent.keyboard("{Alt>}b{/Alt}");
     expect(localStorage.getItem("geumul:rail-open")).toBe("false");
+    expect(await screen.findByRole("button", { name: /Expand the rail/ })).toBeInTheDocument();
   });
 });
 
@@ -175,7 +234,7 @@ describe("the studio", () => {
     const { router } = studio();
     await screen.findByRole("navigation", { name: "Scene contents" });
     await router.navigate("/history");
-    await screen.findByText("History comes in v1");
+    await screen.findByText("Nothing has changed yet");
     expect(document.title).toBe("geumul");
   });
 
@@ -207,58 +266,115 @@ describe("the studio", () => {
 });
 
 describe("other pages", () => {
-  it("/history says it comes in v1", async () => {
-    renderApp("/history");
-    expect(await screen.findByText("History comes in v1")).toBeInTheDocument();
+  it("/history lists every version, newest first, by day, each a link to the viewer at it", async () => {
+    renderApp("/history?sample=1");
+    const row = await screen.findByRole("link", { name: /Chair v3.*one wide rail/ });
+    expect(row).toHaveAttribute("href", "/view/mock?asset=chair&v=3");
+    expect(screen.getByRole("region", { name: "Today" })).toBeInTheDocument();
   });
 
-  it("/library lists thousands of assets, drawing only what's on screen, with a search", async () => {
+  it("/library shows the sample's 100 assets newest first, by day, a page at a time, with a search", async () => {
     renderApp("/library?sample=1");
-    const search = await screen.findByPlaceholderText("Search names, paths, tags");
-    expect(screen.getByText(/of 2,408 assets/)).toBeInTheDocument();
-    expect(screen.getAllByRole("link", { name: /\.glb|\.fbx|\.obj|\.usdz|\.stl|Chair/ }).length).toBeLessThan(200);
+    const search = await screen.findByPlaceholderText("Search names, paths, tags, clips");
+    expect(screen.getByText("100 assets")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Today" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /^Preview / })).toHaveLength(60);
+    expect(screen.getByText("40 more")).toBeInTheDocument();
+    // versions stay inside an asset: some have dozens, none is a row of its own
+    expect(screen.getAllByRole("button", { name: /^v\d\d of \d\d/ }).length).toBeGreaterThan(0);
     search.focus();
     await userEvent.type(search, "desk lamp", { skipClick: true });
     expect(await screen.findByText("Desk lamp")).toBeInTheDocument();
-    expect(screen.getByText("1 of 2,408 assets")).toBeInTheDocument();
+    expect(screen.getByText("1 of 100")).toBeInTheDocument();
   });
 
-  it("/library finds animated models by facet and by clip name", async () => {
+  it("/library finds animated models by kind and by clip name", async () => {
     renderApp("/library?sample=1");
-    const search = await screen.findByPlaceholderText("Search names, paths, tags");
-    const animated = screen.getByRole("button", { name: /Animated/ });
-    const count = Number(animated.textContent!.replace(/\D/g, ""));
-    expect(count / 2406).toBeGreaterThan(0.1);
-    expect(count / 2406).toBeLessThan(0.2);
-    await userEvent.click(animated);
-    expect(screen.getByText(`${count.toLocaleString()} of 2,408 assets`)).toBeInTheDocument();
+    const search = await screen.findByPlaceholderText("Search names, paths, tags, clips");
+    await userEvent.selectOptions(screen.getByLabelText("Kind of asset"), "Animated");
+    const count = Number(screen.getByText(/ of 100$/).textContent!.split(" ")[0]);
+    expect(count).toBeGreaterThan(5);
+    expect(count).toBeLessThan(40);
     search.focus();
     await userEvent.type(search, "pick", { skipClick: true });
     // the robot arm has a Pick clip; its name doesn't say so
     expect(await screen.findByText("Robot arm")).toBeInTheDocument();
   });
 
-  it("/library shows a project's real assets, from the asset API", async () => {
+  it("/library shows a project's real assets, from the asset API, filtered by who and kind", async () => {
     renderApp("/library", { projects: [project("shelf")], assets: { shelf: [
       apiAsset("a_00000001", "models/chair.glb", { at: "2026-12-06T09:00:00Z", versions: 3, by: "agent:design", note: "teal felt" }),
       apiAsset("a_00000002", "models/old.fbx", { at: "2026-12-05T09:00:00Z", thumb: null }),
       apiAsset("a_00000003", "models/lamp.glb", { at: "2026-12-06T08:00:00Z", disk: "changed", clips: [{ name: "Flicker", duration: 1.5, channels: 2 }] }),
     ] } });
     expect(await screen.findByText("chair.glb")).toBeInTheDocument();
-    expect(screen.getByText("3 of 3 assets")).toBeInTheDocument();
+    expect(screen.getByText("3 assets")).toBeInTheDocument();
     expect(screen.getByText("changed on disk")).toBeInTheDocument();
-    expect(screen.getByText("v3")).toBeInTheDocument();
-    // threads and the prototype chip are sample data's; real assets show none
-    expect(screen.queryByTitle(/Mycelium thread/)).toBeNull();
+    expect(screen.getByRole("button", { name: /^v3 of 3/ })).toBeInTheDocument();
+    expect(screen.getByText(/@design ·/)).toBeInTheDocument();
+    // the prototype chip is sample data's
     expect(screen.queryByText(/prototype/)).toBeNull();
-    const search = screen.getByPlaceholderText("Search names, paths, tags");
-    search.focus();
-    await userEvent.type(search, "fbx", { skipClick: true });
-    expect(await screen.findByText("no preview for .fbx")).toBeInTheDocument();
-    await userEvent.clear(search);
-    await userEvent.click(screen.getByRole("button", { name: /Animated/ }));
-    expect(screen.getByText("1 of 3 assets")).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText("Made by"), "@design");
+    expect(screen.getByText("1 of 3")).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText("Made by"), "Anyone");
+    await userEvent.selectOptions(screen.getByLabelText("Kind of asset"), "Animated");
+    expect(screen.getByText("1 of 3")).toBeInTheDocument();
     expect(screen.getByText("lamp.glb")).toBeInTheDocument();
+  });
+
+  it("opens an asset in a preview window whose arrows step through the gallery as it's filtered", async () => {
+    renderApp("/library", { projects: [project("shelf")], assets: { shelf: [
+      apiAsset("a_00000001", "models/chair.glb", { at: "2026-12-06T09:00:00Z" }),
+      apiAsset("a_00000002", "models/lamp.glb", { at: "2026-12-06T08:00:00Z" }),
+    ] } });
+    await userEvent.click(await screen.findByRole("button", { name: "Preview chair.glb" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: /^chair\.glb/ })).toBeInTheDocument();
+    // the window is the viewer: the model live, its tools and its versions, with nowhere else to go
+    expect(await within(dialog).findByRole("button", { name: "Frame the model" })).toBeInTheDocument();
+    expect(dialog.querySelector("[data-viewer-canvas]")).not.toBeNull();
+    expect(within(dialog).getByRole("tab", { name: /Versions/ })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("link", { name: /viewer/i })).toBeNull();
+    expect(within(dialog).getByText("1 of 2")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Next asset" }));
+    expect(await within(dialog).findByRole("heading", { name: /^lamp\.glb/ })).toBeInTheDocument();
+    // ← and → step too, wrapping at the ends; one viewer at a time
+    await userEvent.keyboard("{ArrowRight}");
+    expect(await within(dialog).findByRole("heading", { name: /^chair\.glb/ })).toBeInTheDocument();
+    await waitFor(() => expect(dialog.querySelectorAll("[data-viewer-canvas]")).toHaveLength(1));
+  });
+
+  it("opens the window on an asset's versions from its card's versions line", async () => {
+    renderApp("/library", { projects: [project("shelf")], assets: { shelf: [apiAsset("a_00000001", "models/chair.glb", { versions: 3 })] } });
+    await userEvent.click(await screen.findByRole("button", { name: /^v3 of 3/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByRole("tab", { name: /Versions/, selected: true })).toBeInTheDocument();
+  });
+
+  it("selects several assets to copy their tokens", async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    renderApp("/library", { projects: [project("shelf")], assets: { shelf: [
+      apiAsset("a_00000001", "models/chair.glb", { versions: 3 }),
+      apiAsset("a_00000002", "models/lamp.glb"),
+    ] } });
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Select chair.glb" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select lamp.glb" }));
+    const bar = screen.getByRole("toolbar", { name: "Selected assets" });
+    expect(within(bar).getByText("2 selected")).toBeInTheDocument();
+    await userEvent.click(within(bar).getByRole("button", { name: /Copy tokens/ }));
+    expect(writeText).toHaveBeenCalledWith("geumul:00000001@v3\ngeumul:00000002@v1");
+  });
+
+  it("a project's page is its Library: its assets only, and where says so", async () => {
+    renderApp("/p/shelf", { projects: [project("shelf"), project("other")], assets: {
+      shelf: [apiAsset("a_00000001", "models/chair.glb")],
+      other: [apiAsset("a_00000002", "models/lamp.glb")],
+    } });
+    expect(await screen.findByText("chair.glb")).toBeInTheDocument();
+    expect(screen.queryByText("lamp.glb")).toBeNull();
+    expect(screen.getByLabelText("In")).toHaveValue("project:shelf");
+    expect(screen.getByRole("button", { name: "1 version" })).toBeInTheDocument();
   });
 
   it("plays a real model's clip strip on hover, once it has loaded, over the clip's length", async () => {
@@ -275,7 +391,7 @@ describe("other pages", () => {
     renderApp("/library", { projects: [project("shelf")], assets: { shelf: [
       apiAsset("a_00000005", "rigs/arm.glb", { clips: [{ name: "Idle", duration: 4, channels: 6 }, { name: "Wave", duration: 2, channels: 6 }], strip: { src, frames: 24, clip: "Wave", duration: 2 } }),
     ] } });
-    const card = (await screen.findByText("arm.glb")).closest("div.group")!.querySelector("a")!;
+    const card = await screen.findByRole("button", { name: "Preview arm.glb" });
     expect(card.querySelector("[data-strip]")).toBeNull();
     await userEvent.hover(card.firstElementChild!);
     const strip = await waitFor(() => {
@@ -295,12 +411,11 @@ describe("other pages", () => {
   it("shows a video as itself: a frame from its start on the card, and a player in the viewer, linked when comparing", async () => {
     const src = "/api/projects/shelf/assets/a_0000000v/v/2";
     renderApp("/library", { projects: [project("shelf")], assets: { shelf: [apiAsset("a_0000000v", "renders/turntable.mp4", { thumb: null, versions: 2 })] } });
-    const card = (await screen.findByText("turntable.mp4")).closest("div.group")!;
+    const card = (await screen.findByText("turntable.mp4")).closest("li")!;
     const video = card.querySelector("video[data-card-video]")!;
     expect(video).toHaveAttribute("src", `${src}#t=0.5`);
     expect(video).toHaveProperty("muted", true);
-    expect(within(card as HTMLElement).queryByText(/no preview/)).toBeNull();
-    expect(within(card as HTMLElement).getByText("loading…")).toBeInTheDocument();
+    expect(within(card).getByText("loading…")).toBeInTheDocument();
   });
 
   it("opens a video in a player, with its size and length, and no model tools", async () => {
@@ -332,7 +447,7 @@ describe("other pages", () => {
     renderApp("/library", { projects: [project("shelf")] });
     expect(await screen.findByText("No assets yet")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Show sample data instead" }));
-    expect(await screen.findByText(/of 2,4\d\d assets/)).toBeInTheDocument();
+    expect(await screen.findByText(/^10\d assets$/)).toBeInTheDocument();
     localStorage.removeItem("geumul:sample-assets");
   });
 
@@ -405,8 +520,9 @@ describe("the command palette", () => {
     dialog = await palette();
     await userEvent.keyboard("#wood");
     await userEvent.click(within(dialog).getByText("#wood"));
-    expect(await screen.findByText("1 of 3 assets")).toBeInTheDocument();
+    expect(await screen.findByText("1 of 3")).toBeInTheDocument();
     expect(screen.getByText("wood.png")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Stop filtering by #wood" })).toBeInTheDocument();
   });
 
   it("offers the open asset's versions and its token while the viewer has it", async () => {

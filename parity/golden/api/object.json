@@ -1,0 +1,13 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/octet-stream",
+    "content-length": "29424",
+    "accept-ranges": "bytes",
+    "cache-control": "private, max-age=31536000, immutable"
+  },
+  "body": {
+    "sha256": "4b9ca1e67beaecc498063d9ed44f6803b17e98ce48150a406357922df5dbb5d4",
+    "bytes": 29424
+  }
+}

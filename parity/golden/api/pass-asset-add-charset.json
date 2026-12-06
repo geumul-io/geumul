@@ -1,0 +1,20 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store"
+  },
+  "body": {
+    "assets": [
+      {
+        "id": "a_<4>",
+        "path": "models/robot-arm.glb",
+        "v": 1,
+        "hash": "2b4903da0c5e6f069507d6032bc564c0a09a62ce0bc10288c060f44865faf5dd",
+        "size": 93288,
+        "result": "same",
+        "tagged": []
+      }
+    ]
+  }
+}

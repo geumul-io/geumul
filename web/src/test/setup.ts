@@ -24,3 +24,6 @@ window.matchMedia ??= ((query: string) => ({
 if (!Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = () => {};
 }
+
+// base-ui waits on a closing popup's animations; jsdom runs none.
+if (!Element.prototype.getAnimations) Element.prototype.getAnimations = () => [];

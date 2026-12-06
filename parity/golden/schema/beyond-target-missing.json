@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "beyond-target-missing.scene.json",
+    "errors": [
+      "beyond-target-missing.scene.json lights.l.target: no object named \"nope\""
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · beyond-target-missing.scene.json",
+    "[geumul] error: beyond-target-missing.scene.json lights.l.target: no object named \"nope\""
+  ]
+}

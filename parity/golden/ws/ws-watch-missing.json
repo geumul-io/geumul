@@ -1,0 +1,19 @@
+{
+  "messages": [
+    [
+      {
+        "type": "hello",
+        "version": "<version>"
+      }
+    ],
+    [
+      {
+        "type": "scene-missing",
+        "project": "parity-project",
+        "scene": "nope",
+        "error": "no scene \"nope\" in parity-project"
+      }
+    ]
+  ],
+  "open": true
+}

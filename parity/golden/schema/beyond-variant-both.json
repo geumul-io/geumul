@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "beyond-variant-both.scene.json",
+    "errors": [
+      "beyond-variant-both.scene.json variants.v → objects.a: has both source and build; give it one"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · beyond-variant-both.scene.json",
+    "[geumul] error: beyond-variant-both.scene.json variants.v → objects.a: has both source and build; give it one"
+  ]
+}
