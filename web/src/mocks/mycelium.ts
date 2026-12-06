@@ -8,6 +8,7 @@
 // `geumul` is the team's own room; `factory-sim` mentions none of them.
 
 import type { MyceliumRoom, PostBody, Posted, RoomMember, Thread } from "@/lib/mycelium";
+import { sameThing, TOKEN_IN_TEXT } from "../lib/context-line.ts";
 import { NOW, PENDANT, STUDIO } from "./fixtures.ts";
 
 const MIN = 60_000;
@@ -18,11 +19,9 @@ export const HUB = "http://localhost:3000";
 const roomUrl = (room: string) => `${HUB}/rooms/${encodeURIComponent(room)}`;
 const threadUrl = (room: string, thread: string | null) => (thread ? `${roomUrl(room)}/board/${encodeURIComponent(thread)}` : roomUrl(room));
 
-/** "geumul:7k2p9qxm@v3" → "geumul:7k2p9qxm": the asset (or scene), whatever the version. */
-const base = (token: string) => token.replace(/@v\d+$/, "");
+/** "geumul:shelf/7k2p9qxm@v3" → "geumul:7k2p9qxm": the asset (or scene), whatever the version or the form. */
+const base = (token: string) => sameThing(token) ?? token;
 const tok = (id: string, v?: number) => `geumul:${id.replace(/^a_/, "")}${v ? `@v${v}` : ""}`;
-/** An asset's token, or a scene's ("geumul:scene/showroom"). */
-const TOKEN = /geumul:(?:[0-9a-hjkmnp-tv-z]{8}|scene\/[A-Za-z0-9][A-Za-z0-9_-]*)(?:@v\d+)?/g;
 
 interface Message {
   id: string;
@@ -104,7 +103,7 @@ export function post(state: MyceliumState, body: PostBody, from: string, at = ne
   if (!room) throw new Error(`no room "${body.room}"`);
   const thread = body.thread ?? null;
   if (thread && !state.places.has(`${body.room}|${thread}`)) throw new Error(`no thread "${thread}" in ${body.room}`);
-  const refs = [...new Set([...(body.text.match(TOKEN) ?? []), ...(body.context.token ? [body.context.token] : [])].map(base))];
+  const refs = [...new Set([...(body.text.match(TOKEN_IN_TEXT) ?? []), ...(body.context.token ? [body.context.token] : [])].map(base))];
   const id = `m_${(state.next++).toString(36).padStart(6, "0")}`;
   state.messages.push({ id, room: body.room, thread, from, at, refs });
   if (at > room.last_activity) state.rooms.set(body.room, { ...room, last_activity: at });

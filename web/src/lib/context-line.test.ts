@@ -1,0 +1,39 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { contextOf, parseRef, readContextLine, refOf, sameThing } from "./context-line";
+
+// The cases the server's writer is held to too (geumul-cli/tests/test_context_line.py).
+const { cases } = JSON.parse(readFileSync(path.join(__dirname, "../../../schema/context-line.json"), "utf8")) as {
+  cases: { name: string; line: string; read: unknown }[];
+};
+
+describe("the context line, read back", () => {
+  it.each(cases.map((c) => [c.name, c] as const))("%s", (_, c) => {
+    expect(readContextLine(c.line)).toEqual(c.read);
+  });
+
+  it("finds the line in a message's text, and isn't fooled by text that only looks like one", () => {
+    const text = "can the back rail go thinner?\n\n↳ geumul:shelf/7k2p9qxm@v3 · selected: rail\n[[uploads/geumul-view-1.png]]";
+    expect(contextOf(text)?.selection).toEqual(["rail"]);
+    expect(contextOf("no line here")).toBeNull();
+    expect(readContextLine("↳ chair · selected: rail")).toBeNull();
+  });
+});
+
+describe("references", () => {
+  it("reads either form, and the older scene form is never a project called scene", () => {
+    expect(parseRef("geumul:shelf/7k2p9qxm@v3")).toEqual({ project: "shelf", asset: "a_7k2p9qxm", scene: null, v: 3 });
+    expect(parseRef("geumul:7k2p9qxm")).toEqual({ project: null, asset: "a_7k2p9qxm", scene: null, v: null });
+    expect(parseRef("geumul:scene/7k2p9qxm")).toEqual({ project: null, asset: null, scene: "7k2p9qxm", v: null });
+    expect(parseRef("geumul:scene/scene/desk")).toEqual({ project: "scene", asset: null, scene: "desk", v: null });
+    for (const bad of ["geumul:", "geumul:shelf/chair", "geumul:Shelf/7k2p9qxm", "geumul:shelf/scene/", "chair"]) expect(parseRef(bad)).toBeNull();
+  });
+
+  it("writes them, and knows two forms of one thing are the same thing", () => {
+    expect(refOf("shelf", { asset: "a_7k2p9qxm" }, 3)).toBe("geumul:shelf/7k2p9qxm@v3");
+    expect(refOf("shelf", { scene: "desk" })).toBe("geumul:shelf/scene/desk");
+    expect(sameThing("geumul:shelf/7k2p9qxm@v3")).toBe(sameThing("geumul:7k2p9qxm"));
+    expect(sameThing("geumul:shelf/scene/desk")).toBe("geumul:scene/desk");
+  });
+});

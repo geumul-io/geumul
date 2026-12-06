@@ -42,7 +42,7 @@ ASSET_FILE = re.compile(
     re.I,
 )
 
-ASSET_HELP = "An <asset> is its path, its id (a_7k2p9qxm) or its token (geumul:7k2p9qxm, geumul:7k2p9qxm@v3)."
+ASSET_HELP = "An <asset> is its path, its id (a_7k2p9qxm) or its token (geumul:shelf/7k2p9qxm@v3, or the older geumul:7k2p9qxm)."
 
 
 def size_text(n: float) -> str:
@@ -346,7 +346,7 @@ def ref(
     port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
-    """Its token for a Mycelium message: geumul:7k2p9qxm, or …@v3."""
+    """Its token for a Mycelium message: geumul:<project>/7k2p9qxm, or …@v3."""
     started = time.perf_counter()
     given = cli_options.optional_value("--version", r"v?\d+") if version else None
     args = list(asset or [])
@@ -367,15 +367,19 @@ def ref(
     if v is not None and not any(x["v"] == v for x in rows):
         raise UsageError(f"{a.path} has no v{v} (it has v1–v{a.versions})")
     link = None
+    entry = register_project(project)
     if url:
-        entry = register_project(project)
         if not entry:
             raise UsageError(
                 f"{project} isn't a project (no git repository or .geumul folder), so it has no link"
             )
         base = GeumulConfig.load(project).value("server.public_url")
         link = f"{base}/api/projects/{_uri(entry['slug'])}/assets/{a.id}/v/{v if v is not None else a.head['v']}"
-    answer: dict[str, Any] = {"token": token_of(a.id, v), "id": a.id, "path": a.path}
+    answer: dict[str, Any] = {
+        "token": token_of(a.id, v, entry["slug"] if entry else None),
+        "id": a.id,
+        "path": a.path,
+    }
     if v is not None:
         answer["v"] = v
     if link:

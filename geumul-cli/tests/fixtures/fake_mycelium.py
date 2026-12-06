@@ -77,19 +77,30 @@ def main(argv: list[str]) -> int:
             ref = opt(args, "--ref") or ""
             if room == "geumul" and ref.startswith("geumul:"):
                 about = f"about {ref}@v2."
+                # a reference with its project finds other messages than the older form does
+                p = "p" if "/" in ref.removeprefix("geumul:scene/") else ""
                 hits = [
                     message(
-                        "m1", "urn:mycelium:episode:geumul:live", "2026-12-06T04:00:00Z", about
+                        f"m1{p}", "urn:mycelium:episode:geumul:live", "2026-12-06T04:00:00Z", about
                     ),
                     message(
-                        "m2", "urn:mycelium:episode:geumul:t_chair", "2026-12-06T05:30:00Z", about
+                        f"m2{p}",
+                        "urn:mycelium:episode:geumul:t_chair",
+                        "2026-12-06T05:30:00Z",
+                        about,
                     ),
                     message(
-                        "m3", "urn:mycelium:episode:geumul:t_chair", "2026-12-06T06:30:00Z", about
+                        f"m3{p}",
+                        "urn:mycelium:episode:geumul:t_chair",
+                        "2026-12-06T06:30:00Z",
+                        about,
                     ),
                     # a thread the board no longer has: left out
                     message(
-                        "m4", "urn:mycelium:episode:geumul:t_gone", "2026-12-06T06:40:00Z", about
+                        f"m4{p}",
+                        "urn:mycelium:episode:geumul:t_gone",
+                        "2026-12-06T06:40:00Z",
+                        about,
                     ),
                 ]
                 if ref.startswith("geumul:scene/"):
@@ -97,7 +108,10 @@ def main(argv: list[str]) -> int:
                     longer = f"only {ref}-floor-1 here"
                     hits.append(
                         message(
-                            "m5", "urn:mycelium:episode:geumul:live", "2026-12-06T06:50:00Z", longer
+                            f"m5{p}",
+                            "urn:mycelium:episode:geumul:live",
+                            "2026-12-06T06:50:00Z",
+                            longer,
                         )
                     )
             print(

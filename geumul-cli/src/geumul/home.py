@@ -153,6 +153,10 @@ def _write_registry(projects: list[dict[str, Any]]) -> None:
     tmp.replace(file)
 
 
+#: Slugs no project is given (it gets "scene-2" and on).
+RESERVED_SLUGS = frozenset({"scene"})
+
+
 def slugify(name: str) -> str:
     return re.sub(r"^-+|-+$", "", re.sub(r"[^a-z0-9]+", "-", name.lower())) or "project"
 
@@ -175,7 +179,9 @@ def _register(root: Path) -> dict[str, Any]:
         if p["path"] == str(root):
             return p
     base = slugify(root.name)
-    taken = {p["slug"] for p in projects}
+    # "scene" is never a project's: geumul:scene/<x> is a scene in a message's older form
+    # (context_line.py), so a project called that would read as one.
+    taken = {p["slug"] for p in projects} | RESERVED_SLUGS
     slug, n = base, 2
     while slug in taken:
         slug, n = f"{base}-{n}", n + 1
