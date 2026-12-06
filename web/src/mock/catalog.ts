@@ -1,60 +1,46 @@
-// Mock data for the viewer-first shell, shaped like the store it stands in for:
-// `.geumul/assets.jsonl`, one line per asset whose versions point at content
-// in `.geumul/objects/<hash>`. A few assets are real files: six sample GLBs
-// made in Blender (web/public/mock/models), three chair versions, and the
-// logo from any registered project. The other ~2,400 are generated
+// Sample data, for demos and for what has no API yet. It's shaped like the
+// store it stood in for (`.geumul/assets.jsonl`, versions pointing at
+// `.geumul/objects/<hash>`). A few assets are real files: sample GLBs made in
+// Blender (web/public/mock/models), three chair versions, the robot arm, and
+// the logo from any registered project. The other ~2,400 are generated
 // deterministically around those, so the Library has a scale to show.
-// Nothing here is read from disk yet.
+// The pages read the real assets (lib/asset-model.ts) unless sample data is on.
+//
+// Mycelium threads are mock everywhere, real assets included, until Mycelium
+// has an API for them.
 
-import { useMemo } from "react";
-import { useProjects } from "@/lib/projects";
+import type { Project } from "@/lib/api";
+import type { Asset, Clip, Version } from "@/lib/asset-model";
 
-export interface Version {
-  v: number;
-  hash: string;
-  /** "julia", or an agent's handle. */
-  by: string;
-  agent: boolean;
-  note: string;
+/** Built in minutes-ago, then turned into an Asset by `finish`. */
+interface MockVersion extends Omit<Version, "at" | "src" | "triangles"> {
   /** Minutes ago. */
   at: number;
   src: string;
-  bytes: number;
   triangles: number;
 }
-
-export interface Asset {
+interface MockAsset {
   id: string;
   name: string;
   path: string;
   project: string;
-  format: Format;
+  format: string;
   tags: string[];
-  versions: Version[];
-  /** Undefined while the thumbnail is still rendering. */
+  versions: MockVersion[];
   thumb?: string;
-  /** Mycelium messages that mention it. */
   threads: number;
   to: string;
-  /** Its animation clips, if it's animated. */
   clips?: Clip[];
-  /** A looping strip of its first clip, for the card's hover: one row of frames. */
   strip?: { src: string; frames: number };
 }
 
-/** As the list API's stats give it: `clips: [{name, duration, channels}]`. */
-export interface Clip {
-  name: string;
-  /** Seconds. */
-  duration: number;
-  /** Animated properties (glTF channels). */
-  channels: number;
+const NOW = Date.now();
+const lastOf = (a: MockAsset) => a.versions[a.versions.length - 1];
+
+function finish(m: MockAsset, slug = "mock"): Asset {
+  const versions: Version[] = m.versions.map((v) => ({ ...v, at: NOW - v.at * 60000 }));
+  return { ...m, slug, versions, head: versions[versions.length - 1], count: versions.length, source: "sample" };
 }
-
-export const FORMATS = ["glb", "fbx", "obj", "usdz", "stl"] as const;
-export type Format = (typeof FORMATS)[number];
-
-export const latest = (a: Asset) => a.versions[a.versions.length - 1];
 
 // ---------- the real files ----------
 
@@ -84,7 +70,7 @@ function rng(seed: number) {
 }
 const hash = (r: () => number) => Array.from({ length: 12 }, () => "0123456789abcdef"[Math.floor(r() * 16)]).join("");
 
-function versions(r: () => number, n: number, src: string, bytes: number, triangles: number, newest: number): Version[] {
+function versions(r: () => number, n: number, src: string, bytes: number, triangles: number, newest: number): MockVersion[] {
   return Array.from({ length: n }, (_, i) => {
     const agent = r() < 0.65;
     return {
@@ -100,7 +86,7 @@ function versions(r: () => number, n: number, src: string, bytes: number, triang
 const mockTo = (id: string) => `/view/mock?asset=${encodeURIComponent(id)}`;
 
 // The hand-made ones: real files, real stats.
-const CHAIR: Asset = {
+const CHAIR: MockAsset = {
   id: "chair", name: "Chair", path: "models/chair.glb", project: "furniture-kit", format: "glb", tags: ["furniture", "interior", "hero"],
   thumb: thumb("chair"), threads: 4, to: mockTo("chair"),
   versions: [
@@ -110,13 +96,13 @@ const CHAIR: Asset = {
   ],
 };
 const r0 = rng(7);
-const hand = (id: Base, name: string, path: string, project: string, tags: string[], threads: number, n: number, newest: number): Asset => ({
+const hand = (id: Base, name: string, path: string, project: string, tags: string[], threads: number, n: number, newest: number): MockAsset => ({
   id, name, path, project, format: "glb", tags, thumb: thumb(id), threads, to: mockTo(id),
   versions: versions(r0, n, model(id), BASES[id].bytes, BASES[id].triangles, newest),
 });
 // Animated, and real: the robot arm lives in the geumul project itself
 // (assets/robot-arm, made in Blender with three clips); the ball is a sample.
-const ARM: Asset = {
+const ARM: MockAsset = {
   id: "robot-arm", name: "Robot arm", path: "assets/robot-arm/robot-arm.glb", project: "geumul", format: "glb", tags: ["rig", "mechanical", "hero"],
   thumb: thumb("robot-arm"), threads: 1, to: mockTo("robot-arm"), strip: { src: "/mock/thumbs/robot-arm.strip.png", frames: 24 },
   clips: [{ name: "Idle", duration: 4.04, channels: 18 }, { name: "Wave", duration: 2.04, channels: 18 }, { name: "Pick", duration: 4.71, channels: 18 }],
@@ -125,14 +111,14 @@ const ARM: Asset = {
     { v: 2, hash: "b85c2e40a1f7", by: "design", agent: true, note: "clips: Idle, Wave, Pick", at: 6, src: "/mock/models/robot-arm.glb", bytes: 93288, triangles: 900 },
   ],
 };
-const BALL: Asset = {
+const BALL: MockAsset = {
   id: "ball", name: "Bouncing ball", path: "anim/ball.glb", project: "game-props", format: "glb", tags: ["toy", "props"],
   thumb: thumb("ball"), threads: 0, to: mockTo("ball"), strip: { src: "/mock/thumbs/ball.strip.png", frames: 24 },
   clips: [{ name: "Bounce", duration: 1.29, channels: 2 }, { name: "Squash", duration: 1.04, channels: 1 }, { name: "Roll", duration: 2.04, channels: 2 }],
   versions: [{ v: 1, hash: "4d61b0c39ae2", by: "julia", agent: false, note: "imported", at: 140, src: "/mock/models/ball.glb", bytes: 29448, triangles: 960 }],
 };
 
-const HAND: Asset[] = [
+const HAND: MockAsset[] = [
   ARM,
   BALL,
   CHAIR,
@@ -148,12 +134,13 @@ const HAND: Asset[] = [
 const PROJECTS = ["furniture-kit", "factory-sim", "terrain", "showroom", "game-props", "arch-viz", "museum-scans", "product-shots"];
 const ADJ = ["oak", "ash", "walnut", "steel", "brass", "worn", "lowpoly", "hero", "proxy", "rustic", "modern", "nordic", "industrial", "tall", "small", "round", "square", "folding", "stacked", "cracked"];
 const EXTRA_TAGS = ["lod0", "lod1", "needs-review", "approved", "pbr", "baked", "draft", "photoscan", "kitbash"];
+type Format = "glb" | "fbx" | "obj" | "usdz" | "stl";
 const FORMAT_WEIGHTS: [Format, number][] = [["glb", 0.55], ["fbx", 0.17], ["obj", 0.13], ["usdz", 0.09], ["stl", 0.06]];
 
-function generate(count: number): Asset[] {
+function generate(count: number): MockAsset[] {
   const r = rng(42);
   const bases = Object.keys(BASES) as Base[];
-  const out: Asset[] = [];
+  const out: MockAsset[] = [];
   for (let i = 0; i < count; i++) {
     const base = bases[Math.floor(r() * bases.length)];
     const b = BASES[base];
@@ -185,7 +172,7 @@ const ANIMATED = {
   ball: { nouns: ["ball", "bouncy ball", "blob", "mascot"], tags: ["toy", "props"], clips: ["Bounce", "Squash", "Roll", "Hop", "Walk", "Idle", "Jump", "Spin"], bytes: 29448, triangles: 960 },
 } as const;
 
-function animate(assets: Asset[]): Asset[] {
+function animate(assets: MockAsset[]): MockAsset[] {
   return assets.map((a, i) => {
     const r = rng(9000 + i);
     if (a.format === "obj" || a.format === "stl" || r() > 0.19) return a;
@@ -195,7 +182,7 @@ function animate(assets: Asset[]): Asset[] {
     const adj = a.name.split(" ")[0];
     const x = r(), n = x < 0.4 ? 1 : x < 0.85 ? 2 + Math.floor(r() * 4) : 6 + Math.floor(r() * 3);
     const pool = [...k.clips].sort(() => r() - 0.5).slice(0, n);
-    const scale = latest(a).bytes / 40000;
+    const scale = lastOf(a).bytes / 40000;
     return {
       ...a, name: `${adj} ${noun}`, tags: [...k.tags, ...a.tags.filter((t) => !Object.values(BASES).some((b) => (b.tags as readonly string[]).includes(t)))],
       path: a.path.replace(/assets\/\w+\/[^.]+/, `anim/${kind}/${a.id}`),
@@ -210,30 +197,28 @@ function animate(assets: Asset[]): Asset[] {
 const GENERATED = animate(generate(2400));
 export const LOGO_PATH = "assets/logo/geumul-logo.glb";
 
-/** Every asset, newest first: the logo if a project has it, the hand-made ones, and the generated many. */
-export function useAssets(): Asset[] {
-  const { projects } = useProjects();
-  return useMemo(() => {
-    const p = projects?.find((p) => p.scenes.includes("logo"));
-    const src = p ? `/api/projects/${encodeURIComponent(p.slug)}/files/${LOGO_PATH}` : "";
-    const logo: Asset[] = p
-      ? [{
-          id: "geumul-logo", name: "geumul logo", path: LOGO_PATH, project: p.name, format: "glb", tags: ["brand", "hero"],
-          thumb: thumb("geumul-logo"), threads: 3, to: `/view/${encodeURIComponent(p.slug)}?file=${LOGO_PATH}`,
-          versions: [
-            { v: 1, hash: "5b0e7d2a91c3", by: "design", agent: true, note: "그 as cloth, 물 as a wireframe", at: 1500, src, bytes: 171000, triangles: 17840 },
-            { v: 2, hash: "e2c94f10a7b6", by: "julia", agent: false, note: "the cloth runs into itself, fix the overlap", at: 300, src, bytes: 186000, triangles: 19196 },
-            { v: 3, hash: "9d1f3a6ce804", by: "design", agent: true, note: "layer gap 0.2, seams flat", at: 4, src, bytes: 191308, triangles: 19196 },
-          ],
-        }]
-      : [];
-    return [...logo, ...HAND, ...GENERATED].sort((a, b) => latest(a).at - latest(b).at);
-  }, [projects]);
-}
+let cached: { key: string; assets: Asset[] } | undefined;
 
-export function findAsset(assets: Asset[], project: string, file?: string, id?: string): Asset | undefined {
-  if (id) return assets.find((a) => a.id === id);
-  return assets.find((a) => a.path === file && a.to.startsWith(`/view/${encodeURIComponent(project)}?`));
+/** Every sample asset, newest first: the logo if a project has it, the hand-made ones, and the generated many. */
+export function sampleAssets(projects: Project[] | null | undefined): Asset[] {
+  const p = projects?.find((p) => p.scenes.includes("logo"));
+  const key = p?.slug ?? "";
+  if (cached?.key === key) return cached.assets;
+  const src = p ? `/api/projects/${encodeURIComponent(p.slug)}/files/${LOGO_PATH}` : "";
+  const logo: Asset[] = p
+    ? [finish({
+        id: "geumul-logo", name: "geumul logo", path: LOGO_PATH, project: p.name, format: "glb", tags: ["brand", "hero"],
+        thumb: thumb("geumul-logo"), threads: 3, to: `/view/${encodeURIComponent(p.slug)}?file=${LOGO_PATH}`,
+        versions: [
+          { v: 1, hash: "5b0e7d2a91c3", by: "design", agent: true, note: "그 as cloth, 물 as a wireframe", at: 1500, src, bytes: 171000, triangles: 17840 },
+          { v: 2, hash: "e2c94f10a7b6", by: "julia", agent: false, note: "the cloth runs into itself, fix the overlap", at: 300, src, bytes: 186000, triangles: 19196 },
+          { v: 3, hash: "9d1f3a6ce804", by: "design", agent: true, note: "layer gap 0.2, seams flat", at: 4, src, bytes: 191308, triangles: 19196 },
+        ],
+      }, p.slug)]
+    : [];
+  const assets = [...logo, ...HAND.map((a) => finish(a)), ...GENERATED.map((a) => finish(a))].sort((a, b) => b.head.at - a.head.at);
+  cached = { key, assets };
+  return assets;
 }
 
 // ---------- threads: Mycelium messages that mention an asset ----------
@@ -251,29 +236,24 @@ export function useMycelium(): boolean {
   return new URLSearchParams(window.location.search).get("mycelium") !== "off";
 }
 
+/** A mock thread count for a real asset, from its id: about a third have some. */
+export function mockThreadCount(id: string): number {
+  let h = 0;
+  for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return h % 3 === 0 ? 1 + (h % 4) : 0;
+}
+
+const MIN = 60000;
+
 export function threadsFor(a: Asset): Thread[] {
   if (!a.threads) return [];
-  const n = latest(a).v, t = latest(a).at;
+  const n = a.head.v, t = a.head.at, note = a.head.note || "a new version";
   const all: Thread[] = [
-    { room: a.project, author: "design", snippet: `v${n} is up: ${latest(a).note}. geumul:${a.id}@v${n}`, at: t, v: n },
-    { room: a.project, author: "julia", snippet: `the ${a.name.toLowerCase()} reads heavy from the front, can we thin it?`, at: t + 40, v: Math.max(1, n - 1) },
-    { room: "geumul", author: "lead", snippet: `${a.id} is the Library's demo asset: it has real versions to compare`, at: Math.max(1, t - 3), v: n },
-    { room: "showroom", author: "coder", snippet: `placed geumul:${a.id}@v1 in the showroom scene, still on v1 there`, at: t + 1400, v: 1 },
-    { room: a.project, author: "research", snippet: `${latest(a).triangles.toLocaleString()} triangles at v${n}, fine for the web`, at: t + 5, v: n },
+    { room: a.project, author: "design", snippet: `v${n} is up: ${note}. geumul:${a.id}@v${n}`, at: t, v: n },
+    { room: a.project, author: "julia", snippet: `the ${a.name.toLowerCase()} reads heavy from the front, can we thin it?`, at: t - 40 * MIN, v: Math.max(1, n - 1) },
+    { room: "geumul", author: "lead", snippet: `can we use geumul:${a.id} in the showroom scene?`, at: Math.min(Date.now(), t + 3 * MIN), v: n },
+    { room: "showroom", author: "coder", snippet: `placed geumul:${a.id}@v1 in the showroom scene, still on v1 there`, at: t - 1400 * MIN, v: 1 },
+    { room: a.project, author: "research", snippet: `${a.head.triangles?.toLocaleString() ?? "its"} triangles at v${n}, fine for the web`, at: t - 5 * MIN, v: n },
   ];
-  return all.slice(0, Math.min(all.length, Math.max(3, a.threads))).sort((x, y) => x.at - y.at);
-}
-
-// ---------- formatting ----------
-
-export function ago(minutes: number): string {
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes} min ago`;
-  if (minutes < 1440) return `${Math.round(minutes / 60)} h ago`;
-  return `${Math.round(minutes / 1440)} d ago`;
-}
-
-export function bytes(n: number): string {
-  if (!n) return "—";
-  return n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
+  return all.slice(0, Math.min(all.length, Math.max(3, a.threads))).sort((x, y) => y.at - x.at);
 }

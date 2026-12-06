@@ -7,11 +7,12 @@
 
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { Link } from "react-router";
-import { Check, FolderInput, Images, MessageSquare, Play, Plus, Search, Tag, Upload, X } from "lucide-react";
+import { Box, Check, FolderInput, Images, MessageSquare, Play, Plus, Search, Tag, Upload, X } from "lucide-react";
 import { ShellSlot } from "@/components/shell-slots";
 import { Crumb } from "@/components/title-bar";
 import { cn } from "@/lib/utils";
-import { FORMATS, bytes, latest, useAssets, useMycelium, type Asset, type Format } from "@/mock/catalog";
+import { bytes, latest, useAssets, type Asset } from "@/lib/asset-model";
+import { useMycelium } from "@/mock/catalog";
 
 const TRI_BUCKETS = [
   { id: "1k", label: "under 1k", test: (n: number) => n < 1_000 },
@@ -33,7 +34,7 @@ const SORTS = { recent: "Recent", name: "Name", triangles: "Triangles", size: "S
 
 interface Filters {
   tags: Set<string>;
-  formats: Set<Format>;
+  formats: Set<string>;
   projects: Set<string>;
   tris?: string;
   size?: string;
@@ -48,7 +49,7 @@ function counts<T>(assets: Asset[], values: (a: Asset) => T[]): [T, number][] {
 }
 
 export function LibraryPage() {
-  const assets = useAssets();
+  const { assets, loading, errors, sample, setSample } = useAssets();
   const mycelium = useMycelium();
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<keyof typeof SORTS>("recent");
@@ -68,19 +69,20 @@ export function LibraryPage() {
         && (!f.tags.size || a.tags.some((t) => f.tags.has(t)))
         && (!f.formats.size || f.formats.has(a.format))
         && (!f.projects.size || f.projects.has(a.project))
-        && (!f.tris || TRI_BUCKETS.find((b) => b.id === f.tris)!.test(l.triangles))
+        && (!f.tris || l.triangles !== undefined && TRI_BUCKETS.find((b) => b.id === f.tris)!.test(l.triangles))
         && (!f.size || SIZE_BUCKETS.find((b) => b.id === f.size)!.test(l.bytes))
         && (!f.anim || (f.anim === "animated") === !!a.clips)
         && (!f.clips || (!!a.clips && CLIP_BUCKETS.find((b) => b.id === f.clips)!.test(a.clips.length)));
     });
-    const by = { recent: (a: Asset) => latest(a).at, name: (a: Asset) => a.name, triangles: (a: Asset) => -latest(a).triangles, size: (a: Asset) => -latest(a).bytes }[sort];
+    const by = { recent: (a: Asset) => -latest(a).at, name: (a: Asset) => a.name, triangles: (a: Asset) => -(latest(a).triangles ?? -1), size: (a: Asset) => -latest(a).bytes }[sort];
     return out.sort((a, b) => (by(a) < by(b) ? -1 : by(a) > by(b) ? 1 : 0));
   }, [assets, q, f, sort]);
 
   const tags = useMemo(() => counts(assets, (a) => a.tags).slice(0, 14), [assets]);
   const projects = useMemo(() => counts(assets, (a) => [a.project]), [assets]);
   const formats = useMemo(() => new Map(counts(assets, (a) => [a.format])), [assets]);
-  const rendering = assets.filter((a) => !a.thumb).length;
+  // sample data has thumbnails "still rendering"; real ones render when first asked for
+  const rendering = sample ? assets.filter((a) => a.thumb === undefined).length : 0;
   const animated = useMemo(() => assets.filter((a) => a.clips).length, [assets]);
   const clipCounts = useMemo(() => CLIP_BUCKETS.map((b) => assets.filter((a) => a.clips && b.test(a.clips.length)).length), [assets]);
 
@@ -116,7 +118,13 @@ export function LibraryPage() {
     <>
       <ShellSlot name="crumb"><Crumb>Library</Crumb></ShellSlot>
       <ShellSlot name="headerRight">
-        <span className="rounded border border-yellow/40 bg-yellow/10 px-1.5 py-0.5 font-mono text-micro text-yellow">prototype · mock data</span>
+        <span className="rounded border border-yellow/40 bg-yellow/10 px-1.5 py-0.5 font-mono text-micro text-yellow">
+          {sample ? "prototype · sample data" : mycelium ? "prototype · threads are mock" : "prototype"}
+        </span>
+        <button type="button" aria-pressed={sample} onClick={() => setSample(!sample)}
+          className={cn("h-6 rounded border px-1.5 text-micro", sample ? "border-accent bg-accent-soft text-text" : "border-border text-muted-foreground hover:text-text")}>
+          Sample data
+        </button>
       </ShellSlot>
       <ShellSlot name="statusLeft">
         <span className="font-mono">.geumul/assets.jsonl</span>
@@ -149,7 +157,7 @@ export function LibraryPage() {
             )}
           </FacetGroup>
           <FacetGroup title="Format">
-            {FORMATS.map((fm) => <CheckRow key={fm} on={f.formats.has(fm)} onClick={() => toggleIn("formats", fm)} label={<span className="font-mono">.{fm}</span>} n={formats.get(fm) ?? 0} />)}
+            {[...formats.keys()].map((fm) => <CheckRow key={fm} on={f.formats.has(fm)} onClick={() => toggleIn("formats", fm)} label={<span className="font-mono">.{fm}</span>} n={formats.get(fm) ?? 0} />)}
           </FacetGroup>
           <FacetGroup title="Triangles">
             {TRI_BUCKETS.map((b) => <CheckRow key={b.id} radio on={f.tris === b.id} onClick={() => setF((o) => ({ ...o, tris: o.tris === b.id ? undefined : b.id }))} label={b.label} />)}
@@ -192,7 +200,11 @@ export function LibraryPage() {
               Prototype: adding {adding} file{adding === 1 ? "" : "s"}. Each is hashed into .geumul/objects, gets a line in assets.jsonl, then a thumbnail.
             </div>
           )}
-          <Grid assets={shown} selected={selected} onSelect={select} mycelium={mycelium} />
+          {!sample && !loading && assets.length === 0 ? (
+            <Empty errors={errors} onSample={() => setSample(true)} />
+          ) : (
+            <Grid assets={shown} selected={selected} onSelect={select} mycelium={mycelium} loading={loading} />
+          )}
           {selected.size > 0 && (
             <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-lg border border-border bg-elevated px-2 py-1.5 shadow-xl">
               <span className="px-2 text-label font-medium tabular-nums">{selected.size} selected</span>
@@ -254,7 +266,7 @@ function BulkAction({ icon, label }: { icon: ReactNode; label: string }) {
 
 const CARD_MIN = 184, GAP = 12, ROW = 236, PAD = 16;
 
-function Grid({ assets, selected, onSelect, mycelium }: { assets: Asset[]; selected: Set<string>; onSelect: (i: number, shift: boolean) => void; mycelium: boolean }) {
+function Grid({ assets, selected, onSelect, mycelium, loading }: { assets: Asset[]; selected: Set<string>; onSelect: (i: number, shift: boolean) => void; mycelium: boolean; loading?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [{ width, height, top }, setView] = useState({ width: 900, height: 700, top: 0 });
   useEffect(() => {
@@ -284,7 +296,7 @@ function Grid({ assets, selected, onSelect, mycelium }: { assets: Asset[]; selec
           <AssetCard a={assets[i]} selected={selected.has(assets[i].id)} selecting={selected.size > 0} onSelect={(shift) => onSelect(i, shift)} mycelium={mycelium} />
         </div>
       ))}
-      {assets.length === 0 && <p className="absolute top-8 left-6 text-label text-faint">No assets match.</p>}
+      {assets.length === 0 && <p className="absolute top-8 left-6 text-label text-faint">{loading ? "Reading each project's assets…" : "No assets match."}</p>}
     </div>
   );
 }
@@ -299,13 +311,25 @@ export function AssetCard({ a, selected, selecting, onSelect, mycelium, compact 
         {a.thumb && a.strip ? (
           <StripThumb src={a.thumb} strip={a.strip} />
         ) : a.thumb ? (
-          <img src={a.thumb} alt="" loading="lazy" className="size-full object-contain" />
+          <Thumb key={a.thumb} src={a.thumb} />
+        ) : a.thumb === null ? (
+          <div className="flex size-full flex-col items-center justify-center gap-1 text-micro text-faint">
+            <Box className="size-5" />no preview for .{a.format}
+          </div>
         ) : (
           <div className="flex size-full animate-pulse flex-col items-center justify-center gap-1 bg-muted/60 text-micro text-faint">
             <Images className="size-4" />rendering…
           </div>
         )}
-        <span className="absolute top-1.5 right-1.5 rounded bg-bg/90 px-1 font-mono text-[10.5px] text-muted-foreground shadow-sm">v{l.v}</span>
+        <span className="absolute top-1.5 right-1.5 flex gap-1">
+          {a.disk && a.disk !== "ok" && (
+            <span title={a.disk === "changed" ? "The file differs from its newest version: geumul add records it" : "The file isn't on disk"}
+              className={cn("rounded px-1 text-[10.5px] shadow-sm", a.disk === "changed" ? "bg-yellow/15 text-yellow" : "bg-red/15 text-red")}>
+              {a.disk === "changed" ? "changed on disk" : "missing"}
+            </span>
+          )}
+          <span className="rounded bg-bg/90 px-1 font-mono text-[10.5px] text-muted-foreground shadow-sm">v{l.v}</span>
+        </span>
         {a.clips && (
           <span title={a.clips.map((c) => c.name).join(", ")} className="absolute bottom-1.5 left-1.5 flex items-center gap-1 rounded-full bg-bg/90 px-1.5 text-[10.5px] text-text shadow-sm">
             <Play className="size-2.5 fill-current" />{a.clips.length} clip{a.clips.length === 1 ? "" : "s"}
@@ -331,7 +355,7 @@ export function AssetCard({ a, selected, selecting, onSelect, mycelium, compact 
           <span className="font-mono text-[10.5px] text-faint">.{a.format}</span>
         </div>
         <div className="truncate text-micro text-muted-foreground">{a.project}</div>
-        {!compact && <div className="font-mono text-[10.5px] text-faint tabular-nums">{l.triangles.toLocaleString()} tris · {bytes(l.bytes)}</div>}
+        {!compact && <div className="font-mono text-[10.5px] text-faint tabular-nums">{l.triangles === undefined ? "—" : l.triangles.toLocaleString()} tris · {bytes(l.bytes)}</div>}
       </div>
     </div>
   );
@@ -356,5 +380,36 @@ function StripThumb({ src, strip }: { src: string; strip: { src: string; frames:
         </span>
       )}
     </span>
+  );
+}
+
+/** A real thumbnail: the server renders it the first time it's asked for, so it pulses until it arrives. */
+function Thumb({ src }: { src: string }) {
+  const [state, setState] = useState<"loading" | "ok" | "failed">("loading");
+  return (
+    <span className="relative block size-full">
+      {state !== "ok" && (
+        <span className={cn("absolute inset-0 flex flex-col items-center justify-center gap-1 text-micro text-faint", state === "loading" && "animate-pulse bg-muted/60")}>
+          <Images className="size-4" />{state === "loading" ? "rendering…" : "no thumbnail"}
+        </span>
+      )}
+      <img src={src} alt="" loading="lazy" onLoad={() => setState("ok")} onError={() => setState("failed")} className={cn("size-full object-contain", state !== "ok" && "opacity-0")} />
+    </span>
+  );
+}
+
+/** No assets in any project yet. */
+function Empty({ errors, onSample }: { errors: string[]; onSample: () => void }) {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+      <Box className="size-6 text-faint" />
+      <div>
+        <p className="text-ui font-medium">No assets yet</p>
+        <p className="mt-1 text-label text-muted-foreground">Add models to a project and they show here, with their versions.</p>
+      </div>
+      <code className="rounded-md border border-border bg-surface px-3 py-1.5 font-mono text-label">geumul add ./models --note "first pass"</code>
+      <button type="button" onClick={onSample} className="text-label text-accent hover:underline">Show sample data instead</button>
+      {errors.length > 0 && <p role="alert" className="max-w-md text-micro text-red">{errors.join(" · ")}</p>}
+    </div>
   );
 }

@@ -20,7 +20,8 @@ import { Crumb } from "@/components/title-bar";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { ago, bytes, findAsset, latest, threadsFor, useAssets, useMycelium, type Asset, type Version } from "@/mock/catalog";
+import { ago, bytes, findAsset, latest, useAssets, useVersions, type Asset, type Version } from "@/lib/asset-model";
+import { threadsFor, useMycelium } from "@/mock/catalog";
 import { ModelView, type Measure, type ModelStats, type ViewStyle } from "@/viewer/model-view";
 
 const STYLES: { id: ViewStyle; label: string }[] = [
@@ -34,22 +35,23 @@ export function ViewerPage() {
   const { project = "" } = useParams();
   const [search] = useSearchParams();
   const file = search.get("file") ?? undefined;
-  const assets = useAssets();
+  // /view/mock is the sample data; any other project is its real assets
+  const { assets, loading } = useAssets({ sample: project === "mock", watch: project === "mock" ? undefined : project });
   const asset = findAsset(assets, project, file, search.get("asset") ?? undefined);
-  // a bare file the catalog doesn't know: one version, itself
-  const bare: Asset | undefined = !asset && file
-    ? {
-        id: file, name: file.split("/").pop()!, path: file, project, format: "glb", tags: [], threads: 0, to: "",
-        versions: [{ v: 1, hash: "", by: "julia", agent: false, note: "on disk", at: 0, src: `/api/projects/${encodeURIComponent(project)}/files/${file}`, bytes: 0, triangles: 0 }],
-      }
+  // a file in the project that no asset names: one version, itself, read from the folder
+  const bare: Asset | undefined = !asset && file && !loading
+    ? (() => {
+        const head: Version = { v: 1, hash: "", by: "", agent: false, note: "on disk, not added", at: 0, src: `/api/projects/${encodeURIComponent(project)}/files/${file}`, bytes: 0 };
+        return { id: file, name: file.split("/").pop()!, path: file, project, slug: project, format: "glb", tags: [], threads: 0, to: "", head, count: 1, versions: [head], source: "api" };
+      })()
     : undefined;
   const a = asset ?? bare;
   useDocumentTitle(a?.name);
-  if (!a) return <p className="p-6 text-label text-faint">{assets.length ? "No such asset." : "Loading…"}</p>;
+  if (!a) return <p className="p-6 text-label text-faint">{loading ? "Loading…" : "No such asset."}</p>;
   // ?v=2 opens a version, as a geumul:<id>@v2 link from a thread would
   const asked = Number(search.get("v"));
-  const start = asked >= 1 && asked <= a.versions.length ? asked : latest(a).v;
-  return <Viewer key={a.id} asset={a} start={start} />;
+  const start = asked >= 1 && asked <= a.count ? asked : latest(a).v;
+  return <Viewer key={`${a.slug}/${a.id}`} asset={a} start={start} />;
 }
 
 function Viewer({ asset, start }: { asset: Asset; start: number }) {
@@ -61,7 +63,10 @@ function Viewer({ asset, start }: { asset: Asset; start: number }) {
   const [note, setNote] = useState<string>();
   const [tab, setTab] = useState<"inspect" | "versions">("inspect");
   const mycelium = useMycelium();
-  const count = asset.versions.length;
+  const count = asset.count;
+  const history = useVersions(asset);
+  // until the history arrives, the head is all there is
+  const versions = history.versions ?? [asset.head];
   // [ and ] step through versions, as a page flips
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -77,8 +82,8 @@ function Viewer({ asset, start }: { asset: Asset; start: number }) {
     leader.current = m;
   }, []);
   const getLeader = useCallback(() => leader.current, []);
-  const version = asset.versions[v - 1];
-  const other = compare ? asset.versions[compare - 1] : undefined;
+  const version = versions.find((x) => x.v === v) ?? asset.head;
+  const other = compare ? versions.find((x) => x.v === compare) : undefined;
 
   const act = (what: string) => {
     setNote(what);
@@ -86,7 +91,7 @@ function Viewer({ asset, start }: { asset: Asset; start: number }) {
   };
   const startCompare = () => {
     setMeasuring(false);
-    setCompare(v > 1 ? v - 1 : asset.versions.length > 1 ? 2 : undefined);
+    setCompare(v > 1 ? v - 1 : count > 1 ? 2 : undefined);
   };
 
   return (
@@ -104,7 +109,7 @@ function Viewer({ asset, start }: { asset: Asset; start: number }) {
       <ShellSlot name="statusLeft">
         <span>three.js</span>
         <span className="font-mono">{asset.path}</span>
-        {version.hash && <span className="font-mono text-faint">objects/{version.hash}</span>}
+        {version.hash && <span className="font-mono text-faint" title={version.hash}>objects/{version.hash.slice(0, 12)}</span>}
       </ShellSlot>
       <ShellSlot name="statusRight">
         {stats && <span className="tabular-nums">{stats.triangles.toLocaleString()} triangles · {bytes(stats.bytes)}</span>}
@@ -168,7 +173,7 @@ function Viewer({ asset, start }: { asset: Asset; start: number }) {
               ))}
             </header>
             {tab === "versions" ? (
-              <Versions asset={asset} v={v} setV={setV} compare={compare} setCompare={(c) => { setMeasuring(false); setCompare(c); }} mycelium={mycelium} />
+              <Versions asset={asset} versions={versions} loading={!history.versions && !history.error} v={v} setV={setV} compare={compare} setCompare={(c) => { setMeasuring(false); setCompare(c); }} mycelium={mycelium} />
             ) : (
             <div className="min-h-0 flex-1 overflow-y-auto">
               {stats?.animation && <AnimationSection a={stats.animation} />}
@@ -194,7 +199,8 @@ function Viewer({ asset, start }: { asset: Asset; start: number }) {
 
 /** One canvas and its ModelView. `onView` receives the view; `follow` gives the view this one's camera moves with. */
 function Stage({ src, style, measuring = false, label, onStats, onView, follow }: {
-  src: string; style: ViewStyle; measuring?: boolean; label?: ReactNode; onStats?: (s: ModelStats) => void;
+  /** Null when this machine doesn't have the version's bytes. */
+  src: string | null; style: ViewStyle; measuring?: boolean; label?: ReactNode; onStats?: (s: ModelStats) => void;
   onView?: (v: ModelView) => void; follow?: () => ModelView | null;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -212,6 +218,7 @@ function Stage({ src, style, measuring = false, label, onStats, onView, follow }
     view.current = v;
     onView?.(v);
     v.onMeasure = setMeasure;
+    if (!src) return () => v.dispose();
     v.load(src).then((s) => { setLoaded(true); statsCb.current?.(s); }, (e: Error) => setError(e.message));
     (window as unknown as { __viewer?: ModelView }).__viewer = v;
     return () => v.dispose();
@@ -238,6 +245,7 @@ function Stage({ src, style, measuring = false, label, onStats, onView, follow }
         </span>
       )}
       {error && <p role="alert" className="absolute inset-x-0 top-1/2 text-center text-label text-red">Couldn't load it: {error}</p>}
+      {!src && <p className="absolute inset-x-0 top-1/2 text-center text-label text-muted-foreground">This version's bytes aren't on this machine.</p>}
     </div>
   );
 }
@@ -254,15 +262,15 @@ function VersionLabel({ ver }: { ver: Version }) {
 // ---------- versions ----------
 
 /** Every version, newest first, on a rail: click one to view it, or compare it with the one you're on. */
-function Versions({ asset, v, setV, compare, setCompare, mycelium }: {
-  asset: Asset; v: number; setV: (v: number) => void; compare?: number; setCompare: (v?: number) => void; mycelium: boolean;
+function Versions({ asset, versions, loading, v, setV, compare, setCompare, mycelium }: {
+  asset: Asset; versions: Version[]; loading: boolean; v: number; setV: (v: number) => void; compare?: number; setCompare: (v?: number) => void; mycelium: boolean;
 }) {
   const threads = mycelium ? threadsFor(asset) : [];
-  const list = [...asset.versions].reverse();
+  const list = [...versions].reverse();
   return (
     <div className="min-h-0 flex-1 overflow-y-auto py-2">
       <p className="px-3 pb-2 text-micro text-faint">
-        {compare ? <>Comparing <b className="font-mono text-muted-foreground">v{compare}</b> with <b className="font-mono text-muted-foreground">v{v}</b>. Pick another to compare against.</> : <>Newest first. <kbd className="font-mono">[</kbd> <kbd className="font-mono">]</kbd> step through them.</>}
+        {compare ? <>Comparing <b className="font-mono text-muted-foreground">v{compare}</b> with <b className="font-mono text-muted-foreground">v{v}</b>. Pick another to compare against.</> : loading ? <>Reading the history…</> : <>Newest first. <kbd className="font-mono">[</kbd> <kbd className="font-mono">]</kbd> step through them.</>}
       </p>
       <ol>
         {list.map((ver, i) => {
@@ -289,6 +297,8 @@ function Versions({ asset, v, setV, compare, setCompare, mycelium }: {
                   <span className="block text-micro text-muted-foreground">{ver.note}</span>
                   <span className="mt-0.5 flex items-center gap-2 text-[11px] text-faint">
                     <span className="font-mono">{ver.hash.slice(0, 7)}</span>
+                    {ver.bytes > 0 && <span className="tabular-nums">{bytes(ver.bytes)}</span>}
+                    {!ver.src && <span className="text-yellow">not on this machine</span>}
                     {about > 0 && <span className="flex items-center gap-0.5"><MessageSquare className="size-3" />{about}</span>}
                     {!isMain && !isOther && (
                       <button type="button" onClick={(e) => { e.stopPropagation(); setCompare(ver.v); }}
@@ -404,7 +414,7 @@ function Threads({ asset, current, onPick }: { asset: Asset; current: number; on
   const threads = threadsFor(asset);
   const newest = latest(asset).v;
   return (
-    <Section title={`Threads · ${threads.length}`}>
+    <Section title={`Threads · ${threads.length}${asset.source === "api" ? " · mock" : ""}`}>
       <ul className="flex flex-col gap-1 px-2">
         {threads.map((t, i) => (
           <li key={i} className="rounded-md border border-border px-2.5 py-2">

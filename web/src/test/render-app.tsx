@@ -9,6 +9,7 @@ import { Providers } from "@/app";
 import type { ScenePush } from "@scene/live.ts";
 import { readScene } from "@scene/validate.ts";
 import type { Project } from "@/lib/api";
+import { resetAssetCache, type ApiAsset } from "@/lib/assets";
 import { routes } from "@/routes";
 
 export function project(slug: string, extra: Partial<Project> = {}): Project {
@@ -78,13 +79,16 @@ const noCustomTheme = async () => null;
 
 export function renderApp(
   path: string,
-  { projects = [] as Project[], online = true, scenes = {} as Record<string, ScenePush> } = {},
+  { projects = [] as Project[], online = true, scenes = {} as Record<string, ScenePush>, assets = {} as Record<string, ApiAsset[]> } = {},
 ) {
   const server: FakeServer = { sent: [], push: () => {}, writes: [] };
+  resetAssetCache();
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       if (String(url) === "/api/projects") return new Response(JSON.stringify({ projects }), { headers: { "content-type": "application/json" } });
+      const list = String(url).match(/^\/api\/projects\/([^/]+)\/assets$/);
+      if (list) return new Response(JSON.stringify({ assets: assets[decodeURIComponent(list[1])] ?? [], offset: 0 }), { headers: { "content-type": "application/json" } });
       if (String(url).endsWith("/set") && init?.method === "POST") {
         server.writes.push({ url: String(url), body: JSON.parse(String(init.body)) });
         return new Response(JSON.stringify({ changes: [], warnings: [] }), { headers: { "content-type": "application/json" } });
