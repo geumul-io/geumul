@@ -47,6 +47,7 @@ import { LogList, OutlinerList, PropertiesFor, SceneErrors } from "@/studio/pane
 import type { SelectKey } from "@/studio/scene-view";
 import { useScene, type SceneState } from "@/studio/use-scene";
 import { Viewport } from "@/studio/viewport";
+import { MotionStudio } from "@/motion/motion-studio";
 
 const STUDIO_PANEL_IDS = [PANEL_OUTLINER, PANEL_CENTRE, PANEL_PROPERTIES];
 const CENTRE_PANEL_IDS = [PANEL_VIEWPORT, PANEL_LOG];
@@ -125,6 +126,9 @@ function Studio({ project, scene, mode }: { project: string; scene: string; mode
         </Crumb>
       </ShellSlot>
       <ShellSlot name="headerRight">
+        {mode === "motion" && (
+          <span className="rounded border border-yellow/40 bg-yellow/10 px-1.5 py-0.5 font-mono text-micro text-yellow">prototype · mock data</span>
+        )}
         <ModeSwitch project={project} scene={scene} mode={mode} />
       </ShellSlot>
       <ShellSlot name="statusLeft">
@@ -148,7 +152,9 @@ function Studio({ project, scene, mode }: { project: string; scene: string; mode
       </ShellSlot>
 
       <div ref={box} className="flex min-h-0 flex-1" data-studio-mode={mode}>
-        {narrow ? (
+        {mode === "motion" ? (
+          <MotionStudio />
+        ) : narrow ? (
           <>
             {centre}
             <RailSheet open={docks.outliner} onClose={() => toggle("outliner")} side="left" label="Outliner">
