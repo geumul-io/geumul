@@ -146,6 +146,11 @@ commit 93221371832170920781a47403ca10b991c03564 (2026-12-06). They are:
   geumul-desktop/src-tauri/src/main.rs
   geumul-desktop/src-tauri/build.rs          (geumul's commands)
   geumul-desktop/vite.config.ts
+  geumul-desktop/scripts/package-mac.sh     (geumul's names; no background, no microphone)
+  geumul-desktop/scripts/package-linux.sh   (one program, geumul, put in after linuxdeploy)
+  geumul-desktop/scripts/dmg-settings.py    (no background)
+  geumul-desktop/src-tauri/programs.entitlements
+  .github/workflows/desktop.yml             (macOS and Linux; scripts/stage.sh; runs on PRs)
 
 web/src/components/ui/button.tsx is the shadcn/ui button
 (https://ui.shadcn.com), MIT licensed, as Mycelium ships it.

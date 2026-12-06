@@ -25,6 +25,24 @@ GEUMUL_DESKTOP_GEUMUL="$PWD/../bin/geumul" npx tauri dev
 
 Tests: `cd src-tauri && cargo test`.
 
+## Package
+
+`.github/workflows/desktop.yml` builds `geumul-macos-arm64.dmg` and
+`geumul-linux-x86_64.AppImage`; a pull request that changes the app runs it as
+a dry run, and keeps both as the run's artifacts. By hand, on a Mac:
+
+```sh
+cd geumul-desktop && npm install
+bash scripts/stage.sh                  # this machine's release build of geumul, into src-tauri/resources/
+npx tauri build --bundles app --config src-tauri/tauri.bundle.conf.json
+bash scripts/package-mac.sh            # signs (ad hoc without SIGN_IDENTITY), then the .dmg
+```
+
+On Linux, `bash scripts/stage.sh && bash scripts/package-linux.sh`.
+
+A packaged app always runs the geumul inside it, and links it into
+`~/.local/bin` when no other geumul is on the PATH.
+
 ## What the studio can do in the window
 
 Nothing more than in a browser: it can call none of the app's commands. Only
