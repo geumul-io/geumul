@@ -29,6 +29,8 @@ import { ViewerRail } from "@/viewer/viewer-rail";
 import { OPPOSITE_ANGLES, VIEW_ANGLES } from "@/viewer/camera-rig";
 import { backdropProps, useBackdrop, type Backdrop } from "@/viewer/backdrop";
 import { ModelView, type Measure, type ModelStats, type ViewStyle } from "@/viewer/model-view";
+import { LoadingCard, type LoadPhase } from "@/components/model-loading";
+import { LoadError } from "@/lib/fetch-progress";
 import { useProvideScreenContext, type ScreenContext } from "@/lib/room-context";
 
 const STYLES: { id: ViewStyle; label: string }[] = [
@@ -133,6 +135,7 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
   }, [held]);
   const getLeader = useCallback(() => leader.current, []);
   const version = versions.find((x) => x.v === v) ?? asset.head;
+  const modelName = asset.path.split("/").pop() ?? asset.path;
   const other = compare ? versions.find((x) => x.v === compare) : undefined;
 
   const act = (what: string) => {
@@ -228,12 +231,12 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
               </>
             ) : other ? (
               <>
-                <Stage key={`c${other.v}`} src={other.src} style={style} xray={xray} backdrop={backdrop} label={<VersionLabel ver={other} />} follow={getLeader} />
+                <Stage key={`c${other.v}`} src={other.src} name={`${modelName} v${other.v}`} bytes={other.bytes} style={style} xray={xray} backdrop={backdrop} label={<VersionLabel ver={other} />} follow={getLeader} />
                 <div className="w-px bg-border" />
-                <Stage key={`m${v}`} src={version.src} style={style} xray={xray} backdrop={backdrop} label={<VersionLabel ver={version} />} onView={setLeader} onStats={setStats} />
+                <Stage key={`m${v}`} src={version.src} name={`${modelName} v${version.v}`} bytes={version.bytes} style={style} xray={xray} backdrop={backdrop} label={<VersionLabel ver={version} />} onView={setLeader} onStats={setStats} />
               </>
             ) : (
-              <Stage key={`m${v}`} src={version.src} style={style} xray={xray} backdrop={backdrop} measuring={measuring} onStats={setStats} onView={setLeader}
+              <Stage key={`m${v}`} src={version.src} name={modelName} bytes={version.bytes} style={style} xray={xray} backdrop={backdrop} measuring={measuring} onStats={setStats} onView={setLeader}
                 poster={v === asset.head.v ? asset.thumb ?? undefined : undefined} />
             )}
             {!image && (
@@ -291,17 +294,22 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
 }
 
 /** One canvas and its ModelView. `onView` receives the view; `follow` gives the view this one's camera moves with. */
-function Stage({ src, style, xray = false, backdrop = "theme", measuring = false, label, onStats, onView, follow, poster }: {
+function Stage({ src, name, bytes, style, xray = false, backdrop = "theme", measuring = false, label, onStats, onView, follow, poster }: {
   /** Null when this machine doesn't have the version's bytes. */
-  src: string | null; style: ViewStyle; xray?: boolean; backdrop?: Backdrop; measuring?: boolean; label?: ReactNode; onStats?: (s: ModelStats) => void;
+  src: string | null;
+  /** What the loading card calls it ("robot-spot.glb"), and its size in bytes when the server doesn't say. */
+  name: string;
+  bytes?: number; style: ViewStyle; xray?: boolean; backdrop?: Backdrop; measuring?: boolean; label?: ReactNode; onStats?: (s: ModelStats) => void;
   onView?: (v: ModelView) => void; follow?: () => ModelView | null;
   /** A still to show until the model has loaded. */
   poster?: string;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef<ModelView>(null);
-  const [loaded, setLoaded] = useState(false);
-  const [error, setError] = useState<string>();
+  const [load, setLoad] = useState<LoadPhase>({ phase: "fetching", progress: { loaded: 0, total: bytes || undefined } });
+  const loaded = load.phase === "ready";
+  // Try again: a new attempt loads it afresh
+  const [attempt, setAttempt] = useState(0);
   const [measure, setMeasure] = useState<Measure>({ points: 0 });
   const statsCb = useRef(onStats);
   useEffect(() => {
@@ -323,10 +331,21 @@ function Stage({ src, style, xray = false, backdrop = "theme", measuring = false
     onView?.(v);
     v.onMeasure = setMeasure;
     if (!src) return () => v.dispose();
-    v.load(src).then((s) => { setLoaded(true); statsCb.current?.(s); }, (e: Error) => setError(e.message));
+    const abort = new AbortController();
+    v.load(src, {
+      signal: abort.signal,
+      bytes,
+      onProgress: (progress) => setLoad({ phase: "fetching", progress }),
+      onPreparing: () => setLoad({ phase: "preparing" }),
+    }).then(
+      (s) => { setLoad({ phase: "ready" }); statsCb.current?.(s); },
+      (e: Error) => { if (!abort.signal.aborted) setLoad({ phase: "failed", reason: `Couldn't load it: ${e instanceof LoadError ? e.message : `something went wrong (${e.message})`}.` }); },
+    );
     (window as unknown as { __viewer?: ModelView }).__viewer = v;
-    return () => v.dispose();
-  }, [src, onView]);
+    return () => { abort.abort(); v.dispose(); };
+    // `bytes` only fills in a size the server doesn't give: it doesn't reload
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [src, onView, attempt]);
   useEffect(() => {
     if (follow) view.current?.follow(follow());
   });
@@ -338,7 +357,12 @@ function Stage({ src, style, xray = false, backdrop = "theme", measuring = false
   return (
     <div {...backdropProps(backdrop)} className={cn("relative min-w-0 flex-1 bg-viewport-bg", backdropProps(backdrop).className)}>
       <canvas ref={canvas} className="size-full" data-viewer-canvas />
-      {poster && !loaded && !error && <img src={poster} alt="" data-viewer-poster className="pointer-events-none absolute inset-0 size-full object-contain p-6" />}
+      {poster && !loaded && <img src={poster} alt="" data-viewer-poster className={cn("pointer-events-none absolute inset-0 size-full object-contain p-6", load.phase === "failed" && "opacity-40 grayscale")} />}
+      {src && !noGl && !loaded && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-12 flex justify-center">
+          <LoadingCard name={name} state={load} onRetry={() => { setLoad({ phase: "fetching", progress: { loaded: 0, total: bytes || undefined } }); setAttempt((n) => n + 1); }} />
+        </div>
+      )}
       {label && <div className="pointer-events-none absolute bottom-3 left-3">{label}</div>}
       {measuring && (
         <div className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-md border border-border bg-bg/90 px-2.5 py-1 text-micro text-muted-foreground shadow-sm">
@@ -351,7 +375,6 @@ function Stage({ src, style, xray = false, backdrop = "theme", measuring = false
           {length(measure.label.metres)}
         </span>
       )}
-      {error && <p role="alert" className="absolute inset-x-0 top-1/2 text-center text-label text-red">Couldn't load it: {error}</p>}
       {noGl && <p role="alert" className="absolute inset-x-0 bottom-4 px-4 text-center text-label text-muted-foreground">This browser can&apos;t show 3D here: WebGL is turned off or unavailable.</p>}
       {!src && <p className="absolute inset-x-0 top-1/2 text-center text-label text-muted-foreground">This version's bytes aren't on this machine.</p>}
     </div>

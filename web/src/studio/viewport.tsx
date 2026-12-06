@@ -16,6 +16,7 @@ import { fitPoints, placeCamera, viewAngles, viewDirection, worldPoints } from "
 import { FloorGrid, rgb } from "@/studio/grid";
 import { EmptyNote } from "@/components/empty-state";
 import { AxisTriad, type AxisTriadHandle } from "@/studio/axis-triad";
+import { LoadingCard, type LoadPhase } from "@/components/model-loading";
 import { isGroupKey, membersOf } from "@/studio/groups";
 import { SceneView, type FileUrls, type SelectKey } from "@/studio/scene-view";
 import { readViewportColors, watchTheme, type ViewportColors } from "@/studio/viewport-colors";
@@ -49,6 +50,10 @@ interface Stage {
   outlined: THREE.Object3D[];
   request: () => void;
   framed: boolean;
+  /** Framed again once every model had loaded (the first framing saw only those that came first). */
+  settled: boolean;
+  /** The person has moved the camera: it isn't framed again for them. */
+  touched: boolean;
   reportCamera: () => void;
   measure: () => void;
   applyColors: () => void;
@@ -62,6 +67,8 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
   const onCameraRef = useRef(onCamera);
   const [failed, setFailed] = useState(false);
   const [drawn, setDrawn] = useState(0);
+  /** How the scene's models are loading, as of the last change. */
+  const [loads, setLoads] = useState<ReturnType<SceneView["progress"]>>();
   const held = useHeldKeys();
   const heldRef = useRef(held);
   const dataRef = useRef(data);
@@ -157,6 +164,9 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
       if (!frame) frame = requestAnimationFrame(render);
     };
     controls.addEventListener("change", request);
+    controls.addEventListener("start", () => {
+      if (stage.current) stage.current.touched = true;
+    });
     const reportCamera = () =>
       onCameraRef.current?.({
         position: camera.position.toArray() as [number, number, number],
@@ -171,9 +181,10 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
       measure();
       request();
       setDrawn((n) => n + 1);
+      setLoads(view.progress());
     });
     rig.onSettle = reportCamera;
-    stage.current = { view, camera, controls, rig, canvas: renderer.domElement, outline, outlined: [], request, framed: false, reportCamera, measure, applyColors: () => applyColors() };
+    stage.current = { view, camera, controls, rig, canvas: renderer.domElement, outline, outlined: [], request, framed: false, settled: false, touched: false, reportCamera, measure, applyColors: () => applyColors() };
 
     // The keys' camera runs on frames only while it moves; an idle studio still draws nothing.
     let last = performance.now();
@@ -183,6 +194,7 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
       const dt = (now - last) / 1000;
       last = now;
       if (rig.tick(dt)) {
+        if (stage.current) stage.current.touched = true;
         controls.update();
         request();
       }
@@ -269,9 +281,13 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
     // the scene puts each object's own material back as it applies: x-ray goes on again over it
     if (xrayRef.current) setXray(s.view.root, true);
     s.measure();
+    // its models have started loading: show how far along they are
+    setLoads(s.view.progress());
     if (!s.framed) {
       s.framed = frameCamera(s, data.camera);
       if (s.framed) s.reportCamera();
+      // nothing to wait for: this framing is the whole scene
+      if (s.framed && !s.view.pending) s.settled = true;
     }
   }, [data, files]);
 
@@ -281,6 +297,11 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
     if (s && data && !s.framed) {
       s.framed = frameCamera(s, data.camera);
       if (s.framed) s.reportCamera();
+    }
+    // A big scene was framed on its first models: once they've all come, frame it whole, unless the camera's been moved.
+    if (s && data && s.framed && !s.settled && !s.view.pending) {
+      s.settled = true;
+      if (!s.touched && frameCamera(s, data.camera)) s.reportCamera();
     }
     // `data` is read, not watched: this runs when something new is drawn.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -315,6 +336,31 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
     <div {...backdropProps(backdrop)} className={`relative size-full overflow-hidden bg-viewport-bg ${backdropProps(backdrop).className}`}>
       <div ref={host} className="absolute inset-0" data-viewport="host" />
       <AxisTriad ref={triad} className="pointer-events-none absolute bottom-2 left-2" />
+      {loads && <SceneLoading {...loads} onRetry={() => { const v = stage.current?.view; if (!v) return; v.retry(); setLoads(v.progress()); }} />}
+    </div>
+  );
+}
+
+/** "12 of 54 loaded" while a scene's models arrive; what didn't load, and why, with Try again. */
+function SceneLoading({ done, total, failed, onRetry }: ReturnType<SceneView["progress"]> & { onRetry: () => void }) {
+  if (!total) return null;
+  const loading = done + failed.length < total;
+  if (!loading && !failed.length) return null;
+  const state: LoadPhase = loading
+    ? { phase: "counting", done, total }
+    : { phase: "failed", reason: `${failed.length.toLocaleString()} of ${total.toLocaleString()} ${total === 1 ? "model" : "models"} didn't load.` };
+  const shown = failed.slice(0, 4);
+  return (
+    <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
+      <LoadingCard name={loading ? "Models" : "Some models are missing"} state={state} onRetry={loading ? undefined : onRetry}
+        detail={!loading && (
+          <ul className="flex flex-col gap-0.5 text-micro">
+            {shown.map((f) => (
+              <li key={f.name} className="truncate"><span className="font-mono text-text">{f.name}</span> <span className="text-muted-foreground">({f.file}): {f.reason}</span></li>
+            ))}
+            {failed.length > shown.length && <li className="text-faint">and {(failed.length - shown.length).toLocaleString()} more</li>}
+          </ul>
+        )} />
     </div>
   );
 }
