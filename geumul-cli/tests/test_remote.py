@@ -383,6 +383,11 @@ def test_an_agent_works_on_their_geumul_with_no_key(
     assert log_of(root, "demo")[-1]["who"] == "agent:lead"
     code, out, _ = geumul("--remote", "julia", "changes", "demo")
     assert out.split()[0] == "lead" and "3 → 7" in out
+    # GEUMUL_AGENT comes before the Mycelium handle: Julia's log says that name
+    monkeypatch.setenv("GEUMUL_AGENT", "coder")
+    assert geumul("--remote", "julia", "set", "demo", "lights.key.intensity=8")[0] == 0
+    assert [e["who"] for e in log_of(root, "demo")[-2:]] == ["agent:lead", "agent:coder"]
+    monkeypatch.delenv("GEUMUL_AGENT")
 
     code, out, err = geumul("--remote", "julia", "add", "models/lamp.glb")
     assert code == 0, err
@@ -442,6 +447,7 @@ def test_a_geumul_down_a_link_is_never_taken_for_this_machines_own(
 
     port = int(theirs.rsplit(":", 1)[1])
     assert find_running_server(port) is None
+    assert find_running_server(port, any_home=True) is not None
     import geumul.server.app as app
 
     # and the same server is found once it's this home's
@@ -464,3 +470,15 @@ def test_an_agent_here_signs_too(
     # --since last is this agent's own last change, not someone else's
     code, out, _ = geumul("changes", "demo", "--since", "last")
     assert code == 0 and "4 → 5" not in out
+
+
+def test_app_never_opens_another_machines_geumul_as_its_own(
+    theirs: str, projects: dict[str, Path], geumul: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`geumul app` reuses a geumul already on its port, but only this machine's:
+    Julia's, forwarded there, is said to be hers, and isn't opened."""
+    monkeypatch.chdir(projects["other"])
+    port = theirs.rsplit(":", 1)[1]
+    code, out, err = geumul("app", "--port", port)
+    assert code == 2 and out == ""
+    assert "another machine's geumul" in err and "already running" not in err

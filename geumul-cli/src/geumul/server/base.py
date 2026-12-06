@@ -82,7 +82,9 @@ def _base36(n: int) -> str:
             return out
 
 
-def find_running_server(port: int, timeout_s: float = 0.8) -> dict[str, Any] | None:
+def find_running_server(
+    port: int, timeout_s: float = 0.8, *, any_home: bool = False
+) -> dict[str, Any] | None:
     """Whether this machine's geumul server answers on ``port``: its health reply,
     or None. Another machine's geumul there (an SSH forward brings someone's geumul
     to 127.0.0.1) is None too: it's reached with ``--remote``, never by mistake."""
@@ -98,7 +100,7 @@ def find_running_server(port: int, timeout_s: float = 0.8) -> dict[str, Any] | N
         return None
     from geumul.home import home_id
 
-    if isinstance(body.get("home"), str) and body["home"] != home_id():
+    if not any_home and isinstance(body.get("home"), str) and body["home"] != home_id():
         return None
     return {
         "version": body.get("version"),
