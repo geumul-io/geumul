@@ -4,8 +4,10 @@ import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "./args.ts";
 import { EXIT, timing, UsageError, warn, type ExitCode, type Io } from "./output.ts";
-import { projectRoot } from "../registry.ts";
-import { describeChange, whoName, type LogEntry } from "../scene/changes.ts";
+import { projectRoot, registerProject } from "../registry.ts";
+import { LockedError } from "../lock.ts";
+import { call, chooseServer, portFrom, writeLocally } from "./server-client.ts";
+import { describeChange, whoName, type Change, type LogEntry } from "../scene/changes.ts";
 import { parseAssignment } from "../scene/edit.ts";
 import { inside, readLog, resolveScene, SCENE_SUFFIX, SceneError, problemLine, writeScene, type SceneRef } from "../scene/files.ts";
 
@@ -84,9 +86,15 @@ export function newScene(argv: string[], io: Io, cwd: string): ExitCode {
   return EXIT.ok;
 }
 
-export function setScene(argv: string[], io: Io, cwd: string): ExitCode {
+/**
+ * `geumul set`: the edits go to the geumul server, the one writer of scene
+ * files, so an agent's edit and Julia's in the studio can't overwrite each
+ * other. With no server to be had (GEUMUL_WRITER=local, or the web app isn't
+ * built), it writes here, under the project's scenes lock.
+ */
+export async function setScene(argv: string[], io: Io, cwd: string): Promise<ExitCode> {
   const t0 = performance.now();
-  const { args, flags } = parseArgs(argv, { valued: ["project"], bare: ["json"] });
+  const { args, flags } = parseArgs(argv, { valued: ["project", "port"], bare: ["json"] });
   const [name, ...assignments] = args;
   if (!assignments.length) throw new UsageError("set needs a scene and at least one path=value, such as `geumul set logo materials.wire.roughness=0.2`");
   const root = projectFor(cwd, flags.get("project") as string | undefined);
@@ -99,17 +107,41 @@ export function setScene(argv: string[], io: Io, cwd: string): ExitCode {
     }
   });
 
-  let result;
-  try {
-    result = writeScene(root, ref, edits, "agent");
-  } catch (e) {
-    if (e instanceof SceneError) throw new ScenesProblems(e.problems.map((p) => problemLine(ref, p)));
-    throw new UsageError(`${ref.rel}: ${(e as Error).message}`);
+  let result: { changes: Change[]; warnings: string[] } | undefined;
+  let note: string | undefined;
+  const project = writeLocally() ? null : registerProject(root);
+  if (project) {
+    try {
+      const server = await chooseServer(portFrom(flags), io, false);
+      note = server.note;
+      const r = await call<{ changes: Change[]; warnings: string[]; errors?: string[]; error?: string }>(
+        server.port,
+        `/api/projects/${encodeURIComponent(project.slug)}/scenes/${encodeURIComponent(ref.name)}/set`,
+        { edits },
+      );
+      if (r.status === 422) throw new ScenesProblems(r.body.errors ?? [r.body.error ?? `${ref.rel}: the write was refused`]);
+      if (r.status !== 200) throw new Error(`the geumul server answered ${r.status}: ${r.body.error ?? r.body.errors?.join("; ") ?? ""}`);
+      result = r.body;
+    } catch (e) {
+      if (!(e instanceof UsageError)) throw e;
+      // No server could be had: write here instead, under the lock.
+      warn(io, `${e.message}; writing ${ref.rel} directly`);
+    }
+  }
+  if (!result) {
+    try {
+      result = writeScene(root, ref, edits, "agent");
+    } catch (e) {
+      if (e instanceof SceneError) throw new ScenesProblems(e.problems.map((p) => problemLine(ref, p)));
+      if (e instanceof LockedError) throw e;
+      throw new UsageError(`${ref.rel}: ${(e as Error).message}`);
+    }
   }
   if (flags.has("json")) io.out(JSON.stringify({ path: ref.file, changes: result.changes, warnings: result.warnings }));
   else io.out(ref.file);
   const n = result.changes.length;
   timing(io, "set", performance.now() - t0, n === 0 ? "no change" : n === 1 ? describeChange(result.changes[0]) : `${n} changes`, ref.rel);
+  if (note) io.err(`[geumul] note: ${note}`);
   for (const w of result.warnings) warn(io, w);
   return EXIT.ok;
 }

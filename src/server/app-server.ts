@@ -6,7 +6,8 @@
 //   GET  /api/projects                            { projects: Project[] }
 //   POST /api/projects/:slug/forget               removes a project from the registry
 //   GET  /api/projects/:slug/scenes/:scene        the scene as the page gets it (ScenePush)
-//   POST /api/projects/:slug/scenes/:scene/set    { edits: [{ path, value }] }, as Julia
+//   POST /api/projects/:slug/scenes/:scene/set    { edits: [{ path, value }] }: as Julia from the app, as the
+//                                                 agent from the CLI (`geumul set`); the server is the one writer
 //   GET  /api/projects/:slug/files/<path>         a GLB, texture, HDRI or video from the project
 //
 // Files (the app's and a project's) are sent with Accept-Ranges, and a Range
@@ -198,10 +199,12 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
       try {
         if (!scene[3] && req.method === "GET") return json(res, 200, hub.snapshot(slug, name));
         if (scene[3] && req.method === "POST") {
-          if (!originOk(req)) return json(res, 403, { error: "writes come from the geumul app only" });
+          // The studio (Julia) or the CLI (an agent's `geumul set`): never another site.
+          if (!localOk(req)) return json(res, 403, { error: "writes come from the geumul app or CLI only" });
+          if (!String(req.headers["content-type"]).startsWith("application/json")) return json(res, 415, { error: "send JSON" });
           const edits = parseEdits(await readBody(req));
           try {
-            return json(res, 200, hub.write(slug, name, edits, "julia"));
+            return json(res, 200, hub.write(slug, name, edits, req.headers.origin === undefined ? "agent" : "julia"));
           } catch (e) {
             if (e instanceof SceneError || e instanceof SceneNotFound) throw e;
             // The writer couldn't place an edit (an index into a missing list).

@@ -73,7 +73,7 @@ export async function main(
       case "new":
         return newScene(rest, io, cwd);
       case "set":
-        return setScene(rest, io, cwd);
+        return await setScene(rest, io, cwd);
       case "changes":
         return changes(rest, io, cwd);
       case "render":
