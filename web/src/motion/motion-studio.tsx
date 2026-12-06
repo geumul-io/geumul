@@ -1,7 +1,8 @@
-// Motion mode, a prototype with mock data. It shows the shape of the motion
-// studio from ideas/motion-toolkit: a shot's timeline of keyed tracks, the
-// pass graph with params moving over time, a curve editor and the camera rig,
-// around a preview that scrubs with the playhead. The preview is the
+// Shots, a prototype on mock data: time as a dock in Edit, not a mode. A
+// scene that has shots lists them in the outliner; opening one brings up the
+// shot camera's preview and, along the bottom, a timeline of keyed tracks, the
+// pass graph with params moving over time, a curve editor and the camera rig.
+// A scene without shots never shows any of it. The preview is the
 // trailer the motion spike rendered (PR #9); nothing here reads or writes
 // a scene file.
 
@@ -14,7 +15,6 @@ import {
 } from "lucide-react";
 import { useHotkey } from "@/lib/hotkeys";
 import { cn } from "@/lib/utils";
-import { usePanelRef } from "react-resizable-panels";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import {
   CAMERA_KEYS, EASES, EDGES, GROUPS, MARKERS, NODES, OWNERS, PREVIEW, SHOT,
@@ -24,20 +24,24 @@ import {
 const X = (t: number) => `${(t / SHOT.duration) * 100}%`;
 const GROUP_ICON = { camera: Camera, screen: Monitor, look: Palette } as const;
 type Tracked = Track & { owner: Owner };
-/** The timeline with its groups closed: the bar, the ruler and three rows. */
-const COMPACT_TIMELINE = 36 + 28 + 3 * 32;
 const RIGS = ["dolly", "orbit", "crane", "handheld"] as const;
 
-export function MotionStudio() {
+/** Which scenes have shots, in the mock: only the logo, for the trailer. */
+export const hasShots = (scene: string) => scene === "logo";
+
+export type Shot = ReturnType<typeof useShot>;
+
+/** A shot's state: the playhead, what's selected, what's open. Keys act only while the shot is open. */
+export function useShot(active: boolean) {
   const [t, setT] = useState(3.2);
   const [playing, setPlaying] = useState(false);
   const [owners, setOwners] = useState<Owner[]>(OWNERS);
   const [sel, setSel] = useState<string>();
   const [rig, setRig] = useState<(typeof RIGS)[number]>("dolly");
-  const [tab, setTab] = useState<"timeline" | "graph">("timeline");
+  const [tab, setTab] = useState<DockTab>("timeline");
   const [open, setOpen] = useState<Record<GroupId, boolean>>({ camera: false, screen: false, look: false });
   const tracks = useMemo<Tracked[]>(() => owners.flatMap((o) => o.tracks.map((tr) => ({ ...tr, owner: o }))), [owners]);
-  const track = tracks.find((tr) => tr.path === sel);
+  const track = active ? tracks.find((tr) => tr.path === sel) : undefined;
   const video = useRef<HTMLVideoElement>(null);
 
   // the preview follows the playhead; playing, the playhead follows the preview
@@ -45,9 +49,11 @@ export function MotionStudio() {
     const v = video.current;
     if (v && !playing && Math.abs(v.currentTime - t) > 0.01) v.currentTime = t;
   }, [t, playing]);
+  // a closed shot doesn't play
+  const running = playing && active;
   useEffect(() => {
     const v = video.current;
-    if (!playing || !v) return;
+    if (!running || !v) return;
     if (v.currentTime >= SHOT.duration - 0.05) v.currentTime = 0;
     void v.play();
     let id = 0;
@@ -61,79 +67,89 @@ export function MotionStudio() {
       cancelAnimationFrame(id);
       v.pause();
     };
-  }, [playing]);
+  }, [running]);
   const scrub = (x: number) => {
     setPlaying(false);
     setT(Math.min(SHOT.duration - 1 / SHOT.fps, Math.max(0, Math.round(x * SHOT.fps) / SHOT.fps)));
   };
-  useHotkey(" ", () => setPlaying((p) => !p));
-  useHotkey("ArrowRight", () => scrub(t + 1 / SHOT.fps));
-  useHotkey("ArrowLeft", () => scrub(t - 1 / SHOT.fps));
-  useHotkey("Escape", () => setSel(undefined));
+  useHotkey(" ", () => setPlaying((p) => !p), active);
+  useHotkey("ArrowRight", () => scrub(t + 1 / SHOT.fps), active);
+  useHotkey("ArrowLeft", () => scrub(t - 1 / SHOT.fps), active);
+  useHotkey("Escape", () => setSel(undefined), active && !!sel);
 
   // selecting a track, from anywhere, opens its group and shows the timeline
   const select = (path: string) => {
     setSel(path);
+    setTab("timeline");
     const g = GROUPS.find((g) => (g.owners as readonly string[]).includes(tracks.find((tr) => tr.path === path)?.owner.id ?? ""));
     if (g) setOpen((o) => ({ ...o, [g.id]: true }));
   };
   const setKeyValue = (path: string, i: number, v: number) =>
     setOwners((os) => os.map((o) => ({ ...o, tracks: o.tracks.map((tr) => (tr.path !== path ? tr : { ...tr, keys: tr.keys.map((k, j) => (j === i ? { ...k, v } : k)) })) })));
-  const curves = tab === "timeline" && track && isNumeric(track);
-
-  // With every group closed, the timeline is three rows: it shrinks to them
-  // and the preview takes the rest. Opening a group or the graph gives the
-  // height back.
-  const lower = usePanelRef();
+  // with every group closed the dock is just its rows
   const compact = tab === "timeline" && !Object.values(open).some(Boolean);
-  useEffect(() => {
-    lower.current?.resize(compact ? `${COMPACT_TIMELINE}px` : "36%");
-  }, [compact, lower]);
 
+  return {
+    t, playing: running, toggle: () => setPlaying((p) => !p), scrub, tracks, track, sel, select, clear: () => setSel(undefined),
+    rig, setRig, tab, setTab, open, setOpen, setKeyValue, video, compact,
+  };
+}
+
+type DockTab = "timeline" | "graph" | "log";
+
+/** The dock with its groups closed: the bar, the ruler and three rows. */
+export const COMPACT_DOCK = `${36 + 28 + 3 * 32}px`;
+
+/** The shot's preview, through the shot camera, with the rig over it. */
+export function ShotPreview({ shot }: { shot: Shot }) {
+  return <Preview t={shot.t} video={shot.video} tracks={shot.tracks} rig={shot.rig} setRig={shot.setRig} onSelect={shot.select} />;
+}
+
+/** The time dock along the bottom of Edit: Timeline | Graph | Log. */
+export function ShotDock({ shot, log }: { shot: Shot; log: ReactNode }) {
+  const curves = shot.tab === "timeline" && shot.track && isNumeric(shot.track);
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-studio-area="motion">
-      <ResizablePanelGroup orientation="vertical" className="min-h-0 flex-1">
-        <ResizablePanel id="motion-upper" minSize="40%" className="flex min-h-0">
-          <ResizablePanelGroup className="min-h-0 flex-1">
-            <ResizablePanel id="motion-outliner" defaultSize="190px" minSize="150px" maxSize="300px" groupResizeBehavior="preserve-pixel-size" className="flex flex-col">
-              <Shots />
-            </ResizablePanel>
-            <ResizableHandle withHandle />
-            <ResizablePanel id="motion-preview" minSize="40%" className="flex min-w-0">
-              <Preview t={t} video={video} tracks={tracks} rig={rig} setRig={setRig} onSelect={select} />
-            </ResizablePanel>
-            {track && (
-              <>
-                <ResizableHandle withHandle />
-                <ResizablePanel id="motion-properties" defaultSize="260px" minSize="220px" maxSize="380px" groupResizeBehavior="preserve-pixel-size" className="flex flex-col">
-                  <Properties t={t} track={track} onClose={() => setSel(undefined)} />
-                </ResizablePanel>
-              </>
-            )}
-          </ResizablePanelGroup>
-        </ResizablePanel>
-        <ResizableHandle withHandle />
-        <ResizablePanel id="motion-lower" panelRef={lower} defaultSize={`${COMPACT_TIMELINE}px`} minSize="120px" className="flex min-h-0 flex-col">
-          <TimelineBar t={t} playing={playing} toggle={() => setPlaying((p) => !p)} scrub={scrub} tab={tab} setTab={setTab} />
-          {tab === "graph" ? (
-            <div className="relative min-h-0 flex-1"><PassGraph t={t} tracks={tracks} sel={sel} onSelect={(p) => { select(p); setTab("timeline"); }} /></div>
-          ) : (
-            <ResizablePanelGroup className="min-h-0 flex-1">
-              <ResizablePanel id="motion-dopesheet" minSize="40%" className="flex min-w-0 flex-col">
-                <DopeSheet t={t} tracks={tracks} open={open} setOpen={setOpen} sel={sel} onSelect={select} scrub={scrub} />
+    <section aria-label="Shot" className="flex min-h-0 flex-1 flex-col bg-bg">
+      <TimelineBar t={shot.t} playing={shot.playing} toggle={shot.toggle} scrub={shot.scrub} tab={shot.tab} setTab={shot.setTab} />
+      {shot.tab === "log" ? (
+        <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2">{log}</div>
+      ) : shot.tab === "graph" ? (
+        <div className="relative min-h-0 flex-1"><PassGraph t={shot.t} tracks={shot.tracks} sel={shot.sel} onSelect={shot.select} /></div>
+      ) : (
+        <ResizablePanelGroup className="min-h-0 flex-1">
+          <ResizablePanel id="shot-dopesheet" minSize="40%" className="flex min-w-0 flex-col">
+            <DopeSheet t={shot.t} tracks={shot.tracks} open={shot.open} setOpen={shot.setOpen} sel={shot.sel} onSelect={shot.select} scrub={shot.scrub} />
+          </ResizablePanel>
+          {curves && (
+            <>
+              <ResizableHandle withHandle />
+              <ResizablePanel id="shot-curves" defaultSize="38%" minSize="22%" className="flex min-w-0 flex-col">
+                <CurveEditor t={shot.t} track={shot.track!} scrub={shot.scrub} onKeyValue={shot.setKeyValue} />
               </ResizablePanel>
-              {curves && (
-                <>
-                  <ResizableHandle withHandle />
-                  <ResizablePanel id="motion-curves" defaultSize="38%" minSize="22%" className="flex min-w-0 flex-col">
-                    <CurveEditor t={t} track={track} scrub={scrub} onKeyValue={setKeyValue} />
-                  </ResizablePanel>
-                </>
-              )}
-            </ResizablePanelGroup>
+            </>
           )}
-        </ResizablePanel>
-      </ResizablePanelGroup>
+        </ResizablePanelGroup>
+      )}
+    </section>
+  );
+}
+
+/** The outliner's Shots section, for a scene that has them. */
+export function ShotsSection({ openShot, onOpen }: { openShot: boolean; onOpen: (open: boolean) => void }) {
+  const row = "flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-label";
+  return (
+    <div className="mt-3">
+      <h3 className="mb-1 px-2 text-micro font-medium tracking-wide text-muted-foreground uppercase">Shots</h3>
+      <ul className="flex flex-col gap-px">
+        <li>
+          <button type="button" aria-pressed={openShot} onClick={() => onOpen(!openShot)} className={cn(row, "hover:bg-surface", openShot && "bg-accent-soft text-text")}>
+            <Clapperboard className="size-3.5 text-muted-foreground" />
+            <span className="min-w-0 flex-1 truncate">01 {SHOT.name}</span>
+            <span className="font-mono text-micro text-faint">{SHOT.duration} s</span>
+          </button>
+        </li>
+        <li><span className={cn(row, "text-faint")}><Plus className="size-3.5" />New shot</span></li>
+      </ul>
     </div>
   );
 }
@@ -154,22 +170,6 @@ function PanelFrame({ title, right, children, className }: { title: string; righ
 }
 
 const SECTION = "px-3 pt-3 pb-1 text-micro font-medium text-muted-foreground";
-const ROW = "flex h-7 w-full min-w-0 items-center gap-2 rounded px-1.5 text-label transition-colors";
-
-// ---------- left: the shots ----------
-
-function Shots() {
-  return (
-    <PanelFrame title="Shots">
-      <div className="flex flex-col gap-px px-2 py-2">
-        <div className={cn(ROW, "bg-hairline font-medium text-text")}><Clapperboard className="size-3.5" />01 push-in<span className="ml-auto font-mono text-micro text-faint">8 s</span></div>
-        <div className={cn(ROW, "text-muted-foreground")}><Clapperboard className="size-3.5" />02 orbit the logo</div>
-        <div className={cn(ROW, "text-muted-foreground")}><Clapperboard className="size-3.5" />03 title card</div>
-        <div className={cn(ROW, "text-faint")}><Plus className="size-3.5" />New shot</div>
-      </div>
-    </PanelFrame>
-  );
-}
 
 // ---------- the preview, with the rig as an overlay ----------
 
@@ -375,11 +375,11 @@ function PassGraph({ t, tracks, sel, onSelect }: { t: number; tracks: Tracked[];
 
 // ---------- the timeline ----------
 
-function TimelineBar({ t, playing, toggle, scrub, tab, setTab }: { t: number; playing: boolean; toggle: () => void; scrub: (t: number) => void; tab: "timeline" | "graph"; setTab: (t: "timeline" | "graph") => void }) {
+function TimelineBar({ t, playing, toggle, scrub, tab, setTab }: { t: number; playing: boolean; toggle: () => void; scrub: (t: number) => void; tab: DockTab; setTab: (t: DockTab) => void }) {
   return (
     <div className="flex h-9 flex-shrink-0 items-center gap-1 border-y border-border bg-surface px-2 text-label">
       <div className="mr-3 flex h-7 items-center rounded-md border border-border bg-bg p-0.5">
-        {(["timeline", "graph"] as const).map((v) => (
+        {(["timeline", "graph", "log"] as const).map((v) => (
           <button key={v} type="button" onClick={() => setTab(v)} aria-pressed={tab === v}
             className={cn("flex h-full items-center rounded px-2.5 text-label capitalize transition-colors", tab === v ? "bg-surface font-medium text-text shadow-sm" : "text-muted-foreground hover:text-text")}>
             {v}
@@ -391,6 +391,8 @@ function TimelineBar({ t, playing, toggle, scrub, tab, setTab }: { t: number; pl
       <button type="button" aria-label="To the end" onClick={() => scrub(SHOT.duration)} className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-hairline hover:text-text"><SkipForward className="size-3.5" /></button>
       <span className="ml-2 font-mono text-label font-semibold tabular-nums">{timecode(t)}</span>
       <span className="ml-2 font-mono text-micro text-faint tabular-nums">{Math.round(t * SHOT.fps)} / {SHOT.duration * SHOT.fps}</span>
+      <span className="flex-1" />
+      <span className="flex items-center gap-1.5 text-micro text-muted-foreground"><Clapperboard className="size-3" />01 {SHOT.name}</span>
     </div>
   );
 }
@@ -600,6 +602,11 @@ function CurveEditor({ t, track, scrub, onKeyValue }: { t: number; track: Tracke
 const EASE_ICON: Record<Ease, string> = Object.fromEntries(
   (Object.keys(EASES) as Ease[]).map((e) => [e, e === "hold" ? "2,18 26,18 26,4 34,4" : Array.from({ length: 11 }, (_, i) => `${2 + i * 3.2},${18 - EASES[e](i / 10) * 14}`).join(" ")]),
 ) as Record<Ease, string>;
+
+/** Properties for the selected track: its value now, its keys and eases, the file behind a disclosure. */
+export function TrackProperties({ shot }: { shot: Shot }) {
+  return shot.track ? <Properties t={shot.t} track={shot.track} onClose={shot.clear} /> : null;
+}
 
 function Properties({ t, track, onClose }: { t: number; track: Tracked; onClose: () => void }) {
   const v = valueAt(track, t);

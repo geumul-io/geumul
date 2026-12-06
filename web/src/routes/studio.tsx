@@ -1,4 +1,6 @@
-// The studio: one scene, in Edit, Pick or Review. It takes the whole
+// The studio: one scene, in Edit, Pick or Review. A scene with shots can open
+// one in Edit (?shot=01): its preview takes the viewport and a time dock takes
+// the log's place. That part is a prototype on mock data (src/motion). It takes the whole
 // workspace and nests its own panels in it, as Mycelium's room page nests its
 // main and inspector panels:
 //
@@ -13,9 +15,9 @@
 // "camera") shared by the viewport, the outliner and properties.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useParams } from "react-router";
-import { ListTree, ScrollText, SlidersHorizontal } from "lucide-react";
-import { useDefaultLayout } from "react-resizable-panels";
+import { useParams, useSearchParams } from "react-router";
+import { Clapperboard, ListTree, ScrollText, SlidersHorizontal } from "lucide-react";
+import { useDefaultLayout, usePanelRef } from "react-resizable-panels";
 import { DockToggle } from "@/components/app-shell";
 import { useDocumentTitle } from "@/components/brand";
 import { EmptyNote } from "@/components/empty-state";
@@ -47,7 +49,7 @@ import { LogList, OutlinerList, PropertiesFor, SceneErrors } from "@/studio/pane
 import type { SelectKey } from "@/studio/scene-view";
 import { useScene, type SceneState } from "@/studio/use-scene";
 import { Viewport } from "@/studio/viewport";
-import { MotionStudio } from "@/motion/motion-studio";
+import { COMPACT_DOCK, ShotDock, ShotPreview, ShotsSection, TrackProperties, hasShots, useShot, type Shot } from "@/motion/motion-studio";
 
 const STUDIO_PANEL_IDS = [PANEL_OUTLINER, PANEL_CENTRE, PANEL_PROPERTIES];
 const CENTRE_PANEL_IDS = [PANEL_VIEWPORT, PANEL_LOG];
@@ -83,6 +85,11 @@ function Studio({ project, scene, mode }: { project: string; scene: string; mode
   }, []);
 
   const live = useScene(project, scene);
+  // A shot is open when the path says so (?shot=01), in Edit, on a scene that has shots.
+  const [search, setSearch] = useSearchParams();
+  const shotOpen = mode === "edit" && hasShots(scene) && search.get("shot") === "01";
+  const openShot = (open: boolean) => setSearch(open ? { shot: "01" } : {}, { replace: true });
+  const shot = useShot(shotOpen);
   const [selected, setSelected] = useState<SelectKey>();
   // A selection whose thing is gone (renamed or removed in the file) clears.
   const shownSelection = selected && live.data && (selected === "camera" || exists(live.data, selected)) ? selected : undefined;
@@ -94,9 +101,12 @@ function Studio({ project, scene, mode }: { project: string; scene: string; mode
   const outliner = (
     <Panel title="Outliner">
       {live.data ? <OutlinerList data={live.data} selected={shownSelection} onSelect={setSelected} /> : <EmptyNote>Loading the scene…</EmptyNote>}
+      {live.data && hasShots(scene) && mode === "edit" && <ShotsSection openShot={shotOpen} onOpen={openShot} />}
     </Panel>
   );
-  const properties = (
+  const properties = shotOpen && shot.track ? (
+    <TrackProperties shot={shot} />
+  ) : (
     <Panel title="Properties" flush>
       {live.writeError && (
         <p role="alert" className="mx-3 mt-2 rounded-md border border-red/50 px-2 py-1 font-mono text-micro whitespace-pre-wrap text-red">
@@ -112,7 +122,7 @@ function Studio({ project, scene, mode }: { project: string; scene: string; mode
       )}
     </Panel>
   );
-  const centre = <Centre mode={mode} log={docks.log} live={live} selected={shownSelection} onSelect={setSelected} />;
+  const centre = <Centre mode={mode} log={docks.log} live={live} selected={shownSelection} onSelect={setSelected} shot={shotOpen ? shot : undefined} />;
 
   return (
     <>
@@ -126,8 +136,8 @@ function Studio({ project, scene, mode }: { project: string; scene: string; mode
         </Crumb>
       </ShellSlot>
       <ShellSlot name="headerRight">
-        {mode === "motion" && (
-          <span className="rounded border border-yellow/40 bg-yellow/10 px-1.5 py-0.5 font-mono text-micro text-yellow">prototype · mock data</span>
+        {shotOpen && (
+          <span className="rounded border border-yellow/40 bg-yellow/10 px-1.5 py-0.5 font-mono text-micro text-yellow">shots · prototype, mock data</span>
         )}
         <ModeSwitch project={project} scene={scene} mode={mode} />
       </ShellSlot>
@@ -148,13 +158,16 @@ function Studio({ project, scene, mode }: { project: string; scene: string; mode
           <DockToggle label={docks.log ? "Hide the log" : "Show the log"} active={docks.log} onClick={() => toggle("log")}>
             <ScrollText className="size-3.5" />
           </DockToggle>
+          {hasShots(scene) && mode === "edit" && (
+            <DockToggle label={shotOpen ? "Close the shot" : "Open shot 01"} active={shotOpen} onClick={() => openShot(!shotOpen)}>
+              <Clapperboard className="size-3.5" />
+            </DockToggle>
+          )}
         </span>
       </ShellSlot>
 
       <div ref={box} className="flex min-h-0 flex-1" data-studio-mode={mode}>
-        {mode === "motion" ? (
-          <MotionStudio />
-        ) : narrow ? (
+        {narrow ? (
           <>
             {centre}
             <RailSheet open={docks.outliner} onClose={() => toggle("outliner")} side="left" label="Outliner">
@@ -232,18 +245,22 @@ function Centre({
   live,
   selected,
   onSelect,
+  shot,
 }: {
   mode: Mode;
   log: boolean;
   live: SceneState;
   selected?: SelectKey;
   onSelect: (key: SelectKey | undefined) => void;
+  /** An open shot: the preview takes the viewport, and its dock takes the log's place, with the log as a tab. */
+  shot?: Shot;
 }) {
   const { defaultLayout, onLayoutChange, onLayoutChanged } = useDefaultLayout({
     id: STUDIO_CENTRE_GROUP_ID,
     storage: layoutStorage,
     panelIds: CENTRE_PANEL_IDS,
   });
+  if (shot) return <ShotCentre shot={shot} log={<LogList entries={live.log} />} />;
   return (
     <ResizablePanelGroup
       orientation="vertical"
@@ -279,6 +296,28 @@ function Centre({
           </ResizablePanel>
         </>
       )}
+    </ResizablePanelGroup>
+  );
+}
+
+/** The centre with a shot open: the shot camera's preview over the time dock. */
+function ShotCentre({ shot, log }: { shot: Shot; log: ReactNode }) {
+  // With its groups closed the dock is just its rows, and the preview takes
+  // the rest; opening a group or another tab gives the height back.
+  const dock = usePanelRef();
+  const { compact } = shot;
+  useEffect(() => {
+    dock.current?.resize(compact ? COMPACT_DOCK : "38%");
+  }, [compact, dock]);
+  return (
+    <ResizablePanelGroup orientation="vertical" className="min-h-0 flex-1">
+      <ResizablePanel id="shot-preview" minSize="30%" className="flex min-h-0">
+        <ShotPreview shot={shot} />
+      </ResizablePanel>
+      <ResizableHandle withHandle />
+      <ResizablePanel id="shot-dock" panelRef={dock} defaultSize={COMPACT_DOCK} minSize="120px" className="flex min-h-0 flex-col">
+        <ShotDock shot={shot} log={log} />
+      </ResizablePanel>
     </ResizablePanelGroup>
   );
 }
