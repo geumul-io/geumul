@@ -66,6 +66,16 @@ describe("Home", () => {
     expect(await screen.findByText("/work/shelf")).toBeInTheDocument();
     expect(screen.getByText("2 projects · 2 scenes")).toBeInTheDocument();
   });
+
+  it("shows a project a command added while the page was open, with no reload", async () => {
+    const { server } = renderApp("/");
+    expect(await screen.findByText("Start with a folder")).toBeInTheDocument();
+    // `geumul app` run in a folder in another terminal: the server pushes the new list
+    act(() => server.push({ type: "projects", projects: [project("3d-playground", { scenes: ["desk"] })] }));
+    expect(await screen.findByText("/work/3d-playground")).toBeInTheDocument();
+    expect(screen.getByText("1 project · 1 scene")).toBeInTheDocument();
+    expect(screen.queryByText("Start with a folder")).not.toBeInTheDocument();
+  });
 });
 
 describe("the rail", () => {

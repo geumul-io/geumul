@@ -1,10 +1,11 @@
 // The project list, read from the local server and shared by the rail and
-// Home. Read again each time the server comes back, so a project registered
-// while the page was open shows up.
+// Home. Read again each time the server comes back, and swapped for the one
+// the server pushes whenever it changes: a geumul command run in a folder
+// while the page is open adds it, and it shows up here with no reload.
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { exampleProject, fetchProjects, forgetProject, pickProject, type Project } from "@/lib/api";
-import { useServerStatus } from "@/lib/live";
+import { useLive } from "@/lib/live";
 
 interface ProjectsState {
   /** null until the first answer. */
@@ -27,7 +28,7 @@ const ProjectsContext = createContext<ProjectsState>({
 });
 
 export function ProjectsProvider({ children }: { children: ReactNode }) {
-  const status = useServerStatus();
+  const { status, subscribe } = useLive();
   const [projects, setProjects] = useState<Project[] | null>(null);
 
   const load = useCallback(async () => {
@@ -49,6 +50,14 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
       current = false;
     };
   }, [status]);
+
+  useEffect(
+    () =>
+      subscribe((m) => {
+        if (m.type === "projects" && Array.isArray(m.projects)) setProjects(m.projects as Project[]);
+      }),
+    [subscribe],
+  );
 
   const forget = useCallback(
     async (slug: string) => {
