@@ -8,10 +8,15 @@
 // toggle and gains the server dot. Mycelium's search, settings, install, app
 // download, docs, hub, machines, metrics and agent controls are gone.
 
+import { useMemo } from "react";
 import { Outlet } from "react-router";
-import { PanelLeft } from "lucide-react";
+import { PanelLeft, Search } from "lucide-react";
 import { useDefaultLayout } from "react-resizable-panels";
 import { NavRail } from "@/components/nav-rail";
+import { PaletteSources } from "@/components/palette-sources";
+import { Kbd } from "@/components/ui/kbd";
+import type { PaletteCommand } from "@/lib/commands";
+import { PALETTE_KEY, PaletteProvider, usePalette, usePaletteCommands } from "@/lib/palette";
 import { OfflineBanner, ServerDot } from "@/components/server-status";
 import { ShellSlotsProvider, SlotTarget } from "@/components/shell-slots";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -64,7 +69,10 @@ export function DockToggle({
 export function AppShell() {
   return (
     <ShellSlotsProvider>
-      <Frame />
+      <PaletteProvider>
+        <PaletteSources />
+        <Frame />
+      </PaletteProvider>
     </ShellSlotsProvider>
   );
 }
@@ -85,6 +93,12 @@ function Frame() {
     onOpenChange: setRailOpen,
   });
   useHotkey("[", () => setRailOpen((open) => !open));
+  const railCommand = useMemo<PaletteCommand[]>(
+    () => [{ id: "rail:toggle", title: railOpen ? "Hide the rail" : "Show the rail", group: "Preferences", shortcut: "[", keywords: ["sidebar", "navigation"], run: () => setRailOpen((open) => !open) }],
+    [railOpen, setRailOpen],
+  );
+  usePaletteCommands(railCommand);
+  const palette = usePalette();
 
   // Too narrow for a split: the rail leaves the group and becomes a sheet over
   // the workspace, and its strip stays put so it is still one tap away.
@@ -96,6 +110,12 @@ function Frame() {
       <TitleBar
         right={
           <>
+            <button type="button" onClick={palette.open} aria-label="Search and commands"
+              className="mr-1 flex h-6 items-center gap-2 rounded-md border border-border bg-surface pr-1 pl-2 text-label text-muted-foreground hover:text-text">
+              <Search className="size-3.5" />
+              <span className="hidden sm:inline">Search</span>
+              <Kbd size="xs" tone="muted">{PALETTE_KEY}</Kbd>
+            </button>
             <ThemeToggle />
           </>
         }
