@@ -135,7 +135,8 @@ async function renderView(job: ViewJob): Promise<ViewResult> {
       drawCaption(ctx, [job.caption, sizeText, `${triangles.toLocaleString("en")} tris`, job.viewName, "preview", `${ms}ms`].filter(Boolean).join("  ·  "), w, h, scale);
     }
   }
-  return { png: out.toDataURL("image/png").split(",")[1], ms, triangles, size, notes: [...v.notes], ...framed };
+  const encoded = job.format === "webp" ? out.toDataURL("image/webp", 0.85) : out.toDataURL("image/png");
+  return { png: encoded.split(",")[1], ms, triangles, size, notes: [...v.notes], ...framed };
 }
 
 function countTriangles(root: THREE.Object3D): number {

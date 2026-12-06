@@ -14,6 +14,7 @@ import {
 import { registerProject } from "../registry.ts";
 import { changes, newScene, ScenesProblems, setScene } from "./scene-commands.ts";
 import { inspect } from "./inspect-command.ts";
+import { add, ASSET_USAGE, gc, listAssets, move, remove, restore, tag, versions } from "./asset-commands.ts";
 import { render, RENDER_USAGE } from "./render-command.ts";
 import { candidates, launchChromium } from "../render/browser.ts";
 
@@ -36,6 +37,8 @@ usage:
                                                  a PNG of it, from the studio's own renderer; prints its path
                                                  (\`geumul render --help\` lists every option)
   geumul inspect <scene|model.glb>              the scene or model as text: warnings, tree, sizes, materials
+
+${ASSET_USAGE}
 
   A <scene> is its name (the file name without .scene.json) or a path to its file.
   --project <dir> works on another project; --json prints one JSON object.
@@ -84,6 +87,23 @@ export async function main(
         return await render(rest, io, cwd);
       case "inspect":
         return inspect(rest, io, cwd);
+      case "add":
+        return await add(rest, io, cwd);
+      case "assets":
+        return await listAssets(rest, io, cwd);
+      case "versions":
+        return versions(rest, io, cwd);
+      case "restore":
+        return await restore(rest, io, cwd);
+      case "tag":
+      case "untag":
+        return await tag(rest, io, cwd, command === "untag");
+      case "mv":
+        return await move(rest, io, cwd);
+      case "rm":
+        return await remove(rest, io, cwd);
+      case "gc":
+        return await gc(rest, io, cwd);
       case "--version":
       case "-v":
         io.out(VERSION);
