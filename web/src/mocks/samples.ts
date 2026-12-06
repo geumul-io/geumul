@@ -6,7 +6,7 @@
  * server's own renders, whatever the fixtures call the asset.
  *
  * The stats were read from the files with geumul's glTF reader
- * (`src/scene/gltf.ts`), as the server's `modelStats` reads them.
+ * (geumul-cli's `scene/gltf.py`), as the server's `model_stats` reads them.
  */
 
 import type { ApiClip, ApiStats } from "@/lib/assets";

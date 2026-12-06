@@ -1,5 +1,5 @@
 // The local server's API, as the page reads it. The shapes match
-// src/registry.ts and src/server/app-server.ts.
+// geumul-cli's home.py and server/app.py.
 
 export interface Project {
   slug: string;

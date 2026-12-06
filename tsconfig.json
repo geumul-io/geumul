@@ -1,7 +1,6 @@
 {
-  // The CLI and the local server. Node runs these .ts files as they are
-  // (type stripping), so only erasable syntax is allowed and imports name
-  // their .ts extension. The web app has its own config in web/.
+  // The tests' own helpers and the tool configs, under Node. The CLI and the
+  // server are Python (geumul-cli/); the web app has its own config in web/.
   "compilerOptions": {
     "target": "es2024",
     "module": "nodenext",
@@ -17,7 +16,7 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },
-  "include": ["bin", "src", "test", "vitest.config.ts", "eslint.config.js"],
+  "include": ["test", "vitest.config.ts", "eslint.config.js"],
   // It reads the web app's mocks, so the web app's config checks it.
   "exclude": ["test/api-contract.test.ts"]
 }

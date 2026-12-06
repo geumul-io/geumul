@@ -9,8 +9,8 @@ import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import type { Light, Material, Primitive, Scene, SceneObject } from "@scene/types.ts";
-import { DEFAULT_MATERIAL } from "@scene/validate.ts";
+import type { Light, Material, Primitive, Scene, SceneObject } from "@/scene/types.ts";
+import { DEFAULT_MATERIAL } from "@/scene/validate.ts";
 
 export type FileUrls = Record<string, { url: string; mtime: number }>;
 

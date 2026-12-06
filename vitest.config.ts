@@ -16,7 +16,7 @@ process.env.TMPDIR = process.env.TEMP = process.env.TMP = process.env.GEUMUL_TES
 
 export default defineConfig({
   plugins: [react()],
-  resolve: { alias: { "@": path.join(here, "web", "src"), "@scene": path.join(here, "src", "scene") } },
+  resolve: { alias: { "@": path.join(here, "web", "src") } },
   test: {
     globalSetup: ["test/leaks.ts"],
     projects: [

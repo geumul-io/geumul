@@ -4,11 +4,11 @@
 // go it's written to the file, and the server's next push takes over.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { LogEntry } from "@scene/changes.ts";
-import type { ScenePush } from "@scene/live.ts";
-import { formatPath, setAt, type Path } from "@scene/paths.ts";
-import { checkScene } from "@scene/validate.ts";
-import type { Scene } from "@scene/types.ts";
+import type { LogEntry } from "@/scene/changes.ts";
+import type { ScenePush } from "@/scene/live.ts";
+import { formatPath, setAt, type Path } from "@/scene/paths.ts";
+import { checkScene } from "@/scene/validate.ts";
+import type { Scene } from "@/scene/types.ts";
 import { setSceneValues } from "@/lib/api";
 import { useLive } from "@/lib/live";
 

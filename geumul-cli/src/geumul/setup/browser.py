@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Julia Valenti
 
-"""Finding a Chromium to drive, as the TypeScript ``src/render/browser.ts`` does.
+"""Finding a Chromium to drive, as the TypeScript geumul did.
 
 Playwright pins one browser build per release and refuses others. That suits a
 test suite and not a tool that runs on whatever the machine has, so a failed

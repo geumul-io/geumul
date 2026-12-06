@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Julia Valenti
 
-"""The asset log: the lines src/assets/log.ts writes, folded the way it folds them."""
+"""The asset log: the lines the TypeScript store wrote, folded the way it folded them."""
 
 from __future__ import annotations
 

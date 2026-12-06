@@ -5,9 +5,9 @@
 line, ported from src/cli/scene-commands.ts with the same output, messages and
 exit codes.
 
-``set`` writes here, under .geumul/scenes.lock, the lock the TypeScript server
-takes too. (The TypeScript CLI sends edits to a running geumul server first;
-the Python server, and that path, come in phase 3.)
+``set`` sends its edits to a running geumul server, so the studio sees them
+at once, and writes here, under .geumul/scenes.lock, when there's none to send
+them to (server/client.py).
 """
 
 from __future__ import annotations

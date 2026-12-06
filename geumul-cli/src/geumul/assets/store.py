@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Julia Valenti
 
-"""A project's assets: the log, the objects, and what's on disk, together. As
-src/assets/store.ts keeps them, with the same messages, so either can write a
-project the other reads.
+"""A project's assets: the log, the objects, and what's on disk, together, kept
+as the TypeScript store kept them (gone in phase 4), so a project it wrote reads
+the same.
 
-Every write runs under .geumul/assets.lock, the lock the TypeScript server and
-CLI take too, so nothing interleaves. The order is always: the objects, made
+Every write runs under .geumul/assets.lock, the lock the server and the CLI
+both take, so nothing interleaves. The order is always: the objects, made
 durable; then the log lines, in one append, fsynced. A crash between the two
 leaves objects no line names, which ``gc`` sweeps; never a line naming bytes
 that aren't there.

@@ -1,7 +1,7 @@
 // What the server asks of the render page, and what it answers. The page is
 // web/render.html: the studio's own scene code in a headless browser, so an
-// agent's PNG and Julia's viewport come from the same code. Shared by both
-// sides, so it has no Node imports.
+// agent's PNG and Julia's viewport come from the same code. The server's side
+// is geumul-cli's render/engine.py.
 
 import type { Scene } from "./types.ts";
 

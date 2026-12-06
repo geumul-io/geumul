@@ -18,12 +18,17 @@ jobs:
           node-version: 22.22
           cache: npm
       - run: npm ci
-      # `geumul render` drives a headless Chromium; its tests need one.
-      - run: npx playwright-core install --with-deps chromium-headless-shell
+      # bin/geumul runs geumul-cli through uv: the contract test
+      # (test/api-contract.test.ts) starts its server, which draws thumbnails
+      # with a headless Chromium.
+      - name: Install uv
+        uses: ./.github/actions/setup-uv
+      - run: uv sync --frozen --project geumul-cli --python 3.12
+      - run: uv run --project geumul-cli playwright install --with-deps chromium-headless-shell
       - run: npm run lint
       - run: npm run build
       - run: npm test
-      # The install story: the bin package.json names, on PATH.
+      # The install story from a checkout: the bin package.json names, on PATH.
       - run: npm link && geumul --version
 
   # The screenshots' dry run (web/screenshots): every shot in the manifest is
@@ -49,7 +54,7 @@ jobs:
           path: /tmp/geumul-screenshots-*
           retention-days: 7
 
-  # geumul-cli, the Python CLI (phase 1 of the port): its tests, the flag
+  # geumul-cli, geumul itself (the CLI and the server): its tests, the flag
   # audit and the prose check (python -m geumul.cli_audit / cli_prose), lint
   # and types. The prose check reads the README and skill.
   python:
@@ -59,8 +64,8 @@ jobs:
         working-directory: geumul-cli
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # For tests/test_ts_compat.py and test_mixed.py: the TypeScript store and
-      # CLI, run by Node's type stripping, against the Python ones (until phase 4).
+      # For tests/test_validate.py and test_jsonc.py: the studio's scene reader
+      # (web/src/scene) and jsonc-parser, run by Node, against the Python ones.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.22
@@ -97,9 +102,9 @@ jobs:
           UV_PYTHON: '3.12'
         run: scripts/package.sh linux-x64 0.0.0-ci
 
-  # The Python port's acceptance suite, run against this (TypeScript) geumul:
-  # every command's --json, the API, the socket and the pictures must still
-  # match parity/golden/. A change that means to alter them re-records them
+  # The parity suite, against this geumul (bin/geumul): every command's
+  # --json, the API, the socket and the pictures must still match
+  # parity/golden/. A change that means to alter them re-records them
   # (`uv run parity/run.py --record`) in the same PR. See parity/README.md.
   parity:
     runs-on: ubuntu-latest
@@ -109,16 +114,13 @@ jobs:
         with:
           node-version: 22.22
           cache: npm
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Install uv
+        uses: ./.github/actions/setup-uv
       - run: npm ci
-      - run: npx playwright-core install --with-deps chromium-headless-shell
+      - run: uv sync --frozen --project geumul-cli --python 3.12
+      - run: uv run --project geumul-cli playwright install --with-deps chromium-headless-shell
       - run: npm run build
       - run: uv run parity/run.py --keep
-      # The same suite against the Python geumul (phase 3 of the port): it must
-      # match the goldens too, before phase 4 makes it the default.
-      - run: uv sync --frozen --project geumul-cli --python 3.12
-      - name: parity, against the Python geumul
-        run: uv run parity/run.py --keep --geumul "$PWD/geumul-cli/.venv/bin/geumul"
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

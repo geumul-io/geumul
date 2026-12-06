@@ -2,8 +2,8 @@
 # Copyright 2026 Julia Valenti
 
 """The asset store: adds and their four results, tags, restore, mv, rm, gc, and
-what's on disk (the stat cache and its racy window). test_mixed.py holds it to
-the TypeScript store byte for byte; these hold the behaviour without Node."""
+what's on disk (the stat cache and its racy window). The parity suite holds
+its output to the goldens; these hold the behaviour."""
 
 from __future__ import annotations
 
