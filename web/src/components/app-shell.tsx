@@ -4,12 +4,12 @@
 // Changed for geumul: drawn once as the router's layout, with the page in
 // <Outlet/> and its title-bar and status-bar pieces in shell slots. The rail
 // is geumul's (pages, projects, scenes) in place of Mycelium's rooms sidebar.
-// The title bar keeps Inbox and the theme; the status bar keeps the rail's
+// The title bar keeps the theme; the status bar keeps the rail's
 // toggle and gains the server dot. Mycelium's search, settings, install, app
 // download, docs, hub, machines, metrics and agent controls are gone.
 
-import { Link, Outlet } from "react-router";
-import { Inbox, PanelLeft } from "lucide-react";
+import { Outlet } from "react-router";
+import { PanelLeft } from "lucide-react";
 import { useDefaultLayout } from "react-resizable-panels";
 import { NavRail } from "@/components/nav-rail";
 import { OfflineBanner, ServerDot } from "@/components/server-status";
@@ -17,10 +17,8 @@ import { ShellSlotsProvider, SlotTarget } from "@/components/shell-slots";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { TitleBar } from "@/components/title-bar";
 import { RailSheet } from "@/components/rail-sheet";
-import { buttonVariants } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
-import { Tooltip } from "@/components/ui/tooltip";
 import { useHotkey } from "@/lib/hotkeys";
 import {
   PANEL_RAIL,
@@ -35,21 +33,6 @@ import {
 import { useStoredState } from "@/lib/stored-state";
 import { useCollapsibleRail } from "@/lib/use-collapsible-rail";
 import { useSheetLayout } from "@/lib/use-viewport";
-
-/** Inbox: what waits on Julia. Goes Home, where the inbox is. No data yet, so no chip. */
-function InboxButton({ waiting = 0 }: { waiting?: number }) {
-  return (
-    <Tooltip content={waiting ? `${waiting} waiting for you` : "Nothing waiting for you"} side="bottom">
-      <Link to="/" className={buttonVariants({ variant: "ghost", size: "sm", className: "gap-1.5" })}>
-        <Inbox className="size-3.5" />
-        <span className="hidden sm:inline">Inbox</span>
-        {waiting > 0 && (
-          <span className="rounded-full bg-accent px-1.5 text-micro font-semibold tabular text-accent-fg">{waiting}</span>
-        )}
-      </Link>
-    </Tooltip>
-  );
-}
 
 /** A status-bar icon that shows or hides a dock, lit while the dock is open. */
 export function DockToggle({
@@ -113,7 +96,6 @@ function Frame() {
       <TitleBar
         right={
           <>
-            <InboxButton />
             <ThemeToggle />
           </>
         }

@@ -134,6 +134,24 @@ export function ShotDock({ shot, log }: { shot: Shot; log: ReactNode }) {
   );
 }
 
+/** Animate, on a scene without shots: where its timeline would be. */
+export function EmptyShotDock({ onClose }: { onClose: () => void }) {
+  return (
+    <section aria-label="Shot" className="flex min-h-0 flex-1 flex-col bg-bg">
+      <div className="flex h-9 flex-shrink-0 items-center gap-2 border-y border-border bg-surface px-3 text-label text-muted-foreground">
+        <Clapperboard className="size-3.5" />Timeline
+        <span className="flex-1" />
+        <button type="button" aria-label="Close" onClick={onClose} className="flex size-6 items-center justify-center rounded hover:bg-hairline hover:text-text"><Close className="size-3.5" /></button>
+      </div>
+      <div className="flex flex-1 items-center justify-center gap-3 px-4 text-label text-muted-foreground">
+        <span>This scene has no shots yet.</span>
+        <span className="flex h-7 items-center gap-1.5 rounded-md border border-border px-2.5 text-text"><Plus className="size-3.5" />New shot</span>
+        <span className="text-faint">or have an agent run <code className="font-mono text-micro">geumul shot new</code> (proposed)</span>
+      </div>
+    </section>
+  );
+}
+
 /** The outliner's Shots section, for a scene that has them. */
 export function ShotsSection({ openShot, onOpen }: { openShot: boolean; onOpen: (open: boolean) => void }) {
   const row = "flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-label";

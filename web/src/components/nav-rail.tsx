@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 
 const PAGES = [
   { to: "/", label: "Home", icon: Home, v1: false },
-  { to: "/library", label: "Library", icon: Library, v1: true },
+  { to: "/library", label: "Library", icon: Library, v1: false },
   { to: "/history", label: "History", icon: History, v1: true },
 ] as const;
 

@@ -42,14 +42,14 @@ import {
   layoutStorage,
 } from "@/lib/panel-layout";
 import { useStoredState } from "@/lib/stored-state";
+import { cn } from "@/lib/utils";
 import { NotFoundPage } from "@/routes/not-found";
-import { ModeSwitch } from "@/studio/mode-switch";
 import { modeFromSegment, type Mode } from "@/studio/modes";
 import { LogList, OutlinerList, PropertiesFor, SceneErrors } from "@/studio/panels";
 import type { SelectKey } from "@/studio/scene-view";
 import { useScene, type SceneState } from "@/studio/use-scene";
 import { Viewport } from "@/studio/viewport";
-import { COMPACT_DOCK, ShotDock, ShotPreview, ShotsSection, TrackProperties, hasShots, useShot, type Shot } from "@/motion/motion-studio";
+import { COMPACT_DOCK, EmptyShotDock, ShotDock, ShotPreview, ShotsSection, TrackProperties, hasShots, useShot, type Shot } from "@/motion/motion-studio";
 
 const STUDIO_PANEL_IDS = [PANEL_OUTLINER, PANEL_CENTRE, PANEL_PROPERTIES];
 const CENTRE_PANEL_IDS = [PANEL_VIEWPORT, PANEL_LOG];
@@ -88,7 +88,10 @@ function Studio({ project, scene, mode }: { project: string; scene: string; mode
   // A shot is open when the path says so (?shot=01), in Edit, on a scene that has shots.
   const [search, setSearch] = useSearchParams();
   const shotOpen = mode === "edit" && hasShots(scene) && search.get("shot") === "01";
+  // A scene without shots can still start one: Animate opens an empty dock.
+  const animating = mode === "edit" && !hasShots(scene) && search.get("shot") === "new";
   const openShot = (open: boolean) => setSearch(open ? { shot: "01" } : {}, { replace: true });
+  const animate = (open: boolean) => setSearch(open ? { shot: "new" } : {}, { replace: true });
   const shot = useShot(shotOpen);
   const [selected, setSelected] = useState<SelectKey>();
   // A selection whose thing is gone (renamed or removed in the file) clears.
@@ -122,7 +125,7 @@ function Studio({ project, scene, mode }: { project: string; scene: string; mode
       )}
     </Panel>
   );
-  const centre = <Centre mode={mode} log={docks.log} live={live} selected={shownSelection} onSelect={setSelected} shot={shotOpen ? shot : undefined} />;
+  const centre = <Centre mode={mode} log={docks.log} live={live} selected={shownSelection} onSelect={setSelected} shot={shotOpen ? shot : undefined} animating={animating} onCloseAnimate={() => animate(false)} />;
 
   return (
     <>
@@ -136,10 +139,10 @@ function Studio({ project, scene, mode }: { project: string; scene: string; mode
         </Crumb>
       </ShellSlot>
       <ShellSlot name="headerRight">
+        {/* No mode bar: Edit is the only mode for now (Pick is gone, Review is undecided). */}
         {shotOpen && (
           <span className="rounded border border-yellow/40 bg-yellow/10 px-1.5 py-0.5 font-mono text-micro text-yellow">shots · prototype, mock data</span>
         )}
-        <ModeSwitch project={project} scene={scene} mode={mode} />
       </ShellSlot>
       <ShellSlot name="statusLeft">
         <span>renderer —</span>
@@ -162,6 +165,12 @@ function Studio({ project, scene, mode }: { project: string; scene: string; mode
             <DockToggle label={shotOpen ? "Close the shot" : "Open shot 01"} active={shotOpen} onClick={() => openShot(!shotOpen)}>
               <Clapperboard className="size-3.5" />
             </DockToggle>
+          )}
+          {!hasShots(scene) && mode === "edit" && (
+            <button type="button" aria-pressed={animating} onClick={() => animate(!animating)}
+              className={cn("ml-1 flex h-5 items-center gap-1 rounded px-1.5 text-micro transition-colors", animating ? "bg-accent-soft text-accent" : "text-muted-foreground hover:bg-hairline hover:text-text")}>
+              <Clapperboard className="size-3" />Animate
+            </button>
           )}
         </span>
       </ShellSlot>
@@ -246,6 +255,8 @@ function Centre({
   selected,
   onSelect,
   shot,
+  animating,
+  onCloseAnimate,
 }: {
   mode: Mode;
   log: boolean;
@@ -254,6 +265,9 @@ function Centre({
   onSelect: (key: SelectKey | undefined) => void;
   /** An open shot: the preview takes the viewport, and its dock takes the log's place, with the log as a tab. */
   shot?: Shot;
+  /** Animate on a scene without shots: the viewport over an empty dock. */
+  animating?: boolean;
+  onCloseAnimate?: () => void;
 }) {
   const { defaultLayout, onLayoutChange, onLayoutChanged } = useDefaultLayout({
     id: STUDIO_CENTRE_GROUP_ID,
@@ -279,7 +293,14 @@ function Centre({
         {mode === "pick" && <PickArea />}
         {mode === "review" && <ReviewArea />}
       </ResizablePanel>
-      {log && (
+      {animating ? (
+        <>
+          <ResizableHandle withHandle />
+          <ResizablePanel id="shot-empty" defaultSize="140px" minSize="100px" className="flex flex-col">
+            <EmptyShotDock onClose={onCloseAnimate!} />
+          </ResizablePanel>
+        </>
+      ) : log && (
         <>
           <ResizableHandle withHandle />
           <ResizablePanel
