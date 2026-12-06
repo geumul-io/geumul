@@ -9,7 +9,7 @@
 // toggle and gains the server dot. Mycelium's search, settings, install, app
 // download, docs, hub, machines, metrics and agent controls are gone.
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Outlet, useLocation } from "react-router";
 import { PanelLeft, Search } from "lucide-react";
 import { useDefaultLayout } from "react-resizable-panels";
@@ -26,7 +26,8 @@ import { TitleBar } from "@/components/title-bar";
 import { RailSheet } from "@/components/rail-sheet";
 import { IconButton } from "@/components/ui/icon-button";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
-import { altKey, IS_MAC, useAltKey } from "@/lib/hotkeys";
+import { KeymapHelpButton, KeymapProvider, useKeyAction } from "@/components/keymap-provider";
+import { keyLabel } from "@/lib/keymap";
 import {
   PANEL_RAIL,
   PANEL_WORKSPACE,
@@ -71,10 +72,12 @@ export function DockToggle({
 export function AppShell() {
   return (
     <ShellSlotsProvider>
-      <PaletteProvider>
-        <PaletteSources />
-        <Frame />
-      </PaletteProvider>
+      <KeymapProvider>
+        <PaletteProvider>
+          <PaletteSources />
+          <Frame />
+        </PaletteProvider>
+      </KeymapProvider>
     </ShellSlotsProvider>
   );
 }
@@ -94,9 +97,9 @@ function Frame() {
     open: railOpen,
     onOpenChange: setRailOpen,
   });
-  useAltKey("KeyB", () => setRailOpen((open) => !open));
+  useKeyAction("rail.toggle", () => setRailOpen((open) => !open));
   const railCommand = useMemo<PaletteCommand[]>(
-    () => [{ id: "rail:toggle", title: railOpen ? "Hide the rail" : "Show the rail", group: "Preferences", shortcut: altKey("B"), keywords: ["sidebar", "navigation"], run: () => setRailOpen((open) => !open) }],
+    () => [{ id: "rail.toggle", title: railOpen ? "Hide the rail" : "Show the rail", group: "Preferences", keywords: ["sidebar", "navigation"], run: () => setRailOpen((open) => !open) }],
     [railOpen, setRailOpen],
   );
   usePaletteCommands(railCommand);
@@ -176,7 +179,7 @@ function Frame() {
       <footer className="flex h-6 flex-shrink-0 items-center gap-3 overflow-x-auto border-t border-border bg-surface px-2 text-label whitespace-nowrap text-muted-foreground [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <DockToggle
           label={railOpen ? "Hide the rail" : "Show the rail"}
-          keys={altKey("B")}
+          keys={keyLabel("rail.toggle")}
           active={railOpen}
           onClick={() => setRailOpen((open) => !open)}
         >
@@ -185,6 +188,7 @@ function Frame() {
         <ServerDot />
         <SlotTarget name="statusLeft" className="flex items-center gap-3" />
         <SlotTarget name="statusRight" className="ml-auto flex flex-shrink-0 items-center gap-3" />
+        <KeymapHelpButton />
       </footer>
     </div>
   );
@@ -192,7 +196,6 @@ function Frame() {
 
 /** Where the rooms window opens with ⌘/: the pages with something to talk about. */
 const ROOMS_PAGES = /^\/(view|studio|library|p)(\/|$)/;
-const ROOMS_KEY = IS_MAC ? "⌘/" : "Ctrl+/";
 
 /**
  * The rooms window: ⌘/ (Ctrl+/) opens and closes it on the viewer, the
@@ -202,20 +205,11 @@ function useRoomsWindow(): { open: boolean; close: () => void } {
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
   const here = ROOMS_PAGES.test(pathname);
-  useEffect(() => {
-    if (!here) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "/" || !(IS_MAC ? e.metaKey : e.ctrlKey) || e.altKey || e.shiftKey) return;
-      e.preventDefault();
-      setOpen((o) => !o);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [here]);
+  useKeyAction("rooms.window", () => setOpen((o) => !o), { enabled: here });
   const commands = useMemo<PaletteCommand[]>(
     () =>
       here
-        ? [{ id: "rooms:toggle", title: open ? "Close the rooms" : "Post to a room about this…", group: "Mycelium", shortcut: ROOMS_KEY, keywords: ["mycelium", "message", "discuss", "thread", "chat"], run: () => setOpen((o) => !o) }]
+        ? [{ id: "rooms.window", title: open ? "Close the rooms" : "Post to a room about this…", group: "Mycelium", keywords: ["mycelium", "message", "discuss", "thread", "chat"], run: () => setOpen((o) => !o) }]
         : [],
     [here, open],
   );

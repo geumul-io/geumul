@@ -25,6 +25,8 @@ import { ago, bytes, clock, findAsset, isImage, isVideo, latest, tokenOf, useAss
 import { useThreads, type Thread } from "@/lib/mycelium";
 import type { PaletteCommand } from "@/lib/commands";
 import { usePaletteCommands } from "@/lib/palette";
+import { useHeldKeys, useKeyAction, useKeyScope } from "@/components/keymap-provider";
+import { OPPOSITE_ANGLES, VIEW_ANGLES } from "@/viewer/camera-rig";
 import { ModelView, type Measure, type ModelStats, type ViewStyle } from "@/viewer/model-view";
 import { useProvideScreenContext, type ScreenContext } from "@/lib/room-context";
 
@@ -120,20 +122,12 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
   const history = useVersions(asset);
   // until the history arrives, the head is all there is
   const versions = useMemo(() => history.versions ?? [asset.head], [history.versions, asset.head]);
-  // [ and ] step through versions, as a page flips
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest("input, textarea, [contenteditable]")) return;
-      if (e.key === "[") setV((x) => Math.max(1, x - 1));
-      if (e.key === "]") setV((x) => Math.min(count, x + 1));
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [count]);
   const leader = useRef<ModelView>(null);
+  const held = useHeldKeys();
   const setLeader = useCallback((m: ModelView) => {
     leader.current = m;
-  }, []);
+    m.rig.held = held;
+  }, [held]);
   const getLeader = useCallback(() => leader.current, []);
   const version = versions.find((x) => x.v === v) ?? asset.head;
   const other = compare ? versions.find((x) => x.v === compare) : undefined;
@@ -147,7 +141,8 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
     setCompare(v > 1 ? v - 1 : count > 1 ? 2 : undefined);
   };
 
-  const frameModel = useCallback(() => leader.current?.frameAll(), []);
+  const frameModel = useCallback(() => leader.current?.frame(), []);
+  useViewerKeys({ leader, model: !image, setV, count, compare, startCompare, endCompare: () => setCompare(undefined), setMeasuring, setTab, setStyle });
   // what the rooms window's message is about: this asset at this version, as the camera and clip are when it asks
   const screen = useCallback((): ScreenContext => {
     const view = leader.current;
@@ -263,7 +258,7 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
               )}
               {!image && (
                 <Tooltip content="Frame the model" side="bottom">
-                  <button type="button" aria-label="Frame the model" onClick={() => leader.current?.frameAll()}
+                  <button type="button" aria-label="Frame the model" onClick={() => leader.current?.frame()}
                     className="flex size-8 items-center justify-center rounded-md border border-border bg-bg/90 text-muted-foreground shadow-sm backdrop-blur hover:text-text">
                     <Focus className="size-4" />
                   </button>
@@ -533,15 +528,25 @@ function ClipBar({ clips, first, view }: { clips: { name: string; duration: numb
     tick();
     return () => cancelAnimationFrame(raf);
   }, [view]);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== " " || (e.target as HTMLElement).closest("input, textarea, button, select, [contenteditable]")) return;
-      e.preventDefault();
-      setPlaying((p) => !p);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  // Space plays and pauses; , and . step a frame (a 30th of a second); J and L change the clip
+  useKeyAction("anim.play", () => setPlaying((p) => !p));
+  const step = (by: number) => {
+    const m = view();
+    if (!m) return;
+    setPlaying(false);
+    const x = Math.max(0, Math.min(length, m.clipTime + by));
+    m.setTime(x);
+    setT(x);
+  };
+  useKeyAction("anim.frameBack", () => step(-1 / 30));
+  useKeyAction("anim.frameForward", () => step(1 / 30));
+  const otherClip = (by: number) => {
+    const i = clips.findIndex((c) => c.name === clip);
+    setClip(clips[(i + by + clips.length) % clips.length].name);
+    setPlaying(true);
+  };
+  useKeyAction("anim.clipPrev", () => otherClip(-1), { enabled: clips.length > 1 });
+  useKeyAction("anim.clipNext", () => otherClip(1), { enabled: clips.length > 1 });
 
   return (
     <div className="flex h-11 flex-shrink-0 items-center gap-2 border-t border-border bg-surface px-3" data-clip-bar>
@@ -695,4 +700,32 @@ function Action({ icon, label, hint, onClick }: { icon: ReactNode; label: string
       </span>
     </button>
   );
+}
+
+/** The viewer's keys (lib/keymap.ts): the camera, the look, the versions, the panel. */
+function useViewerKeys({ leader, model, setV, count, compare, startCompare, endCompare, setMeasuring, setTab, setStyle }: {
+  leader: { current: ModelView | null }; model: boolean; setV: (f: (v: number) => number) => void; count: number; compare?: number;
+  startCompare: () => void; endCompare: () => void; setMeasuring: (f: (m: boolean) => boolean) => void;
+  setTab: (t: "inspect" | "versions") => void; setStyle: (f: (s: ViewStyle) => ViewStyle) => void;
+}) {
+  useKeyScope("viewer");
+  // [ and ] step through versions, as a page flips
+  useKeyAction("version.prev", () => setV((x) => Math.max(1, x - 1)));
+  useKeyAction("version.next", () => setV((x) => Math.min(count, x + 1)));
+  useKeyAction("version.compare", () => (compare ? endCompare() : startCompare()), { enabled: count > 1 });
+  useKeyAction("panel.inspect", () => setTab("inspect"));
+  useKeyAction("tool.measure", () => setMeasuring((m) => !m), { enabled: model && !compare });
+  useKeyAction("look.style", () => setStyle((s) => STYLES[(STYLES.findIndex((x) => x.id === s) + 1) % STYLES.length].id), { enabled: model });
+  const m = () => leader.current;
+  useKeyAction("look.grid", () => m()?.setGrid(!m()!.gridShown), { enabled: model });
+  // held: the rig reads which are down each frame; registering says the viewer takes them
+  useKeyAction("camera.move", () => {}, { enabled: model });
+  useKeyAction("camera.rise", () => {}, { enabled: model });
+  useKeyAction("camera.faster", () => {}, { enabled: model });
+  useKeyAction("camera.walk", () => m()?.walk(), { enabled: model });
+  useKeyAction("camera.frame", () => m()?.frame(), { enabled: model });
+  useKeyAction("camera.frameAll", () => m()?.frameAll(true), { enabled: model });
+  useKeyAction("camera.view", (chord) => m()?.rig.view(VIEW_ANGLES[Number(chord) - 1]), { enabled: model });
+  useKeyAction("camera.viewOpposite", (chord) => m()?.rig.view(OPPOSITE_ANGLES[Number(chord.slice(-1)) - 1]), { enabled: model });
+  useKeyAction("camera.ortho", () => m()?.rig.toggleOrtho(), { enabled: model });
 }

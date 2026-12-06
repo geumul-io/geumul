@@ -32,6 +32,9 @@ export interface PaletteCommand {
   keywords?: string[];
   /** The key to draw on the row, spelled as shown ("[", "⌘K"). */
   shortcut?: string;
+  /** A keymap chord ("alt+b", "f"): the palette spells it for the platform. A
+   *  command whose id is a keymap action needs neither: its key is looked up. */
+  chord?: string;
   /** A second line, quieter: where an asset lives, what a clip belongs to. */
   hint?: string;
   run: () => void;

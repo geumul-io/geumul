@@ -1,6 +1,8 @@
 // The command palette's state: whether it's open, the commands mounted
-// components have registered, and what was run lately. ⌘K (Ctrl+K elsewhere)
-// opens and closes it from anywhere, a field included, as in Mycelium.
+// components have registered, and what was run lately. ⌘K (Ctrl+K elsewhere),
+// the keymap's `palette.open`, opens and closes it from anywhere, a field
+// included, as in Mycelium. The keymap's actions live on the page join the
+// list, and every row whose action has a key shows it (lib/keymap.ts).
 //
 // A component offers commands for as long as it's mounted, with
 // usePaletteCommands: the shell offers pages, assets, scenes, clips, tags and
@@ -8,7 +10,9 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CommandPalette } from "@/components/command-palette";
+import { useKeyAction, useKeymapCommands } from "@/components/keymap-provider";
 import { IS_MAC } from "@/lib/hotkeys";
+import { chordFor, formatChord } from "@/lib/keymap";
 export { IS_MAC };
 import { loadRecent, pushRecent, saveRecent, type PaletteCommand } from "@/lib/commands";
 
@@ -31,15 +35,8 @@ export function PaletteProvider({ children }: { children: ReactNode }) {
   const [recent, setRecent] = useState<string[]>(loadRecent);
   const [jump, setJumpState] = useState<{ fn?: (query: string) => PaletteCommand | null }>({});
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!(IS_MAC ? e.metaKey : e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "k") return;
-      e.preventDefault();
-      setOpen((o) => !o);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  useKeyAction("palette.open", () => setOpen((o) => !o));
+  const keymapCommands = useKeymapCommands();
 
   const api = useMemo<PaletteApi>(
     () => ({
@@ -58,11 +55,16 @@ export function PaletteProvider({ children }: { children: ReactNode }) {
   );
 
   const commands = useMemo(() => {
-    // one row per id: the later registration wins (a page's over the shell's)
+    // one row per id: the later registration wins (a page's over the shell's, either over the keymap's)
     const byId = new Map<string, PaletteCommand>();
+    if (open) for (const c of keymapCommands?.() ?? []) byId.set(c.id, c);
     for (const list of sources.values()) for (const c of list) byId.set(c.id, c);
-    return [...byId.values()];
-  }, [sources]);
+    return [...byId.values()].map((c) => {
+      if (c.shortcut) return c;
+      const chord = c.chord ?? chordFor(c.id);
+      return chord ? { ...c, shortcut: formatChord(chord, IS_MAC) } : c;
+    });
+  }, [sources, open, keymapCommands]);
 
   const close = useCallback(() => setOpen(false), []);
   const run = useCallback(

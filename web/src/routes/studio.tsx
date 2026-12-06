@@ -49,6 +49,7 @@ import { LogList, OutlinerList, PropertiesFor, SceneErrors } from "@/studio/pane
 import type { SelectKey } from "@/studio/scene-view";
 import { useScene, type SceneState } from "@/studio/use-scene";
 import { Viewport } from "@/studio/viewport";
+import { useKeyAction, useKeyScope } from "@/components/keymap-provider";
 import { COMPACT_DOCK, EmptyShotDock, ShotDock, ShotPreview, ShotsSection, TrackProperties, hasShots, useShot, type Shot } from "@/motion/motion-studio";
 
 const STUDIO_PANEL_IDS = [PANEL_OUTLINER, PANEL_CENTRE, PANEL_PROPERTIES];
@@ -92,6 +93,9 @@ function Studio({ project, scene }: { project: string; scene: string }) {
   const animate = (open: boolean) => setSearch(open ? { shot: "new" } : {}, { replace: true });
   const shot = useShot(shotOpen);
   const [selected, setSelected] = useState<SelectKey>();
+  useKeyScope("studio");
+  // Esc lets go of what's picked in the scene (an open shot's Esc is its track's)
+  useKeyAction("selection.clear", () => setSelected(undefined), { enabled: selected !== undefined && !shotOpen });
   // A selection whose thing is gone (renamed or removed in the file) clears.
   const shownSelection = selected && live.data && (selected === "camera" || exists(live.data, selected)) ? selected : undefined;
   // what the rooms window's message is about: this scene, what's selected, and the camera where it last stopped
