@@ -446,7 +446,7 @@ async def start_app_server(
         try:
             if not m.group(3) and req.method == "GET":
                 return json_reply(200, hub.snapshot(slug, name))
-            if m.group(3) == "/thumb" and req.method in ("GET", "HEAD"):
+            if m.group(3) == "/thumb" and req.method == "GET":
                 return json_reply(200, await scene_thumb(slug, name))
             if m.group(3) and req.method == "POST":
                 # The studio (the person) or the CLI (an agent's `geumul set`): never another site.
@@ -515,7 +515,9 @@ async def start_app_server(
             fut = asyncio.ensure_future(draw())
             scene_thumbs[f"{slug}/{key}"] = fut
             fut.add_done_callback(lambda _f, k=f"{slug}/{key}": scene_thumbs.pop(k, None))
-        return {"src": src, "size": await fut}
+        # Shielded: a visitor who leaves mid-draw cancels their request, not the
+        # draw that others may be waiting on; it finishes and is kept either way.
+        return {"src": src, "size": await asyncio.shield(fut)}
 
     async def render_route(req: web.BaseRequest) -> Reply:
         """``{ root, target, cwd, options }``: the project's folder, the scene or
