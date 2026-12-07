@@ -52,6 +52,23 @@
       }
     },
     {
+      "name": "a scene's shot, at a time in it",
+      "context": {
+        "token": "geumul:eai-world/scene/campus",
+        "shot": { "name": "push-in", "time": 2.5 },
+        "camera": { "position": [4, 1.6, 9], "target": [0, 1, 0], "fov": 40 }
+      },
+      "change": 14,
+      "line": "↳ geumul:eai-world/scene/campus · change 14 · shot push-in at 2.5 s · view from 4,1.6,9 to 0,1,0 at 40°",
+      "read": {
+        "ref": { "project": "eai-world", "asset": null, "scene": "campus", "v": null, "sha": null },
+        "change": 14,
+        "shot": { "name": "push-in", "time": 2.5 },
+        "camera": { "position": [4, 1.6, 9], "target": [0, 1, 0], "fov": 40 },
+        "other": []
+      }
+    },
+    {
       "name": "the reference alone, in the form before the project was named",
       "context": { "token": "geumul:7k2p9qxm", "selection": [] },
       "line": "↳ geumul:7k2p9qxm",
