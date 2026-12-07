@@ -33,8 +33,8 @@ export function AssetThumb({ a, autoplay }: { a: Asset; autoplay?: boolean }) {
     const why = CONVERTED_FORMATS.has(a.format) ? "blender" : MODEL_FORMATS.has(a.format) || isImage(a) ? "absent" : "format";
     if (why === "format")
       return (
-        <span className="flex size-full items-center justify-center" data-no-preview={why}>
-          <span className="font-mono text-xs tracking-widest text-faint uppercase">{a.format}</span>
+        <span className="flex size-full items-center justify-center text-micro" data-no-preview={why}>
+          <span className="font-medium tracking-wide text-muted-foreground uppercase">{a.format}</span>
         </span>
       );
     return (
