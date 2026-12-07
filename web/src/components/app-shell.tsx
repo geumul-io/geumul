@@ -214,7 +214,7 @@ function useThreadPanel(): {
   /** A page with something to talk about, in a project. */
   here: boolean;
   /** room is null until the project has one: the panel asks which. */
-  shown: { project: string; room: string | null; subject: string; versionOf?: (hash: string) => number | undefined } | null;
+  shown: { project: string; room: string | null; subject: string; versions: string; versionOf?: (hash: string) => number | undefined } | null;
   toggle: () => void;
   close: () => void;
 } {
@@ -230,8 +230,13 @@ function useThreadPanel(): {
   const project = ref?.project ? projects?.find((p) => p.slug === ref.project && !p.missing) : undefined;
   const room = project?.room ?? null;
   const subject = ref && project ? refOf(ref.project, ref.asset ? { asset: ref.asset } : { scene: ref.scene! }) : null;
-  const versions = ctx?.versions;
-  const versionOf = useMemo(() => (versions ? (hash: string) => versions.find((x) => x.hash === hash)?.v : undefined), [versions]);
+  // the versions as one string: the context is read afresh each render, so its array is new each time
+  const versions = ctx?.versions?.map((x) => `${x.hash}=${x.v}`).join(",") ?? "";
+  const versionOf = useMemo(() => {
+    if (!versions) return undefined;
+    const byHash = new Map(versions.split(",").map((x) => [x.split("=")[0], Number(x.split("=")[1])] as const));
+    return (hash: string) => byHash.get(hash);
+  }, [versions]);
   const here = !!subject;
   const toggle = useCallback(() => setOpen((o) => !o), [setOpen]);
   useKeyAction("rooms.window", toggle, { enabled: here });
@@ -240,13 +245,13 @@ function useThreadPanel(): {
     [here, open, toggle],
   );
   usePaletteCommands(commands);
-  return { here, shown: here && open ? { project: project!.slug, room, subject: subject!, versionOf } : null, toggle, close: () => setOpen(false) };
+  return { here, shown: here && open ? { project: project!.slug, room, subject: subject!, versions, versionOf } : null, toggle, close: () => setOpen(false) };
 }
 
 const DOCK = { default: 400, min: 300, max: 640 };
 
 /** The panel at the window's right edge, as wide as it was left; drag its left edge. */
-function ThreadsDock({ onClose, project, room, ...panel }: { project: string; room: string | null; subject: string; versionOf?: (hash: string) => number | undefined; onClose: () => void }) {
+function ThreadsDock({ onClose, project, room, ...panel }: { project: string; room: string | null; subject: string; versions: string; versionOf?: (hash: string) => number | undefined; onClose: () => void }) {
   const [width, setWidth] = useStoredState("geumul:threads-width", DOCK.default);
   const drag = useRef<{ x: number; w: number } | null>(null);
   const down = (e: ReactPointerEvent) => {
