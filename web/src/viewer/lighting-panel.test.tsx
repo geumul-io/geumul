@@ -68,7 +68,7 @@ describe("the rail's Lighting", () => {
     expect(within(panel).queryByRole("button", { name: /Reset to default/ })).toBeNull();
     expect(within(panel).getByRole("combobox", { name: "Environment" })).toHaveValue("studio");
     expect([...within(panel).getAllByRole("option")].map((o) => o.textContent)).toEqual(["Studio", "Overcast", "Sunset", "Warehouse", "None", "hdri/shed.exr"]);
-    expect(within(panel).getByRole("group", { name: "Lights" })).toHaveTextContent("keydirectional2.5rimdirectional7");
+    expect(within(panel).getByRole("group", { name: "Lights" })).toHaveTextContent("keydirectional1.6rimdirectional1");
     expect(panel).toHaveTextContent("Changes save to this model");
 
     // typed into Exposure's box: shown at once, saved after the pause

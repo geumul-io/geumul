@@ -35,14 +35,15 @@ BLOCKS = ("lights", "environment", "look")
 
 #: How a model is lit until it has its own. web/src/scene/lighting-default.json
 #: is the same setup (tests/test_lighting.py checks the two match): a key light
-#: with its shadow, a rim light from behind so a dark model still shows on a
-#: dark card, and the studio environment.
+#: with its shadow, a low rim light from behind so a dark model still shows on
+#: a dark card, and the studio environment, kept weak: it lights every side
+#: alike, so at full strength a white wall's faces all came out the same white.
 DEFAULT: dict[str, Any] = {
     "lights": {
-        "key": {"type": "directional", "intensity": 2.5, "direction": [-0.5, -1, -0.6], "shadow": True},
-        "rim": {"type": "directional", "intensity": 7, "direction": [0.61, -0.6, 0.61]},
+        "key": {"type": "directional", "intensity": 1.6, "direction": [-0.5, -1, -0.6], "shadow": True},
+        "rim": {"type": "directional", "intensity": 1, "direction": [0.55, -0.3, 0.78]},
     },
-    "environment": {"hdri": "studio", "intensity": 0.8, "rotate": 0},
+    "environment": {"hdri": "studio", "intensity": 0.35, "rotate": 0},
     "look": {"toneMapping": "pbr-neutral", "exposure": 0},
 }  # fmt: skip
 
