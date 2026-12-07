@@ -3,8 +3,9 @@
 
 """The routes an agent's CLI works through: on this machine, or from another
 machine over a link (an SSH forward that puts this geumul on the agent's
-127.0.0.1, with ``geumul --remote <name>``). app.py answers them for the CLI
-only, never a page: a request with an Origin or a Sec-Fetch-Site never gets here.
+127.0.0.1, with ``geumul --remote <name>``). app.py answers them for the CLI,
+and the app's own page only for the two POSTs in PAGE_POSTS (the model page's
+Make a scene and Render a sheet); another site never gets here.
 
   GET  /api/hello                                      { name, version, home, by, projects: [{ slug, name, scenes }] }
   GET  /api/projects/:slug/scenes/:scene/file          the scene file's text, by name only
@@ -52,6 +53,8 @@ UPLOAD_FILE = re.compile(
 )
 
 _PROJECT = re.compile(r"^/api/projects/([^/]+)(/.*)?$")
+#: The routes the app's page asks for as well as the CLI (app.py checks it's our own page).
+PAGE_POSTS = ("/scenes", "/render")
 _SCENE = re.compile(r"^/scenes/([^/]+)/(file|changes)$")
 Render = Callable[[dict[str, Any], str, str, Any], Awaitable[Reply]]
 
@@ -72,6 +75,11 @@ class AgentRoutes:
         self.assets = assets
         self.render = render
         self.version = version
+
+    def for_page(self, req: web.BaseRequest, pathname: str) -> bool:
+        """Whether the app's own page may ask this too: a new scene, or a render."""
+        m = _PROJECT.match(pathname)
+        return req.method == "POST" and bool(m) and (m.group(2) or "") in PAGE_POSTS
 
     async def route(
         self, req: web.BaseRequest, pathname: str, search: str

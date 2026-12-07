@@ -1579,6 +1579,115 @@
         }
       }
     },
+    "/api/projects/{slug}/assets/export": {
+      "post": {
+        "operationId": "export",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Exported"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is missing something.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the geumul app or CLI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project or asset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "It can't be made as asked: not a .glb asset, a file there already, no such version, a format or axis it doesn't write, or no Blender on this machine.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another writer holds the lock.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Blender failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Writes one version of a .glb asset as GLB, USDZ or STL, made in Blender, with an explicit scale and up axis: `geumul export`, and the model page's Export…. It writes the file and doesn't add it (`…/assets/add` does). Blender takes seconds to minutes."
+      }
+    },
     "/api/projects/{slug}/activity": {
       "get": {
         "operationId": "activity",
@@ -2009,7 +2118,7 @@
     "/api/projects/{slug}/scenes": {
       "post": {
         "operationId": "newScene",
-        "description": "The CLI's: starts scenes/<name>.scene.json, from a model in the project or a cube (`geumul --remote <name> new`).",
+        "description": "Starts scenes/<name>.scene.json, from a model in the project or a cube: `geumul --remote <name> new`, and the model page's Make a scene from it. The CLI and the app's own page only.",
         "parameters": [
           {
             "name": "slug",
@@ -2083,7 +2192,7 @@
             }
           },
           "403": {
-            "description": "A browser's request (an Origin header): a page never writes here.",
+            "description": "Refused: another site's request.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2102,8 +2211,7 @@
               }
             }
           }
-        },
-        "x-geumul-caller": "cli"
+        }
       }
     },
     "/api/projects/{slug}/upload": {
@@ -2246,7 +2354,7 @@
     "/api/projects/{slug}/render": {
       "post": {
         "operationId": "projectRender",
-        "description": "The CLI's: renders on this machine, as `geumul render` does; the caller downloads the pictures by …/files (`geumul --remote <name> render`).",
+        "description": "Renders on this machine, as `geumul render` does; the caller downloads the pictures by …/files. `geumul --remote <name> render`, and the model page's Render a sheet. The CLI and the app's own page only.",
         "parameters": [
           {
             "name": "slug",
@@ -2330,7 +2438,7 @@
             }
           },
           "403": {
-            "description": "A browser's request (an Origin header): a page never writes here.",
+            "description": "Refused: another site's request.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2348,9 +2456,18 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "No browser to render with.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
-        },
-        "x-geumul-caller": "cli"
+        }
       }
     },
     "/api/mycelium/rooms/{room}/threads": {
@@ -5720,6 +5837,167 @@
           "changed",
           "missing",
           "dryRun"
+        ],
+        "additionalProperties": false
+      },
+      "ExportBody": {
+        "type": "object",
+        "properties": {
+          "asset": {
+            "type": "string",
+            "description": "Its id, link or path."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "glb",
+              "usdz",
+              "stl"
+            ]
+          },
+          "scale": {
+            "type": "number",
+            "description": "Multiplies every length. Default 1."
+          },
+          "up": {
+            "type": "string",
+            "enum": [
+              "y",
+              "z"
+            ],
+            "description": "The file's up axis. Default: y for glb and usdz, z for stl."
+          },
+          "v": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "description": "The version (v2, or 2). Default: the newest."
+          },
+          "out": {
+            "type": "string",
+            "description": "Where to write it: absolute, or from the project's top. Default: beside the asset (chair.usdz; chair-export.glb)."
+          },
+          "force": {
+            "type": "boolean",
+            "description": "Write over a file that's there already."
+          },
+          "by": {
+            "type": "string",
+            "description": "agent:<handle> or a person; taken from the CLI only."
+          }
+        },
+        "required": [
+          "asset",
+          "format"
+        ],
+        "additionalProperties": false
+      },
+      "Exported": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The file, from the project's top."
+          },
+          "file": {
+            "type": "string",
+            "description": "The file, absolute: what …/assets/add takes."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "glb",
+              "usdz",
+              "stl"
+            ]
+          },
+          "scale": {
+            "type": "number"
+          },
+          "up": {
+            "type": "string",
+            "enum": [
+              "y",
+              "z"
+            ]
+          },
+          "from": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "v": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "path",
+              "v"
+            ],
+            "additionalProperties": false
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Width, height and depth as the file holds them (height along its up axis): meters, times the scale."
+          },
+          "triangles": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bytes": {
+            "type": "integer"
+          },
+          "blender": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Blender that made it; null in the mock."
+          }
+        },
+        "required": [
+          "path",
+          "file",
+          "format",
+          "scale",
+          "up",
+          "from",
+          "size",
+          "triangles",
+          "bytes",
+          "blender"
         ],
         "additionalProperties": false
       }

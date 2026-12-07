@@ -44,7 +44,8 @@ open(job["out"], "wb").write(b"glTF" + job["op"].encode() + data[:64])
 same = bool(os.environ.get("FAKE_BLENDER_NO_CHANGE"))
 done = {{"clean": {{"merge": {{"distance": job.get("merge"), "points": 0 if same else 12}}, "normals": {{"flipped": 0 if same else 2}}, "loose": {{"points": 0 if same else 3}}, "scale": {{"objects": 0 if same else 1}}}},
         "decimate": {{"ratio": job.get("ratio") or 0.25, **({{"triangles": job["triangles"]}} if job.get("triangles") else {{}})}},
-        "convert": {{}}}}[job["op"]]
+        "convert": {{}},
+        "export": {{"format": job.get("format"), "scale": job.get("scale"), "up": job.get("up"), "size": [0.48 * float(job.get("scale") or 1), 0.92 * float(job.get("scale") or 1), 0.48 * float(job.get("scale") or 1)]}}}}[job["op"]]
 if job["op"] == "clean" and job.get("merge") is None:
     del done["merge"]
 before = int(os.environ.get("FAKE_BLENDER_TRIANGLES") or 4000)
@@ -370,3 +371,147 @@ def test_decimating_a_small_model_warns_with_its_counts(
     monkeypatch.setenv("FAKE_BLENDER_TRIANGLES", "4000")
     code, _, err = geumul("toolkit", "decimate", "chair.glb", "--ratio", "0.3")
     assert code == 0 and "went from" not in err
+
+
+# ── geumul export (#109) ─────────────────────────────────────────────────────
+
+CHAIR = Path(__file__).resolve().parents[2] / "parity" / "project" / "models" / "chair.glb"
+
+
+def _chair(project: Path, geumul: Any) -> Path:
+    (project / "models").mkdir(exist_ok=True)
+    chair = project / "models" / "chair.glb"
+    chair.write_bytes(CHAIR.read_bytes())
+    code, _, err = geumul("add", "models/chair.glb")
+    assert code == 0, err
+    return chair
+
+
+def test_export_writes_beside_the_asset_and_prints_its_path(
+    project: Path, geumul: Any, fake: Path
+) -> None:
+    chair = _chair(project, geumul)
+    code, out, err = geumul("export", "models/chair.glb", "--format", "usdz")
+    assert code == 0, err
+    assert out.strip() == str(project / "models" / "chair.usdz")
+    assert (project / "models" / "chair.usdz").read_bytes().startswith(b"glTFexport")
+    assert "usdz, Y up, 48 × 92 × 48 cm" in err
+    (job,) = jobs(fake)
+    assert (job["op"], job["format"], job["up"], job["scale"]) == ("export", "usdz", "y", 1.0)
+    assert job["out"].endswith(".usdz")
+    # written, not added: no asset at its path
+    code, out, _ = geumul("--json", "assets")
+    assert [a["path"] for a in json.loads(out)["assets"]] == ["models/chair.glb"]
+
+    # each format's own up axis, unless asked; a scale prints the file's own numbers
+    code, out, err = geumul("export", "models/chair.glb", "-f", "stl", "--scale", "1000")
+    assert code == 0, err
+    assert jobs(fake)[-1]["up"] == "z" and "stl, Z up, scale 1000, 480 × 920 × 480" in err
+    code, _, err = geumul("export", "models/chair.glb", "-f", "glb", "--up", "z")
+    assert code == 0, err
+    assert jobs(fake)[-1]["up"] == "z" and (project / "models" / "chair-export.glb").exists()
+
+    # a file there already: only with --force
+    code, _, err = geumul("export", "models/chair.glb", "-f", "usdz")
+    assert code == 2 and "models/chair.usdz is there already. Pass --force" in err
+    code, _, err = geumul("export", "models/chair.glb", "-f", "usdz", "--force")
+    assert code == 0, err
+
+    # an older version: its bytes, not the file's
+    chair.write_bytes(CHAIR.read_bytes() + b"\0" * 8)
+    code, _, err = geumul("add", "models/chair.glb")
+    assert code == 0, err
+    code, out, err = geumul(
+        "--json",
+        "export",
+        "models/chair.glb",
+        "-f",
+        "stl",
+        "--version",
+        "v1",
+        "--out",
+        "out/v1.stl",
+    )
+    assert code == 0, err
+    made = json.loads(out)["export"]
+    assert made["path"] == "out/v1.stl" and made["from"]["v"] == 1
+    assert (project / "out" / "v1.stl").read_bytes()[len(b"glTFexport") :] == CHAIR.read_bytes()[
+        :64
+    ]
+
+
+def test_export_add_makes_it_an_asset_with_a_note(project: Path, geumul: Any, fake: Path) -> None:
+    _chair(project, geumul)
+    code, out, err = geumul("export", "models/chair.glb", "-f", "stl", "--add")
+    assert code == 0, err
+    assert out.split()[1:4] == ["v1", "models/chair.stl", "added"]
+    (v,) = versions(geumul, "models/chair.stl")
+    assert v["note"] == "Exported from chair.glb v1"
+    # again, written over with the same bytes: add's own answer, unchanged
+    code, out, err = geumul(
+        "export", "models/chair.glb", "-f", "stl", "--add", "--force", "--note", "for the printer"
+    )
+    assert code == 0, err
+    assert out.split()[1:4] == ["v1", "models/chair.stl", "unchanged"]
+
+
+def test_export_asks_for_what_it_needs(project: Path, geumul: Any, fake: Path) -> None:
+    _chair(project, geumul)
+    (project / "notes.png").write_bytes(b"\x89PNG")
+    assert geumul("add", "notes.png")[0] == 0
+    for args, said in (
+        (["-f", "obj"], "--format is glb, usdz or stl, not obj"),
+        (["-f", "stl", "--up", "x"], "--up is y or z, not x"),
+        (["-f", "stl", "--scale", "0"], "the scale is above 0"),
+        (["-f", "stl", "--note", "hi"], "pass --add too"),
+        (["-f", "stl", "--out", "models/chair.usdz"], "a .stl export is written to a .stl file"),
+        (["-f", "glb", "--out", "models/chair.glb"], "that's models/chair.glb itself"),
+        (["-f", "stl", "--out", "../outside.stl"], "is outside the project"),
+        (["-f", "stl", "--version", "v9"], "models/chair.glb has no v9"),
+    ):
+        code, _, err = geumul("export", "models/chair.glb", *args)
+        assert code == 2 and said in err, (args, err)
+    code, _, err = geumul("export", "notes.png", "-f", "stl")
+    assert code == 2 and "export works on .glb assets, and notes.png isn't one" in err
+    assert jobs(fake) == []
+
+
+@pytest.mark.skipif(not REAL, reason="no Blender on this machine")
+@pytest.mark.parametrize("b", REAL, ids=[f"blender-{b.version}" for b in REAL])
+def test_in_blender_export_round_trips_its_size_in_meters(
+    project: Path, geumul: Any, b: Blender
+) -> None:
+    """#109's acceptance: GLB → USDZ and STL, read back, inspect at the same size in meters."""
+    cfg = Path(os.environ["GEUMUL_HOME"])
+    cfg.mkdir(parents=True, exist_ok=True)
+    (cfg / "config.toml").write_text(f"[tools]\nblender = {json.dumps(b.path)}\n")
+    _chair(project, geumul)
+
+    def size(path: str) -> list[float]:
+        code, out, err = geumul("--json", "inspect", path)
+        assert code == 0, err
+        return json.loads(out)["size"]
+
+    want = size("models/chair.glb")
+    for fmt in ("usdz", "stl"):
+        code, out, err = geumul("--json", "export", "models/chair.glb", "-f", fmt)
+        assert code == 0, err
+        made = json.loads(out)["export"]
+        assert made["size"] == pytest.approx(want, abs=1e-4), fmt
+        code, _, err = geumul("toolkit", "convert", made["path"], "--out", f"models/back-{fmt}.glb")
+        assert code == 0, err
+        assert size(f"models/back-{fmt}.glb") == pytest.approx(want, abs=1e-4), fmt
+    # scaled to millimeters, an STL holds a thousand times the numbers
+    code, out, err = geumul(
+        "--json",
+        "export",
+        "models/chair.glb",
+        "-f",
+        "stl",
+        "--scale",
+        "1000",
+        "--out",
+        "models/mm.stl",
+    )
+    assert code == 0, err
+    assert json.loads(out)["export"]["size"] == pytest.approx([n * 1000 for n in want], rel=1e-4)
