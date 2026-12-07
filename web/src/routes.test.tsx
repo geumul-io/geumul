@@ -427,8 +427,8 @@ describe("other pages", () => {
     localStorage.removeItem("geumul:scenes-layout");
   });
 
-  it("a project's Home is every change as a feed of cards by day; a version opens the window comparing it with the one before (dev:mock's furniture studio)", async () => {
-    renderApp("/p/furniture-studio", { mock: true });
+  it("a project's Home is every change as a feed of cards by day; a version opens its page comparing it with the one before, Space the quick look (dev:mock's furniture studio)", async () => {
+    const { router } = renderApp("/p/furniture-studio", { mock: true });
     // the rail fetches every project's assets too: on a loaded runner that's more than findBy's 1s
     const today = await screen.findByRole("region", { name: "Today" }, { timeout: 5000 });
     // @design's v3 of the chair is its own card, with its note
@@ -437,10 +437,21 @@ describe("other pages", () => {
       expect(found).toBeDefined();
       return found!;
     });
-    await userEvent.click(within(card).getByRole("button", { name: /one wide rail.*Compare v2 with v3$/ }));
+    const compare = within(card).getByRole("link", { name: /one wide rail.*Compare v2 with v3$/ });
+    // Space on it: the quick look, comparing
+    await userEvent.hover(compare);
+    await userEvent.keyboard(" ");
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByRole("button", { name: /End compare/ })).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // a click: its full page, comparing; Back to the feed
+    await userEvent.click(compare);
+    expect(router.state.location.pathname).toBe("/view/furniture-studio");
+    expect(router.state.location.search).toMatch(/&v=3&compare=2$/);
+    expect(await screen.findByRole("button", { name: /End compare/ }, { timeout: 5000 })).toBeInTheDocument();
+    await router.navigate(-1);
+    await screen.findByRole("region", { name: "Today" }, { timeout: 5000 });
     // a scene's edits are a card with the change list
     const scene = screen.getAllByRole("article").find((x) => /julia\s*changed\s*showroom/.test(x.textContent ?? ""))!;
     expect(within(scene).getByText("objects.chair.rotate")).toBeInTheDocument();

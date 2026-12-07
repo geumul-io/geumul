@@ -25,9 +25,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { Box, Check, Copy, Download, Search, SearchX, X } from "lucide-react";
-import { AssetPreviewDialog, type Preview } from "@/components/asset-preview";
+import { assetPage, useQuickLook, type QuickLookTarget } from "@/components/asset-preview";
 import { AssetThumb } from "@/components/asset-thumb";
-import { useKeyAction, useKeyScope } from "@/components/keymap-provider";
+import { useKeyAction } from "@/components/keymap-provider";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -102,7 +102,6 @@ export function AssetGallery({ assets, places, where, loading, empty }: Props) {
   const [filter, setFilterState] = useState<AssetFilter>(left?.filter ?? NO_FILTER);
   const [count, setCount] = useState(left?.count ?? PAGE);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
-  const [preview, setPreview] = useState<Preview | null>(null);
   const [copied, setCopied] = useState(false);
   // A new filter starts again from the newest page.
   const setFilter = (next: AssetFilter) => {
@@ -196,13 +195,8 @@ export function AssetGallery({ assets, places, where, loading, empty }: Props) {
     window.setTimeout(stop, 2000);
   }, [drawn.length, left, loading]);
 
-  // Space: the quick look, on the card under the pointer, or the one focused
-  useKeyScope("library");
-  const pointed = useRef<Asset | null>(null);
-  useKeyAction("library.quicklook", () => {
-    if (preview || !pointed.current) return false;
-    setPreview({ asset: pointed.current });
-  });
+  // Space: the quick look, on the card under the pointer or focused; ← → step through the gallery as it's filtered
+  const quick = useQuickLook(shown);
 
   const posters = useMemo(() => postersIn(inScope), [inScope]);
   const keyOf = (a: Asset) => `${a.slug}/${a.id}`;
@@ -353,8 +347,7 @@ export function AssetGallery({ assets, places, where, loading, empty }: Props) {
                       selected={selected.has(keyOf(a))}
                       selecting={selected.size > 0}
                       onSelect={(on) => toggle(keyOf(a), on)}
-                      onPoint={(on) => (pointed.current = on ? a : pointed.current === a ? null : pointed.current)}
-                      onQuickLook={() => setPreview({ asset: a })}
+                      quickLook={quick.target({ asset: a })}
                       inProject={where !== "any" && "project" in where}
                     />
                   ))}
@@ -370,14 +363,14 @@ export function AssetGallery({ assets, places, where, loading, empty }: Props) {
         )}
       </ScrollArea>
 
-      <AssetPreviewDialog preview={preview} onClose={() => setPreview(null)} set={shown} onShow={(asset) => setPreview({ asset })} />
+      {quick.window}
     </div>
   );
 }
 
 /**
- * One asset's card: its picture (a click opens its full page, or the preview
- * window when given `onOpen`), its name, who made its newest version, when and
+ * One asset's card: its picture (a click opens its full page; Space, its quick
+ * look, given `quickLook`), its name, who made its newest version, when and
  * how big, and a link to its versions that says where it stands among them.
  */
 export function AssetCard({
@@ -385,9 +378,7 @@ export function AssetCard({
   selected = false,
   selecting = false,
   onSelect,
-  onOpen,
-  onPoint,
-  onQuickLook,
+  quickLook,
   inProject = false,
   as: Tag = "li",
 }: {
@@ -396,12 +387,8 @@ export function AssetCard({
   /** Something is selected, so every card shows its checkbox. */
   selecting?: boolean;
   onSelect?: (on: boolean) => void;
-  /** Open the preview window (on its Versions, from the versions line); without it the card links to the viewer's page. */
-  onOpen?: (tab?: "versions") => void;
-  /** The pointer or the focus came onto the card (true) or left it: the card Space opens. */
-  onPoint?: (on: boolean) => void;
-  /** Space on the card's links (the keymap leaves Space on a link to the browser). */
-  onQuickLook?: () => void;
+  /** Space opens this card's quick look (useQuickLook). */
+  quickLook?: QuickLookTarget;
   /** Drawn in its project's own Library, so it needn't say which. */
   inProject?: boolean;
   as?: "li" | "div";
@@ -433,15 +420,7 @@ export function AssetCard({
   const pictureClass = "relative flex h-[7.5rem] items-center justify-center overflow-hidden bg-viewport-bg outline-none focus-visible:ring-2 focus-visible:ring-accent/40";
   return (
     <Tag
-      onPointerEnter={onPoint && (() => onPoint(true))}
-      onPointerLeave={onPoint && (() => onPoint(false))}
-      onFocus={onPoint && (() => onPoint(true))}
-      onKeyDown={onQuickLook && ((e: React.KeyboardEvent) => {
-        if (e.key !== " " || (e.target as HTMLElement).tagName !== "A") return;
-        e.preventDefault();
-        onQuickLook();
-      })}
-      onBlur={onPoint && ((e: React.FocusEvent) => !e.currentTarget.contains(e.relatedTarget as Node | null) && onPoint(false))}
+      {...quickLook}
       className={cn(
         // A card off screen skips layout and paint; `auto` keeps each card's
         // last drawn size once it has one.
@@ -450,15 +429,9 @@ export function AssetCard({
         selected ? "border-accent ring-1 ring-accent" : "border-border hover:border-border2",
       )}
     >
-      {onOpen ? (
-        <button type="button" onClick={() => onOpen()} aria-label={`Preview ${a.name}`} className={pictureClass}>
-          {picture}
-        </button>
-      ) : (
-        <Link to={pageOf(a)} aria-label={`Open ${a.name}`} className={pictureClass}>
-          {picture}
-        </Link>
-      )}
+      <Link to={assetPage(a)} aria-label={`Open ${a.name}`} className={pictureClass}>
+        {picture}
+      </Link>
       {onSelect && (
         <span
           className={cn(
@@ -482,25 +455,15 @@ export function AssetCard({
             {who} · {time} · {bytes(a.head.bytes)}
           </span>
         </span>
-        {onOpen ? (
-          <button type="button" onClick={() => onOpen("versions")} title="Versions" className="truncate text-left text-micro text-accent hover:underline">
-            {versionsLabel(a)}
-            {!inProject && <span className="text-faint"> · {a.project}</span>}
-          </button>
-        ) : (
-          <Link to={versionsTo(a)} title="Versions" className="truncate text-left text-micro text-accent hover:underline">
-            {versionsLabel(a)}
-            {!inProject && <span className="text-faint"> · {a.project}</span>}
-          </Link>
-        )}
+        <Link to={assetPage(a, { tab: "versions" })} title="Versions" className="truncate text-left text-micro text-accent hover:underline">
+          {versionsLabel(a)}
+          {!inProject && <span className="text-faint"> · {a.project}</span>}
+        </Link>
       </div>
     </Tag>
   );
 }
 
-/** An asset's full page, and the same opened on its Versions. */
-const pageOf = (a: Asset) => a.to || `/view/${encodeURIComponent(a.slug)}?asset=${encodeURIComponent(a.id)}`;
-const versionsTo = (a: Asset) => `${pageOf(a)}${pageOf(a).includes("?") ? "&" : "?"}tab=versions`;
 
 /** No assets yet: how to add some. */
 export function NoAssets({ errors = [], where }: { errors?: string[]; where?: string }) {

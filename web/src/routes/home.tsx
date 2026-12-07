@@ -6,6 +6,7 @@ import { Bot, Play, User } from "lucide-react";
 import { Link } from "react-router";
 import { ago, isVideo, useAssets } from "@/lib/asset-model";
 import { AssetCard } from "@/components/asset-gallery";
+import { useQuickLook } from "@/components/asset-preview";
 import { EmptyNote } from "@/components/empty-state";
 import { FirstProject } from "@/components/add-project";
 import { studioPath } from "@/lib/paths";
@@ -22,6 +23,8 @@ export function HomePage() {
   const { assets, loading } = useAssets();
   // each asset's newest version, newest first: the list gives heads
   const changes = assets.slice(0, 6).map((a) => ({ a, v: a.head }));
+  // a click opens a model's full page; Space, its quick look
+  const quick = useQuickLook();
   return (
     <>
       <ShellSlot name="crumb">
@@ -51,7 +54,7 @@ export function HomePage() {
                 <EmptyNote>{loading ? "Reading each project's assets…" : <>No assets yet. Add some with <code className="font-mono">geumul add ./models</code>.</>}</EmptyNote>
               ) : (
                 <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
-                  {assets.slice(0, 6).map((a) => <AssetCard key={`${a.slug}/${a.id}`} a={a} />)}
+                  {assets.slice(0, 6).map((a) => <AssetCard key={`${a.slug}/${a.id}`} a={a} quickLook={quick.target({ asset: a })} />)}
                 </ul>
               )}
             </section>
@@ -61,7 +64,7 @@ export function HomePage() {
               <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
                 {changes.map(({ a, v }) => (
                   <li key={`${a.slug}/${a.id}@${v.v}`}>
-                    <Link to={a.to} className="flex items-center gap-3 px-3 py-2 hover:bg-hairline">
+                    <Link to={a.to} {...quick.target({ asset: a })} className="flex items-center gap-3 px-3 py-2 hover:bg-hairline">
                       {a.thumb ? <img src={a.thumb} alt="" className="size-9 rounded bg-viewport-bg object-contain" />
                         : isVideo(a) && v.src ? <video src={`${v.src}#t=0.5`} muted playsInline preload="metadata" className="size-9 rounded bg-black object-cover" />
                         : <span className="size-9 rounded bg-muted" />}
@@ -122,6 +125,7 @@ export function HomePage() {
           </div>
         )}
       </div>
+      {quick.window}
     </>
   );
 }

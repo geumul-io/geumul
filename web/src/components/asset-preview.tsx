@@ -13,7 +13,7 @@
 // step to the next asset disposes the last one's. Left out: zoom on images,
 // the filmstrip, copying images, text and PDF previews.
 
-import { lazy, Suspense, useState, type ReactNode } from "react";
+import { lazy, Suspense, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Download } from "lucide-react";
 import { Link } from "react-router";
 import { AssetThumb } from "@/components/asset-thumb";
@@ -26,6 +26,56 @@ import { ago, bytes, type Asset, type Version } from "@/lib/asset-model";
 
 // three.js loads with the first preview, not with the Library.
 const AssetViewer = lazy(() => import("@/viewer/viewer-page").then((m) => ({ default: m.AssetViewer })));
+
+/** An asset's full page (the viewer, with its versions and threads): at a version, comparing with another, or on its Versions. */
+export function assetPage(a: Asset, at: { v?: number; compare?: number; tab?: "versions" } = {}): string {
+  const base = a.to || `/view/${encodeURIComponent(a.slug)}?asset=${encodeURIComponent(a.id)}`;
+  const q = [at.v && `v=${at.v}`, at.compare && `compare=${at.compare}`, at.tab && `tab=${at.tab}`].filter(Boolean).join("&");
+  return q ? `${base}${base.includes("?") ? "&" : "?"}${q}` : base;
+}
+
+/** What a model on a list spreads on itself so Space can open its quick look: the pointer or the focus on it. */
+export interface QuickLookTarget {
+  onPointerEnter: () => void;
+  onPointerLeave: () => void;
+  onFocus: () => void;
+  onBlur: (e: FocusEvent) => void;
+  onKeyDown: (e: KeyboardEvent) => void;
+}
+
+/**
+ * Space opens the quick look, as in Finder, on the model under the pointer or
+ * the one focused; a click goes to its full page. `set` is what ← → step
+ * through in the window (a list as it's filtered); without it, they don't.
+ */
+export function useQuickLook(set?: Asset[]): { target: (p: Preview) => QuickLookTarget; window: ReactNode } {
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const pointed = useRef<Preview | null>(null);
+  useKeyScope("library");
+  useKeyAction("library.quicklook", () => {
+    if (preview || !pointed.current) return false;
+    setPreview(pointed.current);
+  });
+  const target = (p: Preview): QuickLookTarget => {
+    const same = () => pointed.current?.asset === p.asset && pointed.current?.v === p.v && pointed.current?.compare === p.compare;
+    return {
+      onPointerEnter: () => (pointed.current = p),
+      onPointerLeave: () => same() && (pointed.current = null),
+      onFocus: () => (pointed.current = p),
+      onBlur: (e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && same() && (pointed.current = null),
+      // the keymap leaves Space on a link to the browser: a focused one opens the quick look here
+      onKeyDown: (e) => {
+        if (e.key !== " " || (e.target as HTMLElement).tagName !== "A") return;
+        e.preventDefault();
+        setPreview(p);
+      },
+    };
+  };
+  const window = (
+    <AssetPreviewDialog preview={preview} onClose={() => setPreview(null)} set={set} onShow={set ? (asset) => setPreview({ asset }) : undefined} />
+  );
+  return { target, window };
+}
 
 /** The next (or previous) asset of `set` from `current`, wrapping at the ends. */
 export function stepThrough(set: Asset[], current: Asset | null, step: 1 | -1): Asset | null {
@@ -161,8 +211,8 @@ function Header({ asset, version, count, onVersions }: { asset: Asset; version: 
           {version.note && ` · ${version.note}`}
         </DialogDescription>
       </div>
-      {asset.to && (
-        <Link to={`${asset.to}${asset.to.includes("?") ? "&" : "?"}v=${version.v}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+      {asset.id.startsWith("a_") && (
+        <Link to={assetPage(asset, { v: version.v })} className={buttonVariants({ variant: "outline", size: "sm" })}>
           Open
         </Link>
       )}

@@ -3,13 +3,14 @@
 // what to which thing, then the detail: the versions made, each with its
 // number, still and note, after a before → after pair; the new assets, as a
 // small gallery; a scene's edits, as its change list. A rename, move, removal,
-// tag or restore is one line. Everything opens the live preview window, and a
-// version opens it comparing with the version before.
+// tag or restore is one line. Everything opens the model's full page, and a
+// version opens it comparing with the version before; Space opens the quick
+// look on the one under the pointer or focused.
 
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ArrowRight, Box, Clapperboard, History as HistoryIcon } from "lucide-react";
-import { AssetPreviewDialog, type Preview } from "@/components/asset-preview";
+import { assetPage, useQuickLook, type QuickLookTarget } from "@/components/asset-preview";
 import { AssetThumb } from "@/components/asset-thumb";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
@@ -58,7 +59,7 @@ export function ActivityFeed({
   const [who, setWho] = useState("");
   const [what, setWhat] = useState<CardKind | "all">("all");
   const [count, setCount] = useState(PAGE);
-  const [preview, setPreview] = useState<Preview | null>(null);
+  const quick = useQuickLook();
 
   const byKey = useMemo(() => new Map(assets.map((a) => [keyOf(a.place, a.id), a])), [assets]);
   const cards = useMemo(() => groupActivity(events), [events]);
@@ -78,11 +79,13 @@ export function ActivityFeed({
   if (events.length === 0)
     return empty ?? <EmptyState icon={HistoryIcon} className="h-full" title={where ? `No changes in ${where} yet` : "No changes yet"} />;
 
-  const open = (e: AssetEvent, compare = false) => {
+  // where an event's model opens: its full page at that version (comparing with the one before, or with `compare`), and Space's quick look
+  const go = (e: AssetEvent, compare: boolean | number = false): Go | null => {
     const asset = byKey.get(keyOf(e.project, e.id));
-    if (!asset) return;
+    if (!asset) return null;
     const v = e.v ?? asset.head.v;
-    setPreview({ asset, v, compare: compare && v > 1 ? v - 1 : undefined });
+    const before = typeof compare === "number" ? compare : compare && v > 1 ? v - 1 : undefined;
+    return { to: assetPage(asset, { v, compare: before }), ...quick.target({ asset, v, compare: before }) };
   };
 
   return (
@@ -115,7 +118,7 @@ export function ActivityFeed({
               <ol className="flex flex-col gap-2.5">
                 {d.cards.map((c) => (
                   <li key={c.key}>
-                    <CardView card={c} byKey={byKey} across={!where} open={open} />
+                    <CardView card={c} byKey={byKey} across={!where} go={go} />
                   </li>
                 ))}
               </ol>
@@ -134,12 +137,22 @@ export function ActivityFeed({
           )}
         </div>
       </div>
-      <AssetPreviewDialog preview={preview} onClose={() => setPreview(null)} />
+      {quick.window}
     </div>
   );
 }
 
-function CardView({ card: c, byKey, across, open }: { card: Card; byKey: Map<string, Asset>; across: boolean; open: (e: AssetEvent, compare?: boolean) => void }) {
+/** Where a model in the feed goes on a click, and what Space needs. */
+type Go = { to: string } & QuickLookTarget;
+
+/** A link to the model, or (when it's not on the list, say removed since) the same, inert. */
+function To({ go, className, title, label, children }: { go: Go | null; className: string; title?: string; label?: string; children: ReactNode }) {
+  if (!go) return <span className={className} title={title}>{children}</span>;
+  const { to, ...quick } = go;
+  return <Link to={to} {...quick} className={className} title={title} aria-label={label}>{children}</Link>;
+}
+
+function CardView({ card: c, byKey, across, go }: { card: Card; byKey: Map<string, Asset>; across: boolean; go: (e: AssetEvent, compare?: boolean | number) => Go | null }) {
   const who = cardWho(c);
   const project = c.events[0].project;
   const time = cardAt(c) - cardStart(c) > 60_000 ? `${clockOf(cardStart(c))}–${clockOf(cardAt(c))}` : clockOf(cardAt(c));
@@ -175,7 +188,7 @@ function CardView({ card: c, byKey, across, open }: { card: Card; byKey: Map<str
       </>,
       <>
         {beforeV >= 1 && (
-          <button type="button" onClick={() => open(newest, true)} title={`Compare v${beforeV} with v${newest.v}`} className="flex w-full items-center gap-3 border-b border-border px-3 py-2.5 text-left hover:bg-hairline">
+          <To go={go(newest, beforeV)} title={`Compare v${beforeV} with v${newest.v}`} className="flex w-full items-center gap-3 border-b border-border px-3 py-2.5 text-left hover:bg-hairline">
             <Still src={before?.thumb ?? asset?.thumb} label={`v${beforeV}`} />
             <ArrowRight className="size-4 flex-shrink-0 text-faint" />
             <Still src={newest.thumb ?? asset?.thumb} label={`v${newest.v}`} />
@@ -183,15 +196,15 @@ function CardView({ card: c, byKey, across, open }: { card: Card; byKey: Map<str
               {n === 1 && <span className={cn("truncate text-label", newest.note ? "text-text" : "text-faint")}>{newest.note ?? "no note"}</span>}
               <span className="text-micro text-muted-foreground">Compare v{beforeV} with v{newest.v}</span>
             </span>
-          </button>
+          </To>
         )}
         {(n > 1 || beforeV < 1) && <More items={c.events} render={(e) => (
-          <button type="button" onClick={() => open(e, true)} className="flex w-full items-center gap-2.5 px-3 py-1.5 text-left hover:bg-hairline">
+          <To go={go(e, true)} className="flex w-full items-center gap-2.5 px-3 py-1.5 text-left hover:bg-hairline">
             <span className="w-9 flex-shrink-0 font-mono text-micro text-accent">v{e.v}</span>
             <Still src={e.thumb ?? (e.v === asset?.head.v ? asset?.thumb : undefined)} small />
             <span className={cn("min-w-0 flex-1 truncate text-label", e.note ? "text-text" : "text-faint")}>{e.note ?? "no note"}</span>
             <span className="flex-shrink-0 tabular text-micro text-faint">{clockOf(e.at)}</span>
-          </button>
+          </To>
         )} />}
       </>,
     );
@@ -213,10 +226,10 @@ function CardView({ card: c, byKey, across, open }: { card: Card; byKey: Map<str
           const a = byKey.get(keyOf(e.project, e.id));
           return (
             <li key={e.id}>
-              <button type="button" onClick={() => open(e)} aria-label={`Preview ${nameOf(e.path)}`} className="group flex w-full flex-col overflow-hidden rounded-md border border-border bg-bg text-left hover:border-border2">
+              <To go={go(e)} label={`Open ${nameOf(e.path)}`} className="group flex w-full flex-col overflow-hidden rounded-md border border-border bg-bg text-left hover:border-border2">
                 <span className="relative block aspect-[4/3] bg-viewport-bg">{a ? <AssetThumb a={a} /> : <Box className="m-auto size-5 text-faint" />}</span>
                 <span className="truncate px-1.5 py-1 text-micro text-muted-foreground group-hover:text-text">{nameOf(e.path)}</span>
-              </button>
+              </To>
             </li>
           );
         })}
@@ -248,9 +261,9 @@ function CardView({ card: c, byKey, across, open }: { card: Card; byKey: Map<str
 
   const e = c.events[0];
   const name = (
-    <button type="button" onClick={() => open(e)} className="font-mono text-[12px] text-text hover:underline">
+    <To go={go(e)} className="font-mono text-[12px] text-text hover:underline">
       {nameOf(e.path)}
-    </button>
+    </To>
   );
   const verb =
     e.op === "version" && isRestore(e) ? <>restored {name} to {e.from} (as v{e.v})</>
