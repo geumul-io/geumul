@@ -319,7 +319,7 @@ def print_checks(checks: list[Check]) -> None:
 @in_project()
 @emits_json()
 def doctor(ctx: typer.Context, project: Path | None = None) -> None:
-    """Check this machine has what geumul needs, and say the fix for what it doesn't."""
+    """Check this machine for what geumul needs."""
     started = time.perf_counter()
     checks = doctor_checks(project)
     failed = sum(not c.ok for c in checks)

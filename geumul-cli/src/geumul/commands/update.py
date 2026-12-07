@@ -161,7 +161,7 @@ def update(
     channel: str | None = typer.Option(None, "--channel", help="stable (the default) or nightly."),
     rollback: bool = typer.Option(False, "--rollback", help="Go back to the version before."),
 ) -> None:
-    """The newest release: checked against its checksums.txt, tried, then made current."""
+    """Update geumul to the newest release."""
     started = time.perf_counter()
     as_json = bool(ctx.obj.get("json"))
 

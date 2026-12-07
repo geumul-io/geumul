@@ -153,7 +153,7 @@ def new(
     ),
     project: Path | None = None,
 ) -> None:
-    """Start a scene: scenes/<name>.scene.json."""
+    """Start a scene in scenes/<name>.scene.json."""
     started = time.perf_counter()
     args = args or []
     if not args:
@@ -331,11 +331,11 @@ def changes(
         None,
         "--after",
         min=0,
-        help='Only the changes after the Nth: a message from the app says which as "change N".',
+        help="Only changes after change N.",
     ),
     project: Path | None = None,
 ) -> None:
-    """A scene's change log: who changed what, and when."""
+    """Show a scene's changes."""
     started = time.perf_counter()
     args = args or []
     if len(args) > 1:

@@ -86,7 +86,7 @@ def main(
     remote_name: str | None = typer.Option(
         None,
         "--remote",
-        help="Run the command on someone else's geumul, over a link (`geumul remote ls`); GEUMUL_REMOTE too.",
+        help="Run the command on a remote (`geumul remote ls`). GEUMUL_REMOTE sets one too.",
     ),
 ) -> None:
     from geumul import remote

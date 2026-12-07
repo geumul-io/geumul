@@ -167,7 +167,7 @@ def add(
     port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
-    """Record files as assets, or new versions of them; prints one line each."""
+    """Add files as assets, or as new versions."""
     started = time.perf_counter()
     if not files:
         raise UsageError("add needs files, folders or globs, such as `geumul add models/`")
@@ -248,7 +248,7 @@ def assets(
     port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
-    """The assets: id, version, path, size, clips, tags, "changed on disk"."""
+    """List the assets."""
     started = time.perf_counter()
     if animated and static:
         raise UsageError("--animated and --static don't go together")
@@ -304,7 +304,7 @@ def versions(
     port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
-    """An asset's versions, oldest first."""
+    """List an asset's versions."""
     started = time.perf_counter()
     if remote.ACTIVE:
         if not asset:
@@ -413,7 +413,7 @@ def restore(
     port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
-    """Put a version back as the working file, recorded as a new version."""
+    """Restore an old version, as a new version."""
     started = time.perf_counter()
     args = args or []
     asset = args[0] if args else None
@@ -537,7 +537,7 @@ def rm(
     port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
-    """Stop tracking an asset; the file stays unless --delete."""
+    """Stop tracking an asset."""
     started = time.perf_counter()
     if asset and len(asset) > 1:
         raise UsageError("rm takes one asset at a time")
@@ -565,11 +565,13 @@ def rm(
 def gc(
     ctx: typer.Context,
     args: list[str] | None = typer.Argument(None, hidden=True),
-    dry_run: bool = typer.Option(False, "--dry-run", help="Only say what would go."),
+    dry_run: bool = typer.Option(
+        False, "--dry-run", help="Show what would be deleted, and delete nothing."
+    ),
     port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
-    """Delete stored bytes no version names."""
+    """Delete stored files that no version uses."""
     started = time.perf_counter()
     if args:
         raise UsageError("gc takes no arguments")

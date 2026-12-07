@@ -228,7 +228,7 @@ def install(
     no_skill: bool = typer.Option(False, "--no-skill", help="Don't link the agent skill."),
     no_doctor: bool = typer.Option(False, "--no-doctor", help="Don't run doctor at the end."),
 ) -> None:
-    """Set this machine up: settings, the headless Chromium, Blender, this project, the agent skill."""
+    """Set up geumul on this machine."""
     started = time.perf_counter()
     as_json = bool(ctx.obj.get("json"))
     steps: list[Step] = []

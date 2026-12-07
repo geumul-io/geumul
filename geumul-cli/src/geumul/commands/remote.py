@@ -16,7 +16,7 @@ from geumul.output import OK, out, out_json, timing
 from geumul.remote import Remote, check_name, read_remotes, save_remotes
 
 app = typer.Typer(
-    help="Other people's geumuls you work on, over a link: `geumul --remote <name> set …` runs there.",
+    help="Work on someone else's geumul over an SSH link.",
     no_args_is_help=True,
 )
 
@@ -25,16 +25,14 @@ app = typer.Typer(
 @emits_json()
 def remote_add(
     ctx: typer.Context,
-    name: str = typer.Argument(..., help="What to call it: whose geumul it is."),
+    name: str = typer.Argument(..., help="A name for it, such as julia."),
     url: str = typer.Argument(
         ...,
-        help="Where their link puts their geumul on this machine: http://127.0.0.1:5180.",
+        help="Its address on this machine, such as http://127.0.0.1:5180.",
     ),
-    project: str | None = typer.Option(
-        None, "--project", "-p", help="Their project to work in, when they have several."
-    ),
+    project: str | None = typer.Option(None, "--project", "-p", help="The project to work in."),
 ) -> None:
-    """Remember someone's geumul, after checking it answers."""
+    """Add someone's geumul."""
     from geumul import remote
 
     started = time.perf_counter()
@@ -69,9 +67,9 @@ def remote_add(
 @emits_json()
 def remote_ls(
     ctx: typer.Context,
-    name: str | None = typer.Argument(None, help="A remote: its projects and their scenes."),
+    name: str | None = typer.Argument(None, help="A remote, to list its projects and scenes."),
 ) -> None:
-    """Your remotes; or, with a name, its projects and their scenes."""
+    """List your remotes, or one remote's projects and scenes."""
     from geumul import remote
 
     started = time.perf_counter()
@@ -118,9 +116,9 @@ def remote_show(
     ctx: typer.Context,
     name: str = typer.Argument(..., help="The remote."),
     scene: str = typer.Argument(..., help="A scene's name."),
-    project: str | None = typer.Option(None, "--project", "-p", help="Their project, if several."),
+    project: str | None = typer.Option(None, "--project", "-p", help="The project."),
 ) -> None:
-    """Print a scene file from their geumul, to read before you `set`."""
+    """Print a scene file from a remote."""
     from geumul import remote
 
     started = time.perf_counter()
@@ -139,10 +137,8 @@ def remote_show(
 
 @app.command("rm")
 @emits_json()
-def remote_rm(
-    ctx: typer.Context, name: str = typer.Argument(..., help="The remote to forget.")
-) -> None:
-    """Forget a remote."""
+def remote_rm(ctx: typer.Context, name: str = typer.Argument(..., help="The remote.")) -> None:
+    """Remove a remote."""
     started = time.perf_counter()
     remotes = read_remotes()
     if name not in remotes:

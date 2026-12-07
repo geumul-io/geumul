@@ -231,7 +231,7 @@ def render(
         None, "--fit", help="How much of the frame the scene fills (0.85)."
     ),
     camera: str | None = typer.Option(
-        None, "--camera", help="scene, or studio: the camera open in the studio."
+        None, "--camera", help="scene, or studio for the studio's current camera."
     ),
     size: str | None = typer.Option(None, "--size", help="WxH, or one number for a square."),
     background: str | None = typer.Option(None, "--background", help="transparent or #hex."),
@@ -253,7 +253,7 @@ def render(
     port: str | None = typer.Option(None, "--port", hidden=True, help="The geumul server's port."),
     project: Path | None = None,
 ) -> None:
-    """A PNG of a scene or model, from the studio's own renderer; prints its path."""
+    """Render a scene or model to a PNG."""
     started = time.perf_counter()
     positional = list(args or [])
     flags: dict[str, Any] = {
