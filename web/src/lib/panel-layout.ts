@@ -69,9 +69,16 @@ export const STUDIO_SHEET_WIDTH = 900;
 /** The hairline a `ResizableHandle` draws between two panels. */
 const SEAM = 1;
 
+/** The thread panel's width, at first. */
+export const THREADS_DOCK = { default: 400, min: 300, max: 640 };
+
 const px = (value: string) => Number.parseInt(value, 10);
 
 /** The window width at which the rail folds itself to its strip. */
+/** Under this window width, the studio beside the thread panel folds the rail to its strip:
+ *  with the rail open its workspace would fall under STUDIO_SHEET_WIDTH. */
+export const STUDIO_FOLD_WIDTH = px(RAIL_PANEL.default) + THREADS_DOCK.default + STUDIO_SHEET_WIDTH + 2 * SEAM;
+
 export const RAIL_FOLD_WIDTH = px(RAIL_PANEL.default) + px(WORKSPACE_PANEL.min) + SEAM + FOLD_MARGIN;
 
 /**
