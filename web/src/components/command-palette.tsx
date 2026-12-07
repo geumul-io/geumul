@@ -93,7 +93,7 @@ export function CommandPalette({ open, onClose, commands, recent, onRun, jump }:
             autoFocus
             value={query}
             onValueChange={setQuery}
-            placeholder="Search assets, scenes, clips, tags, actions… or paste a geumul link"
+            placeholder="Search assets, scenes, clips, tags, actions… or paste a Geumul link"
           />
           <CommandList>
             {!jumpTo && <CommandEmpty>No matches.</CommandEmpty>}

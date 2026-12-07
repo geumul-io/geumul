@@ -5,6 +5,6 @@
     "cache-control": "no-store"
   },
   "body": {
-    "error": "renders are asked for by the geumul CLI only"
+    "error": "renders are asked for by the Geumul CLI only"
   }
 }

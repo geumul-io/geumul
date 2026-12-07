@@ -115,7 +115,7 @@ class Feeds:
             if req.method != "POST" or (kind == "runs" and run != "rm") or (kind == "feed" and run):
                 return None
             if not cli:
-                return json_reply(403, {"error": "feeds come from the geumul CLI only"})
+                return json_reply(403, {"error": "feeds come from the Geumul CLI only"})
             if not is_json(req):
                 return json_reply(415, {"error": "send JSON"})
             body = _json(await read_body(req, MAX_BATCH))
