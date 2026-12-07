@@ -191,3 +191,14 @@ def test_a_light_from_elsewhere_is_read_in_lux_and_candela(tmp_path: Path) -> No
         10 * math.pi * 0.1**2
     )
     assert _light(tmp_path, "SphereLight", intensity=10.0, radius=3.0, normalize=True) == 2.5
+
+
+def test_convert_says_how_many_comments_it_dropped(
+    project: Path, monkeypatch: pytest.MonkeyPatch, geumul
+) -> None:
+    monkeypatch.setenv(usd.ENV, "1")
+    (project / "scenes").mkdir()
+    shutil.copy(REPO / "scenes/example.scene.json", project / "scenes")
+    code, _, err = geumul("convert", "example")
+    assert code == 0
+    assert "has 6 comments; USD doesn't carry them" in err
