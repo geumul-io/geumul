@@ -13,15 +13,22 @@
 // that can be removed, and a picture when the camera is on.
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Link } from "react-router";
 import { ArrowLeft, Check, Camera, ChevronDown, ChevronUp, Crosshair, ExternalLink, Hash, Loader2, MessageSquare, Plus, Send, X } from "lucide-react";
 import { assetPage } from "@/components/asset-preview";
+import { MarkdownContent } from "@/components/markdown-content";
 import { CandidateList, type Candidate } from "@/components/composer-hints";
+import { MentionLayer } from "@/components/mention-layer";
+import { GrowTextarea } from "@/components/ui/grow-textarea";
 import { RoomAvatar } from "@/components/ui/room-avatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip } from "@/components/ui/tooltip";
-import { forPeople, TOKEN_IN_TEXT } from "@/lib/context-line";
-import { linkIndex, linkPieces, type LinkIndex } from "@/lib/message-links";
+import { composerMentions } from "@/lib/composer-mentions";
+import { forPeople } from "@/lib/context-line";
+import { draftKey, loadDraft, loadSent, rememberSent, saveDraft } from "@/lib/drafts";
+import { INTERRUPT_MENTION_SIGIL, MENTION_SIGIL, mentionMode, parseMentions, parseSilentMentions } from "@/lib/mentions";
+import { mentionRank } from "@/lib/people";
+import { RECENT_MENTIONS_CHANGED, readRecentMentions, recordMentions } from "@/lib/recent-mentions";
+import { linkIndex, type LinkIndex } from "@/lib/message-links";
 import { studioPath } from "@/lib/paths";
 import { usePlaces } from "@/lib/places";
 import { useMyceliumMe, useMyceliumRooms, type PostContext } from "@/lib/mycelium";
@@ -71,36 +78,13 @@ function age(iso: string): string {
   return m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`;
 }
 
-const INLINE = new RegExp(`(${TOKEN_IN_TEXT.source})|(@[a-z0-9_-]+)|\`([^\`]+)\`|\\*\\*([^*]+)\\*\\*`, "gi");
-
 /** The room's project, for the paths and file names in its messages. */
 const Links = createContext<LinkIndex | null>(null);
 
-const LINK = "text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent";
-
-/** Text with the paths and file names that name something here as links: models to their page, scenes to the studio. */
-function Linked({ text }: { text: string }) {
-  const index = useContext(Links);
-  return linkPieces(text, index).map((p, i) => (typeof p === "string" ? p : <Link key={i} to={p.to} className={LINK}>{p.text}</Link>));
-}
-
-/** A message's text: mentions, geumul links (opening here), `code` and **bold**, and the project's files named in it; the rest as written. */
+/** A message's text, as Mycelium draws it (its markdown, mentions and their colors), with geumul's links. */
 function Text({ text }: { text: string }) {
-  const out: ReactNode[] = [];
-  let last = 0;
-  for (const m of text.matchAll(INLINE)) {
-    if (m.index > last) out.push(<Linked key={`t${last}`} text={text.slice(last, m.index)} />);
-    const [whole, link, mention, code, bold] = m;
-    const key = m.index;
-    if (link) out.push(<Link key={key} to={`/a/${encodeURIComponent(link.slice("geumul:".length))}`} className="rounded border border-border bg-surface px-1 font-mono text-[12px] text-accent hover:underline">{link}</Link>);
-    else if (mention) out.push(<span key={key} className="font-medium text-accent">{mention}</span>);
-    else if (code) out.push(<code key={key} className="rounded border border-border bg-surface px-1 font-mono text-[12px] text-accent"><Linked text={code} /></code>);
-    else if (bold) out.push(<strong key={key} className="font-semibold"><Linked text={bold} /></strong>);
-    else out.push(whole);
-    last = m.index + whole.length;
-  }
-  if (last < text.length) out.push(<Linked key={`t${last}`} text={text.slice(last)} />);
-  return <div className="text-label leading-relaxed break-words whitespace-pre-wrap text-text">{out}</div>;
+  const files = useContext(Links);
+  return <MarkdownContent className="contrast text-label leading-relaxed" files={files}>{text}</MarkdownContent>;
 }
 
 /** How tall a message gets before it folds behind "Show more": about eight lines, as in Mycelium (its message-body.tsx). */
@@ -449,35 +433,99 @@ function useView(): { view: ScreenContext | null; attached: boolean; setAttached
 }
 
 /** The `@word` being typed at the caret, if any: where it starts, and what's typed after the @. */
-function mentionAt(text: string, caret: number): { start: number; query: string } | null {
-  const m = /(^|\s)@([\w-]*)$/.exec(text.slice(0, caret));
-  return m ? { start: caret - m[2].length - 1, query: m[2].toLowerCase() } : null;
+/** The `@` word the caret is in, as Mycelium's composer finds it (its detectTrigger and wholeToken, for `@`):
+ *  from its sigil (`@`, `@~` or `@!`) through the whole handle, so going back into one to change it filters
+ *  by all of it and a pick replaces all of it. */
+interface Trigger {
+  start: number;
+  end: number;
+  query: string;
+  sigil: string;
 }
 
+function mentionAt(text: string, caret: number): Trigger | null {
+  const m = /(?:^|\s)(@[~!]?)([a-z0-9._-]*)$/i.exec(text.slice(0, caret));
+  if (!m) return null;
+  const [, sigil, query] = m;
+  const tail = /^[\w-]+/.exec(text.slice(caret))?.[0] ?? "";
+  return { start: caret - query.length - sigil.length, end: caret + tail.length, query: (query + tail).toLowerCase(), sigil };
+}
+
+/** The box's text metrics, which the layer that colors its mentions must share exactly (Mycelium's COMPOSER_TEXT, at geumul's size). */
+const COMPOSER_TEXT = "px-3.5 py-2 text-label leading-relaxed";
+/** How tall the box grows before its text scrolls. */
+const COMPOSER_MAX_ROWS = 10;
+
 function Composer({ to, onSwitch, onSent }: { to: Open; onSwitch: () => void; onSent: () => void }) {
-  const [text, setText] = useState("");
+  // What was typed here and not sent is kept per room and thread (lib/drafts.ts); the composer is keyed per thread.
+  const key = draftKey(to.room, to.thread_id);
+  const [text, setTextNow] = useState(() => loadDraft(key));
   const [caret, setCaret] = useState(0);
   const [highlight, setHighlight] = useState(0);
+  // Up at the box's start steps back through what was sent in the room: which one, and what was typed before.
+  const [recall, setRecall] = useState<{ index: number; draft: string } | null>(null);
+  // Escape closes the list for the mention it was open on.
+  const [closedAt, setClosedAt] = useState<number | null>(null);
+  const [scrolls, setScrolls] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
+  const layer = useRef<HTMLDivElement>(null);
+  const setText = (next: string) => {
+    setTextNow(next);
+    saveDraft(key, next);
+  };
   const { rooms } = useMyceliumRooms();
+  const me = useMyceliumMe();
   const members = useMemo(() => rooms?.find((r) => r.room === to.room)?.members ?? [], [rooms, to.room]);
-  const trigger = mentionAt(text, caret);
-  const candidates = useMemo<Candidate[]>(
-    () =>
-      trigger
-        ? members
-            .filter((m) => m.handle.toLowerCase().startsWith(trigger.query))
-            .map((m) => ({ id: m.handle, insert: `@${m.handle}`, primary: `@${m.handle}`, secondary: m.kind, tertiary: m.kind, working: m.working }))
-        : [],
-    [trigger, members],
-  );
+  // Who you mentioned last in this room, newest first among equally good matches.
+  const [recent, setRecent] = useState(() => readRecentMentions(to.room));
+  useEffect(() => {
+    const read = () => setRecent(readRecentMentions(to.room));
+    read();
+    window.addEventListener(RECENT_MENTIONS_CHANGED, read);
+    return () => window.removeEventListener(RECENT_MENTIONS_CHANGED, read);
+  }, [to.room]);
+  const found = mentionAt(text, caret);
+  const trigger = found && found.start !== closedAt ? found : null;
+  const candidates = useMemo<Candidate[]>(() => {
+    if (!trigger) return [];
+    // Best match first; among equal matches whoever you mentioned last, then the room's own order.
+    const last = (h: string) => recent[h.toLowerCase()] ?? 0;
+    return members
+      .map((m, i) => ({ m, i, rank: mentionRank(trigger.query, m.handle) }))
+      .filter((x): x is typeof x & { rank: number } => x.rank !== null)
+      .sort((a, b) => a.rank - b.rank || last(b.m.handle) - last(a.m.handle) || a.i - b.i)
+      .slice(0, 8)
+      .map(({ m }) => ({
+        id: m.handle,
+        insert: `${trigger.sigil}${m.handle}`,
+        primary: `@${m.handle}`,
+        secondary: me && m.handle.toLowerCase() === me.toLowerCase() ? "you" : m.kind,
+        working: m.working,
+        // A plain `@` to a member mid-turn offers the interrupt beside it.
+        interrupt: m.working && trigger.sigil === MENTION_SIGIL ? `${INTERRUPT_MENTION_SIGIL}${m.handle}` : undefined,
+      }));
+  }, [trigger, members, recent, me]);
   const shown = Math.min(highlight, Math.max(0, candidates.length - 1));
-  // after a pick, the caret goes after the mention before the next key lands
+  // `@!` and `@~` say what they'll do, over the list and to a screen reader.
+  const mode = trigger ? mentionMode(trigger.sigil) : null;
+  // The mentions being typed, colored by whether they reach someone in the room.
+  const handles = useMemo(() => new Set(members.map((m) => m.handle.toLowerCase())), [members]);
+  const typed = useMemo(() => composerMentions(text, handles), [text, handles]);
+  useLayoutEffect(() => {
+    if (layer.current && input.current) layer.current.scrollTop = input.current.scrollTop;
+  });
+  // after a pick or a recall, the caret goes where it belongs before the next key lands
   const placeCaret = useRef<number | null>(null);
   const pick = (c: Candidate) => {
     if (!trigger) return;
-    const at = trigger.start + c.insert.length + 1;
-    setText(`${text.slice(0, trigger.start)}${c.insert} ${text.slice(caret)}`);
+    const before = text.slice(0, trigger.start);
+    const after = text.slice(trigger.end);
+    // A mention picked in the middle of the text keeps the space already after it, and adds none before
+    // punctuation that ends it.
+    const spaced = /^\s/.test(after);
+    const insertion = spaced || /^[.,;:!?)\]]/.test(after) ? c.insert : `${c.insert} `;
+    const at = before.length + insertion.length + (spaced ? 1 : 0);
+    setText(`${before}${insertion}${after}`);
     setCaret(at);
     setHighlight(0);
     placeCaret.current = at;
@@ -501,6 +549,10 @@ function Composer({ to, onSwitch, onSent }: { to: Open; onSwitch: () => void; on
     const snapshot = picture && attached ? (readScreenContext()?.snapshot?.() ?? undefined) : undefined;
     setText("");
     setCaret(0);
+    rememberSent(to.room, body);
+    setRecall(null);
+    // Whoever this names goes to the top of the next `@` list.
+    recordMentions(to.room, [...parseMentions(body), ...parseSilentMentions(body)]);
     void sendPending({ room: to.room, ...(to.thread_id ? { thread: to.thread_id } : {}), text: body, context, ...(snapshot ? { snapshot } : {}) });
     onSent();
   };
@@ -516,9 +568,37 @@ function Composer({ to, onSwitch, onSent }: { to: Open; onSwitch: () => void; on
         pick(candidates[shown]);
         return;
       }
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && trigger) {
         e.preventDefault();
-        setCaret(-1);
+        setClosedAt(trigger.start);
+        return;
+      }
+    }
+    // Up at the very start of the box steps back through what you've sent in this room, and Down at its very
+    // end steps forward, back to what you'd typed. Anywhere else the arrows move the caret as they always do,
+    // and Up on the top line takes it to the start, so pressing Up again recalls (Mycelium's composer).
+    const plain = !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && !e.nativeEvent.isComposing;
+    if (plain && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      const box = e.currentTarget;
+      const at = box.selectionStart;
+      const collapsed = at === box.selectionEnd;
+      const sent = loadSent(to.room);
+      // A recalled message you haven't changed is still history: the arrows keep stepping from wherever the caret is.
+      const browsing = recall !== null && text === sent[recall.index];
+      let next: { index: number; draft: string } | null | undefined;
+      if (e.key === "ArrowUp" && collapsed && (browsing || at === 0)) {
+        const index = (recall ? recall.index : sent.length) - 1;
+        if (index >= 0) next = { index, draft: recall ? recall.draft : text };
+      } else if (e.key === "ArrowDown" && recall && collapsed && (browsing || at === box.value.length)) {
+        next = recall.index + 1 < sent.length ? { ...recall, index: recall.index + 1 } : null;
+      }
+      if (next !== undefined) {
+        e.preventDefault();
+        const recalled = next ? sent[next.index] : (recall?.draft ?? "");
+        setRecall(next);
+        setText(recalled);
+        setCaret(recalled.length);
+        placeCaret.current = recalled.length;
         return;
       }
     }
@@ -539,9 +619,11 @@ function Composer({ to, onSwitch, onSent }: { to: Open; onSwitch: () => void; on
         </button>
       </div>
       <div className="relative rounded-xl border border-border bg-surface focus-within:border-border2">
+        {/* Always here, so a screen reader hears the mention mode the moment `@!` or `@~` turns it on. */}
+        <span aria-live="polite" className="sr-only">{mode ? `${mode.label} mention: ${mode.about}` : ""}</span>
         {candidates.length > 0 && (
           <div className="absolute inset-x-0 bottom-full mb-1.5">
-            <CandidateList candidates={candidates} highlight={shown} onPick={pick} onHover={setHighlight} label="Mention" />
+            <CandidateList candidates={candidates} highlight={shown} onPick={pick} onHover={setHighlight} label="Mention" mode={mode} />
           </div>
         )}
         {view && attached && (
@@ -552,9 +634,23 @@ function Composer({ to, onSwitch, onSent }: { to: Open; onSwitch: () => void; on
             </span>
           </div>
         )}
-        <textarea ref={input} value={text} onChange={(e) => { setText(e.target.value); setCaret(e.target.selectionStart); }}
-          onSelect={(e) => setCaret(e.currentTarget.selectionStart)} onKeyDown={onKey} rows={2} placeholder={to.kind === "channel" ? `Message ${name}…` : `Reply in ${name}…`}
-          aria-label={`Message ${name}`} className="block max-h-40 min-h-[44px] w-full resize-none bg-transparent px-3.5 py-2 text-label text-text outline-none placeholder:text-faint" />
+        {/* Mentions are colored by a layer under the box, which then draws its own text transparent; with none,
+            it draws as usual. */}
+        <div className="relative">
+          {typed.length > 0 && <MentionLayer ref={layer} text={text} mentions={typed} scrolls={scrolls} className={cn(COMPOSER_TEXT, "text-text")} />}
+          <GrowTextarea ref={input} value={text} minRows={2} maxRows={COMPOSER_MAX_ROWS} onScrollsChange={setScrolls}
+            onChange={(e) => {
+              setText(e.target.value);
+              setCaret(e.target.selectionStart);
+              setClosedAt(null);
+            }}
+            onScroll={(e) => {
+              if (layer.current) layer.current.scrollTop = e.currentTarget.scrollTop;
+            }}
+            onSelect={(e) => setCaret(e.currentTarget.selectionStart)} onKeyDown={onKey} placeholder={to.kind === "channel" ? `Message ${name}…` : `Reply in ${name}…`}
+            aria-label={`Message ${name}`}
+            className={cn("relative block w-full resize-none bg-transparent outline-none placeholder:truncate placeholder:text-faint selection:bg-accent/30 selection:text-text", COMPOSER_TEXT, typed.length > 0 ? "text-transparent caret-text" : "text-text")} />
+        </div>
         <div className="flex items-center gap-3 px-3 pb-2.5 text-muted-foreground">
           {view && !attached && (
             <Tooltip content="Add the view"><button type="button" aria-label="Add the view" onClick={() => setAttached(true)} className="hover:text-text"><Crosshair className="size-4" /></button></Tooltip>

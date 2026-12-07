@@ -29,6 +29,7 @@ from geumul.exceptions import GeumulError, UsageError
 from geumul.home import agent_name, register_project
 from geumul.lock import LockedError
 from geumul.output import OK, note, out, out_json, timing, warn
+from geumul.scene import jsonc, usd
 from geumul.scene.changes import describe_change, who_name
 from geumul.scene.edit import Edit, parse_assignment
 from geumul.scene.files import (
@@ -135,14 +136,18 @@ def template(
 def create_scene(
     project: Path, name: str, model: str | None = None, given: str | None = None
 ) -> Path:
-    """Starts scenes/<name>.scene.json in ``project``, from ``model`` (an absolute
+    """Starts scenes/<name>.scene.json in ``project`` (.scene.usda and its base layer with
+    GEUMUL_USD=1), from ``model`` (an absolute
     .glb or .gltf path inside the project, said as ``given``) or a cube. Raises
     UsageError, in words the CLI and the agent routes both say."""
     if not NAME.fullmatch(name):
         raise UsageError(f'"{name}" isn\'t a scene name; use letters, digits, - and _')
     file = project / "scenes" / f"{name}{SCENE_SUFFIX}"
-    if file.exists():
-        raise UsageError(f"{os.path.relpath(file, project)} already exists")
+    # With GEUMUL_USD=1 a scene starts as USD; a JSON scene of the name would be hidden by it, so it counts too.
+    made = file.with_name(f"{name}{usd.SUFFIX}") if usd.enabled() else file
+    for there in (file, made, usd.base_path(made)) if made != file else (file,):
+        if there.exists():
+            raise UsageError(f"{os.path.relpath(there, project)} already exists")
     source = None
     if model is not None:
         given = given or model
@@ -164,6 +169,10 @@ def create_scene(
         source = (obj, os.path.relpath(model, project).replace(os.sep, "/"))
     lighting = _own_lighting(project, source[1]) if source else None
     file.parent.mkdir(parents=True, exist_ok=True)
+    if made != file:
+        # the template's scene, as USD; its two comment lines aren't kept, as no comment in a scene file is
+        usd.convert(jsonc.parse(template(name, source, lighting), allow_trailing_comma=True), made)
+        return made
     with open(file, "x", encoding="utf-8", newline="") as f:
         f.write(template(name, source, lighting))
     return file
@@ -319,7 +328,7 @@ def set(  # noqa: A001 - the command's name
     ctx: typer.Context,
     args: list[str] | None = typer.Argument(None, help="The scene, then path=value edits."),
     thread: str | None = THREAD_OPTION,
-    port: str | None = typer.Option(None, "--port", hidden=True, help="The geumul server's port."),
+    port: str | None = typer.Option(None, "--port", hidden=True, help="The Geumul server's port."),
     project: Path | None = None,
 ) -> None:
     """Change values in a scene file without touching its comments or layout."""
@@ -441,7 +450,7 @@ def _set_through_server(
         )
     if status != 200:
         why = answer.get("error") or "; ".join(answer.get("errors") or [])
-        raise GeumulError(f"the geumul server answered {status}: {why}")
+        raise GeumulError(f"the Geumul server answered {status}: {why}")
     return chosen.note, answer
 
 

@@ -149,8 +149,8 @@ class Checker {
       if (isLengthUnit(raw.units)) this.units = raw.units;
       else this.error(["units"], `must be one of mm, cm, m, km, in, ft`);
     }
-    if (raw.up !== undefined && raw.up !== "+y") this.error(["up"], 'must be "+y", glTF\'s convention; geumul converts imports to it');
-    for (const key of Object.keys(raw)) if (!TOP_LEVEL.has(key)) this.warn([key], "isn't a scene field; geumul ignores it");
+    if (raw.up !== undefined && raw.up !== "+y") this.error(["up"], 'must be "+y", glTF\'s convention; Geumul converts imports to it');
+    for (const key of Object.keys(raw)) if (!TOP_LEVEL.has(key)) this.warn([key], "isn't a scene field; Geumul ignores it");
 
     const materials = this.record(raw, "materials", (v, p) => this.material(v, p));
     const objects = this.record(raw, "objects", (v, p) => this.object(v, p));

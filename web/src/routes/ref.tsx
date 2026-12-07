@@ -75,7 +75,7 @@ export function RefPage() {
             description={
               parsed
                 ? undefined
-                : "That isn't a geumul link."
+                : "That isn't a Geumul link."
             }
             action={
               <Link to="/" className={buttonVariants({ variant: "default", size: "sm" })}>

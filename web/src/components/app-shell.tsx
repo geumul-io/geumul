@@ -10,8 +10,8 @@
 // download, docs, hub, machines, metrics and agent controls are gone.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Outlet, useLocation } from "react-router";
-import { MessageSquare, PanelLeft, Search } from "lucide-react";
+import { Link, Outlet, useLocation, useNavigate } from "react-router";
+import { MessageSquare, PanelLeft, Search, Settings } from "lucide-react";
 import { useDefaultLayout } from "react-resizable-panels";
 import { ProjectsSidebar } from "@/components/projects-sidebar";
 import { RoomAsk, ThreadPanel } from "@/components/thread-panel";
@@ -22,6 +22,7 @@ import { PALETTE_KEY, PaletteProvider, usePalette, usePaletteCommands } from "@/
 import { OfflineBanner, ServerDot } from "@/components/server-status";
 import { ShellSlotsProvider, SlotTarget } from "@/components/shell-slots";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { Tooltip } from "@/components/ui/tooltip";
 import { TitleBar } from "@/components/title-bar";
 import { RailSheet } from "@/components/rail-sheet";
 import { IconButton } from "@/components/ui/icon-button";
@@ -45,6 +46,7 @@ import { usePlaces } from "@/lib/places";
 import { THREADS_LAST, THREADS_OPEN } from "@/lib/threads";
 import { readScreenContext, useScreenContextVersion } from "@/lib/room-context";
 import { useStoredState } from "@/lib/stored-state";
+import { updateLink, useDesktopUpdate } from "@/lib/desktop";
 import { useCollapsibleRail } from "@/lib/use-collapsible-rail";
 import { useNarrowerThan, useSheetLayout } from "@/lib/use-viewport";
 
@@ -95,6 +97,7 @@ function Frame() {
     panelIds: SHELL_PANEL_IDS,
   });
 
+  const navigate = useNavigate();
   // Remembered, as Mycelium remembers the rooms rail.
   const [railChosen, setRailChosen] = useStoredState("geumul:rail-open", true);
   const threads = useThreadPanel();
@@ -127,8 +130,11 @@ function Frame() {
   });
   useKeyAction("rail.toggle", () => setRailOpen((open) => !open));
   const railCommand = useMemo<PaletteCommand[]>(
-    () => [{ id: "rail.toggle", title: railOpen ? "Hide the sidebar" : "Show the sidebar", group: "Preferences", keywords: ["sidebar", "navigation"], run: () => setRailOpen((open) => !open) }],
-    [railOpen, setRailOpen],
+    () => [
+      { id: "rail.toggle", title: railOpen ? "Hide the sidebar" : "Show the sidebar", group: "Preferences", keywords: ["sidebar", "navigation"], run: () => setRailOpen((open) => !open) },
+      { id: "settings.keys", title: "Settings: Keys", group: "Preferences", keywords: ["keyboard", "shortcuts", "camera style", "gaming", "3d"], run: () => navigate("/settings/keys") },
+    ],
+    [railOpen, setRailOpen, navigate],
   );
   usePaletteCommands(railCommand);
   const palette = usePalette();
@@ -149,6 +155,13 @@ function Frame() {
               <span className="hidden sm:inline">Search</span>
               <Kbd size="xs" tone="muted">{PALETTE_KEY}</Kbd>
             </button>
+            <UpdateAppButton />
+            <Tooltip content="Settings">
+              <Link to="/settings/keys" aria-label="Settings"
+                className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-surface hover:text-text">
+                <Settings className="size-4" />
+              </Link>
+            </Tooltip>
             <ThemeToggle />
           </>
         }
@@ -223,6 +236,26 @@ function Frame() {
         <KeymapHelpButton />
       </footer>
     </div>
+  );
+}
+
+/**
+ * Inside the desktop app, once it has found a newer version it hasn't
+ * installed: beside Settings (Julia, 32aa5771), as Mycelium's, since an app
+ * left open for days would otherwise only say so on its next launch. Opens the
+ * app's own question about updating, never the download itself.
+ */
+function UpdateAppButton() {
+  const version = useDesktopUpdate();
+  if (!version) return null;
+  return (
+    <Tooltip content={`Geumul ${version} is available. It restarts to finish.`}>
+      <a href={updateLink()} className="mr-1 flex h-6 items-center gap-1.5 rounded-md px-2 text-label text-muted-foreground hover:bg-surface hover:text-text">
+        <span aria-hidden className="inline-block size-1.5 rounded-full bg-accent" />
+        <span className="hidden sm:inline">Update available</span>
+        <span className="sm:hidden">Update</span>
+      </a>
+    </Tooltip>
   );
 }
 

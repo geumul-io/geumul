@@ -131,7 +131,7 @@ describe("reading a scene", () => {
       "lights": { "l": { "type": "point" } } }`;
     expect(readScene(text).scene).toBeDefined();
     expect(warnings(text)).toEqual([
-      "colour: isn't a scene field; geumul ignores it",
+      "colour: isn't a scene field; Geumul ignores it",
       "materials.m.metallic: is between 0.1 and 0.9; real materials are metal (1) or not (0)",
       "objects.a.build.size: isn't a sphere field; expected radius",
     ]);

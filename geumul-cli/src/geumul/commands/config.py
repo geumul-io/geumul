@@ -33,7 +33,7 @@ from geumul.output import out, out_json, timing, warn
 
 app = typer.Typer(
     help=(
-        "Show or change geumul's settings.\n\n"
+        "Show or change Geumul's settings.\n\n"
         "The project's .geumul/config.toml overrides yours (~/.geumul/config.toml). "
         f"Settings: {', '.join(KEYS)}."
     ),

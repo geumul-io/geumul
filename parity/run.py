@@ -356,9 +356,9 @@ class Run:
 
     # the geumul being checked
     def geumul_run(
-        self, argv: list[str], cwd: Path, timeout: float = 120
+        self, argv: list[str], cwd: Path, timeout: float = 120, own: dict | None = None
     ) -> subprocess.CompletedProcess:
-        env = dict(self.env)
+        env = {**self.env, **(own or {})}
         if self.port:
             env["GEUMUL_PORT"] = str(self.port)
         return subprocess.run(
@@ -575,7 +575,7 @@ class Run:
     def run_cli(self, case: dict) -> None:
         part = "render" if case["images"] or case["argv"][0] == "render" else "cli"
         argv = self.fill(case["argv"])
-        r = self.geumul_run(argv, cwd=self.project / case["cwd"])
+        r = self.geumul_run(argv, cwd=self.project / case["cwd"], own=case.get("env"))
         if case["record_only"]:
             if r.returncode != 0:
                 print(

@@ -6,7 +6,8 @@
 // live actions from here; held bindings (WASD) are tracked while down; a
 // dialog marked `data-key-scope` (the Library's preview window, which holds a
 // viewer) keeps the keys live; the person's changed keys are read from
-// localStorage (`geumul:keys`); no hint mode.
+// localStorage (`geumul:keys`), and the camera style (`geumul:camera-style`);
+// no hint mode.
 
 import {
   createContext,
@@ -35,7 +36,14 @@ import {
   paletteBindings,
   physicalKey,
   REVEAL_MODIFIER_KEY,
+  cameraStyle,
+  currentOverrides,
+  keymapVersion,
+  setCameraStyle,
   setKeyOverrides,
+  subscribeKeymap,
+  DEFAULT_CAMERA_STYLE,
+  type CameraStyle,
   type KeyScope,
 } from "@/lib/keymap";
 
@@ -44,6 +52,8 @@ type Handler = (chord: string) => unknown;
 
 /** Where the person's changed keys are kept: `{ "camera.frame": ["v"] }`. */
 export const OVERRIDES_KEY = "geumul:keys";
+/** Where the camera style is kept: "gaming" or "3d". */
+export const CAMERA_STYLE_KEY = "geumul:camera-style";
 
 interface KeymapApi {
   /** Handle an action from the keymap while mounted. */
@@ -61,6 +71,8 @@ interface KeymapApi {
   forward: (e: KeyboardEvent) => void;
   /** Run an action as its key would (a toolbar's button): `chord` picks among keys that differ, as "2" of the views. */
   run: (id: string, chord?: string) => boolean;
+  /** Take every key press, before any binding, until the returned function is called (recording a new key). */
+  capture: (handler: (e: KeyboardEvent) => void) => () => void;
 }
 
 const KeymapContext = createContext<KeymapApi | null>(null);
@@ -97,6 +109,15 @@ function modalIsOpen(): boolean {
   return [...open].some((d) => !d.closest("[data-key-scope]"));
 }
 
+function readStyle(): CameraStyle {
+  try {
+    const v = localStorage.getItem(CAMERA_STYLE_KEY);
+    return v === "gaming" || v === "3d" ? v : DEFAULT_CAMERA_STYLE;
+  } catch {
+    return DEFAULT_CAMERA_STYLE;
+  }
+}
+
 function readOverrides(): Record<string, string[]> {
   try {
     const raw = localStorage.getItem(OVERRIDES_KEY);
@@ -122,9 +143,22 @@ export function KeymapProvider({ children }: { children: ReactNode }) {
   const [mac] = useState(isMacPlatform);
   // The person's changed keys, installed once, before anything reads the table.
   useState(() => {
-    if (typeof localStorage !== "undefined") setKeyOverrides(readOverrides());
+    if (typeof localStorage !== "undefined") {
+      setCameraStyle(readStyle());
+      setKeyOverrides(readOverrides());
+    }
     return true;
   });
+  // A style picked or a key changed: the sheet and the palette read the table again.
+  useSyncExternalStore(subscribeKeymap, keymapVersion);
+  const captureRef = useRef<((e: KeyboardEvent) => void) | null>(null);
+  const capture = useCallback<KeymapApi["capture"]>((handler) => {
+    captureRef.current = handler;
+    heldRef.current.clear();
+    return () => {
+      if (captureRef.current === handler) captureRef.current = null;
+    };
+  }, []);
 
   // Reveal is pushed to subscribers rather than held in state: holding ⌥ would
   // otherwise re-render the whole app through the context value.
@@ -219,12 +253,18 @@ export function KeymapProvider({ children }: { children: ReactNode }) {
     const onKeyDown = (e: KeyboardEvent) => {
       if (seen.has(e)) return;
       seen.add(e);
+      if (captureRef.current) {
+        captureRef.current(e);
+        return;
+      }
       if (e.defaultPrevented || e.isComposing || modalIsOpen()) return;
       const target = document.activeElement;
       const typing = isEditable(target);
 
-      // A held key: down until it comes up. Not while typing, and not with ⌘/Ctrl/⌥ (their chords are the browser's).
-      if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      // A held key: down until it comes up. Not while typing, and not with ⌘/Ctrl/⌥ (their chords are the browser's);
+      // and Space and Enter on a focused button press the button (Gaming's Space is up).
+      const pressing = (e.key === " " || e.key === "Enter") && isControl(target);
+      if (!typing && !pressing && !e.metaKey && !e.ctrlKey && !e.altKey) {
         const key = heldKey(e);
         const hold = heldBinding(key, scopesRef.current);
         if (hold && handlers.current.has(hold.id)) {
@@ -297,8 +337,8 @@ export function KeymapProvider({ children }: { children: ReactNode }) {
   }, [setRevealed, dispatch, mac, seen]);
 
   const api = useMemo<KeymapApi>(
-    () => ({ register, pushScope, commands, held, openHelp, subscribeReveal, revealed, forward, run }),
-    [register, pushScope, commands, held, openHelp, subscribeReveal, revealed, forward, run],
+    () => ({ register, pushScope, commands, held, openHelp, subscribeReveal, revealed, forward, run, capture }),
+    [register, pushScope, commands, held, openHelp, subscribeReveal, revealed, forward, run, capture],
   );
 
   return (
@@ -377,4 +417,43 @@ export function KeymapHelpButton() {
       </button>
     </Tooltip>
   );
+}
+
+/** Take every key press while recording a new key; call what it returns to stop. */
+export function useKeyCapture(): KeymapApi["capture"] {
+  return useKeymap("useKeyCapture").capture;
+}
+
+/** The table's version: a component that draws keys re-renders when a style is picked or a key changed. */
+export function useKeymapVersion(): number {
+  return useSyncExternalStore(subscribeKeymap, keymapVersion);
+}
+
+/** The camera style, and a way to pick another (kept in this browser). */
+export function useCameraStyle(): [CameraStyle, (next: CameraStyle) => void] {
+  useKeymapVersion();
+  const set = useCallback((next: CameraStyle) => {
+    try {
+      localStorage.setItem(CAMERA_STYLE_KEY, next);
+    } catch {
+      // private mode: it lasts until the page closes
+    }
+    setCameraStyle(next);
+  }, []);
+  return [cameraStyle(), set];
+}
+
+/** The person's changed keys, and a way to save new ones (kept in this browser). */
+export function useKeyOverrides(): [Record<string, string[]>, (next: Record<string, string[]>) => void] {
+  useKeymapVersion();
+  const set = useCallback((next: Record<string, string[]>) => {
+    try {
+      if (Object.keys(next).length) localStorage.setItem(OVERRIDES_KEY, JSON.stringify(next));
+      else localStorage.removeItem(OVERRIDES_KEY);
+    } catch {
+      // private mode: it lasts until the page closes
+    }
+    setKeyOverrides(next);
+  }, []);
+  return [currentOverrides(), set];
 }

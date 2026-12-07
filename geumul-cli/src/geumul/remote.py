@@ -179,12 +179,12 @@ class Client:
             status, body = self.json("GET", "/api/hello")
             if status != 200 or body.get("name") != "geumul":
                 raise GeumulError(
-                    f"{self.remote.url} isn't a geumul that takes remote commands (it answered {status}); "
+                    f"{self.remote.url} isn't a Geumul that takes remote commands (it answered {status}); "
                     "is theirs as new as this one?"
                 )
             if body.get("home") == home_id():
                 raise UsageError(
-                    f"{self.remote.url} is this machine's own geumul, not {self.remote.name}'s; "
+                    f"{self.remote.url} is this machine's own Geumul, not {self.remote.name}'s; "
                     "their link puts theirs at another port (ssh -R <port>:127.0.0.1:5180)"
                 )
             self._hello = body
@@ -217,7 +217,9 @@ class Client:
         return f"{self.remote.name}:{self.project()}/{rel}"
 
     def scene(self, name: str) -> str:
-        return f"{self.base()}/scenes/{encode_uri_component(name.removesuffix('.scene.json'))}"
+        from geumul.scene.files import scene_name_of
+
+        return f"{self.base()}/scenes/{encode_uri_component(scene_name_of(name))}"
 
     def fail(self, status: int, body: dict[str, Any]) -> GeumulError:
         lines = body.get("errors") or [body.get("error") or f"{self.remote.name} answered {status}"]

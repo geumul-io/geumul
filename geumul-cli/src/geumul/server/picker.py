@@ -14,7 +14,7 @@ import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-PROMPT = "Add a folder to geumul"
+PROMPT = "Add a folder to Geumul"
 
 
 class NoPicker(Exception):
@@ -43,7 +43,7 @@ def picker_command(platform: str = sys.platform, env: Mapping[str, str] | None =
         ]
     if shutil.which("kdialog"):
         return ["kdialog", "--getexistingdirectory", start, "--title", PROMPT]
-    raise NoPicker("There's no folder picker on this computer (geumul uses zenity or kdialog).")
+    raise NoPicker("There's no folder picker on this computer (Geumul uses zenity or kdialog).")
 
 
 class Picker:

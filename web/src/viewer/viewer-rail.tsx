@@ -34,7 +34,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { useKeyAction, useRunAction } from "@/components/keymap-provider";
+import { useKeyAction, useKeymapVersion, useRunAction } from "@/components/keymap-provider";
+import { keysOf } from "@/lib/keymap";
 import { useStatsShown } from "@/viewer/stats-readout";
 import { KbdChord } from "@/components/ui/kbd";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -119,6 +120,9 @@ export function Rail({ label, rig, frame, sceneCamera, look, afterLook, children
   const [open, setOpen] = useState(true);
   const [shown, setShown] = useState<FlyoutName>();
   const run = useRunAction();
+  useKeymapVersion();
+  // the camera style's down and up: Q/E in 3D, C/Space in Gaming
+  const [downKey, upKey] = keysOf("camera.rise");
   const [, setDrawn] = useState(0);
   const redraw = () => setDrawn((n) => n + 1);
   const act = (id: string, chord?: string) => () => {
@@ -154,8 +158,8 @@ export function Rail({ label, rig, frame, sceneCamera, look, afterLook, children
           <RailButton icon={Maximize} label="Frame everything" action="camera.frameAll" onClick={act("camera.frameAll")} />
           {sceneCamera && <RailButton icon={Clapperboard} label="Look through the scene's camera" action="camera.scene" onClick={act("camera.scene")} />}
           <RailButton icon={Footprints} label="Walk" action="camera.walk" onClick={act("camera.walk")} />
-          <RailButton icon={ArrowUpToLine} label="Up" chord="e" hint="Hold" onHold={(down) => r?.press("camera.rise", "e", down)} />
-          <RailButton icon={ArrowDownToLine} label="Down" chord="q" hint="Hold" onHold={(down) => r?.press("camera.rise", "q", down)} />
+          <RailButton icon={ArrowUpToLine} label="Up" chord={upKey} hint="Hold" onHold={(down) => r?.press("camera.rise", upKey, down)} />
+          <RailButton icon={ArrowDownToLine} label="Down" chord={downKey} hint="Hold" onHold={(down) => r?.press("camera.rise", downKey, down)} />
         </Section>
 
         <Section>
@@ -271,7 +275,7 @@ function ClipSection({ clips, first, view }: { clips: { name: string; duration: 
     tick();
     return () => cancelAnimationFrame(raf);
   }, [view, flyout.open]);
-  // Space plays and pauses; , and . step a frame (a 30th of a second); J and L change the clip
+  // Space (3D) or K (Gaming) plays and pauses; , and . step a frame (a 30th of a second); J and L change the clip
   useKeyAction("anim.play", () => setPlaying((p) => !p));
   const step = (by: number) => {
     const m = view();

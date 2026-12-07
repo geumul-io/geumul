@@ -13,9 +13,15 @@ it with --require H.264, so a release proves the Mac encodes H.264.
 Fails if no video comes out, or if it isn't an MP4 holding the frames asked
 for, or (with --require) if it's encoded as anything else. Prints the codec
 either way, so the log shows each machine's.
+
+Then a shot's video: parity's example scene's 4 s `lift` shot, 1 to 2 s of it
+as a draft, in a copy of parity's project. It must hold 24 frames (the shot's
+fps), and be added as a version of renders/example/lift.mp4 with its note.
 """
 
+import json
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -85,6 +91,35 @@ def main() -> int:
         raise SystemExit(f"{frames} frames, not {FRAMES}")
     if want and codec != want:
         raise SystemExit(f"encoded as {codec}, not {want}")
+    return shot_check()
+
+
+def shot_check() -> int:
+    """A shot's video, added as a version: its frames, and the version's path and note."""
+    with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as work:
+        project = Path(work) / "project"
+        shutil.copytree(REPO / "parity" / "project", project)
+        subprocess.run(["git", "init", "-q", str(project)], check=True)
+        env = {**os.environ, "GEUMUL_HOME": home}
+        env.pop("GEUMUL_WRITER", None)
+        r = subprocess.run(
+            [str(REPO / "bin" / "geumul"), "--json", "render", "example", "--shot", "lift",
+             "--video", "--from", "1", "--to", "2", "--draft"],
+            cwd=project, env=env, capture_output=True, text=True,
+        )  # fmt: skip
+        sys.stderr.write(r.stderr)
+        if r.returncode:
+            return r.returncode
+        body = json.loads(r.stdout)
+        codec, frames = read_mp4(Path(body["paths"][0]).read_bytes())
+        added = body.get("added") or {}
+    print(f"shot lift: {codec}, {frames} frames, v{added.get('v')} of {added.get('path')}: {added.get('note')!r}")
+    if frames != 24:
+        raise SystemExit(f"the shot's video has {frames} frames, not 24")
+    if added.get("path") != "renders/example/lift.mp4" or added.get("v") != 1:
+        raise SystemExit(f"not added as v1 of renders/example/lift.mp4: {added}")
+    if "1 to 2 s of 4 s · draft, half size" not in (added.get("note") or ""):
+        raise SystemExit(f"the version's note doesn't say what was rendered: {added.get('note')!r}")
     return 0
 
 
