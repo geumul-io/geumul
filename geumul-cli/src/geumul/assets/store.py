@@ -587,6 +587,13 @@ class AssetStore:
 
         return self._write(run)
 
+    def move_many(self, sources: list[str], to: str, by: str) -> dict[str, Any]:
+        """Moves files, folders and assets, and changes every scene that names a file that moves
+        (geumul.assets.moving)."""
+        from geumul.assets.moving import move
+
+        return self._write(lambda: move(self, sources, to, by))
+
     def remove(
         self, ref: str, *, by: str, delete_file: bool = False, force: bool = False
     ) -> dict[str, Any]:

@@ -84,7 +84,12 @@ geumul app
   scratch copy doesn't pile up there. `geumul project add` adds one,
   `geumul project ls` lists them and `geumul project rm <name>` takes one off.
   A project whose folder is gone isn't shown; `geumul project rm --gone` clears
-  them.
+  them. `geumul find <name>` says which project a scene or asset is in, and
+  where its file is.
+- A project's page notices scenes in another checkout of its repository (an
+  agent's git worktree, say) and offers to add it. In the studio, click a
+  scene's name in the title bar for its full path, to copy it or show it in
+  the file manager.
 
 ### Updating and uninstalling
 
@@ -234,6 +239,7 @@ geumul ref models/chair.glb --version      # geumul:shelf/7k2p9qxm@3fa9c1d2, a l
 geumul restore models/chair.glb v1         # v1's bytes back, recorded as a new version
 geumul tag models/chair.glb hero           # add a tag (`geumul untag` removes it)
 geumul mv models/chair.glb models/old/     # move a file; its versions move too
+geumul mv models/props models/furniture/  # a folder, or several files; scenes naming them change too
 geumul rm models/chair.glb                 # stop tracking; the file and its versions stay
 geumul rm models/chair.glb --delete        # delete the working file too; its versions still stay
 geumul gc                                  # delete stored bytes that no version names

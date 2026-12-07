@@ -89,10 +89,13 @@ def perform(store: AssetStore, op: str, b: dict[str, Any], by: str) -> tuple[Any
         )
         return out, [out["id"]] if out["changed"] else []
     if op == "mv":
-        out = store.move(
-            need(text("asset"), "{ asset, to }"), need(text("to"), "{ asset, to }"), by
+        many = texts("assets")
+        if many is None and text("asset") is None:
+            raise BadOp("send { assets: [path, folder or asset, …], to }")
+        out = store.move_many(
+            many or [need(text("asset"), "{ asset, to }")], need(text("to"), "{ assets, to }"), by
         )
-        return out, [out["id"]]
+        return out, [a["id"] for a in out.get("assets", [out] if "id" in out else [])]
     if op == "rm":
         out = store.remove(
             need(text("asset"), "{ asset }"),
