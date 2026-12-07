@@ -479,6 +479,7 @@ def test_a_project_in_a_repositorys_subfolder_finds_its_models(
     (repo / ".git").mkdir(parents=True)
     sub = repo / "geumul"
     (sub / ".geumul").mkdir(parents=True)
+    (sub / ".geumul" / "config.toml").write_text("")
     (sub / "scenes").mkdir()
     (sub / "models").mkdir()
     glb = Path(__file__).parent.parent.parent / "parity/project/models/chair.glb"
