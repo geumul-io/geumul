@@ -576,14 +576,15 @@ def _facts(stats: dict[str, Any] | None) -> dict[str, Any]:
     if not stats:
         return {}
     out: dict[str, Any] = {}
-    for k in ("triangles", "vertices", "materials", "textures"):
-        if isinstance(stats.get(k), int):
-            out[k] = stats[k]
+    if isinstance(stats.get("triangles"), int):
+        out["triangles"] = stats["triangles"]
     size = stats.get("size")
     if isinstance(size, list) and len(size) == 3 and all(isinstance(x, int | float) for x in size):
-        # the bounding box, in meters (glTF's unit): its real size
-        w, h, d = (f"{round(x, 3):g}" for x in size)
-        out["dimensions"] = f"{w} m wide, {h} m tall, {d} m deep"
+        # the bounding box in meters (glTF's unit), x × y × z: its real size
+        out["dimensions"] = " × ".join(f"{round(x, 3):g}" for x in size) + " m"
+    for k in ("vertices", "materials", "textures"):
+        if isinstance(stats.get(k), int):
+            out[k] = stats[k]
     clips = stats.get("clips") or []
     if clips:
         out["clips"] = ", ".join(str(c.get("name")) for c in clips)

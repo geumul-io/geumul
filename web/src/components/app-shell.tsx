@@ -9,12 +9,12 @@
 // toggle and gains the server dot. Mycelium's search, settings, install, app
 // download, docs, hub, machines, metrics and agent controls are gone.
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import { Outlet, useLocation } from "react-router";
-import { PanelLeft, Search } from "lucide-react";
+import { MessageSquare, PanelLeft, Search } from "lucide-react";
 import { useDefaultLayout } from "react-resizable-panels";
 import { ProjectsSidebar } from "@/components/projects-sidebar";
-import { RoomsWindow } from "@/components/rooms-window";
+import { ThreadPanel } from "@/components/thread-panel";
 import { PaletteSources } from "@/components/palette-sources";
 import { Kbd } from "@/components/ui/kbd";
 import type { PaletteCommand } from "@/lib/commands";
@@ -38,6 +38,9 @@ import {
   WORKSPACE_PANEL,
   layoutStorage,
 } from "@/lib/panel-layout";
+import { parseRef, refOf } from "@/lib/context-line";
+import { useProjects } from "@/lib/projects";
+import { readScreenContext, useScreenContextVersion } from "@/lib/room-context";
 import { useStoredState } from "@/lib/stored-state";
 import { useCollapsibleRail } from "@/lib/use-collapsible-rail";
 import { useSheetLayout } from "@/lib/use-viewport";
@@ -104,7 +107,7 @@ function Frame() {
   );
   usePaletteCommands(railCommand);
   const palette = usePalette();
-  const rooms = useRoomsWindow();
+  const threads = useThreadPanel();
 
   // Too narrow for a split: the rail leaves the group and becomes a sheet over
   // the workspace, and its strip stays put so it is still one tap away.
@@ -169,9 +172,9 @@ function Frame() {
             <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
               <Outlet />
             </main>
-            {rooms.open && <RoomsWindow onClose={rooms.close} />}
           </ResizablePanel>
         </ResizablePanelGroup>
+        {threads.shown && <ThreadsDock {...threads.shown} onClose={threads.close} />}
       </div>
       {/* One line, always: it scrolls sideways rather than wrapping. Left: the
           rail's toggle, the server, then what the page shows. Right: the
@@ -188,31 +191,77 @@ function Frame() {
         <ServerDot />
         <SlotTarget name="statusLeft" className="flex items-center gap-3" />
         <SlotTarget name="statusRight" className="ml-auto flex flex-shrink-0 items-center gap-3" />
+        {threads.here && (
+          <DockToggle label={threads.shown ? "Hide threads" : "Show threads"} keys={keyLabel("rooms.window")} active={!!threads.shown} onClick={threads.toggle}>
+            <MessageSquare className="size-3.5" />
+          </DockToggle>
+        )}
         <KeymapHelpButton />
       </footer>
     </div>
   );
 }
 
-/** Where the rooms window opens with ⌘/: the pages with something to talk about. */
-const ROOMS_PAGES = /^\/(view|studio|library|p)(\/|$)/;
-
 /**
- * The rooms window: ⌘/ (Ctrl+/) opens and closes it on the viewer, the
- * studio, the Library and a project's pages, and so does the palette.
+ * The thread panel, beside a model in the viewer and a scene in the studio,
+ * when its project has a Mycelium room. ⌘/ (Ctrl+/) shows and hides it, and
+ * so does the palette; each page remembers it. The viewer starts with it
+ * shown. The studio starts with it hidden: beside the outliner and
+ * properties it would leave the viewport too narrow, and the studio would
+ * fold them to sheets.
  */
-function useRoomsWindow(): { open: boolean; close: () => void } {
-  const [open, setOpen] = useState(false);
-  const { pathname } = useLocation();
-  const here = ROOMS_PAGES.test(pathname);
-  useKeyAction("rooms.window", () => setOpen((o) => !o), { enabled: here });
+function useThreadPanel(): {
+  /** A page with something to talk about, in a project with a room. */
+  here: boolean;
+  shown: { room: string; subject: string; versionOf?: (hash: string) => number | undefined } | null;
+  toggle: () => void;
+  close: () => void;
+} {
+  useScreenContextVersion();
+  const studio = useLocation().pathname.startsWith("/studio/");
+  const [viewerOpen, setViewerOpen] = useStoredState("geumul:threads-open", true);
+  const [studioOpen, setStudioOpen] = useStoredState("geumul:threads-open-studio", false);
+  const open = studio ? studioOpen : viewerOpen;
+  const setOpen = studio ? setStudioOpen : setViewerOpen;
+  const { projects } = useProjects();
+  const ctx = readScreenContext();
+  const ref = ctx ? parseRef(ctx.token) : null;
+  const room = ref?.project ? (projects?.find((p) => p.slug === ref.project)?.room ?? null) : null;
+  const subject = ref && room ? refOf(ref.project, ref.asset ? { asset: ref.asset } : { scene: ref.scene! }) : null;
+  const versions = ctx?.versions;
+  const versionOf = useMemo(() => (versions ? (hash: string) => versions.find((x) => x.hash === hash)?.v : undefined), [versions]);
+  const here = !!subject;
+  const toggle = useCallback(() => setOpen((o) => !o), [setOpen]);
+  useKeyAction("rooms.window", toggle, { enabled: here });
   const commands = useMemo<PaletteCommand[]>(
-    () =>
-      here
-        ? [{ id: "rooms.window", title: open ? "Close the rooms" : "Message a room…", group: "Mycelium", keywords: ["mycelium", "message", "discuss", "thread", "chat"], run: () => setOpen((o) => !o) }]
-        : [],
-    [here, open],
+    () => (here ? [{ id: "rooms.window", title: open ? "Hide threads" : "Show threads", group: "Mycelium", keywords: ["mycelium", "message", "thread", "chat", "task"], run: toggle }] : []),
+    [here, open, toggle],
   );
   usePaletteCommands(commands);
-  return { open, close: () => setOpen(false) };
+  return { here, shown: here && open ? { room: room!, subject: subject!, versionOf } : null, toggle, close: () => setOpen(false) };
+}
+
+const DOCK = { default: 400, min: 300, max: 640 };
+
+/** The panel at the window's right edge, as wide as it was left; drag its left edge. */
+function ThreadsDock({ onClose, ...panel }: { room: string; subject: string; versionOf?: (hash: string) => number | undefined; onClose: () => void }) {
+  const [width, setWidth] = useStoredState("geumul:threads-width", DOCK.default);
+  const drag = useRef<{ x: number; w: number } | null>(null);
+  const down = (e: ReactPointerEvent) => {
+    drag.current = { x: e.clientX, w: width };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const move = (e: ReactPointerEvent) => {
+    if (!drag.current) return;
+    setWidth(Math.min(DOCK.max, Math.max(DOCK.min, drag.current.w + drag.current.x - e.clientX)));
+  };
+  return (
+    <aside className="relative flex flex-none border-l border-border" style={{ width }}>
+      <div role="separator" aria-orientation="vertical" aria-label="Resize threads" onPointerDown={down} onPointerMove={move} onPointerUp={() => (drag.current = null)}
+        onDoubleClick={() => setWidth(DOCK.default)} className="absolute inset-y-0 -left-1 z-10 w-2 cursor-ew-resize" />
+      <div className="min-w-0 flex-1">
+        <ThreadPanel key={panel.subject} {...panel} onClose={onClose} />
+      </div>
+    </aside>
+  );
 }

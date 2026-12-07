@@ -8,6 +8,7 @@
 // `geumul` is the team's own room; `factory-sim` mentions none of them.
 
 import type { MyceliumRoom, NewTaskBody, PostBody, Posted, RoomMember, TaskStatus, Thread, ThreadList, ThreadMessage, ThreadPage, ThreadSummary } from "@/lib/mycelium";
+import type { WorkedOn } from "@/lib/threads";
 import { sameThing, TOKEN_IN_TEXT } from "../lib/context-line.ts";
 import { NOW, PENDANT, STUDIO } from "./fixtures.ts";
 
@@ -50,6 +51,15 @@ export interface MyceliumState {
   places: Map<string, Place>;
   messages: Message[];
   next: number;
+  /** Asset id → the threads its versions were made in (on the server, build (a)'s record in .geumul). */
+  madeIn: Map<string, MadeIn[]>;
+}
+
+/** Versions of an asset made in a thread: their numbers, or none to mean every one (a story still adding them). */
+interface MadeIn {
+  room: string;
+  thread: string | null;
+  versions: number[];
 }
 
 const person = (handle: string): RoomMember => ({ handle, kind: "person" });
@@ -57,7 +67,7 @@ const agent = (handle: string, working = false): RoomMember => ({ handle, kind: 
 
 /** The rooms and their messages, made after the projects (they name their assets' ids). */
 export function makeMycelium(): MyceliumState {
-  const state: MyceliumState = { rooms: new Map(), places: new Map(), messages: [], next: 1 };
+  const state: MyceliumState = { rooms: new Map(), places: new Map(), messages: [], next: 1, madeIn: new Map() };
   const room = (name: string, members: RoomMember[]) => state.rooms.set(name, { room: name, members, last_activity: iso(24 * 60), url: roomUrl(name) });
   room("geumul", [person("julia"), agent("lead", true), agent("design"), agent("coder", true), agent("research")]);
   room("furniture-kit", [person("julia"), agent("design"), agent("coder")]);
@@ -101,6 +111,16 @@ export function makeMycelium(): MyceliumState {
   say("furniture-kit", "design", 40, `blocked it out: ${tok(pendant, 1)}`, "t_pendant");
   say("furniture-kit", "design", 9, `brass cap and a 1.2 m cord: ${tok(pendant, 3)}. more coming`, "t_pendant");
   say("factory-sim", "research", 240, "the conveyor's timing is off by a frame at 60 fps");
+
+  // where each version was made: the thread panel's "Worked on in"
+  state.madeIn.set(chair, [
+    { room: "furniture-kit", thread: null, versions: [1] },
+    { room: "furniture-kit", thread: "t_felt", versions: [2] },
+    { room: "furniture-kit", thread: "t_chair", versions: [3] },
+  ]);
+  state.madeIn.set(lamp, [{ room: "furniture-kit", thread: "t_lamp", versions: [1, 2, 3] }]);
+  state.madeIn.set(vase, [{ room: "furniture-kit", thread: null, versions: [4] }]);
+  state.madeIn.set(pendant, [{ room: "furniture-kit", thread: "t_pendant", versions: [] }]);
   return state;
 }
 
@@ -213,4 +233,20 @@ export function newTask(state: MyceliumState, body: NewTaskBody, at = new Date()
   const owner = body.for?.replace(/^@/, "");
   state.places.set(`${body.room}|${id}`, { kind: "task", title: body.title.trim().split("\n")[0], status: owner ? "working" : "open", ...(owner ? { owner } : {}), updated: at });
   return summary(state, body.room, id);
+}
+
+/**
+ * GET /api/projects/:slug/assets/:id/worked-on: the threads an asset's
+ * versions were made in, newest first, from its versions (number, hash, when).
+ * Spec only until build (a) records the thread on each version.
+ */
+export function workedOn(state: MyceliumState, assetId: string, versions: { v: number; hash: string; at: string }[]): WorkedOn[] {
+  const out: WorkedOn[] = [];
+  for (const m of state.madeIn.get(assetId) ?? []) {
+    const vs = versions.filter((v) => (m.versions.length ? m.versions.includes(v.v) : true)).sort((a, b) => b.at.localeCompare(a.at));
+    if (!vs.length || !state.rooms.has(m.room)) continue;
+    const s = summary(state, m.room, m.thread);
+    out.push({ room: m.room, thread_id: m.thread, kind: s.kind, title: s.title, ...(s.status ? { status: s.status } : {}), versions: vs.map((v) => v.hash), last_at: vs[0].at });
+  }
+  return out.sort((a, b) => b.last_at.localeCompare(a.last_at));
 }

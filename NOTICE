@@ -62,15 +62,9 @@ changed. Unless it says otherwise, each was taken at mycelium-io/mycelium
   web/src/components/ui/scroll-area.tsx
   web/src/components/ui/select.tsx
 
-  The rooms window, at mycelium-io/mycelium 93221371:
-  web/src/components/rooms-window.tsx     (from agent-screen-window.tsx; changed:
-                                           Mycelium's rooms in place of a room's agents;
-                                           the pane lists where an asset is discussed and
-                                           posts there, rather than showing a terminal)
+  The thread panel's composer, at mycelium-io/mycelium 93221371:
   web/src/components/composer-hints.tsx   (changed: CandidateList and WorkingDot only;
                                            no mention-mode line, no Signature)
-  web/src/lib/floating-window.ts          (from terminal-window.ts; changed: one window
-                                           by key; its first place and minimum size)
 
 The Python CLI (geumul-cli/, phase 1 of the port from TypeScript), its
 installer and its release build also come from Mycelium, under the same

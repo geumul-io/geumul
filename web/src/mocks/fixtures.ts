@@ -340,6 +340,8 @@ export interface MockWorld {
  */
 export function makeWorld(kind: "stories" | "fresh" = "stories"): MockWorld {
   const list = kind === "fresh" ? [] : [furnitureStudio(), pendantLamp(), scratch(), ...LOAD_PROJECTS.map(busyProject)];
+  // their Mycelium rooms (web/src/mocks/mycelium.ts): the furniture studio's talk is in furniture-kit
+  for (const p of list) if (p.project.slug === "furniture-studio" || p.project.slug === "pendant-lamp") p.project.room = "furniture-kit";
   return { projects: new Map(list.map((p) => [p.project.slug, p])) };
 }
 

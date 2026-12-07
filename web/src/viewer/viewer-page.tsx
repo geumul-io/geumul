@@ -5,23 +5,21 @@
 //
 // Orbit, four view styles, a measure tool, and the inspect panel. Along the
 // bottom is the asset's version strip: click a version to view it, or
-// compare two side by side with their cameras linked. When Mycelium is on
-// this machine, the panel lists the threads that mention the asset.
+// compare two side by side with their cameras linked. The project's Mycelium
+// threads sit beside it, in the shell's thread panel (components/thread-panel.tsx).
 //
-// The models, their stats, the measure and the versions are the server's. The
-// threads come from /api/mycelium/threads (answered by the mock today:
-// web/src/mocks); the actions are placeholders.
+// The models, their stats, the measure and the versions are the server's; the
+// actions are placeholders.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useParams, useSearchParams } from "react-router";
-import { Bot, Check, Clapperboard, Columns2, Download, ExternalLink, Images, MessageSquare, TriangleAlert, User, X } from "lucide-react";
+import { Bot, Check, Clapperboard, Columns2, Download, Images, TriangleAlert, User, X } from "lucide-react";
 import { useDocumentTitle } from "@/components/brand";
 import { ShellSlot } from "@/components/shell-slots";
 import { Crumb } from "@/components/title-bar";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { cn } from "@/lib/utils";
 import { ago, bytes, clock, findAsset, isImage, isVideo, latest, tokenOf, useAssets, useVersions, type Asset, type Version } from "@/lib/asset-model";
-import { useThreads, type Thread } from "@/lib/mycelium";
 import type { PaletteCommand } from "@/lib/commands";
 import { usePaletteCommands } from "@/lib/palette";
 import { useHeldKeys, useKeyAction, useKeyScope } from "@/components/keymap-provider";
@@ -121,8 +119,6 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
   }, [videos]);
   const [note, setNote] = useState<string>();
   const [tab, setTab] = useState<"inspect" | "versions">(startTab);
-  // where it's discussed in Mycelium, the places that mention it; none while Mycelium is off here
-  const threads = (useThreads(/^a_/.test(asset.id) ? tokenOf(asset) : null).threads ?? []).filter((t) => t.mentions > 0);
   const count = asset.count;
   const history = useVersions(asset);
   // until the history arrives, the head is all there is
@@ -151,7 +147,7 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
   useViewerKeys({ leader, model: !image, setV, count, compare, startCompare, endCompare: () => setCompare(undefined), setMeasuring, setTab, setStyle, setXray: setXrayOn, cycleBackdrop });
   // the link to the version showing: by its hash, as links name a version
   const shown = tokenOf(asset, versions.find((x) => x.v === v)?.hash);
-  // what the rooms window's message is about: this asset at this version, as the camera and clip are when it asks
+  // what a message from the thread panel is about: this asset at this version, as the camera and clip are when it asks
   const screen = useCallback((): ScreenContext => {
     const view = leader.current;
     const clipName = view?.clipName;
@@ -161,8 +157,9 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
       ...(view && !image ? { camera: view.cameraState() } : {}),
       ...(view && clipName ? { clip: { name: clipName, time: Math.round(view.clipTime * 100) / 100 } } : {}),
       ...(view && !image ? { snapshot: () => view.snapshot() } : {}),
+      versions: versions.map((x) => ({ hash: x.hash, v: x.v })),
     };
-  }, [asset, v, image, shown]);
+  }, [asset, v, image, shown, versions]);
   useProvideScreenContext(screen);
   // ⌘K, while this asset is open: its versions, and what the toolbar does
   const commands = useMemo<PaletteCommand[]>(() => {
@@ -275,8 +272,6 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
                   {stats ? <Inspect stats={stats} /> : <p className="px-3 py-2 text-label text-faint">Loading…</p>}
                 </>
               )}
-              {/* only when Mycelium is on this machine; otherwise there's no section at all */}
-              {threads.length > 0 && <Threads threads={threads} />}
               <Section title="Actions">
                 <div className="flex flex-col gap-1 px-2 pb-3">
                   {!image && <Action icon={<Images className="size-3.5" />} label="Render a sheet" hint="6 angles, light and dark" onClick={() => act(`Prototype: geumul render ${asset.path} --sheet, saved as a new file next to it.`)} />}
@@ -503,35 +498,6 @@ function AnimationSection({ a }: { a: NonNullable<ModelStats["animation"]> }) {
     <Section title={`Animation · ${a.clips.length} clip${a.clips.length === 1 ? "" : "s"}`}>
       {a.clips.map((c) => <Row key={c.name} k={c.name}>{secs(c.duration)}</Row>)}
       <Row k="Animated nodes">{a.nodes}</Row>
-    </Section>
-  );
-}
-
-// ---------- threads ----------
-
-/** Where it's discussed: a room's channel, a task's thread, a board item's, each opening in Mycelium. */
-function Threads({ threads }: { threads: Thread[] }) {
-  return (
-    <Section title={`Threads · ${threads.length}`}>
-      <ul className="flex flex-col gap-1 px-2">
-        {threads.map((t) => (
-          <li key={`${t.room}/${t.thread_id ?? ""}`}>
-            <a href={t.url} target="_blank" rel="noreferrer" className="block rounded-md border border-border px-2.5 py-2 hover:bg-hairline">
-              <span className="flex items-center gap-1.5 text-micro">
-                <MessageSquare className="size-3 text-muted-foreground" />
-                <span className="font-medium text-text">#{t.room}</span>
-                <span className="text-muted-foreground">{t.kind}</span>
-                <span className="ml-auto text-faint">{ago(Date.parse(t.last_activity))}</span>
-              </span>
-              <span className="mt-1 flex items-center gap-2 text-label">
-                <span className="truncate text-text">{t.title}</span>
-                <span className="ml-auto flex-none text-micro text-muted-foreground tabular-nums">{t.mentions} mention{t.mentions === 1 ? "" : "s"}</span>
-                <ExternalLink className="size-3 flex-none text-accent" />
-              </span>
-            </a>
-          </li>
-        ))}
-      </ul>
     </Section>
   );
 }

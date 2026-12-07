@@ -1,7 +1,7 @@
 // The in-progress story's agent: @design goes on versioning the pendant lamp
 // while you watch. Each step is a write as the real one would be (a version
 // through the asset routes, a scene edit, a post in furniture-kit's pendant
-// thread, which the rooms window counts),
+// thread, which the thread panel shows),
 // so the page hears it over /api/live the way it hears the server.
 //
 // It plays once per dev server, starting the first time a page opens

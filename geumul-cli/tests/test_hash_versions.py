@@ -312,7 +312,9 @@ def test_the_facts_say_its_real_size(home: Path, project: Path, geumul: Any) -> 
     geumul("add", "chair.glb")
     code, out, _ = geumul("--json", "meta", "chair.glb")
     assert code == 0
-    assert json.loads(out)["facts"]["dimensions"] == "0.48 m wide, 0.505 m tall, 0.48 m deep"
+    facts = json.loads(out)["facts"]
+    assert facts["dimensions"] == "0.48 × 0.505 × 0.48 m"
+    assert list(facts)[:2] == ["triangles", "dimensions"]
 
 
 def test_a_scene_change_says_the_thread_it_was_made_in(
