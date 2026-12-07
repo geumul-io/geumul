@@ -37,6 +37,7 @@ from geumul.server.base import encode_uri_component
 #: project list…) is the person's own business, and stays on their machine.
 REMOTE_COMMANDS = (
     "set", "new", "add", "render", "changes", "assets", "versions", "ref", "feed", "runs",
+    "lighting",
 )  # fmt: skip
 ENV = "GEUMUL_REMOTE"
 
@@ -317,7 +318,8 @@ class Client:
             raise self.fail(status, body)
         return body.get("assets") or []
 
-    def versions(self, asset: str) -> dict[str, Any]:
+    def asset_row(self, asset: str) -> dict[str, Any]:
+        """An asset's row in the list, by its id, token or path from the project's root."""
         rows = self.assets(None, [], None, None)
         named = parse_ref(asset)  # a token in either form
         a = next(
@@ -328,7 +330,20 @@ class Client:
             raise UsageError(
                 f"no asset {asset} in {self.project()}; `geumul --remote {self.remote.name} assets` lists them"
             )
+        return a
+
+    def versions(self, asset: str) -> dict[str, Any]:
+        a = self.asset_row(asset)
         status, body = self.json("GET", f"{self.base()}/assets/{a['id']}/versions")
+        if status != 200:
+            raise self.fail(status, body)
+        return body
+
+    def lighting(self, asset_id: str, setup: dict[str, Any] | None) -> dict[str, Any]:
+        """Saves a model's own lighting, or None to go back to the default."""
+        status, body = self.json(
+            "POST", f"{self.base()}/assets/lighting", {"asset": asset_id, "lighting": setup}
+        )
         if status != 200:
             raise self.fail(status, body)
         return body

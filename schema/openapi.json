@@ -1261,6 +1261,104 @@
         }
       }
     },
+    "/api/projects/{slug}/assets/lighting": {
+      "post": {
+        "operationId": "lighting",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LightingBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LightingResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is missing something.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the geumul app or CLI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project or asset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another writer holds the lock.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The lighting doesn't check out, or the asset isn't a model.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{slug}/assets/untag": {
       "post": {
         "operationId": "untag",
@@ -3959,6 +4057,14 @@
           "meta": {
             "$ref": "#/components/schemas/Meta",
             "description": "Its metadata now: the newest version's."
+          },
+          "lighting": {
+            "$ref": "#/components/schemas/Lighting",
+            "description": "The model's own lighting (.geumul/lighting/<id>.json), when it has one; absent when it's lit by the default."
+          },
+          "lightingError": {
+            "type": "string",
+            "description": "What's wrong with the model's lighting file, when it can't be used; it's then lit by the default."
           }
         },
         "required": [
@@ -6072,6 +6178,87 @@
           "triangles",
           "bytes",
           "blender"
+        ],
+        "additionalProperties": false
+      },
+      "Lighting": {
+        "type": "object",
+        "description": "How a model on its own is lit: a scene's lights, environment and look blocks, as a scene file writes them (scene.schema.json), checked by the scene's own checks.",
+        "properties": {
+          "lights": {
+            "type": "object",
+            "description": "Lights by name, as a scene's lights."
+          },
+          "environment": {
+            "type": "object",
+            "description": "As a scene's environment."
+          },
+          "look": {
+            "type": "object",
+            "description": "As a scene's look."
+          }
+        },
+        "additionalProperties": false
+      },
+      "LightingBody": {
+        "type": "object",
+        "properties": {
+          "asset": {
+            "type": "string",
+            "description": "The model: its id, link or path."
+          },
+          "lighting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Lighting"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its own lighting, whole; null goes back to the default."
+          }
+        },
+        "required": [
+          "asset",
+          "lighting"
+        ],
+        "additionalProperties": false
+      },
+      "LightingResult": {
+        "type": "object",
+        "properties": {
+          "asset": {
+            "type": "string",
+            "description": "The model's id."
+          },
+          "lighting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Lighting"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its own lighting now; null when it's lit by the default."
+          },
+          "fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its lighting's fingerprint, in its pictures' names; null for the default."
+          }
+        },
+        "required": [
+          "asset",
+          "lighting",
+          "fingerprint"
         ],
         "additionalProperties": false
       }

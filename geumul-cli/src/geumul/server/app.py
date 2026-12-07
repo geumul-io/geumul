@@ -71,6 +71,7 @@ from geumul.assets.derived import (
     write_derived,
 )
 from geumul.assets.display import CantShow, display_file
+from geumul.assets.lighting import file_lighting
 from geumul.assets.log import thread_of
 from geumul.assets.store import AssetError
 from geumul.config import ConfigError, drop_value, project_config_path, set_value
@@ -327,8 +328,17 @@ async def start_app_server(
             held["engine"] = RenderEngine(f"http://{HOST}:{bound['port']}/")
         return held["engine"]
 
-    async def make_derived(slug: str, store: Any, h: str, rel: str, strip: bool) -> bool:
-        """A model version's thumbnail or hover strip, rendered and kept by hash. An STL or OBJ is
+    async def make_derived(
+        slug: str,
+        store: Any,
+        h: str,
+        rel: str,
+        strip: bool,
+        lighting: dict[str, Any] | None = None,
+        fp: str | None = None,
+    ) -> bool:
+        """A model version's thumbnail or hover strip, rendered and kept by hash and by the
+        fingerprint ``fp`` of its model's own ``lighting`` (None: the default). An STL or OBJ is
         read as itself; an FBX or USD by the GLB Blender makes of it."""
         base = f"http://{HOST}:{bound['port']}/api/projects/{encode_uri_component(slug)}"
         url, ext, beside = f"{base}/objects/{h}", "glb", None
@@ -361,8 +371,9 @@ async def start_app_server(
                 size=STRIP_PX,
                 clip=clip["name"],
                 frames=STRIP_FRAMES,
+                lighting=lighting,
             )
-            write_derived(strip_path(store.root, h), webp)
+            write_derived(strip_path(store.root, h, fp), webp)
             return True
         # An animated model's still is its strip's first frame, framed for every pose, so hovering doesn't jump in scale.
         if clip:
@@ -376,12 +387,13 @@ async def start_app_server(
                 clip=clip["name"],
                 frames=STRIP_FRAMES,
                 still=True,
+                lighting=lighting,
             )
         else:
             webp = await render_thumb(
-                engine(), hash=h, url=url, ext=ext, beside=beside, size=THUMB_PX
+                engine(), hash=h, url=url, ext=ext, beside=beside, size=THUMB_PX, lighting=lighting
             )
-        write_derived(thumb_path(store.root, h), webp)
+        write_derived(thumb_path(store.root, h, fp), webp)
         return True
 
     assets.renderer = make_derived
@@ -811,8 +823,21 @@ async def start_app_server(
                     shown = await asyncio.to_thread(display_file, proot, file)
                 except (NoBlender, CantShow) as e:
                     return json_reply(422, {"error": str(e)})
-            what = Target("model", proot, project["slug"], file=file, shown=shown)
+            lighting = None
+            if not (isinstance(options, dict) and options.get("lighting") == "default"):
+                lighting, bad = await asyncio.to_thread(file_lighting, proot, file)
+                if bad:
+                    return json_reply(
+                        422, {"error": f"{bad}; fix it, or render with --lighting default"}
+                    )
+            what = Target(
+                "model", proot, project["slug"], file=file, shown=shown, lighting=lighting
+            )
         else:
+            if isinstance(options, dict) and options.get("lighting"):
+                return json_reply(
+                    422, {"error": "--lighting is for a model; a scene is lit by its own lights"}
+                )
             ref = resolve_scene(proot, target, Path(cwd))
             if not ref:
                 return json_reply(422, {"error": f'no scene "{target}" in {project["slug"]}'})

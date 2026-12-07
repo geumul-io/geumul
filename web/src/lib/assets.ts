@@ -70,6 +70,10 @@ export interface ApiAsset {
   thumb: string | null;
   /** An animated model's hover strip: one clip, `frames` square frames left to right, rendered when first asked for. */
   strip?: { src: string; frames: number; clip: string; duration: number } | null;
+  /** A model's own lighting (`geumul lighting`), as saved; absent when it's lit by the default. */
+  lighting?: { lights?: unknown; environment?: unknown; look?: unknown };
+  /** What's wrong with its lighting file, when it can't be used: it's lit by the default till that's fixed. */
+  lightingError?: string;
 }
 
 export interface ApiVersionRow extends ApiVersion {

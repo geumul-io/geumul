@@ -160,6 +160,27 @@ If git stops a merge on `.geumul/assets.jsonl`, run `geumul sync`: it takes
 both sides, as every line from both sides belongs in the log. Then
 `git add .geumul/assets.jsonl` and finish the merge.
 
+## How a model on its own is lit
+
+A model on its own (the viewer, its thumbnail, `geumul render models/chair.glb`)
+is lit the same way everywhere: by the default (a key light with its shadow, a
+rim light and the studio environment), or by lighting of its own. Its own
+lighting is a scene's `lights`, `environment` and `look`, checked the same way,
+in `.geumul/lighting/<asset id>.json`: commit it with the project.
+
+```bash
+geumul lighting models/chair.glb                                  # what it's lit by
+geumul lighting models/chair.glb --set key.intensity=4 --set environment.rotate=90
+geumul lighting models/chair.glb --set rim=null                   # take the rim light away
+geumul lighting models/chair.glb --reset                          # back to the default
+geumul render models/chair.glb --lighting default                 # once, by the default
+```
+
+A first word other than `environment` or `look` names a light. New lighting
+means new thumbnails, drawn when they're next asked for. Inside a scene, a
+model is lit by the scene; `geumul new <name> --from models/chair.glb` starts
+the scene with the model's own lighting, if it has some.
+
 ## Naming an asset in a message
 
 Every asset has an opaque id, `a_7k2p9qxm`. Its **link** names it in its
@@ -239,8 +260,8 @@ geumul --remote julia add models/chair.glb                     # uploads it, at 
 geumul --remote julia render showroom                          # renders there; the PNG lands here
 ```
 
-`set`, `new`, `add`, `render`, `changes`, `assets`, `versions`, `feed` and
-`runs` run there.
+`set`, `new`, `add`, `render`, `changes`, `assets`, `versions`, `ref`,
+`feed`, `runs` and `lighting` run there.
 Nothing else does, by design. Every change is signed with your name
 (GEUMUL_AGENT, or your Mycelium handle), so they see who made it. Without
 `--remote`, geumul never uses theirs, even though it's on your 127.0.0.1.

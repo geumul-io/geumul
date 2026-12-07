@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { fetchWithProgress, LoadError, type Progress } from "@/lib/fetch-progress";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { defaultLighting, LightRig, type Lighting } from "@/scene/light-rig";
 import { rgb } from "@/studio/grid";
 import { readViewportColors, watchTheme } from "@/studio/viewport-colors";
 import { CameraRig } from "@/viewer/camera-rig";
@@ -56,6 +56,8 @@ export class ModelView {
   private reach?: THREE.Box3;
   private originals = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
   private grid: THREE.GridHelper;
+  private lights: LightRig;
+  private catcher: THREE.Mesh;
   private measureGroup = new THREE.Group();
   private measurePts: THREE.Vector3[] = [];
   private raf = 0;
@@ -81,12 +83,16 @@ export class ModelView {
   constructor(private canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
-    this.renderer.toneMapping = THREE.NeutralToneMapping;
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    const key = new THREE.DirectionalLight(0xffffff, 1.4);
-    key.position.set(3, 5, 4);
-    this.scene.add(key, this.measureGroup);
+    // lit as its pictures are: the model's own lighting, or the default (setLighting)
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.lights = new LightRig(this.scene, this.renderer, () => {});
+    this.lights.apply(defaultLighting());
+    // the floor takes the model's shadow and is otherwise invisible, as in the studio
+    this.catcher = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.22, depthWrite: false }));
+    this.catcher.receiveShadow = true;
+    this.catcher.renderOrder = -1;
+    this.scene.add(this.measureGroup, this.catcher);
     // the background is the canvas's CSS (bg-viewport-bg, transparent here);
     // the grid takes the theme's grid tokens, and follows a theme switch live
     this.grid = new THREE.GridHelper(4, 40);
@@ -177,17 +183,39 @@ export class ModelView {
     const shift = new THREE.Vector3(c.x, box.min.y, c.z);
     model.position.sub(shift);
     this.reach.translate(shift.negate());
+    model.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true;
+    });
     this.model = model;
     this.scene.add(model);
     const size = box.getSize(new THREE.Vector3());
     const span = Math.max(size.x, size.y, size.z) || 1;
     this.grid.scale.setScalar(Math.max(0.25, span));
+    this.fitShadows();
     this.frameAll();
     if (this.clipList.length) {
       this.mixer = new THREE.AnimationMixer(model);
       this.setClip(this.clipList[0].name);
     }
     return this.stats(buf.byteLength, size);
+  }
+
+  /** Light the model by a lighting setup (its own, or the default), live. */
+  setLighting(lighting: Lighting, files: Record<string, { url: string; mtime: number }> = {}) {
+    this.lights.apply(lighting, files);
+    this.fitShadows();
+  }
+
+  /** Each directional light's shadow, and the floor that takes it, fitted to what the model reaches. */
+  private fitShadows() {
+    if (!this.reach) return;
+    this.lights.fitShadows(this.reach);
+    const size = this.reach.getSize(new THREE.Vector3());
+    const reach = Math.max(size.x, size.y, size.z, 0.01);
+    const centre = this.reach.getCenter(new THREE.Vector3());
+    this.catcher.scale.setScalar(reach * 6);
+    // just under the floor, so a model's own base hides it rather than fighting it for the same depth
+    this.catcher.position.set(centre.x, -reach * 1e-3, centre.z);
   }
 
   /** The model's extent (what it reaches, clips included), or null before it's loaded. */
@@ -358,6 +386,7 @@ export class ModelView {
     this.canvas.removeEventListener("pointerup", this.onUp);
     this.canvas.removeEventListener("dblclick", this.onDoubleClick);
     this.controls.dispose();
+    this.lights.dispose();
     this.renderer.dispose();
   }
 

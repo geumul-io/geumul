@@ -11,6 +11,7 @@ sends its writes here.
   GET  /api/projects/:slug/assets/:id/v/:v?as=glb               an FBX or USD version as a GLB, made in Blender
   GET  /api/projects/:slug/objects/:hash                        an object a version names
   GET  /api/projects/:slug/thumbs/:hash.webp, :hash.strip.webp  a model's thumbnail and hover strip
+       (:hash.l<fp>.webp, :hash.l<fp>.strip.webp: lit by a model's own lighting, fingerprint fp)
   GET  /api/projects/:slug/thumbs/scene-:key.webp                a scene's picture (app.py's …/scenes/:scene/thumb names it)
   POST /api/projects/:slug/assets/<op>                          add, restore, tag, untag, mv, rm, gc
   WS   { type: "watch-assets", project | projects } → { type: "assets", project, ids }
@@ -38,16 +39,18 @@ from aiohttp import web
 from geumul.assets.derived import (
     CONVERTED,
     MODEL,
-    THUMB_REV,
     has_stats,
     model_stats,
     scene_thumb_path,
     strip_clip,
     strip_path,
+    strip_url,
     thumb_path,
+    thumb_url,
 )
 from geumul.assets.display import CantShow, can_show, display_glb
 from geumul.assets.history import missing_note
+from geumul.assets.lighting import fingerprint, lighting_dir, read_lighting
 from geumul.assets.log import Asset, log_path
 from geumul.assets.objects import HASH, has_object, object_path
 from geumul.assets.ops import BadOp, perform
@@ -85,14 +88,19 @@ ID_SOURCE = f"a_{BODY}"
 _ROUTE = re.compile(r"^/api/projects/([^/]+)/(assets|objects|thumbs)(?:/(.*))?$")
 _VERSIONS = re.compile(f"^({ID_SOURCE})/versions$")
 _BYTES = re.compile(f"^({ID_SOURCE})/v/(\\d+)$")
-_THUMB = re.compile(r"^([0-9a-f]{64})\.webp$")
-_STRIP = re.compile(r"^([0-9a-f]{64})\.strip\.webp$")
+_THUMB = re.compile(r"^([0-9a-f]{64})(?:\.l([0-9a-f]{12}))?\.webp$")
+_STRIP = re.compile(r"^([0-9a-f]{64})(?:\.l([0-9a-f]{12}))?\.strip\.webp$")
 #: A scene's picture: made by GET …/scenes/:scene/thumb, which says this name; only served here.
 _SCENE_THUMB = re.compile(r"^scene-([0-9a-f]{64})\.webp$")
 
 Push = Callable[[dict[str, Any]], None]
-#: Renders a model version's thumbnail or strip: (slug, store, hash, rel, strip) → whether there is one now.
-Renderer = Callable[[str, AssetStore, str, str, bool], Awaitable[bool]]
+#: Renders a model version's thumbnail or strip: (slug, store, hash, rel, strip, lighting,
+#: its fingerprint) → whether there is one now. No lighting: the default.
+Renderer = Callable[
+    [str, AssetStore, str, str, bool, dict[str, Any] | None, str | None], Awaitable[bool]
+]
+#: A model's own lighting as a row says it: (the setup, its fingerprint, what's wrong with the file).
+Lit = tuple[dict[str, Any] | None, str | None, str | None]
 
 
 def poll_s() -> float:
@@ -122,6 +130,8 @@ class AssetRoutes:
         self._warm: list[tuple[AssetStore, str, str]] = []
         self._tasks: list[asyncio.Task[None]] = []
         self._warm_task: asyncio.Task[None] | None = None
+        #: Each project's lighting files and their change times, to see a change (by the CLI, git, a hand).
+        self._lit_seen: dict[str, dict[str, int]] = {}
 
     # ── lifecycle ────────────────────────────────────────────────────────────
 
@@ -220,6 +230,16 @@ class AssetRoutes:
                         )
                 except Exception:  # noqa: BLE001 - a log being replaced (a checkout): read afresh next time
                     pass
+                self._lit_changed(slug, store)
+
+    def _lit_changed(self, slug: str, store: AssetStore) -> None:
+        """Pushes the models whose lighting file changed since the last look: new lighting, new pictures."""
+        key = str(store.root)
+        now = self._lit_stamp(store.root)
+        was = self._lit_seen.get(key)
+        self._lit_seen[key] = now
+        if was is not None and now != was:
+            self.push(slug, sorted(i for i in set(now) | set(was) if now.get(i) != was.get(i)))
 
     # ── routes ───────────────────────────────────────────────────────────────
 
@@ -270,16 +290,25 @@ class AssetRoutes:
             self.warm(store, [a for a in (store.log.get(i) for i in ids) if a and not a.removed])
         return json_reply(200, result)
 
-    async def _derived(self, slug: str, store: AssetStore, h: str, rel: str, strip: bool) -> bool:
+    async def _derived(
+        self,
+        slug: str,
+        store: AssetStore,
+        h: str,
+        rel: str,
+        strip: bool,
+        lighting: dict[str, Any] | None = None,
+        fp: str | None = None,
+    ) -> bool:
         """Renders a thumbnail or strip once, however many ask at the same time; False for a strip of a model with no clips."""
         if strip and not strip_clip((model_stats(store.root, h, rel) or {}).get("clips") or []):
             return False
         if self.renderer is None:
             raise NoRenderer("thumbnails need the renderer, which this server doesn't have yet")
-        key = f"{slug}/{h}{'.strip' if strip else ''}"
+        key = f"{slug}/{h}{'.strip' if strip else ''}{f'.l{fp}' if fp else ''}"
         fut = self._thumbs.get(key)
         if fut is None:
-            fut = asyncio.ensure_future(self.renderer(slug, store, h, rel, strip))
+            fut = asyncio.ensure_future(self.renderer(slug, store, h, rel, strip, lighting, fp))
             self._thumbs[key] = fut
             fut.add_done_callback(lambda _f, k=key: self._thumbs.pop(k, None))
         return await fut
@@ -352,8 +381,13 @@ class AssetRoutes:
                 format=params.get("format", [None])[0] or None,
                 animated=None if anim is None else anim in ("1", "true"),
             )
+            lit = self._lit(store)
             return json_reply(
-                200, {"assets": [self._row(store, r, base) for r in rows], "offset": store.log.size}
+                200,
+                {
+                    "assets": [self._row(store, r, base, lit.get(r["id"])) for r in rows],
+                    "offset": store.log.size,
+                },
             )
         if kind == "assets" and (v := _VERSIONS.match(rest)):
             a, versions = store.versions(v.group(1))
@@ -404,10 +438,20 @@ class AssetRoutes:
                 {"Cache-Control": "private, max-age=31536000, immutable"},
             )
         if kind == "thumbs" and (s := _STRIP.match(rest)):
-            h = s.group(1)
-            file = strip_path(store.root, h)
+            h, fp = s.group(1), s.group(2)
+            file = strip_path(store.root, h, fp)
             if not file.exists():
-                a = next((x for x in store.log.in_use() if x.head["hash"] == h), None)
+                lit = self._lit_by(store, fp)
+                if lit is None:
+                    return json_reply(404, {"error": "no model here is lit that way"})
+                a = next(
+                    (
+                        x
+                        for x in store.log.in_use()
+                        if x.head["hash"] == h and (not fp or x.id in lit)
+                    ),
+                    None,
+                )
                 if (
                     h not in store.log.referenced()
                     or not has_object(store.root, h)
@@ -416,7 +460,7 @@ class AssetRoutes:
                     or not can_show(store.root, h, a.path)
                 ):
                     return json_reply(404, {"error": "no model version with that hash here"})
-                if not await self._derived(slug, store, h, a.path, True):
+                if not await self._derived(slug, store, h, a.path, True, lit.get(a.id), fp):
                     return json_reply(404, {"error": f"{a.path} has no clips"})
             return await send_file(
                 req, file, {"Cache-Control": "private, max-age=31536000, immutable"}
@@ -429,35 +473,62 @@ class AssetRoutes:
                 req, file, {"Cache-Control": "private, max-age=31536000, immutable"}
             )
         if kind == "thumbs" and (t := _THUMB.match(rest)):
-            h = t.group(1)
-            file = thumb_path(store.root, h)
+            h, fp = t.group(1), t.group(2)
+            file = thumb_path(store.root, h, fp)
             if not file.exists():
                 if h not in store.log.referenced() or not has_object(store.root, h):
                     return json_reply(404, {"error": "no version with that hash here"})
-                a = next((x for x in store.log.in_use() if x.head["hash"] == h), None)
+                lit = self._lit_by(store, fp)
+                if lit is None:
+                    return json_reply(404, {"error": "no model here is lit that way"})
+                a = next(
+                    (
+                        x
+                        for x in store.log.in_use()
+                        if x.head["hash"] == h and (not fp or x.id in lit)
+                    ),
+                    None,
+                )
+                if fp and not a:
+                    # an older version of a model lit that way
+                    a = next(
+                        (
+                            store.log.get(i)
+                            for i in lit
+                            if any(v["hash"] == h for v in store.log.versions(i))
+                        ),
+                        None,
+                    )
+                    if not a:
+                        return json_reply(404, {"error": "no model lit that way has that version"})
                 if a and not can_show(store.root, h, a.path):
                     return json_reply(404, {"error": f"{a.path} can't be shown here"})
-                await self._derived(slug, store, h, a.path if a else "", False)
+                await self._derived(
+                    slug, store, h, a.path if a else "", False, lit.get(a.id) if a else None, fp
+                )
             return await send_file(
                 req, file, {"Cache-Control": "private, max-age=31536000, immutable"}
             )
         return json_reply(404, {"error": f"no route {req.method} {pathname}"})
 
-    def _row(self, store: AssetStore, r: dict[str, Any], base: str) -> dict[str, Any]:
+    def _row(
+        self, store: AssetStore, r: dict[str, Any], base: str, lit: Lit | None = None
+    ) -> dict[str, Any]:
         h = r["head"]["hash"]
+        own, fp, bad = lit or (None, None, None)
         present = has_object(store.root, h)
         shown = present and MODEL.search(r["path"]) and can_show(store.root, h, r["path"])
         clip = strip_clip((r.get("stats") or {}).get("clips") or []) if shown else None
         thumb = None
         if shown:
-            thumb = f"{base}/thumbs/{h}.webp?r={THUMB_REV}"
+            thumb = thumb_url(base, h, fp)
         elif present and IMAGE.search(r["path"]):
             thumb = f"{base}/assets/{r['id']}/v/{r['head']['v']}"
         return {
             **r,
             "url": f"{base}/assets/{r['id']}/v/{r['head']['v']}",
             "strip": {
-                "src": f"{base}/thumbs/{h}.strip.webp?r={THUMB_REV}",
+                "src": strip_url(base, h, fp),
                 "frames": STRIP_FRAMES,
                 "clip": clip["name"],
                 "duration": clip["duration"],
@@ -465,4 +536,36 @@ class AssetRoutes:
             if clip
             else None,
             "thumb": thumb,
+            **({"lighting": own} if own is not None else {}),
+            **({"lightingError": bad} if bad else {}),
         }
+
+    # ── lighting (assets/lighting.py) ───────────────────────────────────────
+
+    def _lit(self, store: AssetStore) -> dict[str, Lit]:
+        """Every model in the project with a lighting file: its setup, fingerprint, and what's wrong with it."""
+        out: dict[str, Lit] = {}
+        d = lighting_dir(store.root)
+        if not d.is_dir():
+            return out
+        for f in sorted(d.glob("*.json")):
+            own, bad = read_lighting(store.root, f.stem)
+            out[f.stem] = (own, fingerprint(own) if own is not None else None, bad)
+        return out
+
+    def _lit_by(self, store: AssetStore, fp: str | None) -> dict[str, dict[str, Any] | None] | None:
+        """The models lit by the lighting with fingerprint ``fp``, each with that setup; {} for the
+        default (anyone's); None when no model here is lit that way."""
+        if not fp:
+            return {}
+        found = {i: own for i, (own, f, _bad) in self._lit(store).items() if f == fp}
+        return found or None
+
+    def _lit_stamp(self, root: Path) -> dict[str, int]:
+        d = lighting_dir(root)
+        out: dict[str, int] = {}
+        if d.is_dir():
+            for f in d.glob("*.json"):
+                with contextlib.suppress(OSError):
+                    out[f.stem] = f.stat().st_mtime_ns
+        return out

@@ -5,6 +5,7 @@
 // The list gives each asset's head version; the whole history is fetched when
 // the viewer opens one (useVersions).
 
+import type { LightingRaw } from "@/scene/light-rig";
 import { useEffect, useMemo, useState } from "react";
 import type { Project } from "@/lib/api";
 import { fetchVersions, useProjectAssets, type ApiAsset, type ApiClip, type ApiVersion, type ApiVersionRow } from "@/lib/assets";
@@ -61,6 +62,8 @@ export interface Asset {
   strip?: { src: string; frames: number; clip?: string; duration?: number; aspect?: number };
   /** The file on disk against the head version. */
   disk?: "ok" | "changed" | "missing";
+  /** A model's own lighting, as saved; absent when it's lit by the default (light-rig.ts). */
+  lighting?: LightingRaw;
 }
 
 export const latest = (a: Asset) => a.head;
@@ -102,6 +105,7 @@ export function fromApi(r: ApiAsset, p: Project): Asset {
     clips: r.stats?.clips.length ? r.stats.clips : undefined,
     strip: r.strip ? { src: r.strip.src, frames: r.strip.frames, clip: r.strip.clip, duration: r.strip.duration, aspect: 1 } : undefined,
     disk: r.disk,
+    ...(r.lighting ? { lighting: r.lighting } : {}),
   };
 }
 

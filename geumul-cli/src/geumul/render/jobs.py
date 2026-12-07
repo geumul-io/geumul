@@ -26,6 +26,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from geumul.assets.lighting import DEFAULT as DEFAULT_LIGHTING
+from geumul.assets.lighting import lighting_scene_blocks
 from geumul.exceptions import UsageError
 from geumul.js import to_fixed
 from geumul.render.engine import PageCalls, RenderEngine
@@ -108,6 +110,8 @@ class Target:
     file: Path | None = None
     #: The file the page loads for a model, when it isn't ``file``: an FBX or USD's GLB.
     shown: Path | None = None
+    #: How a model is lit: its own lighting, or None for the default (assets/lighting.py).
+    lighting: dict[str, Any] | None = None
 
 
 @dataclass
@@ -135,25 +139,17 @@ def _file_map(root: Path, slug: str, files: list[dict[str, Any]]) -> dict[str, d
     return {f["ref"]: pushed_file(slug, root, f) for f in files}
 
 
-def model_scene(rel: str, *, rim: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
-    """A model on its own: a scene of just it, lit as the studio lights a new scene."""
-    lights: dict[str, Any] = {
-        "key": {
-            "type": "directional",
-            "intensity": 2.5,
-            "direction": [-0.5, -1, -0.6],
-            "shadow": True,
-        }
-    }
-    if rim:
-        # From behind and above, toward the iso camera: a bright edge, so a near-black model still shows on a dark card.
-        lights["rim"] = {"type": "directional", "intensity": 7, "direction": [0.61, -0.6, 0.61]}
+def model_scene(
+    rel: str, lighting: dict[str, Any] | None = None
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """A model on its own: a scene of just it, lit by ``lighting`` (a model's
+    own, assets/lighting.py), or by the default every model is lit by."""
+    setup = lighting if lighting is not None else DEFAULT_LIGHTING
     raw = {
         "geumul": 1,
         "units": "m",
         "objects": {"model": {"source": rel}},
-        "lights": lights,
-        "environment": {"hdri": "studio", "intensity": 0.8},
+        **lighting_scene_blocks(setup),
         "camera": {"view": "iso", "fit": 0.85, "fov": 30, "size": [1024, 1024]},
     }
     # A scene's source is a glTF file, but the page reads an STL or OBJ model too (by its
@@ -183,7 +179,7 @@ def _load(target: Target) -> Loaded:
     assert target.file is not None
     shown = target.shown or target.file
     rel = "/".join(Path(os.path.relpath(shown, target.root)).parts)
-    raw, data = model_scene(rel)
+    raw, data = model_scene(rel, target.lighting)
     return Loaded(
         # chair.glb's pictures are chair.*.png; chair.stl's are chair.stl.*.png, so the two don't overwrite each other
         name=re.sub(r"\.(glb|gltf)$", "", target.file.name, flags=re.I),
@@ -257,13 +253,14 @@ async def render_thumb(
     size: int,
     ext: str = "glb",
     beside: str | None = None,
+    lighting: dict[str, Any] | None = None,
 ) -> bytes:
     """A model version's thumbnail, as WebP: the model on its own from the iso
     view, clean, on a transparent background. ``url`` is where the page fetches
     the bytes: the server's object route. ``ext`` says how the page reads them
     (glb, stl or obj), and ``beside`` is the folder an OBJ's MTL files are read from."""
     ref = f"{hash}.{ext}"
-    _raw, data = model_scene(ref, rim=True)
+    _raw, data = model_scene(ref, lighting)
     value, _cold, _ms = await engine.run(
         lambda page: page.render(_thumb_job(f"thumb/{hash}", data, ref, url, size, beside))
     )
@@ -311,12 +308,13 @@ async def render_strip(
     still: bool = False,  # noqa: A002
     ext: str = "glb",
     beside: str | None = None,
+    lighting: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], bytes]:
     """A model version's hover strip, as WebP: ``clip`` posed at ``frames``
     times across it, each drawn as the thumbnail is, from one camera that
     frames every pose, laid left to right."""
     ref = f"{hash}.{ext}"
-    _raw, data = model_scene(ref, rim=True)
+    _raw, data = model_scene(ref, lighting)
     job = {
         "clip": clip,
         "frames": frames,

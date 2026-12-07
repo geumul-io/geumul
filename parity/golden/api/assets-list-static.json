@@ -40,7 +40,7 @@
         },
         "url": "/api/projects/parity-project/assets/a_<1>/v/1",
         "strip": null,
-        "thumb": "/api/projects/parity-project/thumbs/aeb7d82f684cebc980112c0679dcba65591457f3eaf2ed58acb9e111580a49ca.webp?r=3"
+        "thumb": "/api/projects/parity-project/thumbs/aeb7d82f684cebc980112c0679dcba65591457f3eaf2ed58acb9e111580a49ca.webp?r=4"
       },
       {
         "id": "a_<3>",
@@ -79,7 +79,7 @@
         },
         "url": "/api/projects/parity-project/assets/a_<3>/v/3",
         "strip": null,
-        "thumb": "/api/projects/parity-project/thumbs/689543445c56b21ee9676230215ef8206d8e80c7f2f6f827ee9f0cb33681ef73.webp?r=3"
+        "thumb": "/api/projects/parity-project/thumbs/689543445c56b21ee9676230215ef8206d8e80c7f2f6f827ee9f0cb33681ef73.webp?r=4"
       }
     ],
     "offset": 2564

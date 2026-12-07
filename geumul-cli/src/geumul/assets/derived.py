@@ -7,7 +7,8 @@ src/assets/derived.ts keeps it: delete .geumul/stats/ and it all comes back.
     .geumul/stats/<hash>.json    a model's size, triangles and clips, read as `geumul inspect` reads it
     .geumul/display/<hash>.glb   an FBX or USD as a GLB, to show it by (assets/display.py)
 
-    .geumul/thumbs/<hash>.r<rev>.webp    a model version's thumbnail (and .strip. its hover strip)
+    .geumul/thumbs/<hash>.r<rev>.webp         a model version's thumbnail (and .strip. its hover strip), lit by the default
+    .geumul/thumbs/<hash>.r<rev>.l<fp>.webp   the same, lit by its model's own lighting (lighting.py's fingerprint)
     .geumul/thumbs/scene-<key>.webp      a scene's picture, keyed by its text and its files' change times
     .geumul/thumbs/scene-<key>.json      that scene's measured size
 """
@@ -37,8 +38,8 @@ MESH = re.compile(r"\.(stl|obj)$", re.I)
 CONVERTED = re.compile(r"\.(fbx|usd|usda|usdc|usdz)$", re.I)
 #: Bumped when the stats gain a field, so cached stats are read again (the TypeScript's number).
 STATS_VERSION = 2
-#: How thumbnails are drawn (the TypeScript's THUMB_REV); their file names carry it.
-THUMB_REV = 3
+#: How thumbnails are drawn; their file names carry it. 4: lit by lighting.py's DEFAULT, the viewer's own.
+THUMB_REV = 4
 
 
 def is_model(rel: str) -> bool:
@@ -49,12 +50,26 @@ def stats_path(root: Path, h: str) -> Path:
     return geumul_dir(root) / "stats" / f"{h}.json"
 
 
-def thumb_path(root: Path, h: str) -> Path:
-    return geumul_dir(root) / "thumbs" / f"{h}.r{THUMB_REV}.webp"
+def _lit(fp: str | None) -> str:
+    return f".l{fp}" if fp else ""
 
 
-def strip_path(root: Path, h: str) -> Path:
-    return geumul_dir(root) / "thumbs" / f"{h}.strip.r{THUMB_REV}.webp"
+def thumb_path(root: Path, h: str, fp: str | None = None) -> Path:
+    """A version's thumbnail; ``fp`` is its model's own lighting's fingerprint, None for the default."""
+    return geumul_dir(root) / "thumbs" / f"{h}.r{THUMB_REV}{_lit(fp)}.webp"
+
+
+def strip_path(root: Path, h: str, fp: str | None = None) -> Path:
+    return geumul_dir(root) / "thumbs" / f"{h}.strip.r{THUMB_REV}{_lit(fp)}.webp"
+
+
+def thumb_url(base: str, h: str, fp: str | None = None) -> str:
+    """Where the page asks for a version's thumbnail (server/assets.py serves it, drawing it the first time)."""
+    return f"{base}/thumbs/{h}{_lit(fp)}.webp?r={THUMB_REV}"
+
+
+def strip_url(base: str, h: str, fp: str | None = None) -> str:
+    return f"{base}/thumbs/{h}{_lit(fp)}.strip.webp?r={THUMB_REV}"
 
 
 #: How scene pictures are drawn; part of their key, so bumping it draws them all again.

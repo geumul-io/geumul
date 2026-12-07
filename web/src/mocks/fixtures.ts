@@ -84,6 +84,11 @@ class Story {
     this.p.scenes.set(name, { name, file: `scenes/${name}.scene.json`, text, log, version: 0 });
   }
 
+  /** A model's own lighting. */
+  lighting(id: string, setup: Record<string, unknown>) {
+    (this.p.lighting ??= new Map()).set(id, setup);
+  }
+
   done(): MockProject {
     // stable: events written together stay in their order
     this.p.events = this.p.events.map((e, i) => [e, i] as const).sort(([a, i], [b, j]) => a.at.localeCompare(b.at) || i - j).map(([e]) => e);
@@ -110,6 +115,12 @@ function furnitureStudio(): MockProject {
   const lamp = (STUDIO.lamp = s.add("models/desk-lamp.glb", "lamp", agent("design"), 2400, "the arm and the shade", ["lighting"]));
   s.version(lamp, "lamp", agent("coder"), 600, "shade tipped 8° lower");
   s.version(lamp, "lamp", agent("design"), 38, "brass for the stem");
+  // its own lighting (`geumul lighting`): warm, low and from the side, no rim
+  s.lighting(lamp, {
+    lights: { key: { type: "directional", color: "#ffd9a8", intensity: 3.5, direction: [-1, -0.45, -0.2], shadow: true } },
+    environment: { hdri: "studio", intensity: 0.35, rotate: 0 },
+    look: { toneMapping: "pbr-neutral", exposure: 0.3 },
+  });
 
   const vase = (STUDIO.vase = s.add("models/vase.glb", "vase", JULIA, 4100, "imported from the scan", ["ceramics"]));
   s.version(vase, "vase", agent("research"), 3900, "halved the triangles");
