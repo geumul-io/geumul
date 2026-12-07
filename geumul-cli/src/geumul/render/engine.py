@@ -60,6 +60,9 @@ class PageCalls:
     async def video_end(self) -> dict[str, Any]:
         return await self._call("videoEnd", None)
 
+    async def studio_environment(self, width: int) -> str:
+        return await self._call("studioEnvironment", width)
+
 
 class RenderEngine:
     def __init__(self, base_url: str) -> None:

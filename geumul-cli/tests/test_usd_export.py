@@ -1,0 +1,429 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Julia Valenti
+
+"""`geumul export <scene> --usdz`, the 0.1.4 USD step 6: one package other tools open
+whole. Shapes become meshes, a GLB model is a payload of its own .usdz, the camera
+stands where the studio's would, the environment's image goes in as EXR, and a shot is
+baked to one time sample a frame. Blender makes a model's .usdz; these tests make one
+with usd-core instead, so they run without it."""
+
+from __future__ import annotations
+
+import json
+import math
+import shutil
+import struct
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("pxr")
+
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdUtils  # noqa: E402
+
+from geumul.scene import jsonc, usd, usd_export  # noqa: E402
+from geumul.toolkit.export import without_clips  # noqa: E402
+
+REPO = Path(__file__).resolve().parents[2]
+STUDIO = REPO / "web/public/hdri/studio.exr"
+
+
+def parse(file: Path) -> dict:
+    return jsonc.parse(file.read_text(encoding="utf-8"), allow_trailing_comma=True)
+
+
+def opened(file: Path) -> Usd.Stage:
+    stage = Usd.Stage.Open(str(file))
+    assert stage, file
+    return stage
+
+
+# ── shapes ────────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("kind", "size", "lo", "hi"),
+    [
+        ("box", {"size": (2, 4, 6)}, (-1, -2, -3), (1, 2, 3)),
+        ("sphere", {"radius": 1}, (-1, -1, -1), (1, 1, 1)),
+        ("cylinder", {"radius": 1, "height": 2}, (-1, -1, -1), (1, 1, 1)),
+        ("cone", {"radius": 1, "height": 2}, (-1, -1, -1), (1, 1, 1)),
+        ("plane", {"size": (4, 2)}, (-2, 0, -1), (2, 0, 1)),
+        ("torus", {"radius": 1, "tube": 0.25}, (-1.25, -1.25, -0.25), (1.25, 1.25, 0.25)),
+    ],
+)
+def test_a_shape_is_the_size_three_draws_it(kind: str, size: dict, lo: tuple, hi: tuple) -> None:
+    made = usd_export.shape_mesh(kind, size)
+    assert made is not None
+    pts, nrm, faces = made
+    assert len(pts) == len(nrm)
+    for axis in range(3):
+        assert min(p[axis] for p in pts) == pytest.approx(lo[axis], abs=1e-6)
+        assert max(p[axis] for p in pts) == pytest.approx(hi[axis], abs=1e-6)
+    assert all(math.isclose(math.hypot(*n), 1, abs_tol=1e-6) for n in nrm)
+    assert all(max(q) < len(pts) for q, _ in faces)
+
+
+def test_every_face_of_a_shape_mesh_faces_out(tmp_path: Path) -> None:
+    """Winding counterclockwise seen from outside, as USD's default (rightHanded) has it:
+    the sphere's poles too, where a quad has two of its points in one place."""
+    stage = Usd.Stage.CreateInMemory()
+    for kind, build in [
+        ("box", {"primitive": "box", "size": 2}),
+        ("sphere", {"primitive": "sphere", "radius": 1}),
+        ("cylinder", {"primitive": "cylinder", "radius": 1, "height": 2}),
+        ("cone", {"primitive": "cone", "radius": 1, "height": 2}),
+        ("torus", {"primitive": "torus", "radius": 1, "tube": 0.25}),
+    ]:
+        prim = stage.DefinePrim(f"/{kind}", {"box": "Cube"}.get(kind, "Xform"))
+        if kind == "box":
+            prim.CreateAttribute("size", Sdf.ValueTypeNames.Double).Set(2.0)
+        elif kind != "torus":
+            prim.CreateAttribute("radius", Sdf.ValueTypeNames.Double).Set(1.0)
+            if kind != "sphere":
+                prim.CreateAttribute("height", Sdf.ValueTypeNames.Double).Set(2.0)
+        assert usd_export.as_mesh(prim, build, {"units": "m"}), kind
+        mesh = UsdGeom.Mesh(prim)
+        assert prim.GetTypeName() == "Mesh"
+        pts = mesh.GetPointsAttr().Get()
+        counts, idx = mesh.GetFaceVertexCountsAttr().Get(), mesh.GetFaceVertexIndicesAttr().Get()
+        center = Gf.Vec3d(0, 0, 0) if kind != "torus" else None
+        at = 0
+        for n in counts:
+            q = [Gf.Vec3d(pts[i]) for i in idx[at : at + n]]
+            at += n
+            normal = max(
+                (
+                    Gf.Cross(q[b] - q[a], q[c] - q[a])
+                    for a, b, c in [(0, 1, 2), (0, 2, 3), (1, 2, 3)][: n - 2]
+                ),
+                key=lambda v: v.GetLength(),
+            )
+            mid = sum(q, Gf.Vec3d(0, 0, 0)) / n
+            if center is None:  # a torus: out is away from the ring through the tube's middle
+                ring = Gf.Vec3d(mid[0], mid[1], 0)
+                core = ring.GetNormalized() * 1.0 if ring.GetLength() > 0 else ring
+            else:
+                core = center
+            assert Gf.Dot(normal, mid - core) > 0, (kind, mid)
+
+
+def test_a_shape_with_no_mesh_is_left_as_it_is() -> None:
+    stage = Usd.Stage.CreateInMemory()
+    prim = stage.DefinePrim("/x", "Xform")
+    assert not usd_export.as_mesh(prim, {"primitive": "teapot"}, {"units": "m"})
+    assert prim.GetTypeName() == "Xform"
+
+
+# ── models ────────────────────────────────────────────────────────────────────
+
+
+def test_a_still_export_takes_the_clips_out_and_leaves_the_rest() -> None:
+    """Blender's glTF importer leaves a clip on, so a .usdz of the ball would hold it at
+    the top of its bounce."""
+    glb = (REPO / "parity/project/models/ball.glb").read_bytes()
+    out = without_clips(glb)
+    n = struct.unpack("<I", out[12:16])[0]
+    doc = json.loads(out[20 : 20 + n])
+    assert "animations" not in doc
+    assert struct.unpack("<I", out[8:12])[0] == len(out)
+    assert n % 4 == 0
+    old_n = struct.unpack("<I", glb[12:16])[0]
+    assert out[20 + n :] == glb[20 + old_n :]  # the binary chunk, byte for byte
+    assert json.loads(glb[20 : 20 + old_n])["meshes"] == doc["meshes"]
+    assert without_clips(out) == out
+    assert without_clips(b"not a glb") == b"not a glb"
+
+
+def test_glb_sources_names_only_glb_models() -> None:
+    raw = {
+        "objects": {
+            "arm": {"source": "models/robot-arm.glb"},
+            "bot": {"source": "robots/r.urdf"},
+            "box": {"build": {"primitive": "box"}},
+        }
+    }
+    assert usd_export.glb_sources(raw) == {"arm": "models/robot-arm.glb"}
+
+
+def test_chosen_applies_a_variant_and_drops_variants_and_shots() -> None:
+    raw = parse(REPO / "parity/project/scenes/lineup.scene.json")
+    got = usd_export.chosen(raw, "red")
+    assert "variants" not in got and "shots" not in got
+    assert got["materials"]["paint"]["baseColor"] == "#d0402f"
+    with pytest.raises(ValueError, match='no variant "blue"'):
+        usd_export.chosen(raw, "blue")
+
+
+# ── the environment's image ───────────────────────────────────────────────────
+
+
+def _hdr(file: Path, w: int, h: int, pixel) -> None:
+    """A flat (unencoded) Radiance file."""
+    rows = bytearray()
+    for y in range(h):
+        for x in range(w):
+            r, g, b = pixel(x, y)
+            top = max(r, g, b)
+            if top < 1e-32:
+                rows += bytes(4)
+                continue
+            m, e = math.frexp(top)
+            f = m * 256 / top
+            rows += bytes([int(r * f), int(g * f), int(b * f), e + 128])
+    file.write_bytes(
+        b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n" + f"-Y {h} +X {w}\n".encode() + bytes(rows)
+    )
+
+
+def _exr_pixels(file: Path) -> tuple[int, int, list[float]]:
+    """Reads back write_exr's own kind of file: uncompressed scanlines, half B, G, R."""
+    data = file.read_bytes()
+    assert data[:4] == bytes([0x76, 0x2F, 0x31, 0x01])
+    at, attrs = 8, {}
+    while data[at] != 0:
+        name_end = data.index(0, at)
+        type_end = data.index(0, name_end + 1)
+        size = struct.unpack("<i", data[type_end + 1 : type_end + 5])[0]
+        attrs[data[at:name_end].decode()] = data[type_end + 5 : type_end + 5 + size]
+        at = type_end + 5 + size
+    at += 1
+    assert attrs["compression"] == b"\x00"
+    x0, y0, x1, y1 = struct.unpack("<4i", attrs["dataWindow"])
+    w, h = x1 - x0 + 1, y1 - y0 + 1
+    offsets = struct.unpack(f"<{h}Q", data[at : at + 8 * h])
+    rgb: list[float] = []
+    for off in offsets:
+        y, n = struct.unpack("<ii", data[off : off + 8])
+        line = struct.unpack(f"<{3 * w}e", data[off + 8 : off + 8 + n])
+        b, g, r = line[:w], line[w : 2 * w], line[2 * w :]
+        for x in range(w):
+            rgb += [r[x], g[x], b[x]]
+    return w, h, rgb
+
+
+def test_an_hdr_becomes_an_exr_with_the_same_light(tmp_path: Path) -> None:
+    """A package refuses .hdr; geumul's own overcast, sunset and warehouse are .hdr."""
+
+    def pixel(x: int, y: int) -> tuple[float, float, float]:
+        return (0.5 + x, 2.0 * y + 0.25, 40.0 if (x, y) == (3, 1) else 0.0)
+
+    _hdr(tmp_path / "sky.hdr", 5, 3, pixel)
+    w, h, rgb = usd_export.read_hdr(tmp_path / "sky.hdr")
+    assert (w, h) == (5, 3)
+    exr = usd_export.hdri_as_exr(tmp_path / "sky.hdr", tmp_path / "out")
+    assert exr.name == "sky.exr"
+    ew, eh, back = _exr_pixels(exr)
+    assert (ew, eh) == (5, 3)
+    for y in range(3):
+        for x in range(5):
+            want = pixel(x, y)
+            got = back[(y * 5 + x) * 3 : (y * 5 + x) * 3 + 3]
+            for a, b in zip(got, want, strict=True):
+                assert a == pytest.approx(b, rel=0.01, abs=0.01)
+
+
+def test_an_exr_goes_in_as_it_is(tmp_path: Path) -> None:
+    assert usd_export.hdri_as_exr(STUDIO, tmp_path) == STUDIO
+
+
+def test_the_studio_environment_is_a_real_image() -> None:
+    w, h, rgb = _exr_pixels(STUDIO)
+    assert (w, h) == (512, 256)
+    assert max(rgb) > 10  # its lights
+    assert min(rgb) >= 0
+
+
+# ── the package ───────────────────────────────────────────────────────────────
+
+
+def test_the_example_scene_packages_whole(tmp_path: Path) -> None:
+    raw = parse(REPO / "parity/project/scenes/example.scene.json")
+    out = tmp_path / "example.usdz"
+    built = usd_export.build(raw, out, models={}, hdri=STUDIO)
+    assert built.objects == 4 and built.left_out == [] and built.hdri == "studio.exr"
+
+    assert out.is_file()
+    stage = opened(out)
+    assert stage.GetDefaultPrim().GetPath() == Sdf.Path("/World")
+    assert UsdGeom.GetStageUpAxis(stage) == UsdGeom.Tokens.y
+    for child in stage.GetPrimAtPath("/World/Objects").GetChildren():
+        shape = next(p for p in Usd.PrimRange(child) if p.IsA(UsdGeom.Gprim))
+        assert shape.GetTypeName() == "Mesh", child.GetPath()
+
+    dome = UsdLux.DomeLight(stage.GetPrimAtPath("/World/Environment"))
+    tex = dome.GetTextureFileAttr().Get()
+    assert tex.path == "./hdri/studio.exr"
+    assert dome.GetTextureFormatAttr().Get() == "latlong"
+
+    cam = UsdGeom.Camera(stage.GetPrimAtPath("/World/Camera"))
+    near, far = cam.GetClippingRangeAttr().Get()
+    mpu = UsdGeom.GetStageMetersPerUnit(stage)
+    assert near * mpu == pytest.approx(0.01) and far * mpu == pytest.approx(1000)
+    assert (
+        cam.GetHorizontalApertureAttr().Get() / cam.GetVerticalApertureAttr().Get()
+        == pytest.approx(4 / 3)
+    )
+    # placed by view and fit: the scene fills the frame, centered
+    gc = cam.GetCamera(Usd.TimeCode.Default())
+    m = gc.frustum.ComputeViewMatrix() * gc.frustum.ComputeProjectionMatrix()
+    xs, ys = [], []
+    xc = UsdGeom.XformCache()
+    for p in Usd.PrimRange(stage.GetPrimAtPath("/World/Objects")):
+        if p.IsA(UsdGeom.Mesh):
+            w = xc.GetLocalToWorldTransform(p)
+            for q in UsdGeom.Mesh(p).GetPointsAttr().Get():
+                v = m.Transform(w.Transform(Gf.Vec3d(q)))
+                xs.append(v[0])
+                ys.append(v[1])
+    assert max(max(xs), -min(xs), max(ys), -min(ys)) == pytest.approx(0.8, abs=0.08)
+    assert (max(xs) + min(xs)) / 2 == pytest.approx(0, abs=0.1)
+
+    assert usd_export.check(out) == []
+
+
+def _model(file: Path, meters: float) -> None:
+    """A model's .usdz as Blender makes one: Y up, a 1-unit box sitting on the ground."""
+    usda = file.with_suffix(".usda")
+    stage = Usd.Stage.CreateNew(str(usda))
+    UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.y)
+    UsdGeom.SetStageMetersPerUnit(stage, meters)
+    root = UsdGeom.Xform.Define(stage, "/root")
+    stage.SetDefaultPrim(root.GetPrim())
+    box = UsdGeom.Mesh.Define(stage, "/root/box")
+    pts = [(x, y, z) for y in (0, 1) for z in (-0.5, 0.5) for x in (-0.5, 0.5)]
+    box.CreatePointsAttr([Gf.Vec3f(*p) for p in pts])
+    box.CreateFaceVertexCountsAttr([4] * 6)
+    box.CreateFaceVertexIndicesAttr(
+        [0, 1, 3, 2, 4, 6, 7, 5, 0, 4, 5, 1, 2, 3, 7, 6, 0, 2, 6, 4, 1, 5, 7, 3]
+    )
+    box.CreateExtentAttr([Gf.Vec3f(-0.5, 0, -0.5), Gf.Vec3f(0.5, 1, 0.5)])
+    stage.Save()
+    assert UsdUtils.CreateNewUsdzPackage(Sdf.AssetPath(str(usda)), str(file))
+
+
+def test_a_model_is_a_payload_in_the_scenes_units(tmp_path: Path) -> None:
+    raw = parse(REPO / "parity/project/scenes/lineup.scene.json")  # in cm
+    _model(tmp_path / "arm.usdz", 1.0)
+    _model(tmp_path / "ball.usdz", 1.0)
+    models = {
+        "models/robot-arm.glb": usd_export.Model(tmp_path / "arm.usdz", 1.0),
+        "models/ball.glb": usd_export.Model(tmp_path / "ball.usdz", 1.0),
+    }
+    out = tmp_path / "lineup.usdz"
+    built = usd_export.build(raw, out, models=models, hdri=STUDIO, variant="red")
+    assert sorted(built.models) == ["models/ball.glb", "models/robot-arm.glb"]
+    assert built.variant == "red"
+
+    stage = opened(out)
+    holder = stage.GetPrimAtPath("/World/Objects/arm/model")
+    assert holder.HasAuthoredPayloads()
+    assert stage.GetPrimAtPath("/World/Objects/arm/model/box").IsA(UsdGeom.Mesh)
+    # a meter's box, in a centimeters scene: 100 units tall, at the arm's place
+    box = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_]).ComputeWorldBound(
+        holder
+    )
+    lo, hi = box.ComputeAlignedRange().GetMin(), box.ComputeAlignedRange().GetMax()
+    assert hi[1] - lo[1] == pytest.approx(100)
+    assert (lo[0] + hi[0]) / 2 == pytest.approx(-30)
+    # the ball is scaled by its object, 0.6
+    ball = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_]).ComputeWorldBound(
+        stage.GetPrimAtPath("/World/Objects/ball")
+    )
+    assert ball.ComputeAlignedRange().GetSize()[1] == pytest.approx(60)
+
+    assert usd_export.check(out) == []
+
+
+def test_a_model_left_out_says_why(tmp_path: Path) -> None:
+    raw = {
+        "geumul": 1,
+        "objects": {
+            "bot": {"source": "robots/arm.urdf"},
+            "box": {"build": {"primitive": "box", "size": 1}},
+        },
+    }
+    built = usd_export.build(raw, tmp_path / "x.usdz", models={}, hdri=None)
+    assert built.left_out == ["bot (robots/arm.urdf): a robot, and only GLB models are exported"]
+    assert built.hdri is None
+
+
+def test_a_shot_is_baked_to_a_sample_a_frame(tmp_path: Path) -> None:
+    raw = parse(REPO / "parity/project/scenes/example.scene.json")
+    raw["shots"] = {
+        "push-in": {
+            "duration": 2,
+            "fps": 12,
+            "tracks": {
+                "camera.at": [{"t": 0, "value": [1, 1, 1]}, {"t": 2, "value": [0.5, 0.5, 0.5]}],
+                "camera.target": [{"t": 0, "value": [0, 0.1, 0]}],
+                "objects.block.visible": [{"t": 0, "value": True}, {"t": 1, "value": False}],
+            },
+        },
+        "other": {"duration": 1, "tracks": {}},
+    }
+    out = tmp_path / "shot.usdz"
+    built = usd_export.build(raw, out, models={}, hdri=None, shot="push-in")
+    assert (built.shot, built.frames) == ("push-in", 25)  # 0 s to 2 s, both ends
+    assert any("other" in s for s in built.left_out)
+
+    stage = opened(out)
+    assert stage.GetFramesPerSecond() == 12
+    tcps = stage.GetTimeCodesPerSecond()
+    assert stage.GetStartTimeCode() == 0 and stage.GetEndTimeCode() == pytest.approx(2 * tcps)
+    cam = stage.GetPrimAtPath("/World/Camera")
+    first = UsdGeom.Xformable(cam).ComputeLocalToWorldTransform(0).ExtractTranslation()
+    last = UsdGeom.Xformable(cam).ComputeLocalToWorldTransform(2 * tcps).ExtractTranslation()
+    # in the scene's own units, as the keys are
+    assert [round(v, 4) for v in first] == [1, 1, 1]
+    assert [round(v, 4) for v in last] == [0.5, 0.5, 0.5]
+    block = UsdGeom.Imageable(stage.GetPrimAtPath("/World/Objects/block"))
+    assert block.ComputeVisibility(0) != UsdGeom.Tokens.invisible
+    assert block.ComputeVisibility(1.5 * tcps) == UsdGeom.Tokens.invisible
+
+
+# ── the command ───────────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def example(project: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setenv(usd.ENV, "1")
+    (project / "scenes").mkdir()
+    shutil.copy(REPO / "parity/project/scenes/example.scene.json", project / "scenes")
+    return project
+
+
+def test_export_usdz_writes_the_package_beside_the_scene(example: Path, geumul) -> None:
+    code, out, err = geumul("export", "example", "--usdz")
+    assert code == 0, err
+    file = example / "scenes/example.usdz"
+    assert out.strip() == str(file)
+    assert opened(file).GetPrimAtPath("/World/Objects/ball").IsValid()
+    code, _, err = geumul("export", "example", "--usdz")
+    assert code != 0 and "--force" in err
+    code, _, err = geumul("export", "example", "--usdz", "--force")
+    assert code == 0, err
+
+
+@pytest.mark.parametrize(
+    ("argv", "says"),
+    [
+        (["example", "--usdz", "--format", "glb"], "--usdz exports a scene"),
+        (["example", "--usdz", "--scale", "2"], "--usdz exports a scene"),
+        (["example", "--shot", "push-in"], "--usdz"),
+        (["example", "--usdz", "--variant", "nope"], 'no variant "nope"'),
+        (["example", "--usdz", "--shot", "nope"], "nope"),
+    ],
+)
+def test_export_usdz_refuses(example: Path, geumul, argv: list[str], says: str) -> None:
+    code, _, err = geumul("export", *argv)
+    assert code != 0
+    assert says in err
+
+
+def test_export_usdz_needs_the_usd_flag(
+    example: Path, geumul, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv(usd.ENV)
+    code, _, err = geumul("export", "example", "--usdz")
+    assert code != 0 and usd.ENV in err
