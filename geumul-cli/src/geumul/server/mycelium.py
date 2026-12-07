@@ -25,11 +25,11 @@ from `room search "in:channel"`). The CLI is ``[mycelium] cli`` (default ``mycel
 ``[mycelium] enabled = false`` turns the relay off. Either way, no Mycelium
 here is a 503 the rooms window explains.
 
-What was on screen goes into the message itself, as a line under the text
-(geumul/context_line.py; docs/mycelium-wakes.md says why): the reference first,
-so `mycelium room search --ref` finds it, then the scene's change number, the
-selection and the numbers; and the snapshot, uploaded to the room, as its
-[[uploads/…]] link.
+What was on screen goes into the message itself, as Mycelium's context block
+under the text (geumul/context_line.py; docs/mycelium-wakes.md says why): the
+reference first, so `mycelium room search "ref:geumul:…"` finds it, its name and
+its address in the app, then the scene's change number, the selection and the
+numbers; and the snapshot, uploaded to the room, as its [[uploads/…]] link.
 """
 
 from __future__ import annotations
@@ -51,7 +51,7 @@ from urllib.parse import parse_qs, quote
 
 from geumul.assets.log import thread_of
 from geumul.config import GeumulConfig
-from geumul.context_line import HELPERS, context_line, parse_token
+from geumul.context_line import context_block, parse_token
 from geumul.home import read_registry
 from geumul.scene.files import read_log, resolve_scene
 
@@ -489,7 +489,7 @@ class Relay:
         ]
         return {"messages": messages, "next": messages[0]["at"] if more and messages else None}
 
-    async def new_task(self, body: Any) -> dict[str, Any]:
+    async def new_task(self, body: Any, app: str | None = None) -> dict[str, Any]:
         b = body if isinstance(body, dict) else {}
         room, title, text, context = b.get("room"), b.get("title"), b.get("text"), b.get("context")
         who = b.get("for")
@@ -505,12 +505,7 @@ class Relay:
         if snapshot is not None and not isinstance(snapshot, str):
             raise RelayError(400, "snapshot is a PNG data URL")
         await self._has_room(room)
-        parts = [
-            text.rstrip(),
-            "",
-            context_line(context, scene_change(str(context["token"]))),
-            HELPERS,
-        ]
+        parts = [text.rstrip(), "", context_text(context, app)]
         if snapshot:
             parts.append(await self._upload(room, snapshot))
         owner = _handle(who)
@@ -656,7 +651,7 @@ class Relay:
         self._found[asset] = (now, answer)
         return answer
 
-    async def post(self, body: Any) -> dict[str, Any]:
+    async def post(self, body: Any, app: str | None = None) -> dict[str, Any]:
         b = body if isinstance(body, dict) else {}
         room, thread, text, context = (
             b.get("room"),
@@ -678,12 +673,7 @@ class Relay:
         if thread and not await self._thread(room, thread):
             raise RelayError(404, f'no thread "{thread}" in {room}')
 
-        parts = [
-            text.rstrip(),
-            "",
-            context_line(context, scene_change(str(context["token"]))),
-            HELPERS,
-        ]
+        parts = [text.rstrip(), "", context_text(context, app)]
         if snapshot:
             parts.append(await self._upload(room, snapshot))
         content = "\n".join(parts)
@@ -779,6 +769,41 @@ def _now() -> str:
 def _iso(v: Any) -> str:
     """ISO 8601, as the CLI gives it; a missing time sorts last."""
     return v if isinstance(v, str) and v else "1970-01-01T00:00:00Z"
+
+
+def context_text(context: dict[str, Any], app: str | None) -> str:
+    """The context block a message from the page carries: what was on screen, named,
+    and its address in the app (``app``, the page's origin) for Mycelium's chip."""
+    tok = str(context["token"])
+    url = f"{app.rstrip('/')}/a/{tok.removeprefix('geumul:')}" if app else None
+    return context_block(context, scene_change(tok), place_label(tok), url)
+
+
+def place_label(ref: str) -> str | None:
+    """What a reference is called: a scene's name, or a model's file name, from
+    its project on this machine's list; None when it can't be found."""
+    named = parse_token(ref)
+    if not named:
+        return None
+    if named.scene:
+        return named.scene
+    if not named.project or not named.asset:
+        return None
+    try:
+        p = next((x for x in read_registry() if x["slug"] == named.project), None)
+        if not p:
+            return None
+        from geumul.assets.log import AssetLog, log_path
+
+        root = Path(p["path"])
+        if not log_path(root).exists():
+            return None
+        log = AssetLog(root)
+        log.refresh()
+        a = log.get(named.asset)
+        return a.path.rsplit("/", 1)[-1] if a else None
+    except (OSError, ValueError):
+        return None
 
 
 def scene_change(ref: str) -> int | None:

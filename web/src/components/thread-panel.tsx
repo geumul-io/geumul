@@ -23,7 +23,8 @@ import { RoomAvatar } from "@/components/ui/room-avatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip } from "@/components/ui/tooltip";
 import { composerMentions } from "@/lib/composer-mentions";
-import { forPeople } from "@/lib/context-line";
+import { forPeople, splitContext } from "@/lib/context-line";
+import { MessageContextChip } from "@/components/message-context-chip";
 import { draftKey, loadDraft, loadSent, rememberSent, saveDraft } from "@/lib/drafts";
 import { INTERRUPT_MENTION_SIGIL, MENTION_SIGIL, mentionMode, parseMentions, parseSilentMentions } from "@/lib/mentions";
 import { mentionRank } from "@/lib/people";
@@ -126,6 +127,8 @@ function Folding({ text, open = false }: { text: string; open?: boolean }) {
 }
 
 function MessageRow({ m, latest = false }: { m: ThreadMessage; latest?: boolean }) {
+  // what was on screen comes out of the text, as a chip under it, as in Mycelium
+  const { prose, block, context } = splitContext(forPeople(m.text));
   return (
     <li className="flex gap-3 px-4 py-1.5">
       <RoomAvatar name={m.from} className="size-8 flex-none rounded-full text-[10px]" />
@@ -135,7 +138,8 @@ function MessageRow({ m, latest = false }: { m: ThreadMessage; latest?: boolean 
           {m.kind === "agent" && <span className="rounded bg-muted px-1.5 text-[11px] text-muted-foreground">agent</span>}
           <span className="text-micro text-faint">{when(m.at)}</span>
         </div>
-        <Folding text={forPeople(m.text)} open={latest} />
+        <Folding text={prose} open={latest} />
+        {block && context && <MessageContextChip block={block} context={context} />}
       </div>
     </li>
   );

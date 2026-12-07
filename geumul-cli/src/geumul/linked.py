@@ -14,7 +14,11 @@ project of that name.
 
 from __future__ import annotations
 
+import json
 import os
+import re
+import shlex
+import subprocess
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -44,8 +48,45 @@ class Linked:
         return self.line["ref"]
 
 
+#: A Mycelium message's id, or its start: wakes and `room messages` show eight characters.
+_MESSAGE_ID = re.compile(r"[0-9a-f]{8}[0-9a-f-]{0,28}")
+
+
+def message_text(message_id: str) -> str | None:
+    """A Mycelium message's text, by its id, from the room the agent is in
+    (MYCELIUM_ROOM_ID, which Mycelium sets for its agents); None when there's no
+    room, no mycelium, or no such message."""
+    room = os.environ.get("MYCELIUM_ROOM_ID")
+    if not room:
+        return None
+    from geumul.config import GeumulConfig
+
+    cli = shlex.split(GeumulConfig.load().value("mycelium.cli") or "mycelium")
+    try:
+        done = subprocess.run(
+            [*cli, "--json", "room", "messages", room, "--id", message_id],
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        found = json.loads(done.stdout).get("messages") if done.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired, ValueError, AttributeError):
+        return None
+    if not isinstance(found, list) or not found or not isinstance(found[0], dict):
+        return None
+    content = found[0].get("content")
+    return content if isinstance(content, str) else None
+
+
 def read_link(text: str) -> dict[str, Any] | None:
-    """A geumul: link or a context line in ``text`` (as a message wrote it), read; None when it has neither."""
+    """What ``text`` names in geumul, read: a message's context block or line (as
+    the message wrote it), a bare link, or a message's id in the agent's room;
+    None when it's none of those."""
+    if _MESSAGE_ID.fullmatch(text.strip()) and (said := message_text(text.strip())) is not None:
+        read = context_in(said) if "geumul:" in said else None
+        if read is None:
+            raise UsageError(f"message {text.strip()} doesn't say where in geumul it was sent from")
+        return read
     if "geumul:" not in text:
         return None
     return context_in(text.replace("\\n", "\n"))
