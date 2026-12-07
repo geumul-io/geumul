@@ -41,6 +41,7 @@ from geumul.scene.files import (
     resolve_scene,
     write_scene,
 )
+from geumul.scene.validate import MODEL_FILE
 from geumul.server.base import encode_uri_component
 from geumul.server.client import call, choose_server, port_from, write_locally
 
@@ -124,15 +125,15 @@ def create_scene(
         given = given or model
         if not os.path.exists(model):
             raise UsageError(f"no such file {given}")
-        if not re.search(r"\.(glb|gltf)$", model, re.I):
-            raise UsageError("--from takes a .glb or .gltf file")
+        if not MODEL_FILE.search(model):
+            raise UsageError("--from takes a .glb, .gltf or .urdf file")
         if not inside(project, model):
             raise UsageError(f"{given} is outside the project; copy it in first")
         obj = (
             re.sub(
                 r"[^\w-]",
                 "_",
-                re.sub(r"\.(glb|gltf)$", "", os.path.basename(model), flags=re.I),
+                MODEL_FILE.sub("", os.path.basename(model)),
                 flags=re.ASCII,
             )
             or "model"
@@ -150,7 +151,7 @@ def new(
     ctx: typer.Context,
     args: list[str] | None = typer.Argument(None, help="The scene's name."),
     from_: str | None = typer.Option(
-        None, "--from", help="Start from a .glb or .gltf in the project."
+        None, "--from", help="Start from a .glb, .gltf or .urdf in the project."
     ),
     project: Path | None = None,
 ) -> None:

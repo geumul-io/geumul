@@ -12,7 +12,7 @@
     "triangles": 12,
     "warnings": [
       "extra: isn't a scene field; geumul ignores it",
-      "objects.a.colour: isn't a field here; expected one of source, build, at, rotate, scale, material, visible, group",
+      "objects.a.colour: isn't a field here; expected one of source, build, at, rotate, scale, material, visible, group, joints",
       "camera.zoom: isn't a field here; expected one of view, fit, fov, size, background"
     ],
     "objects": [

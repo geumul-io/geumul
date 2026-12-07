@@ -5,6 +5,12 @@
   ],
   "warnings": null
  },
+ "beyond-joint-limit.scene.json": {
+  "errors": [
+   "beyond-joint-limit.scene.json objects.arm.joints.shoulder: 120° is past the joint's limit, -90° to 90°"
+  ],
+  "warnings": null
+ },
  "beyond-length-underflow.scene.json": {
   "errors": [
    "beyond-length-underflow.scene.json objects.a.build.radius: must be more than 0"
@@ -173,6 +179,19 @@
   ],
   "warnings": null
  },
+ "invalid-joint-value.scene.json": {
+  "errors": [
+   "invalid-joint-value.scene.json objects.arm.joints.shoulder: must be a number, or a string such as \"0.4rad\" or \"5cm\"",
+   "invalid-joint-value.scene.json objects.arm.joints.elbow: must be a number, or a string such as \"0.4rad\" or \"5cm\""
+  ],
+  "warnings": null
+ },
+ "invalid-joints-not-robot.scene.json": {
+  "errors": [
+   "invalid-joints-not-robot.scene.json objects.a.joints: only a robot has joints: its source must be a .urdf file"
+  ],
+  "warnings": null
+ },
  "invalid-length-plus.scene.json": {
   "errors": [
    "invalid-length-plus.scene.json objects.a.at.0: \"+5cm\" isn't a length; write a number, or one with a unit such as \"44cm\""
@@ -319,7 +338,7 @@
  },
  "invalid-source-ext.scene.json": {
   "errors": [
-   "invalid-source-ext.scene.json objects.a.source: must be a .glb or .gltf file"
+   "invalid-source-ext.scene.json objects.a.source: must be a .glb, .gltf or .urdf file"
   ],
   "warnings": null
  },
@@ -350,7 +369,7 @@
  },
  "invalid-texture-ext.scene.json": {
   "errors": [
-   "invalid-texture-ext.scene.json materials.m.baseColorTexture: must be a .png or .jpg or .jpeg or .webp file"
+   "invalid-texture-ext.scene.json materials.m.baseColorTexture: must be a .png, .jpg, .jpeg or .webp file"
   ],
   "warnings": null
  },
@@ -446,6 +465,10 @@
    "lights: the scene has no lights and no environment, so it will render dark"
   ]
  },
+ "valid-robot-joints.scene.json": {
+  "errors": [],
+  "warnings": []
+ },
  "valid-scale-number.scene.json": {
   "errors": [],
   "warnings": []
@@ -464,7 +487,7 @@
   "errors": [],
   "warnings": [
    "extra: isn't a scene field; geumul ignores it",
-   "objects.a.colour: isn't a field here; expected one of source, build, at, rotate, scale, material, visible, group",
+   "objects.a.colour: isn't a field here; expected one of source, build, at, rotate, scale, material, visible, group, joints",
    "camera.zoom: isn't a field here; expected one of view, fit, fov, size, background"
   ]
  },

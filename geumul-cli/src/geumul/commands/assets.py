@@ -39,7 +39,7 @@ from geumul.server.client import call, choose_server, port_from, write_locally
 #: What a folder or a glob adds by default: models, images and textures, video.
 #: `.bin` is here because a .gltf's buffers live in one.
 ASSET_FILE = re.compile(
-    r"\.(glb|gltf|bin|obj|mtl|fbx|stl|usdz|usd|usda|usdc|blend|png|jpe?g|webp|avif|gif|exr|hdr|tga|tiff?|ktx2|dds|mp4|mov|webm|m4v)$",
+    r"\.(glb|gltf|urdf|bin|obj|mtl|fbx|stl|usdz|usd|usda|usdc|blend|png|jpe?g|webp|avif|gif|exr|hdr|tga|tiff?|ktx2|dds|mp4|mov|webm|m4v)$",
     re.I,
 )
 

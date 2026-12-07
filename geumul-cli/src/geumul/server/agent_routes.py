@@ -40,6 +40,7 @@ from geumul.exceptions import UsageError
 from geumul.home import AGENT_HEADER, AGENT_NAME, home_id, read_registry
 from geumul.lock import LockedError
 from geumul.scene.files import inside, read_log, resolve_scene
+from geumul.scene.validate import MODEL_FILE
 from geumul.server.base import URIError, decode_uri_component
 from geumul.server.http import TYPES, BadRequest, Reply, is_json, json_reply, read_body, send
 
@@ -47,7 +48,7 @@ from geumul.server.http import TYPES, BadRequest, Reply, is_json, json_reply, re
 MAX_UPLOAD = 500 * 1024 * 1024
 #: What an upload may be: an asset file, as `geumul add` takes from a folder.
 UPLOAD_FILE = re.compile(
-    r"\.(glb|gltf|bin|obj|mtl|fbx|stl|usdz|usd|usda|usdc|blend|png|jpe?g|webp|avif|gif|exr|hdr|tga|tiff?|ktx2|dds|mp4|mov|webm|m4v)$",
+    r"\.(glb|gltf|urdf|bin|obj|mtl|fbx|stl|usdz|usd|usda|usdc|blend|png|jpe?g|webp|avif|gif|exr|hdr|tga|tiff?|ktx2|dds|mp4|mov|webm|m4v)$",
     re.I,
 )
 
@@ -162,7 +163,7 @@ class AgentRoutes:
             target, options = body.get("target"), body.get("options")
             if not isinstance(target, str) or not isinstance(options, dict):
                 return json_reply(400, {"error": "send { target, options }"})
-            if re.search(r"\.(glb|gltf)$", target, re.I) and not _rel_ok(target):
+            if MODEL_FILE.search(target) and not _rel_ok(target):
                 return json_reply(422, {"error": f"{target} isn't a path inside the project"})
             done = await self.render(project, target, str(root), options)
             if done.status != 200:

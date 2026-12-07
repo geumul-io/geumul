@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-joints-not-robot.scene.json",
+    "errors": [
+      "invalid-joints-not-robot.scene.json objects.a.joints: only a robot has joints: its source must be a .urdf file"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-joints-not-robot.scene.json",
+    "[geumul] error: invalid-joints-not-robot.scene.json objects.a.joints: only a robot has joints: its source must be a .urdf file"
+  ]
+}

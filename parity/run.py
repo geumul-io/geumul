@@ -865,6 +865,8 @@ class Run:
             cases_files = {HERE / "schema-cases": "."}
             cases_files[HERE / "project" / "textures"] = "textures"
             cases_files[HERE / "project" / "models" / "chair.glb"] = "models/chair.glb"
+            # a robot, for the joint cases: the CLI tests' arm
+            cases_files[REPO / "geumul-cli" / "tests" / "fixtures" / "robot"] = "."
             self.make_project(self.schema_project, cases_files)
             version = self.geumul_run(["--version"], cwd=self.project)
             self.norm.version = version.stdout.strip()

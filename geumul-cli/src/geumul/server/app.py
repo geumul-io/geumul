@@ -92,6 +92,7 @@ from geumul.render.jobs import render as render_jobs
 from geumul.scene.edit import Edit, json_parse
 from geumul.scene.files import SceneError, inside, load_scene, read_log, resolve_scene
 from geumul.scene.paths import parse_path
+from geumul.scene.validate import MODEL_FILE
 from geumul.server.activity import activity
 from geumul.server.agent_routes import AgentRoutes, signed_by
 from geumul.server.assets import AssetRoutes
@@ -129,6 +130,11 @@ PROJECT_FILE_TYPES = {
     ".glb",
     ".gltf",
     ".bin",
+    # a robot, and the meshes its links draw
+    ".urdf",
+    ".stl",
+    ".dae",
+    ".obj",
     ".png",
     ".jpg",
     ".jpeg",
@@ -733,7 +739,7 @@ async def start_app_server(
     async def run_render(project: dict[str, Any], target: str, cwd: str, options: Any) -> Reply:
         """Renders ``target`` (a scene's name or file, or a model) in ``project``, for `geumul render`, here or over a link."""
         proot = Path(project["path"])
-        if re.search(r"\.(glb|gltf)$", target, re.I):
+        if MODEL_FILE.search(target):
             file = Path(os.path.abspath(os.path.join(cwd, target)))
             if not inside(proot, file):
                 return json_reply(
