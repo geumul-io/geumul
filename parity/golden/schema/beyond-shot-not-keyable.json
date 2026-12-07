@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "beyond-shot-not-keyable.scene.json",
+    "errors": [
+      "beyond-shot-not-keyable.scene.json shots.move.tracks[\"objects.chair.source\"]: can't be keyed. A shot keys the camera's at, target, fov or background; an object's at, rotate, scale, visible or material; a light's color, intensity, at, direction, target or angle; a material's baseColor, roughness, metallic, emissive, emissiveStrength or opacity; the environment's intensity or rotate; the look's exposure"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · beyond-shot-not-keyable.scene.json",
+    "[geumul] error: beyond-shot-not-keyable.scene.json shots.move.tracks[\"objects.chair.source\"]: can't be keyed. A shot keys the camera's at, target, fov or background; an object's at, rotate, scale, visible or material; a light's color, intensity, at, direction, target or angle; a material's baseColor, roughness, metallic, emissive, emissiveStrength or opacity; the environment's intensity or rotate; the look's exposure"
+  ]
+}

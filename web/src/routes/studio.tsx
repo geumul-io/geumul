@@ -1,8 +1,8 @@
-// The studio: one scene, and no modes. A scene with shots can open one
-// (?shot=01): its preview takes the viewport and a time dock takes
-// the log's place. That part is a prototype on mock data (src/motion). It takes the whole
-// workspace and nests its own panels in it, as Mycelium's room page nests its
-// main and inspector panels:
+// The studio: one scene, and no modes. A shot can be opened (?shot=push-in):
+// its timeline takes the log's place, and the viewport shows the scene as the
+// shot has it at the playhead, through the shot's camera (studio/shots.tsx).
+// It takes the whole workspace and nests its own panels in it, as Mycelium's
+// room page nests its main and inspector panels:
 //
 //   outliner | centre (viewport over log) | properties
 //
@@ -18,8 +18,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { refOf } from "@/lib/context-line";
 import { useProvideScreenContext, type ScreenContext } from "@/lib/room-context";
 import { useParams, useSearchParams } from "react-router";
-import { Clapperboard, ListTree, ScrollText, SlidersHorizontal } from "lucide-react";
-import { useDefaultLayout, usePanelRef } from "react-resizable-panels";
+import { ListTree, ScrollText, SlidersHorizontal } from "lucide-react";
+import { useDefaultLayout } from "react-resizable-panels";
 import { DockToggle } from "@/components/app-shell";
 import { useDocumentTitle } from "@/components/brand";
 import { EmptyNote } from "@/components/empty-state";
@@ -57,7 +57,9 @@ import { FeedBar } from "@/studio/feed-bar";
 import { useFeed, type FeedState } from "@/studio/use-feed";
 import { handleEdit } from "@/studio/handles";
 import { useKeyAction, useKeyScope } from "@/components/keymap-provider";
-import { COMPACT_DOCK, EmptyShotDock, ShotDock, ShotPreview, ShotsSection, TrackProperties, hasShots, useShot, type Shot } from "@/motion/motion-studio";
+import { ShotCameraBar, ShotDock, ShotsSection, keyedEdit, newShot, newShotName, renamedShots, shotCamera, shownAt, useShotClock, viewKeyed, type ShotClock } from "@/studio/shots";
+import type { Path } from "@/scene/paths.ts";
+import type { Scene } from "@/scene/types.ts";
 
 const STUDIO_PANEL_IDS = [PANEL_OUTLINER, PANEL_CENTRE, PANEL_PROPERTIES];
 const CENTRE_PANEL_IDS = [PANEL_VIEWPORT, PANEL_LOG];
@@ -101,18 +103,23 @@ function Studio({ project, scene }: { project: string; scene: string }) {
 
   const live = useScene(project, scene);
   const feed = useFeed(project, scene, live.data?.units);
-  // A shot is open when the path says so (?shot=01), in Edit, on a scene that has shots.
+  // A shot is open when the path names one the scene has (?shot=push-in).
   const [search, setSearch] = useSearchParams();
-  const shotOpen = hasShots(scene) && search.get("shot") === "01";
-  // A scene without shots can still start one: Animate opens an empty dock.
-  const animating = !hasShots(scene) && search.get("shot") === "new";
-  const openShot = (open: boolean) => setSearch(open ? { shot: "01" } : {}, { replace: true });
-  const animate = (open: boolean) => setSearch(open ? { shot: "new" } : {}, { replace: true });
-  const shot = useShot(shotOpen);
+  const asked = search.get("shot") ?? undefined;
+  const shotName = asked && live.data && Object.hasOwn(live.data.shots, asked) ? asked : undefined;
+  const shot = shotName ? live.data!.shots[shotName] : undefined;
+  const openShot = useCallback((name: string | undefined) => setSearch(name ? { shot: name } : {}, { replace: true }), [setSearch]);
+  const clock = useShotClock(shotName, shot);
+  // The scene as the shot has it at the playhead: what the viewport draws.
+  const shown = useMemo(() => (live.data ? shownAt(live.data, shotName, clock.t) : undefined), [live.data, shotName, clock.t]);
+  const driven = shown && shotName ? shotCamera(shown) : null;
+  // Orbiting by hand leaves the shot's camera, until Back to shot camera or Key this view.
+  const [freeIn, setFreeIn] = useState<string>();
+  const free = !!shotName && freeIn === shotName;
   const [selected, setSelected] = useState<SelectKey>();
   useKeyScope("studio");
-  // Esc lets go of what's picked in the scene (an open shot's Esc is its track's)
-  useKeyAction("selection.clear", () => setSelected(undefined), { enabled: selected !== undefined && !shotOpen });
+  // Esc lets go of what's picked in the scene
+  useKeyAction("selection.clear", () => setSelected(undefined), { enabled: selected !== undefined });
   // A selection whose thing is gone (renamed or removed in the file) clears.
   const shownSelection = selected && live.data && (selected === "camera" || exists(live.data, selected)) ? selected : undefined;
   // What the outliner's eyes hide, in this scene: for looking only, never saved in the file.
@@ -130,21 +137,71 @@ function Studio({ project, scene }: { project: string; scene: string }) {
   useKeyAction("edit.redo", () => (typesText(document.activeElement) ? false : live.redo()), { enabled: live.canRedo });
   // H hides the selection from view; on a hidden one, it shows it again.
   const hideable = !!(shownSelection && live.data && objectsOf(live.data, shownSelection).length);
-  useKeyAction("view.hide", () => live.data && shownSelection && setLookHidden(toggleHidden(live.data, lookHidden, shownSelection)), { enabled: hideable && !shotOpen });
+  useKeyAction("view.hide", () => live.data && shownSelection && setLookHidden(toggleHidden(live.data, lookHidden, shownSelection)), { enabled: hideable });
   // what a message from the thread panel is about: this scene, what's selected, and the camera where it last stopped
   const camera = useRef<{ position: number[]; target: number[]; fov: number }>(undefined);
-  const screen = useCallback(
-    (): ScreenContext => ({
+  // (with a shot open: which, the playhead, and the shot's camera unless the view's been moved)
+  const held = free ? null : driven;
+  const screen = useCallback((): ScreenContext => {
+    const seen = held ? { position: held.position, target: held.target ?? camera.current?.target ?? [0, 0, 0], fov: held.fov } : camera.current;
+    return {
       token: refOf(project, { scene }),
       label: scene,
-      ...(camera.current ? { camera: camera.current } : {}),
+      ...(seen ? { camera: seen } : {}),
       ...(shownSelection ? { selection: [shownSelection] } : {}),
-    }),
-    [project, scene, shownSelection],
-  );
+      ...(shotName ? { shot: { name: shotName, time: Math.round(clock.t * 1000) / 1000 } } : {}),
+    };
+  }, [project, scene, shownSelection, held, shotName, clock.t]);
   useProvideScreenContext(screen);
-  const { preview, commit } = live;
-  const io = useMemo(() => ({ preview, commit: (p: (string | number)[], v: unknown) => void commit(p, v) }), [preview, commit]);
+  const { preview, commit, remove } = live;
+  const units = live.data?.units ?? "m";
+  // With a shot open, an edit to a field the shot keys sets its key at the playhead.
+  const write = useCallback(
+    (p: Path, v: unknown) => {
+      const k = shot && shotName && shown ? keyedEdit(shot, shown, units, p, v, clock.t) : null;
+      void (k ? commit(["shots", shotName!, "tracks", k.track], k.keys) : commit(p, v));
+    },
+    [shot, shotName, shown, units, clock.t, commit],
+  );
+  const io = useMemo(() => ({ preview, commit: write }), [preview, write]);
+  const onTrack = useCallback(
+    (track: string, keys: unknown[] | null) => {
+      if (!shotName) return;
+      const path: Path = ["shots", shotName, "tracks", track];
+      void (keys ? commit(path, keys) : remove(path));
+    },
+    [shotName, commit, remove],
+  );
+  const onDuration = useCallback((seconds: number) => shotName && void commit(["shots", shotName, "duration"], seconds), [shotName, commit]);
+  const onNewShot = useCallback(() => {
+    if (!live.data) return;
+    const name = newShotName(live.data.shots);
+    void commit(["shots", name], newShot()).then(() => openShot(name));
+  }, [live.data, commit, openShot]);
+  const rawShots = (live.push?.raw as { shots?: Record<string, { tracks?: Record<string, unknown> }> } | undefined)?.shots;
+  // a rename is the whole section, in one change, so the shot keeps its place in the file
+  const onRenameShot = useCallback(
+    (old: string, name: string) => {
+      if (!rawShots) return;
+      void commit(["shots"], renamedShots(rawShots, old, name)).then(() => shotName === old && openShot(name));
+    },
+    [rawShots, commit, shotName, openShot],
+  );
+  const onDeleteShot = useCallback(
+    (name: string) => {
+      if (shotName === name) openShot(undefined);
+      void remove(["shots", name]);
+    },
+    [shotName, openShot, remove],
+  );
+  const onMarkers = useCallback((markers: unknown[]) => shotName && void commit(["shots", shotName, "markers"], markers), [shotName, commit]);
+  // the view where it is, keyed at the playhead; the shot's camera takes it from there
+  const onKeyView = useCallback(() => {
+    const view = camera.current;
+    if (!shotName || !view) return;
+    void commit(["shots", shotName, "tracks"], viewKeyed(rawShots?.[shotName]?.tracks, view, units, clock.t));
+    setFreeIn(undefined);
+  }, [shotName, commit, rawShots, units, clock.t]);
 
   // `/` filters the outliner
   const filterRef = useRef<HTMLInputElement>(null);
@@ -155,12 +212,10 @@ function Studio({ project, scene }: { project: string; scene: string }) {
   const outliner = (
     <Panel title="Outliner">
       {live.data ? <OutlinerList data={live.data} selected={shownSelection} onSelect={setSelected} hidden={lookHidden} onHidden={setLookHidden} filterRef={filterRef} /> : <EmptyNote>Loading the scene…</EmptyNote>}
-      {live.data && hasShots(scene) && <ShotsSection openShot={shotOpen} onOpen={openShot} />}
+      {live.data && <ShotsSection shots={live.data.shots} open={shotName} onOpen={openShot} onNew={onNewShot} onRename={onRenameShot} onDelete={onDeleteShot} />}
     </Panel>
   );
-  const properties = shotOpen && shot.track ? (
-    <TrackProperties shot={shot} />
-  ) : (
+  const properties = (
     <Panel title="Properties" flush>
       {live.writeError && (
         <p role="alert" className="mx-3 mt-2 rounded-md border border-red/50 px-2 py-1 font-mono text-micro whitespace-pre-wrap text-red">
@@ -173,7 +228,7 @@ function Studio({ project, scene }: { project: string; scene: string }) {
         </p>
       )}
       {live.data ? (
-        <PropertiesFor data={live.data} raw={live.push?.raw} selected={shownSelection} io={io} robots={robots} />
+        <PropertiesFor data={shown ?? live.data} raw={live.push?.raw} selected={shownSelection} io={io} robots={robots} />
       ) : (
         <div className="px-3 py-2">
           <EmptyNote>Loading the scene…</EmptyNote>
@@ -181,7 +236,17 @@ function Studio({ project, scene }: { project: string; scene: string }) {
       )}
     </Panel>
   );
-  const centre = <Centre log={docks.log} live={live} feed={feed} cameraRef={camera} selected={shownSelection} onSelect={setSelected} lookHidden={lookHidden} onRobots={(r) => setRobotsIn({ scene, robots: r })} shot={shotOpen ? shot : undefined} animating={animating} onCloseAnimate={() => animate(false)} />;
+  const dock = shot && shotName && shown ? (
+    <ShotDock name={shotName} shot={shot} clock={clock} shown={shown} units={units} selected={shownSelection}
+      onTrack={onTrack} onDuration={onDuration} onMarkers={onMarkers} onClose={() => openShot(undefined)} />
+  ) : undefined;
+  const cameraBar = shotName ? (
+    <ShotCameraBar name={shotName} free={free} hasCamera={!!driven} onKeyView={onKeyView} onBack={() => setFreeIn(undefined)} />
+  ) : undefined;
+  const centre = (
+    <Centre log={docks.log} live={live} shown={shown} write={write} feed={feed} cameraRef={camera} selected={shownSelection} onSelect={setSelected} lookHidden={lookHidden}
+      onRobots={(r) => setRobotsIn({ scene, robots: r })} dock={dock} cameraBar={cameraBar} drive={free ? null : driven} onLeaveDrive={() => setFreeIn(shotName)} clock={shotName ? clock : undefined} />
+  );
 
   return (
     <>
@@ -193,12 +258,6 @@ function Studio({ project, scene }: { project: string; scene: string }) {
           </span>
           <span className="truncate font-medium">{scene}</span>
         </Crumb>
-      </ShellSlot>
-      <ShellSlot name="headerRight">
-        {/* No mode bar: geumul has no modes. */}
-        {shotOpen && (
-          <span className="rounded border border-yellow/40 bg-yellow/10 px-1.5 py-0.5 font-mono text-micro text-yellow">shots · prototype, mock data</span>
-        )}
       </ShellSlot>
       <ShellSlot name="statusLeft">
         <span>renderer —</span>
@@ -217,17 +276,6 @@ function Studio({ project, scene }: { project: string; scene: string }) {
           <DockToggle label={docks.log ? "Hide the log" : "Show the log"} active={docks.log} onClick={() => toggle("log")}>
             <ScrollText className="size-3.5" />
           </DockToggle>
-          {hasShots(scene) && (
-            <DockToggle label={shotOpen ? "Close the shot" : "Open shot 01"} active={shotOpen} onClick={() => openShot(!shotOpen)}>
-              <Clapperboard className="size-3.5" />
-            </DockToggle>
-          )}
-          {!hasShots(scene) && (
-            <button type="button" aria-pressed={animating} onClick={() => animate(!animating)}
-              className={cn("ml-1 flex h-5 items-center gap-1 rounded px-1.5 text-micro transition-colors", animating ? "bg-accent-soft text-accent" : "text-muted-foreground hover:bg-hairline hover:text-text")}>
-              <Clapperboard className="size-3" />Animate
-            </button>
-          )}
         </span>
       </ShellSlot>
 
@@ -303,22 +351,30 @@ function WideLayout({ docks, outliner, properties, centre }: { docks: Docks; out
   );
 }
 
-/** The viewport area over the log. Pick and Review swap only the viewport area. */
+/** The viewport area over the log; with a shot open, over the shot's timeline. */
 function Centre({
   log,
   live,
+  shown,
+  write,
   feed,
   cameraRef,
   selected,
   onSelect,
   lookHidden,
   onRobots,
-  shot,
-  animating,
-  onCloseAnimate,
+  dock,
+  cameraBar,
+  drive,
+  onLeaveDrive,
+  clock,
 }: {
   log: boolean;
   live: SceneState;
+  /** The scene to draw: with a shot open, as the shot has it at the playhead. */
+  shown?: Scene;
+  /** Writes a value as the studio does (a key, when a shot keys that field). */
+  write: (path: Path, value: unknown) => void;
   feed: FeedState;
   /** Kept up to date with the camera, where it last stopped. */
   cameraRef: { current: { position: number[]; target: number[]; fov: number } | undefined };
@@ -327,33 +383,37 @@ function Centre({
   lookHidden: ReadonlySet<string>;
   /** Each robot's joints, as the viewport reports them. */
   onRobots: (robots: Record<string, JointDef[]>) => void;
-  /** An open shot: the preview takes the viewport, and its dock takes the log's place, with the log as a tab. */
-  shot?: Shot;
-  /** Animate on a scene without shots: the viewport over an empty dock. */
-  animating?: boolean;
-  onCloseAnimate?: () => void;
+  /** An open shot's timeline: it takes the log's place. */
+  dock?: ReactNode;
+  /** Over the viewport while a shot is open. */
+  cameraBar?: ReactNode;
+  drive: ReturnType<typeof shotCamera>;
+  onLeaveDrive: () => void;
+  clock?: ShotClock;
 }) {
   const { defaultLayout, onLayoutChange, onLayoutChanged } = useDefaultLayout({
     id: STUDIO_CENTRE_GROUP_ID,
     storage: layoutStorage,
     panelIds: CENTRE_PANEL_IDS,
   });
-  if (shot) return <ShotCentre shot={shot} log={<LogList entries={live.log} />} />;
+  const below = dock ?? (log ? <Panel title="Log"><LogList entries={live.log} /></Panel> : null);
   return (
     <ResizablePanelGroup
       orientation="vertical"
       className="min-h-0 flex-1"
       defaultLayout={defaultLayout}
-      onLayoutChange={log ? onLayoutChange : undefined}
-      onLayoutChanged={log ? onLayoutChanged : undefined}
+      onLayoutChange={below && !dock ? onLayoutChange : undefined}
+      onLayoutChanged={below && !dock ? onLayoutChanged : undefined}
     >
       <ResizablePanel id={PANEL_VIEWPORT} minSize={VIEWPORT_PANEL.min} className="flex min-h-0 flex-col">
         <div className="relative min-h-0 flex-1">
           <SceneErrors errors={live.push?.errors ?? []} kept={!!live.push?.data} />
-          <Viewport data={live.data} files={live.push?.files} pose={feed.pose} selected={selected} onSelect={onSelect} lookHidden={lookHidden}
+          {cameraBar}
+          <Viewport data={shown ?? live.data} files={live.push?.files} pose={clock?.playing ? null : feed.pose} selected={selected} onSelect={onSelect} lookHidden={lookHidden}
+            drive={drive} onLeaveDrive={onLeaveDrive}
             onTransform={(name, tool, now, before) => {
               const e = live.data && handleEdit(live.push?.raw, live.data.units, name, tool, now, before);
-              if (e) void live.commit(e.path, e.value);
+              if (e) write(e.path, e.value);
             }}
             onRobots={onRobots}
             onCamera={(c) => {
@@ -364,52 +424,21 @@ function Centre({
           <FeedBar feed={feed} />
         </div>
       </ResizablePanel>
-      {animating ? (
-        <>
-          <ResizableHandle withHandle />
-          <ResizablePanel id="shot-empty" defaultSize="140px" minSize="100px" className="flex flex-col">
-            <EmptyShotDock onClose={onCloseAnimate!} />
-          </ResizablePanel>
-        </>
-      ) : log && (
+      {below && (
         <>
           <ResizableHandle withHandle />
           <ResizablePanel
-            id={PANEL_LOG}
-            defaultSize={LOG_PANEL.default}
-            minSize={LOG_PANEL.min}
-            maxSize={LOG_PANEL.max}
+            id={dock ? "shot-dock" : PANEL_LOG}
+            defaultSize={dock ? "34%" : LOG_PANEL.default}
+            minSize={dock ? "120px" : LOG_PANEL.min}
+            maxSize={dock ? undefined : LOG_PANEL.max}
             groupResizeBehavior="preserve-pixel-size"
             className="flex flex-col"
           >
-            <Panel title="Log">
-              <LogList entries={live.log} />
-            </Panel>
+            {below}
           </ResizablePanel>
         </>
       )}
-    </ResizablePanelGroup>
-  );
-}
-
-/** The centre with a shot open: the shot camera's preview over the time dock. */
-function ShotCentre({ shot, log }: { shot: Shot; log: ReactNode }) {
-  // With its groups closed the dock is just its rows, and the preview takes
-  // the rest; opening a group or another tab gives the height back.
-  const dock = usePanelRef();
-  const { compact } = shot;
-  useEffect(() => {
-    dock.current?.resize(compact ? COMPACT_DOCK : "38%");
-  }, [compact, dock]);
-  return (
-    <ResizablePanelGroup orientation="vertical" className="min-h-0 flex-1">
-      <ResizablePanel id="shot-preview" minSize="30%" className="flex min-h-0">
-        <ShotPreview shot={shot} />
-      </ResizablePanel>
-      <ResizableHandle withHandle />
-      <ResizablePanel id="shot-dock" panelRef={dock} defaultSize={COMPACT_DOCK} minSize="120px" className="flex min-h-0 flex-col">
-        <ShotDock shot={shot} log={log} />
-      </ResizablePanel>
     </ResizablePanelGroup>
   );
 }

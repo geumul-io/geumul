@@ -70,6 +70,25 @@ def call(port: int, route: str, body: Any) -> tuple[int, Any]:
     return r.status, parsed if isinstance(parsed, dict) else {}
 
 
+def get(port: int, route: str) -> tuple[int, Any]:
+    """A JSON GET from the server, as the CLI (no Origin): (status, parsed body)."""
+    headers = {}
+    if name := agent_name():
+        headers[AGENT_HEADER] = name
+    c = http.client.HTTPConnection(HOST, port, timeout=60)
+    try:
+        c.request("GET", route, headers=headers)
+        r = c.getresponse()
+        data = r.read()
+    finally:
+        c.close()
+    try:
+        parsed = json.loads(data)
+    except ValueError:
+        parsed = {}
+    return r.status, parsed if isinstance(parsed, dict) else {}
+
+
 @dataclass
 class Chosen:
     port: int

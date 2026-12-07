@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "beyond-shot-no-object.scene.json",
+    "errors": [
+      "beyond-shot-no-object.scene.json shots.move.tracks[\"objects.stool.at\"]: no object named \"stool\" in the scene"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · beyond-shot-no-object.scene.json",
+    "[geumul] error: beyond-shot-no-object.scene.json shots.move.tracks[\"objects.stool.at\"]: no object named \"stool\" in the scene"
+  ]
+}

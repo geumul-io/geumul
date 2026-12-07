@@ -10,7 +10,7 @@ the cameras, the themes and the layout, and writes the files to
   one view     <scene>.<view>.png                  (and one per --view)
   --sheet      <scene>.sheet.png                   front, right, top, iso at one scale
   --variants   <scene>.variants.png, then <scene>.<variant>.png each
-  --turntable  <scene>.turntable.gif with --gif, else <scene>.turntable.<i>.png
+  --turntable  <scene>.turntable.gif with --gif, .mp4 with --video, else <scene>.turntable.<i>.png
 
 --sheet light+dark (the default for --sheet) puts a row in each theme.
 """
@@ -344,6 +344,14 @@ async def render_strip(
     return value, base64.b64decode(value["image"])
 
 
+def _own_camera(cam: dict[str, Any]) -> dict[str, Any] | None:
+    """The scene's camera where camera.at stands it, as the page takes a studio
+    camera; without a target, the page looks at the middle of the scene."""
+    if "at" not in cam:
+        return None
+    return _drop_none({"position": cam["at"], "target": cam.get("target"), "fov": cam["fov"]})
+
+
 def _drop_none(d: dict[str, Any]) -> dict[str, Any]:
     """What JSON.stringify sends of an object with undefined values: without them."""
     return {k: v for k, v in d.items() if v is not None}
@@ -513,19 +521,26 @@ async def render(
             )
             return [write(f"{out(f'{name}.sheet')}.png", composed)], f"sheet {'+'.join(sheet)}"
 
-        # With no --view, the scene's own camera.
+        # With no --view, the scene's own camera: where camera.at stands it, else its view.
+        own = _own_camera(scene.data["camera"]) if camera == "scene" and not views else None
         shown: list[Any] = (
-            ["studio"] if camera == "studio" else views or [scene.data["camera"]["view"]]
+            ["studio"]
+            if camera == "studio"
+            else ["camera"]
+            if own
+            else views or [scene.data["camera"]["view"]]
         )
         paths = []
         for v in shown:
-            r = await page.render(
-                job(scene, studio_camera if v == "studio" else v, opts.get("theme", "dark"))
-            )
+            placed = studio_camera if v == "studio" else own if v == "camera" else v
+            r = await page.render(job(scene, placed, opts.get("theme", "dark")))
             note(r)
-            label = ("view" if look else "studio") if v == "studio" else file_label(v)
+            label = ("view" if look else "studio") if v == "studio" else v if v == "camera" else file_label(v)  # fmt: skip
             paths.append(write(f"{out(f'{name}.{label}')}.png", r["png"]))
-        return paths, ", ".join(cam_words if v == "studio" else view_label(v) for v in shown)
+        said = {"studio": cam_words, "camera": "the scene's camera"}
+        return paths, ", ".join(
+            said[v] if isinstance(v, str) and v in said else view_label(v) for v in shown
+        )
 
     (paths, what), cold, start_ms = await engine.run(work)
     return {
@@ -669,6 +684,7 @@ async def _turntable(
 ) -> tuple[list[str], str]:
     turn = opts["turntable"]
     frames, swing, gif = turn["frames"], turn.get("swing"), bool(turn.get("gif"))
+    video = bool(turn.get("video"))
     views = opts.get("views") or []
     az, el = angles(views[0] if views else "iso")
     theme = opts.get("theme", "dark")
@@ -685,6 +701,16 @@ async def _turntable(
         if f:
             framed = framed or f
             distance = max(distance, f["distance"])
+    delay_ms = 120 if swing else 80
+    extra: dict[str, Any] = {}
+    if video:
+        first = job(scene, [az, el], theme)
+        # An MP4 has no see-through: a transparent background is the theme's.
+        if first.get("background") == "transparent":
+            extra["background"] = "theme"
+        w, h = first["size"]
+        await page.video_start({"width": w, "height": h, "fps": round(1000 / delay_ms)})
+        extra["video"] = True
     pngs = []
     for a in azimuths:
         r = await page.render(
@@ -694,13 +720,26 @@ async def _turntable(
                 theme,
                 distance=distance or None,
                 target=framed["target"] if framed else None,
+                **extra,
             )
         )
         note(r)
         pngs.append(r["png"])
     what = f"turntable {frames}{f' ±{_js_num(swing)}°' if swing else ''}"
+    if video:
+        made = await page.video_end()
+        if made["codec"] != "avc":
+            # Plays in every current browser, but some players (QuickTime, older TVs) want H.264.
+            note(
+                {
+                    "notes": [
+                        f"encoded as {made['codec'].upper()}: this browser has no H.264 encoder"
+                    ]
+                }
+            )
+        return [write(f"{stem}.mp4", made["mp4"])], what
     if gif:
-        data = await page.gif({"frames": pngs, "delayMs": 120 if swing else 80})
+        data = await page.gif({"frames": pngs, "delayMs": delay_ms})
         return [write(f"{stem}.gif", data)], what
     width = len(str(frames - 1))
     return [write(f"{stem}.{str(i).zfill(width)}.png", p) for i, p in enumerate(pngs)], what

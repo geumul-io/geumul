@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-variant-shots.scene.json",
+    "errors": [
+      "invalid-variant-shots.scene.json variants.night.shots: a variant can't hold shots"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-variant-shots.scene.json",
+    "[geumul] error: invalid-variant-shots.scene.json variants.night.shots: a variant can't hold shots"
+  ]
+}

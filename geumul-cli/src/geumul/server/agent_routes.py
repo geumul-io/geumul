@@ -10,6 +10,7 @@ Make a scene and Render a sheet); another site never gets here.
   GET  /api/hello                                      { name, version, home, by, projects: [{ slug, name, scenes }] }
   GET  /api/projects/:slug/scenes/:scene/file          the scene file's text, by name only
   GET  /api/projects/:slug/scenes/:scene/changes       { path, changes }: its change log
+  GET  /api/projects/:slug/scenes/:scene/camera        { camera: { position, target, fov } }: the studio's, while it shows the scene
   POST /api/projects/:slug/scenes/:scene/set           { edits }, as the studio sends them
   POST /api/projects/:slug/scenes                      { name, from? }: a new scene, from a model in the project
   POST /api/projects/:slug/upload?path=&note=&tag=     a file's bytes, written at path and added as an asset
@@ -56,7 +57,7 @@ UPLOAD_FILE = re.compile(
 _PROJECT = re.compile(r"^/api/projects/([^/]+)(/.*)?$")
 #: The routes the app's page asks for as well as the CLI (app.py checks it's our own page).
 PAGE_POSTS = ("/scenes", "/render")
-_SCENE = re.compile(r"^/scenes/([^/]+)/(file|changes)$")
+_SCENE = re.compile(r"^/scenes/([^/]+)/(file|changes|camera)$")
 Render = Callable[[dict[str, Any], str, str, Any], Awaitable[Reply]]
 
 
@@ -72,8 +73,17 @@ def signed_by(req: web.BaseRequest) -> str:
 
 
 class AgentRoutes:
-    def __init__(self, *, assets: Any, render: Render, version: str | None) -> None:
+    def __init__(
+        self,
+        *,
+        assets: Any,
+        render: Render,
+        version: str | None,
+        cameras: dict[str, dict[str, Any]] | None = None,
+    ) -> None:
         self.assets = assets
+        #: The studio's camera on each scene it has open, "<slug>/<scene>": in metres.
+        self.cameras = cameras if cameras is not None else {}
         self.render = render
         self.version = version
 
@@ -159,6 +169,11 @@ class AgentRoutes:
                 return Reply(
                     200, {"Content-Type": TYPES[".txt"], "Cache-Control": "no-store"}, text.encode()
                 )
+            if s.group(2) == "camera":
+                cam = self.cameras.get(f"{slug}/{ref.name}")
+                if not cam:
+                    return json_reply(404, {"error": f"the studio isn't showing {ref.name}; open it there, then ask again"})  # fmt: skip
+                return json_reply(200, {"camera": cam})
             return json_reply(200, {"path": ref.rel, "changes": read_log(root, ref)})
         if rest == "/scenes" and req.method == "POST":
             return await self.new_scene(req, root, by)

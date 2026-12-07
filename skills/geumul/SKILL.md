@@ -72,6 +72,37 @@ scene, with one error line per problem. `geumul render --help` lists every
 render option (`--variants`, `--turntable`, `--camera studio` for the studio's
 current view, `--clean`, `--size`).
 
+## Shots: the camera, and anything else, over time
+
+A scene's camera can stand somewhere: `camera.at`, looking at `camera.target`
+(the middle of the scene when left out), and `render` then draws from there.
+`view` and `fit` still frame what's drawn by angle (`--view`, a sheet, a
+turntable). A shot is keys on scene fields over time, in the scene file's
+`shots` section, so each write is a scene change like `set`'s:
+
+```bash
+geumul set shelf 'camera.at=[1.2,0.9,2]' 'camera.target=[0,0.4,0]'
+geumul shot shelf add push-in --duration 8          # [--fps 24]
+geumul shot shelf push-in key camera.at 0           # no value: the scene's camera.at now
+geumul shot shelf push-in key camera.at 8 '[0.4,0.5,0.8]'
+geumul shot shelf push-in key camera 4 --from studio   # at, target and fov: the person's studio camera
+geumul shot shelf push-in key camera 4 --from "<a message's ↳ line with a view>"
+geumul shot shelf push-in key objects.lamp.visible 3 false
+geumul shot shelf                                   # its shots;  geumul shot shelf push-in: tracks and keys
+geumul shot shelf push-in unkey camera.at 8         # one key; without a time, the whole track
+geumul set shelf shots.push-in.duration=6           # set works on any of it, markers too
+```
+
+A track keys the camera's `at`, `target`, `fov` or `background`; an object's
+`at`, `rotate`, `scale`, `visible` or `material`; a light's `color`,
+`intensity`, `at`, `direction`, `target` or `angle`; a material's colors and
+numbers; the environment's `intensity` or `rotate`; the look's `exposure`.
+Numbers, lists and colors move on one smooth curve through all their keys
+(it eases out of the first and into the last, and doesn't stop at the ones
+between); `true`/`false` and names hold until the next key. Rotations are
+plain degrees: 350 to 10 turns the long way round, and 0 to 360 is a full turn.
+Times are seconds, the same as `render --at`. docs/shots.md has the format.
+
 ## Moving a scene from a running program
 
 A simulation can drive a scene's objects without changing its file. Pipe it
