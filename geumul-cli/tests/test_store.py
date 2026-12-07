@@ -79,7 +79,7 @@ def test_restore_records_a_new_version_and_keeps_unrecorded_changes(root: Path) 
     out = store.restore(aid, "v1", by="x", force=True)
     assert (out["v"], (root / "models/a.glb").read_bytes()) == (3, b"aaaa")
     assert store.versions(aid)[1][-1]["from"] == "v1"
-    with pytest.raises(AssetError, match="has no version v9"):
+    with pytest.raises(AssetError, match="has no v9"):
         store.restore(aid, "v9", by="x")
 
 

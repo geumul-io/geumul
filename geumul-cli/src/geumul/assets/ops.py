@@ -13,7 +13,7 @@ from typing import Any
 from geumul.assets.store import AssetStore
 from geumul.exceptions import UsageError
 
-OPS = ("add", "restore", "tag", "untag", "mv", "rm", "gc")
+OPS = ("add", "restore", "meta", "tag", "untag", "mv", "rm", "gc")
 
 
 class BadOp(UsageError):
@@ -31,6 +31,22 @@ def perform(store: AssetStore, op: str, b: dict[str, Any], by: str) -> tuple[Any
         v = b.get(k)
         return v if isinstance(v, list) and all(isinstance(x, str) for x in v) else None
 
+    def meta(k: str) -> dict[str, str | None] | None:
+        v = b.get(k)
+        if v is None:
+            return None
+        if not isinstance(v, dict) or not all(x is None or isinstance(x, str) for x in v.values()):
+            raise BadOp(f"send {k} as {{ key: string, or null to take it off }}")
+        return v
+
+    def thread() -> dict[str, str] | None:
+        v = b.get("thread")
+        if v is None:
+            return None
+        if not isinstance(v, dict) or not all(isinstance(x, str) for x in v.values()):
+            raise BadOp("send thread as { room, task }")
+        return v
+
     def need(v: Any, what: str) -> Any:
         if v is None or (isinstance(v, list) and not v):
             raise BadOp(f"send {what}")
@@ -42,6 +58,8 @@ def perform(store: AssetStore, op: str, b: dict[str, Any], by: str) -> tuple[Any
             by=by,
             note=text("note"),
             tags=texts("tags") or [],
+            meta=meta("meta"),
+            thread=thread(),
         )
         return {"assets": out}, [a["id"] for a in out if a["result"] != "same" or a["tagged"]]
     if op == "restore":
@@ -51,8 +69,14 @@ def perform(store: AssetStore, op: str, b: dict[str, Any], by: str) -> tuple[Any
             by=by,
             note=text("note"),
             force=b.get("force") is True,
+            thread=thread(),
         )
         return out, [out["id"]]
+    if op == "meta":
+        out = store.meta(
+            need(text("asset"), "{ asset, set }"), need(meta("set"), "{ asset, set }"), by=by
+        )
+        return out, [out["id"]] if out["changed"] else []
     if op in ("tag", "untag"):
         out = store.tag(
             need(text("asset"), "{ asset, tags }"),

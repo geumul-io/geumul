@@ -26,6 +26,7 @@ from typing import Any, TypeVar
 
 from geumul.assets.derived import is_model, model_stats
 from geumul.assets.disk import DiskState, mtime_ms
+from geumul.assets.history import from_git, missing_note
 from geumul.assets.log import Asset, AssetLog, Event
 from geumul.assets.objects import geumul_dir, has_object, object_path, store_object, sweep
 from geumul.assets.ref import new_id, parse_ref, token_of
@@ -63,6 +64,44 @@ def _check_tags(tags: list[str]) -> None:
     for t in tags:
         if not TAG.fullmatch(t):
             raise AssetError(f'"{t}" can\'t be a tag: letters, digits, . _ -, up to 40')
+
+
+#: A metadata key: what `geumul meta` takes, and a version line holds.
+KEY = re.compile(r"[a-z][a-z0-9._-]{0,39}")
+#: The longest metadata value: a fact or a prompt, not a document.
+VALUE_MAX = 4000
+
+
+def check_meta(meta: dict[str, str | None]) -> dict[str, str | None]:
+    """Keys and values as a change takes them (None takes a key off); raises on one that can't be."""
+    for k, v in meta.items():
+        if not KEY.fullmatch(k):
+            raise AssetError(
+                f'"{k}" can\'t be a key: lowercase letters, digits, . _ -, starting with a letter, up to 40'
+            )
+        if v is not None and len(v) > VALUE_MAX:
+            raise AssetError(f"{k}: a value can be up to {VALUE_MAX} characters")
+    return meta
+
+
+def check_thread(thread: dict[str, str] | None) -> dict[str, str] | None:
+    """The thread a version was made in: a room, and a task in it (none for the room's channel)."""
+    if not thread:
+        return None
+    room, task = thread.get("room"), thread.get("task")
+    if not isinstance(room, str) or not room.strip():
+        raise AssetError("a thread needs its room: pass --room, or set MYCELIUM_ROOM_ID")
+    return {
+        "room": room.strip(),
+        **({"task": task.strip()} if isinstance(task, str) and task.strip() else {}),
+    }
+
+
+#: What to do when git stopped merging the log: every line from both sides belongs in it.
+MERGING = (
+    ".geumul/assets.jsonl is in the middle of a git merge. geumul reads both sides' versions. "
+    "To finish: take both sides (delete only the <<<<<<<, ======= and >>>>>>> lines), then commit it."
+)
 
 
 def _ext(p: str) -> str:
@@ -155,14 +194,26 @@ class AssetStore:
     # ── writes ───────────────────────────────────────────────────────────────
 
     def add(
-        self, files: list[str], *, by: str, note: str | None = None, tags: list[str] | None = None
+        self,
+        files: list[str],
+        *,
+        by: str,
+        note: str | None = None,
+        tags: list[str] | None = None,
+        meta: dict[str, str | None] | None = None,
+        thread: dict[str, str] | None = None,
     ) -> list[dict[str, Any]]:
         """Records files: a new asset for an untracked path (or the removed asset
         that was there, its versions counting on), a new version where the bytes
-        differ from the newest, nothing where they're the same. Every object is
-        stored first; then one append, one fsync, for the whole batch."""
+        differ from the newest, nothing where they're the same. A new version
+        starts with its parent's metadata, changed by ``meta``, and says the
+        ``thread`` it was made in; ``meta`` for a file that's the same sets it on
+        the newest version. Every object is stored first; then one append, one
+        fsync, for the whole batch."""
         tags = tags or []
         _check_tags(tags)
+        meta = check_meta(meta) if meta else None
+        thread = check_thread(thread)
         rels = list(dict.fromkeys(self.rel(f) for f in files))
         for rel in rels:
             if not self.abs(rel).is_file():
@@ -187,6 +238,8 @@ class AssetStore:
                 h, size = stored.hash, stored.size
                 if current and current.head["hash"] == h:
                     aid, v, result = current.id, current.head["v"], "same"
+                    if meta:
+                        events.append({"id": aid, "op": "meta", "at": at, "by": by, "set": meta})
                 elif current:
                     aid, v, result = current.id, current.versions + 1, "version"
                     events.append(
@@ -195,11 +248,12 @@ class AssetStore:
                             "op": "version",
                             "at": at,
                             "by": by,
-                            "v": v,
                             "hash": h,
                             "size": size,
                             "from": "disk",
                             "note": note,
+                            "meta": meta,
+                            "thread": thread,
                         }
                     )
                 elif gone:
@@ -211,10 +265,11 @@ class AssetStore:
                             "at": at,
                             "by": by,
                             "path": rel,
-                            "v": v,
                             "hash": h,
                             "size": size,
                             "note": note,
+                            "meta": meta,
+                            "thread": thread,
                         }
                     )
                 else:
@@ -228,10 +283,11 @@ class AssetStore:
                             "at": at,
                             "by": by,
                             "path": rel,
-                            "v": v,
                             "hash": h,
                             "size": size,
                             "note": note,
+                            "meta": meta,
+                            "thread": thread,
                         }
                     )
                 prior = current or gone
@@ -245,39 +301,38 @@ class AssetStore:
 
         return self._write(run)
 
-    def versions(self, ref: str) -> tuple[Asset, list[dict[str, Any]]]:
-        """Every version, oldest first, and whether its bytes are on this machine."""
-        asset = self.resolve(ref)
-        return asset, [
-            {**v, "present": has_object(self.root, v["hash"])} for v in self.log.versions(asset.id)
-        ]
-
     def restore(
-        self, ref: str, which: str | None, *, by: str, note: str | None = None, force: bool = False
+        self,
+        ref: str,
+        which: str | None,
+        *,
+        by: str,
+        note: str | None = None,
+        force: bool = False,
+        thread: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         """Puts an old version back as the working file and records it as a new
-        version (v5 = v3's bytes): history is never rewritten. Refuses to
-        overwrite changes on disk that no version holds, unless forced."""
+        version (v5 = v3's bytes): history is never rewritten. ``which`` is a
+        label (v3) or the start of a hash; a link can name it instead. Refuses
+        to overwrite changes on disk that no version holds, unless forced."""
+        thread = check_thread(thread)
 
         def run() -> dict[str, Any]:
             a = self._live(ref)
-            token = parse_ref(ref)
-            named = (
-                which
-                if which is not None
-                else (f"v{token[1]}" if token and token[1] is not None else None)
-            )
-            if not named:
+            named = parse_ref(ref)
+            if which is not None:
+                version = self.pick(a, which)
+            elif named and (named.v is not None or named.sha):
+                version = self.pick(a, f"v{named.v}" if named.v is not None else str(named.sha))
+            else:
                 raise AssetError(
-                    f"restore needs a version: `geumul restore {a.path} v1`, or a link such as {token_of(a.id, 1)}"
+                    f"restore needs a version: `geumul restore {a.path} v1`, or a link such as {token_of(a.id, sha=a.head['hash'])}"
                 )
-            n = _js_number(re.sub(r"^v", "", named))
-            version = next((x for x in self.log.versions(a.id) if x["v"] == n), None)
-            if not version:
-                raise AssetError(f"{a.path} has no version {named} (it has v1–v{a.versions})")
             nv = version["v"]
             if not has_object(self.root, version["hash"]):
-                raise AssetError(f"{a.path} v{nv}: bytes not on this machine")
+                self.bring_back(a, [version])
+            if not has_object(self.root, version["hash"]):
+                raise AssetError(missing_note(self.root, a.path, nv))
             if not force:
                 self._refuse_unrecorded(a, "restore over it")
             # The working file, written aside and renamed; then the line.
@@ -293,12 +348,87 @@ class AssetStore:
             self.disk.forget(a.path)
             v = a.versions + 1
             self.log.append(
-                [{"id": a.id, "op": "version", "at": iso_now(), "by": by, "v": v, "hash": version["hash"],
-                  "size": version["size"], "from": f"v{nv}", "note": note}]
+                [{"id": a.id, "op": "version", "at": iso_now(), "by": by, "hash": version["hash"],
+                  "size": version["size"], "from": version["hash"], "note": note, "thread": thread}]
             )  # fmt: skip
             return added(a.id, a.path, v, version["hash"], version["size"], "version", [])
 
         return self._write(run)
+
+    def pick(self, a: Asset, which: str) -> dict[str, Any]:
+        """One of an asset's versions: by its label (v3, or 3) or the start of
+        its hash (8 characters or more), the first version with those bytes."""
+        rows = self.log.versions(a.id)
+        w = which.strip()
+        if label := re.fullmatch(r"v?([0-9]{1,7})", w):
+            n = int(label.group(1))
+            got = next((x for x in rows if x["v"] == n), None)
+            if not got:
+                raise AssetError(f"{a.path} has no v{n} (it has v1–v{a.versions})")
+            return got
+        if re.fullmatch(r"[0-9a-f]{8,64}", w):
+            got = next((x for x in rows if x["hash"].startswith(w)), None)
+            if not got:
+                raise AssetError(f"{a.path} has no version {w}")
+            return got
+        raise AssetError(f'"{which}" isn\'t a version: a label such as v3, or the start of a hash')
+
+    def meta(self, ref: str, change: dict[str, str | None], *, by: str) -> dict[str, Any]:
+        """Sets metadata on the newest version (and so on every version after
+        it); a None value takes a key off. Says which keys changed."""
+        check_meta(change)
+
+        def run() -> dict[str, Any]:
+            a = self._live(ref)
+            changed = {k: v for k, v in change.items() if a.meta.get(k) != v}
+            if changed:
+                self.log.append(
+                    [{"id": a.id, "op": "meta", "at": iso_now(), "by": by, "set": changed}]
+                )
+            now = self.log.get(a.id)
+            return {
+                "id": a.id,
+                "path": a.path,
+                "v": a.head["v"],
+                "meta": dict(now.meta if now else a.meta),
+                "changed": sorted(changed),
+            }
+
+        return self._write(run)
+
+    def versions(self, ref: str) -> tuple[Asset, list[dict[str, Any]]]:
+        """Every version, oldest first, and whether its bytes are on this machine
+        (brought back from the working file or git's history first, if they can be)."""
+        asset = self.resolve(ref)
+        rows = self.log.versions(asset.id)
+        self.bring_back(asset, rows)
+        return asset, [{**v, "present": has_object(self.root, v["hash"])} for v in rows]
+
+    def bring_back(self, a: Asset, rows: list[dict[str, Any]]) -> set[str]:
+        """Puts back the bytes of versions that aren't on this machine (a
+        teammate's clone has the log but not the objects): from the working
+        file when it holds one of them, else from git's history (history.py).
+        The hashes it brought back."""
+        wanted = {v["hash"]: v["size"] for v in rows if not has_object(self.root, v["hash"])}
+        if not wanted:
+            return set()
+        got: set[str] = set()
+        h = None if a.removed else self.disk.status(a)[1]
+        if h in wanted and (path := self.abs(a.path)).is_file():
+            if store_object(self.root, path).hash == h:
+                got.add(h)
+            del wanted[h]
+        if wanted:
+            got |= from_git(self.root, self.log.paths(a.id), wanted)
+        self.disk.save()
+        return got
+
+    def _head_from_disk(self, a: Asset) -> None:
+        """The newest version's bytes, from the working file when it holds them:
+        all a fresh clone needs to show its models. Older ones wait to be asked for."""
+        status, h = self.disk.status(a)
+        if status == "ok" and h == a.head["hash"]:
+            store_object(self.root, self.abs(a.path))
 
     def _refuse_unrecorded(self, a: Asset, doing: str) -> None:
         """Changes on disk that no version holds would be lost: say so rather than lose them."""
@@ -416,6 +546,8 @@ class AssetStore:
         tags = tags or []
         rows = []
         for a in self.log.in_use():
+            if not has_object(self.root, a.head["hash"]):
+                self._head_from_disk(a)
             if not all(t in a.tags for t in tags) or (fmt and _ext(a.path) != fmt):
                 continue
             stats = model_stats(self.root, a.head["hash"], a.path) if is_model(a.path) else None

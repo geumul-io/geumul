@@ -47,7 +47,7 @@ glance in Mycelium:
 
 | Part | Says |
 | --- | --- |
-| `geumul:furniture-studio/scene/kitchen` | The reference: a scene in a project. A model is `geumul:furniture-studio/7k2p9qxm@v3`. |
+| `geumul:furniture-studio/scene/kitchen` | The reference: a scene in a project. A model is `geumul:furniture-studio/7k2p9qxm@3fa9c1d2`, one version of it by the start of its hash. |
 | `change 12` | The scene's change log had 12 changes then. `geumul changes kitchen --after 12` shows what changed since. |
 | `selected: chair` | What was selected. |
 | `pins: ① top rail` | Pins put on the scene, by their labels. |
@@ -59,8 +59,9 @@ glance in Mycelium:
 An agent woken by it gets all of that, and can download the picture with
 `mycelium file download`.
 
-**Older messages** say the reference without its project: `geumul:7k2p9qxm@v3`,
-`geumul:scene/kitchen`. Every geumul command, the mention search and
+**Older messages** say the reference without its project, or name a version by
+its label: `geumul:7k2p9qxm@v3` (the 3rd version by time), `geumul:scene/kitchen`.
+Every geumul command, the mention search and
 the `/a/` page still take them. `geumul:scene/<name>` is always that older
 scene form, never a project called "scene".
 

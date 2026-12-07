@@ -18,7 +18,8 @@
       "removed": false,
       "createdAt": "<time>",
       "updatedAt": "<time>",
-      "updatedBy": "agent:tester"
+      "updatedBy": "agent:tester",
+      "meta": {}
     },
     "versions": [
       {
@@ -27,6 +28,7 @@
         "size": 14896,
         "at": "<time>",
         "by": "agent:tester",
+        "meta": {},
         "present": true
       },
       {
@@ -37,6 +39,7 @@
         "by": "agent:tester",
         "from": "disk",
         "note": "taller back",
+        "meta": {},
         "present": true
       }
     ]

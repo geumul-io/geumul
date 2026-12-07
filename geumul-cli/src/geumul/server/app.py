@@ -64,6 +64,7 @@ from geumul.assets.derived import (
     thumb_path,
     write_derived,
 )
+from geumul.assets.log import thread_of
 from geumul.config import ConfigError, drop_value, project_config_path, set_value
 from geumul.home import (
     FolderRefused,
@@ -586,11 +587,15 @@ async def start_app_server(
                     return json_reply(403, {"error": "writes come from the geumul app or CLI only"})
                 if not is_json(req):
                     return json_reply(415, {"error": "send JSON"})
-                edits = parse_edits(await read_body(req))
+                body = await read_body(req)
+                edits = parse_edits(body)
+                thread = thread_of(json_parse(body).get("thread")) if cli_ok(req) else None
                 try:
                     return json_reply(
                         200,
-                        hub.write(slug, name, edits, signed_by(req) if cli_ok(req) else "julia"),
+                        hub.write(
+                            slug, name, edits, signed_by(req) if cli_ok(req) else "julia", thread
+                        ),
                     )
                 except (SceneError, SceneNotFound):
                     raise

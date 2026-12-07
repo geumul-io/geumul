@@ -290,9 +290,13 @@ def test_the_cli_writes_through_a_running_server(
     thread.start()
     try:
         assert up.wait(10)
-        code, out, err = geumul("set", "demo", "lights.key.intensity=6")
+        monkeypatch.setenv("MYCELIUM_ROOM_ID", "embodied-general")
+        code, out, err = geumul("set", "demo", "lights.key.intensity=6", "--thread", "work/x")
         assert code == 0, err
         assert "intensity 3 → 6" in err
+        # the server's writer records the thread the change was made in
+        log = (served["root"] / ".geumul/studio/demo.log.jsonl").read_text().splitlines()
+        assert json.loads(log[-1])["thread"] == {"room": "embodied-general", "task": "work/x"}
         (served["root"] / "models" / "chair.glb").write_bytes(b"glTF")
         code, out, err = geumul("add", "models/chair.glb", "--json")
         assert code == 0, err

@@ -23,6 +23,7 @@ import typer
 
 from geumul import remote
 from geumul.cli_options import emits_json, in_project
+from geumul.commands.assets import THREAD_OPTION, thread_arg
 from geumul.exceptions import GeumulError, UsageError
 from geumul.home import agent_name, register_project
 from geumul.lock import LockedError
@@ -190,11 +191,13 @@ def new(
 def set(  # noqa: A001 - the command's name
     ctx: typer.Context,
     args: list[str] | None = typer.Argument(None, help="The scene, then path=value edits."),
+    thread: str | None = THREAD_OPTION,
     port: str | None = typer.Option(None, "--port", hidden=True, help="The geumul server's port."),
     project: Path | None = None,
 ) -> None:
     """Change values in a scene file without touching its comments or layout."""
     started = time.perf_counter()
+    made_in = thread_arg(thread)
     args = args or []
     name, assignments = (args[0] if args else None), args[1:]
     if not assignments:
@@ -226,12 +229,12 @@ def set(  # noqa: A001 - the command's name
         raise typer.Exit(OK)
     assert project is not None
     ref = _scene_arg(project, name, "set")
-    said_note, answer = _set_through_server(project, ref, edits, port)
+    said_note, answer = _set_through_server(project, ref, edits, port, made_in)
     if answer is not None:
         changes, warnings = answer.get("changes", []), answer.get("warnings", [])
     else:
         try:
-            result = write_scene(project, ref, edits, signed())
+            result = write_scene(project, ref, edits, signed(), thread=made_in)
         except SceneError as e:
             raise ScenesProblems([problem_line(ref, p) for p in e.problems]) from None
         except LockedError:
@@ -254,7 +257,11 @@ def set(  # noqa: A001 - the command's name
 
 
 def _set_through_server(
-    root: Path, ref: SceneRef, edits: list[Edit], port: str | None
+    root: Path,
+    ref: SceneRef,
+    edits: list[Edit],
+    port: str | None,
+    thread: dict[str, str] | None = None,
 ) -> tuple[str | None, dict[str, Any] | None]:
     """Sends the edits to the geumul server, the scenes' one writer: (its note,
     its answer), or (None, None) to write here instead, under the lock."""
@@ -272,7 +279,10 @@ def _set_through_server(
     status, answer = call(
         chosen.port,
         f"/api/projects/{encode_uri_component(proj['slug'])}/scenes/{encode_uri_component(ref.name)}/set",
-        {"edits": [{"path": e.path, "value": e.value} for e in edits]},
+        {
+            "edits": [{"path": e.path, "value": e.value} for e in edits],
+            **({"thread": thread} if thread else {}),
+        },
     )
     if status == 422:
         raise ScenesProblems(

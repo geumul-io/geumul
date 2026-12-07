@@ -3,9 +3,12 @@
 // writes it; schema/context-line.json holds both to the same cases, and
 // docs/mycelium-wakes.md says why it's text.
 //
-//   geumul:furniture-studio/7k2p9qxm@v3     a model, at a version
-//   geumul:furniture-studio/scene/kitchen   a scene
-//   geumul:7k2p9qxm, geumul:scene/kitchen   the same, from before the project was named
+//   geumul:furniture-studio/7k2p9qxm@3fa9c1d2   a model, one version of it, by its hash
+//   geumul:furniture-studio/scene/kitchen       a scene
+//   geumul:7k2p9qxm, geumul:scene/kitchen       the same, from before the project was named
+//
+// A version is its hash; v1, v2, v3 are labels counted by time. Older links
+// name a version by its label (@v3), which still reads as the 3rd by time.
 //
 // A reader takes the parts it knows and keeps the rest in `other`, so a line
 // from a newer geumul still reads.
@@ -13,9 +16,12 @@
 const SLUG = "[a-z0-9]+(?:-[a-z0-9]+)*";
 const BODY = "[0-9a-hjkmnp-tv-z]{8}";
 const SCENE = "[A-Za-z0-9][A-Za-z0-9_-]*";
-const TOKEN = new RegExp(`^geumul:(?:scene/(${SCENE})|(?:(${SLUG})/)?(?:(${BODY})|scene/(${SCENE})))(?:@v(\\d+))?$`);
+/** How much of a version's hash a link carries. */
+const PIN = 8;
+const VERSION = `@(?:v(\\d+)|([0-9a-f]{${PIN},64}))`;
+const TOKEN = new RegExp(`^geumul:(?:scene/(${SCENE})|(?:(${SLUG})/)?(?:(${BODY})|scene/(${SCENE})))(?:${VERSION})?$`);
 /** Any reference, in text: the shape the server accepts, found anywhere. */
-export const TOKEN_IN_TEXT = new RegExp(`geumul:(?:(?:${SLUG})/)?(?:${BODY}|scene/${SCENE})(?:@v\\d+)?`, "g");
+export const TOKEN_IN_TEXT = new RegExp(`geumul:(?:(?:${SLUG})/)?(?:${BODY}|scene/${SCENE})(?:@(?:v\\d+|[0-9a-f]{${PIN},64}))?`, "g");
 
 export interface Ref {
   /** Null in the older forms. */
@@ -23,19 +29,22 @@ export interface Ref {
   /** "a_7k2p9qxm". */
   asset: string | null;
   scene: string | null;
+  /** A version by its label, as older links name it. */
   v: number | null;
+  /** A version by the start of its hash, as links name it now. */
+  sha: string | null;
 }
 
 export function parseRef(text: string): Ref | null {
   const m = TOKEN.exec(text.trim());
   if (!m) return null;
-  return { project: m[2] ?? null, asset: m[3] ? `a_${m[3]}` : null, scene: m[1] ?? m[4] ?? null, v: m[5] ? Number(m[5]) : null };
+  return { project: m[2] ?? null, asset: m[3] ? `a_${m[3]}` : null, scene: m[1] ?? m[4] ?? null, v: m[5] ? Number(m[5]) : null, sha: m[6] ?? null };
 }
 
-/** A reference to a model (`asset`, "a_…") or a scene in a project; the older form with no project. */
-export function refOf(project: string | null, what: { asset: string } | { scene: string }, v?: number): string {
+/** A reference to a model (`asset`, "a_…") or a scene in a project, and to one version of a model by its hash (`sha`); the older form with no project. */
+export function refOf(project: string | null, what: { asset: string } | { scene: string }, sha?: string): string {
   const it = "asset" in what ? what.asset.replace(/^a_/, "") : `scene/${what.scene}`;
-  return `geumul:${project ? `${project}/` : ""}${it}${v ? `@v${v}` : ""}`;
+  return `geumul:${project ? `${project}/` : ""}${it}${sha ? `@${sha.slice(0, PIN)}` : ""}`;
 }
 
 /** The same thing, whatever the version and whether the project is named: what two references share when they're about one thing. */

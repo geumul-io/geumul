@@ -8,6 +8,7 @@ cases the page's reader is held to (schema/context-line.json)."""
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -67,10 +68,13 @@ def test_refuses_what_isnt_one(text: str) -> None:
 
 
 def test_commands_take_a_token_with_its_project() -> None:
-    assert parse_ref("geumul:shelf/7k2p9qxm@v3") == ("a_7k2p9qxm", 3)
-    assert parse_ref("geumul:7k2p9qxm") == ("a_7k2p9qxm", None)
-    assert parse_ref("a_7k2p9qxm@v2") == ("a_7k2p9qxm", 2)
-    assert token_of("a_7k2p9qxm", 3, "shelf") == "geumul:shelf/7k2p9qxm@v3"
+    assert parse_ref("geumul:shelf/7k2p9qxm@v3") == ("a_7k2p9qxm", 3, None)
+    assert parse_ref("geumul:7k2p9qxm") == ("a_7k2p9qxm", None, None)
+    assert parse_ref("a_7k2p9qxm@v2") == ("a_7k2p9qxm", 2, None)
+    assert (
+        token_of("a_7k2p9qxm", "shelf", "3fa9c1d2" + "0" * 56) == "geumul:shelf/7k2p9qxm@3fa9c1d2"
+    )
+    assert parse_ref("geumul:shelf/7k2p9qxm@3fa9c1d2") == ("a_7k2p9qxm", None, "3fa9c1d2")
     assert token_of("a_7k2p9qxm") == "geumul:7k2p9qxm"
 
 
@@ -102,7 +106,7 @@ def test_the_token_command_names_the_project(home: Path, project: Path, geumul: 
     code, out, _ = geumul("--json", "ref", "models/chair.glb", "--version")
     assert code == 0
     assert json.loads(out)["token"].startswith("geumul:proj/")
-    assert json.loads(out)["token"].endswith("@v1")
+    assert re.search(r"/[0-9a-hjkmnp-tv-z]{8}@[0-9a-f]{8}$", json.loads(out)["token"])
 
 
 def test_no_project_is_called_scene(home: Path) -> None:
@@ -113,6 +117,6 @@ def test_no_project_is_called_scene(home: Path) -> None:
     (scene / ".git").mkdir(parents=True)
     entry = register_project(scene)
     assert entry and entry["slug"] == "scene-2"
-    assert parse_token(token_of("a_7k2p9qxm", None, entry["slug"])) == Ref(
+    assert parse_token(token_of("a_7k2p9qxm", entry["slug"])) == Ref(
         "scene-2", "a_7k2p9qxm", None, None
     )
