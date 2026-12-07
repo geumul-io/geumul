@@ -167,6 +167,16 @@ A version is its bytes' hash. v1, v2, v3 are labels counted by time, so they
 can change when versions made on two branches are merged: name a version in a
 message by its link (below), not its label.
 
+**A scene's versions are its saves.** Making it is v1. Each `set`, studio
+edit, shot key or restore is one more, whatever it changed:
+
+```bash
+geumul versions desk                          # v1 made, v2 3 changes, … who, when, the note, the thread
+geumul set desk look.exposure=0.5 --note "before the lighting pass"
+geumul render desk@v2 --view iso              # the scene as it was after v2
+geumul restore desk v2                        # v2 back, saved as a new version; restore again to undo it
+```
+
 **Metadata.** Each asset has keys and values for you to fill in and correct, and
 a new version starts with its parent's, so set them once:
 
