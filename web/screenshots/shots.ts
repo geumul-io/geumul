@@ -68,12 +68,6 @@ export const SCENES: Scene[] = [
     caption: "A converged project's own Library: the furniture studio's chair, lamp, vase and renders.",
   },
   {
-    id: "history",
-    route: "/p/furniture-studio/history",
-    viewport: "desktop",
-    caption: "The furniture studio's History: each version, by you or an agent, with its note.",
-  },
-  {
     id: "scenes",
     route: "/p/furniture-studio/scenes",
     viewport: "desktop",
