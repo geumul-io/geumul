@@ -19,6 +19,7 @@ import socket
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -68,6 +69,42 @@ def call(port: int, route: str, body: Any) -> tuple[int, Any]:
     except ValueError:
         parsed = {}
     return r.status, parsed if isinstance(parsed, dict) else {}
+
+
+def call_lines(
+    port: int, route: str, body: Any, heard: Callable[[dict[str, Any]], None]
+) -> tuple[int, Any]:
+    """As call, for a route that streams (``progress: true``): each line as it comes to
+    ``heard``, until the one with the answer, ``{"status", "body"}``. A route that
+    answers at once, as one that refuses does, is read as call reads it."""
+    headers = {"Content-Type": "application/json"}
+    if name := agent_name():
+        headers[AGENT_HEADER] = name
+    c = http.client.HTTPConnection(HOST, port, timeout=15 * 60)
+    try:
+        c.request("POST", route, json.dumps(body).encode("utf-8"), headers)
+        r = c.getresponse()
+        if "ndjson" not in (r.getheader("Content-Type") or ""):
+            data = r.read()
+            try:
+                parsed = json.loads(data)
+            except ValueError:
+                parsed = {}
+            return r.status, parsed if isinstance(parsed, dict) else {}
+        while raw := r.readline():
+            try:
+                line = json.loads(raw)
+            except ValueError:
+                continue
+            if not isinstance(line, dict):
+                continue
+            if "status" in line and "body" in line:
+                answer = line["body"]
+                return int(line["status"]), answer if isinstance(answer, dict) else {}
+            heard(line)
+    finally:
+        c.close()
+    return 500, {"error": "the geumul server stopped before it answered"}
 
 
 def get(port: int, route: str) -> tuple[int, Any]:

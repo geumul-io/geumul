@@ -137,3 +137,53 @@ export async function fetchRun(project: string, scene: string, run: string): Pro
   }
   return frames;
 }
+
+/** A shot's video as the render added it: the asset, its new version, and the note. */
+export interface RenderedShot {
+  id: string;
+  path: string;
+  v: number;
+  result: "added" | "version" | "same";
+  note: string;
+}
+
+/**
+ * Renders a shot as an MP4 and adds it as a version (POST /api/render, as `geumul render <scene>
+ * --shot <name> --video [--draft]` does), hearing of each frame as it's drawn. Rejects with the
+ * server's reason.
+ */
+export async function renderShot(project: string, scene: string, shot: string, draft: boolean, heard: (frame: number, of: number) => void): Promise<RenderedShot> {
+  const res = await fetch("/api/render", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ project, target: scene, progress: true, options: { shot, video: true, ...(draft ? { draft: true } : {}) } }),
+  });
+  const answer = (status: number, body: { added?: RenderedShot; error?: string; errors?: string[] }): RenderedShot => {
+    if (status === 200 && body.added) return body.added;
+    throw new Error(body.errors?.join("\n") ?? body.error ?? `the render failed (${status})`);
+  };
+  if (!(res.headers.get("content-type") ?? "").includes("ndjson") || !res.body) {
+    let body = {};
+    try {
+      body = await res.json();
+    } catch {
+      // the status says it
+    }
+    return answer(res.status, body);
+  }
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let held = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    held += value;
+    let at: number;
+    while ((at = held.indexOf("\n")) >= 0) {
+      const line = JSON.parse(held.slice(0, at)) as { frame?: number; of?: number; status?: number; body?: Parameters<typeof answer>[1] };
+      held = held.slice(at + 1);
+      if (line.status !== undefined) return answer(line.status, line.body ?? {});
+      if (line.frame !== undefined && line.of !== undefined) heard(line.frame, line.of);
+    }
+  }
+  throw new Error("the geumul server stopped before it answered");
+}
