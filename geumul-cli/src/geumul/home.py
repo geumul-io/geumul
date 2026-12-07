@@ -13,6 +13,7 @@ import json
 import os
 import re
 import shutil
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -79,15 +80,19 @@ def home_id() -> str:
 
 
 def project_root(start: Path | str) -> Path | None:
-    """A project's top folder, for ``start`` in it: the git top level, else the
-    nearest folder with a ``.geumul/`` in it (one added from the app, which has no
-    git), else None. geumul's own folder (``~/.geumul``) doesn't make the home
-    folder a project. Like the TypeScript's path.resolve, symlinks are kept as
-    they are (on a Mac, /tmp stays /tmp, not /private/tmp), so both register the
-    same path."""
+    """A project's top folder, for ``start`` in it: the nearest folder with its own
+    project settings (``.geumul/config.toml``, a project in a repository's subfolder),
+    else the git top level, else the nearest folder with a ``.geumul/`` in it (one
+    added from the app, which has no git), else None. A ``.geumul/`` without settings
+    inside a repository is the repository's (thumbnails, renders), so it doesn't split
+    it. geumul's own folder (``~/.geumul``) doesn't make the home folder a project.
+    Like the TypeScript's path.resolve, symlinks are kept as they are (on a Mac, /tmp
+    stays /tmp, not /private/tmp), so both register the same path."""
     current = Path(os.path.abspath(start))
     marked: Path | None = None
     while True:
+        if _marks_project(current) and (current / ".geumul" / "config.toml").is_file():
+            return current
         if (current / ".git").exists():
             return current
         if marked is None and _marks_project(current):
@@ -122,7 +127,9 @@ class FolderRefused(ValueError):
 def add_folder(path: object) -> dict[str, Any]:
     """Adds the folder at ``path`` (absolute) to the project list, as the app's
     "Add a folder…" does: its project's top folder if it's in one, else the folder
-    itself, which gets a ``.geumul/`` so commands run in it find it too. Its entry
+    itself, which gets a ``.geumul/`` so commands run in it find it too. A folder
+    inside a repository that has its own ``.geumul/`` is a project of its own: it
+    gets a ``.geumul/config.toml``, the marker project_root looks for (#155). Its entry
     as GET /api/projects lists it; one already on the list is returned as it is.
     Refuses (FolderRefused) what isn't a folder, the home folder and the disk."""
     if not isinstance(path, str) or not path or not os.path.isabs(os.path.expanduser(path)):
@@ -136,10 +143,22 @@ def add_folder(path: object) -> dict[str, Any]:
     root = project_root(folder) or folder
     _refuse_too_wide(root)
     try:
+        if root != folder and _marks_project(folder):
+            # a project in a repository's subfolder (#155): its .geumul/ says so, and a
+            # config.toml makes it its own project rather than the repository's
+            (folder / ".geumul" / "config.toml").write_text(SUBFOLDER_CONFIG, encoding="utf-8")
+            root = folder
         (root / ".geumul").mkdir(exist_ok=True)
     except OSError as e:
         raise FolderRefused(f"Geumul can't write in that folder: {e.strerror or e}.") from None
     return project_item(_register(root))
+
+
+#: Written into a repository's subfolder that is a project of its own, when it's added.
+SUBFOLDER_CONFIG = (
+    "# This folder is a Geumul project of its own, inside its repository.\n"
+    "# Project settings go here (geumul config --project).\n"
+)
 
 
 EXAMPLE = "geumul-example"
@@ -193,7 +212,22 @@ def read_registry() -> list[dict[str, Any]]:
     ]
 
 
+def _in_temp(path: str) -> bool:
+    """Whether ``path`` is inside the system's temp folder, where a gone folder never comes back."""
+    temps = {
+        Path(tempfile.gettempdir()),
+        Path(tempfile.gettempdir()).resolve(),
+        Path("/tmp"),
+        Path("/private/tmp"),
+    }
+    p = Path(path)
+    return any(p == t or t in p.parents for t in temps)
+
+
 def _write_registry(projects: list[dict[str, Any]]) -> None:
+    """Writes the list. A gone folder that was in the temp folder is dropped on the way: it was
+    a scratch copy. Other gone folders stay listed (hidden), since a drive can come back."""
+    projects = [p for p in projects if not (_in_temp(p["path"]) and not Path(p["path"]).is_dir())]
     file = registry_path()
     file.parent.mkdir(parents=True, exist_ok=True)
     tmp = file.with_name(f"{file.name}.{os.getpid()}.tmp")
@@ -219,9 +253,37 @@ def iso_now() -> str:
 
 
 def register_project(start: Path | str) -> dict[str, Any] | None:
-    """Registers the project containing ``start``; its entry, or None outside a repository."""
+    """Adds the project containing ``start`` to the list; its entry, or None outside a project.
+    Only for an explicit step (`geumul project add`, `geumul app` in a folder): other commands
+    look a project up with ``named_project`` and leave the list as it is."""
     root = project_root(start)
     return None if root is None else _register(root)
+
+
+def listed_project(start: Path | str) -> dict[str, Any] | None:
+    """The list's entry for the project containing ``start``; None when it isn't on the list."""
+    root = project_root(start)
+    if root is None:
+        return None
+    return next((p for p in read_registry() if p["path"] == str(root)), None)
+
+
+def named_project(start: Path | str) -> dict[str, Any] | None:
+    """The project containing ``start`` as links name it: its entry on the list, else the name
+    it's known by, its folder's (so an agent's clone of furniture-studio makes links that open
+    in the person's furniture-studio). Never adds it. None outside a project."""
+    root = project_root(start)
+    if root is None:
+        return None
+    entry = next((p for p in read_registry() if p["path"] == str(root)), None)
+    if entry:
+        return entry
+    slug = slugify(root.name)
+    return {
+        "slug": "scene-2" if slug in RESERVED_SLUGS else slug,
+        "name": root.name,
+        "path": str(root),
+    }
 
 
 def _register(root: Path) -> dict[str, Any]:
@@ -240,6 +302,40 @@ def _register(root: Path) -> dict[str, Any]:
     entry = {"slug": slug, "name": root.name, "path": str(root), "addedAt": iso_now()}
     _write_registry([*projects, entry])
     return entry
+
+
+#: Projects this server renders in without their being on the list (an agent's scratch copy):
+#: by a name for this run, kept in memory and never written. The renderer reaches a project's
+#: files by its name, so even an unlisted one needs one while it renders.
+_UNLISTED: dict[str, dict[str, Any]] = {}
+
+
+def unlisted_project(start: Path | str) -> dict[str, Any] | None:
+    """The project containing ``start`` for this server's work: its entry on the list, else a
+    name for this run only ("unlisted-<folder>"), which no listed project has. None outside a
+    project. The list isn't written."""
+    root = project_root(start)
+    if root is None:
+        return None
+    projects = read_registry()
+    listed = next((p for p in projects if p["path"] == str(root)), None)
+    if listed:
+        return listed
+    known = next((p for p in _UNLISTED.values() if p["path"] == str(root)), None)
+    if known:
+        return known
+    taken = {p["slug"] for p in projects} | set(_UNLISTED)
+    base = f"unlisted-{slugify(root.name)}"
+    slug, n = base, 2
+    while slug in taken:
+        slug, n = f"{base}-{n}", n + 1
+    _UNLISTED[slug] = {"slug": slug, "name": root.name, "path": str(root)}
+    return _UNLISTED[slug]
+
+
+def find_project(slug: str) -> dict[str, Any] | None:
+    """The project by its name: on the list, else one this server is rendering in unlisted."""
+    return next((p for p in read_registry() if p["slug"] == slug), None) or _UNLISTED.get(slug)
 
 
 def forget_project(slug: str) -> bool:

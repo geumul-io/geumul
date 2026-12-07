@@ -133,14 +133,13 @@ describe("the rail", () => {
     expect(router.state.location.pathname).toBe("/p/shelf");
   });
 
-  it("puts a missing project under Missing, greyed, with Remove from Geumul in its menu", async () => {
+  it("leaves out a project whose folder is gone, in the sidebar and on Home (#156)", async () => {
     renderApp("/", { projects: [project("shelf"), project("gone", { missing: true })] });
     const nav = await projectsNav();
-    expect(await within(nav).findByText("Missing")).toBeInTheDocument();
-    const gone = within(nav).getByRole("link", { name: /gone/ });
-    expect(gone).toHaveAttribute("aria-disabled", "true");
-    await userEvent.pointer({ keys: "[MouseRight]", target: gone });
-    expect(await screen.findByRole("menuitem", { name: /Remove from Geumul/ })).toBeInTheDocument();
+    expect(await within(nav).findByRole("link", { name: /shelf/ })).toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: /gone/ })).toBeNull();
+    expect(screen.queryByText("Missing")).toBeNull();
+    expect(screen.getByText("1 project · 0 scenes")).toBeInTheDocument();
   });
 
   it("files a project in a new folder from its menu, and keeps it there", async () => {
@@ -812,7 +811,7 @@ describe("the command palette", () => {
     expect(screen.queryByRole("dialog", { name: "Command palette" })).toBeNull();
     expect((await screen.findByLabelText("v1")).tagName).toBe("VIDEO");
 
-    await userEvent.click(screen.getByRole("button", { name: "Search and commands" }));
+    await userEvent.click(screen.getByRole("button", { name: "Search" }));
     await palette();
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "Command palette" })).toBeNull();

@@ -30,7 +30,7 @@ from geumul.caller import writes_as
 from geumul.cli_options import emits_json, in_project
 from geumul.config import GeumulConfig
 from geumul.exceptions import GeumulError, UsageError
-from geumul.home import register_project
+from geumul.home import listed_project, named_project
 from geumul.js import js_round, to_fixed
 from geumul.linked import read_link
 from geumul.output import OK, err, note, out, out_json, timing, warn
@@ -119,7 +119,7 @@ def _write(
     else here, under the assets lock."""
     by = _who(root)
     if not write_locally():
-        proj = register_project(root)
+        proj = listed_project(root)
         chosen = None
         try:
             if proj:
@@ -518,7 +518,7 @@ def ref(
         row = store.pick(a, f"v{named.v}" if named.v is not None else str(named.sha))
     v = row["v"] if row else None
     link = None
-    entry = register_project(project)
+    entry = named_project(project)
     if url:
         if not entry:
             raise UsageError(

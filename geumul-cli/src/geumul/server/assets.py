@@ -9,6 +9,7 @@ sends its writes here.
   GET  /api/projects/:slug/assets/:id/versions                  { asset, versions }
   GET  /api/projects/:slug/assets/:id/v/:v                      that version's bytes
   GET  /api/projects/:slug/assets/:id/v/:v?as=glb               an FBX or USD version as a GLB, made in Blender
+  GET  /api/projects/:slug/assets/:id/v/:v?as=usdz              a USD version flattened into one USDZ by usd-core
   GET  /api/projects/:slug/objects/:hash                        an object a version names
   GET  /api/projects/:slug/thumbs/:hash.webp, :hash.strip.webp  a model's thumbnail and hover strip
        (:hash.l<fp>.webp, :hash.l<fp>.strip.webp: lit by a model's own lighting, fingerprint fp)
@@ -49,7 +50,7 @@ from geumul.assets.derived import (
     thumb_path,
     thumb_url,
 )
-from geumul.assets.display import CantShow, can_show, display_glb
+from geumul.assets.display import CantShow, can_show, display_glb, usd_display_version
 from geumul.assets.history import missing_note
 from geumul.assets.lighting import fingerprint, lighting_dir, lit_by, read_lighting
 from geumul.assets.log import Asset, log_path
@@ -59,8 +60,9 @@ from geumul.assets.ref import BODY
 from geumul.assets.store import AssetError, AssetStore
 from geumul.config import GeumulConfig
 from geumul.exceptions import UsageError
-from geumul.home import read_registry
+from geumul.home import find_project, read_registry
 from geumul.lock import LockedError
+from geumul.scene.validate import USD_KINDS
 from geumul.server.base import URIError, decode_uri_component, encode_uri_component
 from geumul.server.http import (
     TYPES,
@@ -152,7 +154,7 @@ class AssetRoutes:
         self._warm_task = None
 
     def project_path(self, slug: str) -> Path | None:
-        p = next((x for x in read_registry() if x["slug"] == slug), None)
+        p = find_project(slug)
         return Path(p["path"]) if p else None
 
     def store_for(self, slug: str) -> AssetStore | None:
@@ -422,6 +424,20 @@ class AssetRoutes:
                 return json_reply(404, {"error": missing_note(store.root, asset["path"], ver["v"])})
             name = posixpath.basename(asset["path"])
             as_ = parse_qs(search[1:]).get("as", [None])[0]
+            if as_ == "usdz" and name.lower().endswith(USD_KINDS):
+                try:
+                    shown = await asyncio.to_thread(
+                        usd_display_version,
+                        store.root,
+                        object_path(store.root, ver["hash"]),
+                        posixpath.splitext(name)[1],
+                    )
+                except CantShow as e:
+                    return json_reply(422, {"error": str(e)})
+                return await send_file(req, shown, {
+                    "Content-Type": TYPES[".usdz"],
+                    "Cache-Control": "private, max-age=31536000, immutable",
+                })  # fmt: skip
             if as_ is not None:
                 if as_ != "glb" or not CONVERTED.search(name):
                     return json_reply(400, {"error": "as=glb is for an FBX or USD version"})

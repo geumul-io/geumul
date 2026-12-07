@@ -11,14 +11,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router";
-import { MessageSquare, PanelLeft, Search, Settings } from "lucide-react";
+import { MessageSquare, PanelLeft, Settings } from "lucide-react";
 import { useDefaultLayout } from "react-resizable-panels";
 import { ProjectsSidebar } from "@/components/projects-sidebar";
 import { RoomAsk, ThreadPanel } from "@/components/thread-panel";
 import { PaletteSources } from "@/components/palette-sources";
-import { Kbd } from "@/components/ui/kbd";
 import type { PaletteCommand } from "@/lib/commands";
-import { PALETTE_KEY, PaletteProvider, usePalette, usePaletteCommands } from "@/lib/palette";
+import { PaletteProvider, usePalette, usePaletteCommands } from "@/lib/palette";
 import { OfflineBanner, ServerDot } from "@/components/server-status";
 import { ShellSlotsProvider, SlotTarget } from "@/components/shell-slots";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -147,14 +146,9 @@ function Frame() {
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-bg text-text" data-app-shell="ready">
       <TitleBar
+        onSearch={palette.open}
         right={
           <>
-            <button type="button" onClick={palette.open} aria-label="Search and commands"
-              className="mr-1 flex h-6 items-center gap-2 rounded-md border border-border bg-surface pr-1 pl-2 text-label text-muted-foreground hover:text-text">
-              <Search className="size-3.5" />
-              <span className="hidden sm:inline">Search</span>
-              <Kbd size="xs" tone="muted">{PALETTE_KEY}</Kbd>
-            </button>
             <UpdateAppButton />
             <Tooltip content="Settings">
               <Link to="/settings/keys" aria-label="Settings"
