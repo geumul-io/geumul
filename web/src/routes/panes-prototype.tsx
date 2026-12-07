@@ -32,7 +32,7 @@ type Screen = (typeof SCREENS)[number]["id"];
 // ── small pieces ────────────────────────────────────────────────────────────
 
 /** The studio picture's viewport, scaled to fill a box. */
-function Viewport({ children, className }: { children?: ReactNode; className?: string }) {
+export function Viewport({ children, className }: { children?: ReactNode; className?: string }) {
   return (
     <div
       className={cn("relative min-w-0 flex-1 overflow-hidden bg-[#13161b]", className)}
@@ -44,7 +44,7 @@ function Viewport({ children, className }: { children?: ReactNode; className?: s
 }
 
 /** A piece of the studio picture around the chair: what someone was looking at. */
-function ViewThumb({ w = 88, h = 54 }: { w?: number; h?: number }) {
+export function ViewThumb({ w = 88, h = 54 }: { w?: number; h?: number }) {
   const span = 3.4;
   return (
     <span
@@ -67,15 +67,15 @@ function ViewThumb({ w = 88, h = 54 }: { w?: number; h?: number }) {
 // status words; a task's thread in its own tab with "Reply in …"; "has the
 // floor" for who's working. geumul's changes use the same notice line.
 
-function Avatar({ who, small }: { who: string; small?: boolean }) {
+export function Avatar({ who, small }: { who: string; small?: boolean }) {
   return <RoomAvatar name={who} className={cn("rounded-full", small ? "size-5 text-[8px]" : "size-8 text-[10px]")} />;
 }
 
-function Mention({ children }: { children: ReactNode }) {
+export function Mention({ children }: { children: ReactNode }) {
   return <span className="font-medium text-accent">{children}</span>;
 }
 
-function Code({ children }: { children: ReactNode }) {
+export function Code({ children }: { children: ReactNode }) {
   return <code className="rounded border border-border bg-surface px-1 font-mono text-[12px] text-accent">{children}</code>;
 }
 
@@ -91,7 +91,7 @@ function Where({ children, task }: { children: ReactNode; task?: boolean }) {
 
 const TAG: Record<string, string> = { design: "claude", lead: "claude", coder: "claude" };
 
-function Msg({ who, agent, when, where, children, extra }: { who: string; agent?: boolean; when: string; where?: ReactNode; children: ReactNode; extra?: ReactNode }) {
+export function Msg({ who, agent, when, where, children, extra }: { who: string; agent?: boolean; when: string; where?: ReactNode; children: ReactNode; extra?: ReactNode }) {
   return (
     <li className="flex gap-3 px-4 py-1.5">
       <Avatar who={who} />
@@ -110,7 +110,7 @@ function Msg({ who, agent, when, where, children, extra }: { who: string; agent?
 }
 
 /** Mycelium's lifecycle line: icon, what happened, the task, the detail, when. */
-function Notice({ icon: Icon, label, color, task, children, when, action }: { icon: typeof Box; label: string; color: string; task?: ReactNode; children?: ReactNode; when: string; action?: ReactNode }) {
+export function Notice({ icon: Icon, label, color, task, children, when, action }: { icon: typeof Box; label: string; color: string; task?: ReactNode; children?: ReactNode; when: string; action?: ReactNode }) {
   return (
     <li className="flex items-center gap-2 px-5 py-0.5 text-micro text-muted-foreground">
       <Icon className="size-3.5 flex-none" style={{ color }} />
@@ -128,7 +128,7 @@ function Notice({ icon: Icon, label, color, task, children, when, action }: { ic
  * undoable), drawn as a Mycelium notice line. Mycelium says only that an agent
  * has the floor; what it changed shows when the change lands in geumul.
  */
-function Change({ who, when, children, label = "Changed" }: { who: string; when: string; children: ReactNode; label?: string }) {
+export function Change({ who, when, children, label = "Changed" }: { who: string; when: string; children: ReactNode; label?: string }) {
   return (
     <Notice icon={Box} label={label} color="var(--color-accent)" task={children} when={when} action={<span className="flex-none text-accent">Undo</span>}>
       @{who} · in geumul
