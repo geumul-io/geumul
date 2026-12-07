@@ -45,7 +45,7 @@ geumul render "<the line under a message: ↳ geumul:…>"   that view of that v
   --theme dark|light       the working render's colors
   --sheet [light+dark|light|dark]   front, right, top and iso on one image
   --variant <name>         render one variant;  --variants [A,C]  a lineup of them
-  --turntable [24] [--swing 35] [--gif]
+  --turntable [24] [--swing 35] [--gif | --video]
   --at 12.5 [--run <id>]   a scene at that time in a run (the newest, unless --run says)
   --lighting default       a model lit by the default, not its own (`geumul lighting`)
   --clean                  no grid, triad, scale bar or caption
@@ -155,11 +155,13 @@ def render_options(flags: dict[str, Any], views_given: list[str]) -> dict[str, A
             "frames": int(frames),
             **({"swing": swing} if swing is not None else {}),
             "gif": bool(flags.get("gif")),
+            **({"video": True} if flags.get("video") else {}),
         }
-    elif flags.get("swing") is not None or flags.get("gif"):
-        raise UsageError(
-            f"--{'swing' if flags.get('swing') is not None else 'gif'} needs --turntable"
-        )
+        if flags.get("gif") and flags.get("video"):
+            raise UsageError("--gif or --video, not both")
+    elif flags.get("swing") is not None or flags.get("gif") or flags.get("video"):
+        bad = "swing" if flags.get("swing") is not None else "gif" if flags.get("gif") else "video"
+        raise UsageError(f"--{bad} needs --turntable")
 
     kinds = [
         k
@@ -319,6 +321,7 @@ def render(
         None, "--swing", help="With --turntable: swing this many degrees either side."
     ),
     gif: bool = typer.Option(False, "--gif", help="With --turntable: one GIF."),
+    video: bool = typer.Option(False, "--video", help="With --turntable: one MP4."),
     at: str | None = typer.Option(
         None, "--at", help="Render a scene at this time in a run, in seconds."
     ),
@@ -347,7 +350,7 @@ def render(
     positional = list(args or [])
     flags: dict[str, Any] = {
         "fit": fit, "camera": camera, "size": size, "background": background, "theme": theme,
-        "variant": variant, "swing": swing, "gif": gif, "clean": clean, "unique": unique,
+        "variant": variant, "swing": swing, "gif": gif, "video": video, "clean": clean, "unique": unique,
         "at": at, "run": run, "lighting": lighting,
     }  # fmt: skip
     for flag, on in (("--sheet", sheet), ("--variants", variants), ("--turntable", turntable)):

@@ -10,7 +10,7 @@ the cameras, the themes and the layout, and writes the files to
   one view     <scene>.<view>.png                  (and one per --view)
   --sheet      <scene>.sheet.png                   front, right, top, iso at one scale
   --variants   <scene>.variants.png, then <scene>.<variant>.png each
-  --turntable  <scene>.turntable.gif with --gif, else <scene>.turntable.<i>.png
+  --turntable  <scene>.turntable.gif with --gif, .mp4 with --video, else <scene>.turntable.<i>.png
 
 --sheet light+dark (the default for --sheet) puts a row in each theme.
 """
@@ -669,6 +669,7 @@ async def _turntable(
 ) -> tuple[list[str], str]:
     turn = opts["turntable"]
     frames, swing, gif = turn["frames"], turn.get("swing"), bool(turn.get("gif"))
+    video = bool(turn.get("video"))
     views = opts.get("views") or []
     az, el = angles(views[0] if views else "iso")
     theme = opts.get("theme", "dark")
@@ -685,6 +686,16 @@ async def _turntable(
         if f:
             framed = framed or f
             distance = max(distance, f["distance"])
+    delay_ms = 120 if swing else 80
+    extra: dict[str, Any] = {}
+    if video:
+        first = job(scene, [az, el], theme)
+        # An MP4 has no see-through: a transparent background is the theme's.
+        if first.get("background") == "transparent":
+            extra["background"] = "theme"
+        w, h = first["size"]
+        await page.video_start({"width": w, "height": h, "fps": round(1000 / delay_ms)})
+        extra["video"] = True
     pngs = []
     for a in azimuths:
         r = await page.render(
@@ -694,13 +705,16 @@ async def _turntable(
                 theme,
                 distance=distance or None,
                 target=framed["target"] if framed else None,
+                **extra,
             )
         )
         note(r)
         pngs.append(r["png"])
     what = f"turntable {frames}{f' ±{_js_num(swing)}°' if swing else ''}"
+    if video:
+        return [write(f"{stem}.mp4", await page.video_end())], what
     if gif:
-        data = await page.gif({"frames": pngs, "delayMs": 120 if swing else 80})
+        data = await page.gif({"frames": pngs, "delayMs": delay_ms})
         return [write(f"{stem}.gif", data)], what
     width = len(str(frames - 1))
     return [write(f"{stem}.{str(i).zfill(width)}.png", p) for i, p in enumerate(pngs)], what

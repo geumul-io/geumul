@@ -54,6 +54,12 @@ class PageCalls:
     async def strip(self, job: dict[str, Any]) -> dict[str, Any]:
         return await self._call("strip", job)
 
+    async def video_start(self, job: dict[str, Any]) -> None:
+        await self._call("videoStart", job)
+
+    async def video_end(self) -> str:
+        return await self._call("videoEnd", None)
+
 
 class RenderEngine:
     def __init__(self, base_url: str) -> None:

@@ -48,6 +48,8 @@ export interface ViewJob {
   units: string;
   /** The picture's format: PNG unless asked (thumbnails are WebP). The result's `png` field holds it either way. */
   format?: "png" | "webp";
+  /** The next frame of the video `videoStart` opened, in place of a picture: the result's `png` is empty. */
+  video?: boolean;
   /** A model's clip at a time, in seconds (`render "<line>"` from the viewer, playing it). */
   clip?: { name: string; time: number | null };
   /** A moment of a feed's run (`render --at`): the frames around `t`, posed with feed.ts's poseAt as the studio does. */
@@ -78,6 +80,14 @@ export interface ComposeJob {
   gap: number;
   /** "transparent", or a CSS colour for the gaps. */
   gapColor: string;
+}
+
+/** A video made in the page, frame by frame (`render --video`). */
+export interface VideoJob {
+  /** Even numbers: H.264 needs them. */
+  width: number;
+  height: number;
+  fps: number;
 }
 
 export interface GifJob {
@@ -119,4 +129,8 @@ export interface RenderPage {
   strip(job: StripJob): Promise<StripResult>;
   compose(job: ComposeJob): Promise<string>;
   gif(job: GifJob): Promise<string>;
+  /** Opens a video; each render job with `video` then adds its frame. */
+  videoStart(job: VideoJob): Promise<void>;
+  /** Closes the video: the MP4, base64. */
+  videoEnd(): Promise<string>;
 }
