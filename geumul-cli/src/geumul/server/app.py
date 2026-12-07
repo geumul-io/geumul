@@ -155,6 +155,7 @@ PROJECT_FILE_TYPES = {
     ".jpeg",
     ".webp",
     ".hdr",
+    ".exr",
     ".gif",
     ".mp4",
     ".webm",

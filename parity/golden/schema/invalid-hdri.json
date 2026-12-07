@@ -4,11 +4,11 @@
     "kind": "scene",
     "file": "invalid-hdri.scene.json",
     "errors": [
-      "invalid-hdri.scene.json environment.hdri: must be a .hdr file"
+      "invalid-hdri.scene.json environment.hdri: must be a .hdr or .exr file"
     ]
   },
   "stderr": [
     "[geumul] inspect · <n>ms · invalid-hdri.scene.json",
-    "[geumul] error: invalid-hdri.scene.json environment.hdri: must be a .hdr file"
+    "[geumul] error: invalid-hdri.scene.json environment.hdri: must be a .hdr or .exr file"
   ]
 }

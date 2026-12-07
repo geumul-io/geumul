@@ -24,7 +24,7 @@ TYPES = {
     ".webm": "video/webm", ".mov": "video/quicktime", ".m4v": "video/mp4", ".gif": "image/gif", ".avif": "image/avif",
     ".ico": "image/x-icon", ".woff2": "font/woff2", ".woff": "font/woff", ".glb": "model/gltf-binary",
     ".gltf": "model/gltf+json", ".urdf": "application/xml", ".stl": "model/stl", ".dae": "model/vnd.collada+xml",
-    ".obj": "model/obj", ".hdr": "image/vnd.radiance", ".txt": "text/plain; charset=utf-8",
+    ".obj": "model/obj", ".hdr": "image/vnd.radiance", ".exr": "image/x-exr", ".txt": "text/plain; charset=utf-8",
 }  # fmt: skip
 
 #: The most a request body may be by default: edits are small.

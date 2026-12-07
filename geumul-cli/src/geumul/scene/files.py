@@ -22,6 +22,7 @@ from geumul.lock import locked, scenes_lock
 from geumul.scene import jsonc
 from geumul.scene.changes import MISSING, diff_scenes
 from geumul.scene.edit import Edit, apply_scene_edits
+from geumul.scene.validate import BUILT_IN_HDRIS
 
 SCENE_SUFFIX = ".scene.json"
 SKIP_DIRS = frozenset({"node_modules", "dist", "build", "target", "vendor"})
@@ -313,7 +314,7 @@ def scene_files(raw: Any) -> list[str]:
         if isinstance(obj(m).get("baseColorTexture"), str):
             out[m["baseColorTexture"]] = None
     hdri = obj(r.get("environment")).get("hdri")
-    if isinstance(hdri, str) and hdri not in ("studio", "none"):
+    if isinstance(hdri, str) and hdri not in BUILT_IN_HDRIS:
         out[hdri] = None
     return list(out)
 
