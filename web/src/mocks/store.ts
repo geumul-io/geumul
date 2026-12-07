@@ -56,6 +56,8 @@ export interface MockProject {
   folded?: Map<string, Folded>;
   /** Models' own lighting, by asset id (geumul-cli's .geumul/lighting/<id>.json). */
   lighting?: Map<string, Record<string, unknown>>;
+  /** Folders made in the Library (mkdir), from the top: the others are where assets are. */
+  folders?: Set<string>;
 }
 
 interface Folded {
@@ -292,6 +294,23 @@ function guessSample(rel: string): SampleName {
 const exported = new WeakMap<MockProject, Set<string>>();
 
 /** POST …/assets/<op>: the server's writes, over the mock's log. */
+/** A project's folders, as GET …/assets/folders lists them: where assets are, and those made empty. */
+export function mockFolders(p: MockProject): { path: string; empty: boolean }[] {
+  const paths = [...fold(p).values()].filter((f) => !f.asset.removed).map((f) => f.asset.path);
+  const full = new Set<string>();
+  for (const path of paths) {
+    const parts = path.split("/").slice(0, -1);
+    parts.forEach((_, i) => full.add(parts.slice(0, i + 1).join("/")));
+  }
+  const all = new Set(full);
+  for (const f of p.folders ?? []) {
+    const parts = f.split("/");
+    parts.forEach((_, i) => all.add(parts.slice(0, i + 1).join("/")));
+  }
+  const hasChild = (d: string) => [...all].some((x) => x.startsWith(`${d}/`));
+  return [...all].sort().map((path) => ({ path, empty: !full.has(path) && !hasChild(path) }));
+}
+
 export function perform(p: MockProject, op: string, b: Record<string, unknown>, by: string, at = new Date().toISOString()): Written {
   const str = (k: string) => (typeof b[k] === "string" && b[k] !== "" ? (b[k] as string) : undefined);
   const strs = (k: string) => (Array.isArray(b[k]) && (b[k] as unknown[]).every((x) => typeof x === "string") ? (b[k] as string[]) : undefined);
@@ -354,14 +373,58 @@ export function perform(p: MockProject, op: string, b: Record<string, unknown>, 
       return { result: { id: f.asset.id, path: f.asset.path, tags: fold(p).get(f.asset.id)!.asset.tags, changed }, ids: changed.length ? [f.asset.id] : [] };
     }
     case "mv": {
-      const f = resolve(p, need(str("asset"), "{ asset, to }"));
-      const asked = need(str("to"), "{ asset, to }");
-      // the CLI sends it absolute, as the server takes it
-      const to = asked.startsWith(root + "/") ? asked.slice(root.length + 1) : asked.replace(/^\/+/, "");
-      const dir = (s: string) => s.split("/").slice(0, -1).join("/");
-      const kind = dir(to) === dir(f.asset.path) ? "rename" : "move";
-      append(p, [{ id: f.asset.id, op: kind, at, by, path: to, was: f.asset.path }]);
-      return { result: { id: f.asset.id, from: f.asset.path, path: to, op: kind }, ids: [f.asset.id] };
+      // as geumul-cli's assets/moving.py, without scenes: files, folders and assets, one or several
+      const asked = need(str("to"), "{ assets, to }");
+      const sources = strs("assets") ?? [need(str("asset"), "{ assets, to }")];
+      // the CLI sends paths absolute, the app from the top
+      const rel = (x: string) => (x.startsWith(root + "/") ? x.slice(root.length + 1) : x.replace(/^\.?\/+/, "").replace(/^\.$/, ""));
+      const dir = (x: string) => x.split("/").slice(0, -1).join("/");
+      const base = (x: string) => x.split("/").pop()!;
+      const target = rel(asked).replace(/\/+$/, "");
+      const into = sources.length > 1 || asked.endsWith("/") || mockFolders(p).some((f) => f.path === target);
+      const live = [...fold(p).values()].map((f) => f.asset).filter((a) => !a.removed);
+      const moves = sources.map((given) => {
+        const src = /^a_/.test(given) ? resolve(p, given).asset.path : rel(given);
+        return [src, into ? (target ? `${target}/${base(src)}` : base(src)) : target] as const;
+      });
+      const rows: MockEvent[] = [];
+      const moved: { id: string; from: string; path: string; op: string }[] = [];
+      for (const [src, dest] of moves) {
+        if (src === dest) throw new MockError(422, `${src} is already there`);
+        if (dest.startsWith(`${src}/`)) throw new MockError(422, `${src} can't move into itself`);
+        if (live.some((a) => a.path === dest || a.path.startsWith(`${dest}/`)) || p.folders?.has(dest)) throw new MockError(422, `${dest} already exists`);
+        const hit = live.filter((a) => a.path === src || a.path.startsWith(`${src}/`));
+        const made = [...(p.folders ?? [])].filter((f) => f === src || f.startsWith(`${src}/`));
+        if (!hit.length && !made.length) throw new MockError(422, `${src}: no such file, folder or asset`);
+        for (const a of hit) {
+          const path = dest + a.path.slice(src.length);
+          const kind = dir(path) === dir(a.path) ? "rename" : "move";
+          rows.push({ id: a.id, op: kind, at, by, path, was: a.path });
+          moved.push({ id: a.id, from: a.path, path, op: kind });
+        }
+        for (const f of made) {
+          p.folders!.delete(f);
+          p.folders!.add(dest + f.slice(src.length));
+        }
+      }
+      append(p, rows);
+      const ids = moved.map((m) => m.id);
+      if (sources.length === 1 && moved.length === 1 && moved[0].from === moves[0][0]) return { result: moved[0], ids };
+      return { result: { moved: moves.map(([from, path]) => ({ from, path })), assets: moved, scenes: [] }, ids };
+    }
+    case "mkdir":
+    case "rmdir": {
+      const path = need(str("path"), "{ path }").replace(/^\/+|\/+$/g, "");
+      const there = mockFolders(p).find((f) => f.path === path);
+      if (op === "mkdir") {
+        if (there) throw new MockError(422, `${path} already exists`);
+        (p.folders ??= new Set()).add(path);
+      } else {
+        if (!there) throw new MockError(422, `${path} isn't a folder`);
+        if (!there.empty) throw new MockError(422, `${path} isn't empty`);
+        p.folders?.delete(path);
+      }
+      return { result: { path }, ids: [] };
     }
     case "rm": {
       const f = resolve(p, need(str("asset"), "{ asset }"));

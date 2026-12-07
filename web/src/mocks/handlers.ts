@@ -31,7 +31,7 @@ import { EXAMPLE, PENDANT, exampleFolder, makeWorld, pickedFolder, addFolder, pr
 import { channel, publish } from "./live.ts";
 import { makeMycelium, newTask, post, roomThreads, rooms, threadMessages, threads, workedOn, type MyceliumState } from "./mycelium.ts";
 import { SAMPLES } from "./samples.ts";
-import { MockError, fold, lightingPrint, list, logBytes, perform, resolve, sampleOf, versions, type MockProject, type MockScene } from "./store.ts";
+import { MockError, fold, lightingPrint, list, logBytes, mockFolders, perform, resolve, sampleOf, versions, type MockProject, type MockScene } from "./store.ts";
 
 /** Set on every response the mock answered, so it can be told from a real one (shotkit's probe reads it). */
 export const MOCK_HEADER = "x-geumul-mock";
@@ -401,6 +401,7 @@ export async function handleMock(req: Request): Promise<Response | null> {
       });
       return json({ assets, offset: logBytes(p) });
     }
+    if (what === "assets" && tail.length === 1 && tail[0] === "folders") return json({ folders: mockFolders(p) });
     if (what === "assets" && tail.length === 2 && tail[1] === "versions") return json(versions(p, tail[0]));
     if (what === "assets" && tail.length === 2 && tail[1] === "worked-on") {
       const f = versions(p, tail[0]);

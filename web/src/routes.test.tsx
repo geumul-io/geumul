@@ -146,9 +146,9 @@ describe("the rail", () => {
     renderApp("/", { projects, assets });
     const nav = await projectsNav();
     await userEvent.pointer({ keys: "[MouseRight]", target: await within(nav).findByRole("link", { name: /older/ }) });
-    await userEvent.hover(await screen.findByRole("menuitem", { name: "Move to folder" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: /New folder/ }));
-    expect(await screen.findByLabelText("Folder name")).toHaveFocus();
+    await userEvent.hover(await screen.findByRole("menuitem", { name: "Move to group" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: /New group/ }));
+    expect(await screen.findByLabelText("Group name")).toHaveFocus();
     await userEvent.keyboard("Clients{Enter}");
     expect(await within(nav).findByRole("button", { name: "Clients folder, 1 project" })).toBeInTheDocument();
     expect(JSON.parse(localStorage.getItem("geumul:project-folders")!).folders[0]).toMatchObject({ name: "Clients", projects: ["older"] });
@@ -652,7 +652,7 @@ describe("other pages", () => {
   });
 
   it("a project's Library is its assets only, and where says so", async () => {
-    renderApp("/p/shelf/library", { projects: [project("shelf"), project("other")], assets: {
+    renderApp("/p/shelf/library?in=models", { projects: [project("shelf"), project("other")], assets: {
       shelf: [apiAsset("a_00000001", "models/chair.glb")],
       other: [apiAsset("a_00000002", "models/lamp.glb")],
     } });
@@ -660,6 +660,22 @@ describe("other pages", () => {
     expect(screen.queryByText("lamp.glb")).toBeNull();
     expect(screen.getByLabelText("In")).toHaveValue("project:shelf");
     expect(screen.getByRole("link", { name: "1 version" })).toBeInTheDocument();
+  });
+
+  it("a project's Library has its folders: one opens with only what's in it, and Move to… moves the chosen there", async () => {
+    renderApp("/p/furniture-studio/library?in=models", { mock: true });
+    const folders = await screen.findByRole("navigation", { name: "Folders" });
+    expect(await within(folders).findByRole("link", { name: "renders" })).toBeInTheDocument();
+    expect(await screen.findByText("chair.glb")).toBeInTheDocument();
+    expect(screen.queryByText("turntable.mp4")).toBeNull();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select chair.glb" }));
+    await userEvent.click(screen.getByRole("button", { name: "Move to…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Move to" });
+    expect(within(dialog).getByRole("button", { name: "models" })).toBeDisabled();
+    await userEvent.click(within(dialog).getByRole("button", { name: "renders" }));
+    await waitFor(() => expect(screen.queryByText("chair.glb")).toBeNull());
+    await userEvent.click(within(folders).getByRole("link", { name: "renders" }));
+    expect(await screen.findByText("chair.glb")).toBeInTheDocument();
   });
 
   it("plays a real model's clip strip on hover, once it has loaded, over the clip's length", async () => {

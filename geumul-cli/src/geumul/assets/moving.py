@@ -51,8 +51,8 @@ def move(store: AssetStore, sources: list[str], to: str, by: str) -> dict[str, A
     root = store.root
     if not sources:
         raise AssetError("nothing to move")
-    into = len(sources) > 1 or to.endswith(("/", os.sep)) or Path(to).is_dir()
-    to_abs = Path(os.path.abspath(to))
+    to_abs = Path(os.path.abspath(root / to))  # the app sends paths from the top; the CLI, absolute
+    into = len(sources) > 1 or to.endswith(("/", os.sep)) or to_abs.is_dir()
     moves: list[tuple[str, str]] = []  # what's renamed on disk, from the top: (from, to)
     for given in sources:
         src = _source(store, given)
@@ -115,13 +115,68 @@ def move(store: AssetStore, sources: list[str], to: str, by: str) -> dict[str, A
     }
 
 
+# ── folders, for the Library ─────────────────────────────────────────────────
+
+
+def folders(store: AssetStore) -> list[dict[str, Any]]:
+    """Every folder in the project, from the top, skipping hidden ones and dependencies (as scenes
+    are found), and whether it's empty."""
+    from geumul.scene.files import MAX_DEPTH, SKIP_DIRS
+
+    out: list[dict[str, Any]] = []
+
+    def walk(d: Path, depth: int) -> None:
+        try:
+            entries = sorted(os.scandir(d), key=lambda e: e.name)
+        except OSError:
+            return
+        for e in entries:
+            if e.name.startswith(".") or e.name in SKIP_DIRS or not e.is_dir(follow_symlinks=False):
+                continue
+            full = Path(e.path)
+            out.append({"path": store.rel(full), "empty": not any(os.scandir(full))})
+            if depth < MAX_DEPTH:
+                walk(full, depth + 1)
+
+    walk(store.root, 0)
+    return out
+
+
+def make_folder(store: AssetStore, path: str) -> dict[str, Any]:
+    """A new, empty folder, from the top."""
+    rel = store.rel(store.root / path)
+    full = store.abs(rel)
+    if os.path.lexists(full):
+        raise AssetError(f"{rel} already exists")
+    if any(p.startswith(".") for p in rel.split("/")):
+        raise AssetError(f"{rel}: a hidden folder doesn't show in the Library")
+    full.mkdir(parents=True)
+    return {"path": rel}
+
+
+def remove_folder(store: AssetStore, path: str) -> dict[str, Any]:
+    """Deletes a folder, only an empty one: Geumul never deletes files by deleting a folder."""
+    rel = store.rel(store.root / path)
+    full = store.abs(rel)
+    if not full.is_dir():
+        raise AssetError(f"{rel} isn't a folder")
+    if any(os.scandir(full)):
+        raise AssetError(f"{rel} isn't empty")
+    full.rmdir()
+    return {"path": rel}
+
+
 # ── what moves ───────────────────────────────────────────────────────────────
 
 
 def _source(store: AssetStore, given: str) -> str:
     """A source, from the top: a file or folder on disk, else an asset (whose file may be gone)."""
-    if parse_ref(given) or not os.path.isabs(given):
+    if parse_ref(given):
         return store.resolve(given).path
+    if not os.path.isabs(given):  # from the top, as the app sends it
+        if not os.path.lexists(store.root / given):
+            return store.resolve(given).path
+        given = os.path.abspath(store.root / given)
     rel = store.rel(given)
     if os.path.lexists(given):
         return rel

@@ -100,6 +100,7 @@ function routes(p: Params, writes: boolean): Route[] {
     { path: "/api/projects/{slug}/scenes/{scene}/worked-on", method: "get", url: `/api/projects/${s}/scenes/${p.scene}/worked-on` },
     { path: "/api/projects/{slug}/assets/{id}/worked-on", method: "get", url: `/api/projects/${s}/assets/a_00000000/worked-on`, status: 404 },
     { path: "/api/projects/{slug}/scenes/{scene}/worked-on", method: "get", url: `/api/projects/${s}/scenes/no-such-scene/worked-on`, status: 404 },
+    { path: "/api/projects/{slug}/assets/folders", method: "get", url: `/api/projects/${s}/assets/folders` },
     { path: "/api/mycelium/rooms", method: "get", url: "/api/mycelium/rooms" },
     { path: "/api/mycelium/me", method: "get", url: "/api/mycelium/me" },
     { path: "/api/mycelium/threads", method: "get", url: `/api/mycelium/threads?ref=${token}` },
@@ -116,6 +117,7 @@ function routes(p: Params, writes: boolean): Route[] {
   if (!writes) return reads;
   const a = (op: string) => `/api/projects/{slug}/assets/${op}`;
   const at = (op: string) => `/api/projects/${s}/assets/${op}`;
+  const stamp = Date.now().toString(36);
   const mycelium: Route[] = p.pretendMycelium
     ? [
         { path: "/api/mycelium/post", method: "post", url: "/api/mycelium/post", body: { room: p.room, text: `about ${token}`, context: { token: `${token}@v1`, camera: { position: [0, 1, 3], target: [0, 0.4, 0], fov: 35 }, clip: { name: "Wave", time: 0.5 } } } },
@@ -143,6 +145,12 @@ function routes(p: Params, writes: boolean): Route[] {
     { path: a("restore"), method: "post", url: at("restore"), body: { asset: p.id, v: "v1", force: true } },
     { path: a("restore"), method: "post", url: at("restore"), body: { asset: p.id, v: "v999" }, status: 422 },
     { path: a("mv"), method: "post", url: at("mv"), body: { asset: p.id, to: `${p.root}/moved/${p.id}-${Date.now().toString(36)}.glb` } },
+    // the Library's: paths from the project's top, several things, folders
+    { path: a("mv"), method: "post", url: at("mv"), body: { assets: [p.id], to: `moved-${Date.now().toString(36)}/` } },
+    { path: a("mkdir"), method: "post", url: at("mkdir"), body: { path: `contract-${stamp}` } },
+    { path: a("mkdir"), method: "post", url: at("mkdir"), body: { path: `contract-${stamp}` }, status: 422 },
+    { path: a("rmdir"), method: "post", url: at("rmdir"), body: { path: `contract-${stamp}` } },
+    { path: a("rmdir"), method: "post", url: at("rmdir"), body: { path: `contract-${stamp}` }, status: 422 },
     { path: a("tag"), method: "post", url: at("tag"), body: {}, status: 400 },
     { path: "/api/projects/{slug}/room", method: "post", url: `/api/projects/${s}/room`, body: { room: p.room } },
     { path: "/api/projects/{slug}/room", method: "post", url: `/api/projects/${s}/room`, body: { room: 3 }, status: 400 },

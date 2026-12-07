@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from geumul.assets.moving import written_as
-from geumul.assets.store import AssetStore
+from geumul.assets.store import AssetError, AssetStore
 from geumul.scene.files import find_scenes, read_log
 
 REPO = Path(__file__).resolve().parents[2]
@@ -177,3 +177,29 @@ def test_a_failed_scene_write_takes_the_whole_move_back(
     assert (lineup / "models/ball.glb").exists() and not (lineup / "kit/models").exists()
     assert ids(lineup) == before
     assert scene(lineup)["objects"]["ball"]["source"] == "models/ball.glb"
+
+
+def test_the_app_s_folder_operations(lineup: Path) -> None:
+    from geumul.assets.moving import folders
+    from geumul.assets.ops import perform
+
+    store = AssetStore(lineup)
+    (lineup / "node_modules/x").mkdir(parents=True)
+    assert perform(store, "mkdir", {"path": "models/props"}, "julia") == (
+        {"path": "models/props"},
+        [],
+    )
+    assert folders(store) == [
+        {"path": "models", "empty": False},
+        {"path": "models/props", "empty": True},
+        {"path": "scenes", "empty": False},
+    ]
+    # paths from the top, as the app sends them, and the asset's id comes back for the live push
+    got, ids = perform(store, "mv", {"assets": ["models/ball.glb"], "to": "models/props"}, "julia")
+    assert got["path"] == "models/props/ball.glb" and ids == [got["id"]]
+    with pytest.raises(AssetError, match="isn't empty"):
+        perform(store, "rmdir", {"path": "models/props"}, "julia")
+    perform(store, "mv", {"assets": ["models/props/ball.glb"], "to": "models/"}, "julia")
+    assert perform(store, "rmdir", {"path": "models/props"}, "julia")[0] == {"path": "models/props"}
+    with pytest.raises(AssetError, match="already exists"):
+        perform(store, "mkdir", {"path": "models"}, "julia")
