@@ -66,7 +66,7 @@ def locate(line: dict[str, Any], here: Path) -> Linked:
         if entry and entry["slug"] == named:
             return Linked(line, Path(entry["path"]), named)
         raise UsageError(
-            f'no project "{named}" on this machine; open it in geumul once, '
+            f'no project "{named}" on this machine; open it in Geumul once, '
             "or run this inside it, or reach theirs with --remote"
         )
     entry = register_project(here)

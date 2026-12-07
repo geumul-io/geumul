@@ -21,6 +21,8 @@ import base64
 import math
 import os
 import re
+import time
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -41,6 +43,7 @@ from geumul.scene.files import (
     pushed_file,
     resolve_ref,
 )
+from geumul.scene.shots import scene_at_time
 from geumul.scene.validate import check_scene, variant_scene
 
 NAMED: dict[str, list[float]] = {
@@ -362,10 +365,23 @@ async def render(
     target: Target,
     opts: dict[str, Any],
     studio_camera: dict[str, Any] | None = None,
+    progress: Callable[[int, int, float], None] | None = None,
 ) -> dict[str, Any]:
-    """Makes the pictures ``opts`` asks for: { paths, cold, startMs, size, what, warnings }."""
+    """Makes the pictures ``opts`` asks for: { paths, cold, startMs, size, what, warnings },
+    and for a shot's video or GIF, ``asset``: { file, note }, the version for the caller to add.
+    ``progress`` hears of each frame of a shot's video: (frame, frames, ms it took)."""
     base = _load(target)
-    pose, at_words, at_warnings = _pose_at(target, opts)
+    shot: str | None = opts.get("shot")
+    if shot is not None:
+        if target.kind != "scene":
+            raise RenderInputError("--shot is for a scene; a model has no shots")
+        shots = base.data.get("shots") or {}
+        if shot not in shots:
+            have = ", ".join(shots) or "none yet; `geumul shot <scene> add <name>` makes one"
+            raise RenderInputError(f'{base.file} has no shot "{shot}" (its shots: {have})')
+    # With --shot, --at is the shot's time; a run plays under it only when --run names one.
+    run_opts = {**opts, "at": None} if shot is not None and opts.get("run") is None else opts
+    pose, at_words, at_warnings = _pose_at(target, run_opts)
     if isinstance(opts.get("seen"), int) and target.kind == "scene":
         base, then, said = _as_at_change(base, target, opts["seen"])
         at_words = at_words or then
@@ -404,8 +420,18 @@ async def render(
     turn: dict[str, Any] | None = opts.get("turntable")
     variant: str | None = opts.get("variant")
     size = opts.get("size") or (
-        [800, 600] if sheet or variants_opt is not None else base.data["camera"]["size"]
+        [800, 600]
+        if sheet or variants_opt is not None or (shot is not None and opts.get("at") is None)
+        else base.data["camera"]["size"]
     )
+    movie = "mp4" if opts.get("video") else "gif" if opts.get("gif") else None
+    if shot is not None and movie:
+        size = opts.get("size") or base.data["camera"]["size"]
+        if opts.get("draft"):
+            size = [max(16, size[0] // 2), max(16, size[1] // 2)]
+        if movie == "mp4":
+            # H.264 takes even sizes only
+            size = [size[0] - size[0] % 2, size[1] - size[1] % 2]
     fit = opts.get("fit") if opts.get("fit") is not None else base.data["camera"]["fit"]
 
     def job(scene: Loaded, view: Any, theme: str, **extra: Any) -> dict[str, Any]:
@@ -445,6 +471,12 @@ async def render(
         return studio_camera if camera == "studio" else v
 
     async def work(page: PageCalls) -> tuple[list[str], str]:
+        if shot is not None and movie:
+            assert movie_file is not None
+            movie_file.parent.mkdir(parents=True, exist_ok=True)
+            return await _shot_movie(page, scene, shot, opts, job, str(movie_file), write, note, progress)  # fmt: skip
+        if shot is not None:
+            return await _shot(page, scene, shot, opts, job, out(f"{name}.{shot}"), write, note, studio_camera if look else None)  # fmt: skip
         if turn:
             return await _turntable(page, scene, opts, job, out(f"{name}.turntable"), write, note)
 
@@ -542,8 +574,14 @@ async def render(
             said[v] if isinstance(v, str) and v in said else view_label(v) for v in shown
         )
 
+    movie_file = None
+    if shot is not None and movie:
+        assert target.ref is not None
+        named = f"{shot}.{variant}" if variant else shot
+        movie_file = target.root / "renders" / base.name / f"{named}.{movie}"
+
     (paths, what), cold, start_ms = await engine.run(work)
-    return {
+    done: dict[str, Any] = {
         "paths": paths,
         "cold": cold,
         "startMs": start_ms,
@@ -551,6 +589,46 @@ async def render(
         "what": f"{what} · {at_words}" if at_words else what,
         "warnings": [*scene.warnings, *at_warnings, *(f"the render page {n}" for n in notes)],
     }
+    if movie_file is not None:
+        assert shot is not None and target.ref is not None
+        done["asset"] = {
+            "file": str(movie_file),
+            "note": movie_note(target, base, shot, opts),
+        }
+    return done
+
+
+def movie_note(target: Target, base: Loaded, shot: str, opts: dict[str, Any]) -> str:
+    """A shot's video's version note: the scene change it was made at, and what of the
+    shot it holds when that isn't all of it, at full size: "Rendered at change 14 ·
+    1 to 3 s of 8 s · draft, half size"."""
+    from geumul.scene.files import read_log
+
+    assert target.ref is not None
+    seen = opts.get("seen")
+    change = seen if isinstance(seen, int) else len(read_log(target.root, target.ref))
+    words = [f"Rendered at change {change}" if change else "Rendered"]
+    lo, hi, length = shot_range(base.data["shots"][shot], opts)
+    if (lo, hi) != (0, length):
+        words.append(f"{lo:g} to {hi:g} s of {length:g} s")
+    if opts.get("draft"):
+        words.append("draft, half size")
+    return " · ".join(words)
+
+
+def shot_range(s: dict[str, Any], opts: dict[str, Any]) -> tuple[float, float, float]:
+    """(from, to, length) in seconds: --from and --to, else the whole shot; refused when
+    they don't fit in it."""
+    length = float(s["duration"])
+    lo = float(opts["from"]) if opts.get("from") is not None else 0.0
+    hi = float(opts["to"]) if opts.get("to") is not None else length
+    if hi > length:
+        raise RenderInputError(
+            f"--to {hi:g} is past the end of the shot, which is {length:g} s long"
+        )
+    if lo >= hi:
+        raise RenderInputError(f"--from {lo:g} must come before --to {hi:g}")
+    return lo, hi, length
 
 
 def _as_at_change(base: Loaded, target: Target, seen: int) -> tuple[Loaded, str, list[str]]:
@@ -677,6 +755,123 @@ async def _shared_distance(page: PageCalls, jobs: list[dict[str, Any]]) -> float
         if f:
             d = max(d, f["distance"])
     return d or None
+
+
+def key_times(shot: dict[str, Any]) -> list[float]:
+    """Every time a shot has a key at, on any track, in order: the moments its sheet shows."""
+    return sorted({k["t"] for keys in shot["tracks"].values() for k in keys})
+
+
+async def _shot(
+    page: PageCalls,
+    scene: Loaded,
+    shot: str,
+    opts: dict[str, Any],
+    job: Any,
+    stem: str,
+    write: Any,
+    note: Any,
+    look: dict[str, Any] | None,
+) -> tuple[list[str], str]:
+    """A shot's sheet (a tile at each key's time) or, with --at, one frame of it: the scene
+    as the shot has it then (scene/shots.py, the studio's own arithmetic), seen from the
+    shot's camera, unless --view or a message's line says where to look from."""
+    s = scene.data["shots"][shot]
+    views = opts.get("views") or []
+    theme = opts.get("theme", "dark")
+
+    def at(t: float) -> tuple[Loaded, Any, str]:
+        """The scene at t, where it's seen from, and what the caption calls that."""
+        posed = replace(scene, data=scene_at_time(scene.data, shot, t))
+        if look:
+            return posed, look, "the message's view"
+        own = _own_camera(posed.data["camera"])
+        if views or not own:
+            v = views[0] if views else posed.data["camera"]["view"]
+            return posed, v, view_label(v)
+        return posed, own, "the shot's camera"
+
+    words = f"shot {shot}"
+    if opts.get("at") is not None:
+        t = float(opts["at"])
+        posed, placed, seen = at(t)
+        caption = f"{scene.file}  ·  {words} at {t:g} s"
+        r = await page.render(job(posed, placed, theme, caption=caption, viewName=seen))
+        note(r)
+        side = f".{file_label(views[0])}" if views and not look else ""
+        return [write(f"{stem}{side}.{t:g}s.png", r["png"])], f"{words} at {t:g} s"
+
+    times = key_times(s) or [0.0]
+    frames = [(t, *at(t)) for t in times]
+    # One scale for every tile when the camera fits the scene, so a move reads as a move.
+    fitted = [job(p, v, theme) for _, p, v, _ in frames if isinstance(v, str | list)]
+    distance = await _shared_distance(page, fitted) if len(fitted) == len(frames) else None
+    tiles = []
+    for t, posed, placed, _ in frames:
+        r = await page.render(
+            job(posed, placed, theme, distance=distance, label=f"{shot} at {t:g} s", caption=None)
+        )
+        note(r)
+        tiles.append(r["png"])
+    composed = await page.compose(
+        {"tiles": tiles, "cols": min(4, len(tiles)), "gap": 2, "gapColor": "#808080"}
+    )
+    keys = ", ".join(f"{t:g}" for t in times)
+    return [write(f"{stem}.keys.png", composed)], f"{words} · keys at {keys} s"
+
+
+async def _shot_movie(
+    page: PageCalls,
+    scene: Loaded,
+    shot: str,
+    opts: dict[str, Any],
+    job: Any,
+    file: str,
+    write: Any,
+    note: Any,
+    progress: Callable[[int, int, float], None] | None,
+) -> tuple[list[str], str]:
+    """A shot played as an MP4 or a GIF: a frame every 1/fps s of the shot's clock from --from
+    to --to, each the scene as the shot has it then, from the shot's camera (or --view's)."""
+    s = scene.data["shots"][shot]
+    lo, hi, _ = shot_range(s, opts)
+    fps = s.get("fps") or 24
+    count = max(1, round((hi - lo) * fps))
+    views = opts.get("views") or []
+    theme = opts.get("theme", "dark")
+    video = file.endswith(".mp4")
+
+    def at(i: int) -> dict[str, Any]:
+        posed = replace(scene, data=scene_at_time(scene.data, shot, lo + i / fps))
+        own = _own_camera(posed.data["camera"])
+        placed = views[0] if views else own or posed.data["camera"]["view"]
+        return job(posed, placed, theme, label=None, caption=None)
+
+    extra: dict[str, Any] = {}
+    if video:
+        first = at(0)
+        # An MP4 has no see-through: a transparent background is the theme's.
+        if first.get("background") == "transparent":
+            extra["background"] = "theme"
+        w, h = first["size"]
+        await page.video_start({"width": w, "height": h, "fps": fps})
+        extra["video"] = True
+    pngs = []
+    for i in range(count):
+        t0 = time.perf_counter()
+        r = await page.render({**at(i), **extra})
+        note(r)
+        if not video:
+            pngs.append(r["png"])
+        if progress:
+            progress(i + 1, count, (time.perf_counter() - t0) * 1000)
+    what = f"shot {shot} · {count} frames at {fps:g} fps"
+    if video:
+        made = await page.video_end()
+        if made["codec"] != "avc":
+            note({"notes": [f"encoded as {made['codec'].upper()}: this browser has no H.264 encoder"]})  # fmt: skip
+        return [write(file, made["mp4"])], what
+    return [write(file, await page.gif({"frames": pngs, "delayMs": round(1000 / fps)}))], what
 
 
 async def _turntable(

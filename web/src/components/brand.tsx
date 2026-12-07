@@ -1,4 +1,4 @@
-// geumul's name and mark in the app. The mark is 그물 ("net"): 그 in bojagi
+// Geumul's name and mark in the app. The mark is 그물 ("net"): 그 in bojagi
 // patchwork, 물 as a wireframe mesh, by @design (design/logo-spec). Its
 // colours are its own, not theme tokens; the light or dark file follows the
 // theme's mode.
@@ -12,9 +12,9 @@ import markLight from "@/assets/brand/geumul-mark-light.svg";
 import smallDark from "@/assets/brand/geumul-mark-small-dark.svg";
 import smallLight from "@/assets/brand/geumul-mark-small-light.svg";
 
-export const APP_NAME = "geumul";
+export const APP_NAME = "Geumul";
 /** What the name means, wherever the mark is explained. */
-export const APP_GLOSS = "geumul (그물): a net";
+export const APP_GLOSS = "Geumul (그물): a net";
 
 /**
  * The mark. `small` is 그 alone, for 32 px and under; the full mark is 그물,

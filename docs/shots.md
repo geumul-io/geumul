@@ -131,3 +131,25 @@ scene as `sceneAt` has it at the playhead, through the shot's camera.
 - **Keys** move by dragging, snapped to frames, and go with Delete; the last
   key of a track takes the track with it. **Length** is the shot's `duration`.
 - A message sent with a shot open says `shot push-in at 2.5 s` in its ↳ line.
+
+## Rendering a shot
+
+```bash
+geumul render arm --shot push-in              # a tile at each key's time, one sheet: .geumul/renders/arm.push-in.keys.png
+geumul render arm --shot push-in --at 2.5     # one frame, from the shot's camera
+geumul render arm --shot push-in --video      # the shot as an MP4 (--gif for a GIF)
+geumul render "↳ geumul:shop/scene/arm · shot push-in at 2.5 s"   # the frame a message names
+```
+
+A frame is the scene as the shot has it then, seen from the shot's camera
+(`camera.at` and `camera.target` at that time), unless `--view` says otherwise.
+
+`--video` and `--gif` draw a frame every 1/fps s of the shot: all of it, or
+`--from 1 --to 3` for part of it, with `--draft` for half size. Each frame's
+time goes to stderr as it's drawn. The file is `renders/<scene>/<shot>.mp4` in
+the project, added as its next version, as `geumul add` would: the note says
+the scene change it was made at ("Rendered at change 14 · 1 to 3 s of 8 s"),
+`--note` gives another, and `--thread` (or `GEUMUL_THREAD`) ties it to a task.
+The studio's Render button, on an open shot, does the same: a draft, unless
+Full size is picked. Sheets and frames are for looking, and stay in
+`.geumul/renders`.

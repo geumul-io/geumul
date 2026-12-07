@@ -96,12 +96,12 @@ def refusal(info: dict | None) -> str | None:
             else f"{geumul_home()}/current is missing; reinstall with install.sh"
         )
     if method == "pip":
-        return "this geumul came from pip: pip install -U geumul"
+        return "this Geumul came from pip: pip install -U geumul"
     if method == "desktop":
-        return "this geumul is the desktop app's: use its Check for Updates…"
+        return "this Geumul is the desktop app's: use its Check for Updates…"
     what = "running from source: git pull" if method == "dev" else "not an install.sh install"
     return (
-        f"there's no geumul installed in {geumul_home()} (this is {what}); install with install.sh"
+        f"there's no Geumul installed in {geumul_home()} (this is {what}); install with install.sh"
     )
 
 
@@ -161,7 +161,7 @@ def update(
     channel: str | None = typer.Option(None, "--channel", help="stable (the default) or nightly."),
     rollback: bool = typer.Option(False, "--rollback", help="Go back to the version before."),
 ) -> None:
-    """Update geumul to the newest release."""
+    """Update Geumul to the newest release."""
     started = time.perf_counter()
     as_json = bool(ctx.obj.get("json"))
 
@@ -233,7 +233,7 @@ def update(
             real = (root / "VERSION").read_text().strip()
         except OSError:
             raise ReleaseError(
-                "the release has no geumul/VERSION; it isn't a geumul release"
+                "the release has no geumul/VERSION; it isn't a Geumul release"
             ) from None
         if not VERSION_NAME.fullmatch(real) or (wanted != "nightly" and real != wanted):
             raise ReleaseError(f"the {tag_of(wanted)} tarball says it is {real}")

@@ -26,7 +26,7 @@ from geumul.toolkit.export import FORMATS, UP
 
 def _size(size: list[float] | None, scale: float) -> str:
     """[0.48, 0.505, 0.48] → "48 × 50.5 × 48 cm" (w × h × d), in the unit that reads best;
-    scaled, the file's own numbers, since a scaled length is in no unit geumul knows."""
+    scaled, the file's own numbers, since a scaled length is in no unit Geumul knows."""
     if not size:
         return ""
     if scale != 1:

@@ -1,11 +1,20 @@
-# geumul for macOS and Linux
+# Geumul for macOS and Linux
 
-A thin desktop shell over `geumul app`: it finds the geumul server already
+A thin desktop shell over `geumul app`: it finds the Geumul server already
 running, or starts one, and shows the studio in its own window. A menu-bar
-icon says whether the server is up, and has Open geumul, Start at Login, the
-app's log (`~/.geumul/logs/desktop.log`) and Quit. Closing the window leaves the
-app in the menu bar; quitting stops a server the app started, and leaves alone
-one it found running.
+icon, as Mycelium's, says whether Geumul is running, and has Open Geumul,
+Settings…, Logs (the app's log, `~/.geumul/logs/desktop.log`, the Geumul
+folder and the Developer Console), Check for Updates… and Quit Geumul. On a
+Mac the app menu has Check for Updates… and Settings… (⌘,) too. Settings… opens
+the studio's Settings at **Geumul app**, a page only the app shows, with
+Start at Login (the studio may call `get_autostart` and `set_autostart` and
+nothing else: `capabilities/studio.json`). Closing the window leaves the app in the menu bar; quitting
+stops a server the app started, and leaves alone one it found running.
+
+While the app knows of a newer version, the studio says **Update available**
+beside Settings. The app tells the page (`__geumulUpdate` and a
+`geumul:update` event, on every page load), and the badge's `geumul://update`
+link is Check for Updates…, which asks before it downloads.
 
 The first time, if no browser for `geumul render` is installed, the app fetches
 one (`geumul install`), as the CLI's installer does.
@@ -14,7 +23,7 @@ one (`geumul install`), as the CLI's installer does.
 
 Needs Rust, Node 22, and on Linux Tauri's packages
 (`libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev`).
-Not packaged, the app runs the geumul on your PATH (or
+Not packaged, the app runs the `geumul` on your PATH (or
 `GEUMUL_DESKTOP_GEUMUL=/path/to/geumul`); `bin/geumul` from this checkout works:
 
 ```sh
@@ -51,8 +60,8 @@ A release (release.yml → desktop.yml) signs each platform's update with the
 `TAURI_SIGNING_PRIVATE_KEY` secret and merges their manifests into
 `latest.json`; it refuses to build without that key or the public one.
 
-A packaged app always runs the geumul inside it, and links it into
-`~/.local/bin` when no other geumul is on the PATH.
+A packaged app always runs the `geumul` inside it, and links it into
+`~/.local/bin` when no other `geumul` is on the PATH.
 
 ## What the studio can do in the window
 

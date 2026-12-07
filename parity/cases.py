@@ -420,6 +420,17 @@ CASES = [
         ],
         images=True,
     ),
+    # a shot: its keys on one sheet, then one frame between them
+    cli(
+        "render-shot-keys",
+        ["render", "example", "--shot", "lift", "--size", "240x180", "--clean", "--json"],
+        images=True,
+    ),
+    cli(
+        "render-shot-frame",
+        ["render", "example", "--shot", "lift", "--at", "1", "--size", "320x240", "--clean", "--json"],
+        images=True,
+    ),
     cli(
         "render-model",
         ["render", "models/robot-arm.glb", "--size", "300", "--clean", "--json"],
