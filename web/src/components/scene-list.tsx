@@ -6,17 +6,20 @@
 // campus-hq. The list is a tree, each group folds; the cards come in a section
 // per family.
 
-import { AlertTriangle, CheckCircle2, ChevronRight, Clapperboard, LayoutGrid, List, Play, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronRight, Clapperboard, LayoutGrid, List, Play, SearchX, XCircle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { describeChange, whoName } from "@/scene/changes.ts";
 import type { ScenePush } from "@/scene/live.ts";
 import { isLengthUnit, LENGTH_UNITS } from "@/scene/units.ts";
+import { EmptyState } from "@/components/empty-state";
+import { SearchBox, useUrlQuery } from "@/components/search-box";
 import { Button } from "@/components/ui/button";
 import { ago } from "@/lib/asset-model";
 import { studioPath } from "@/lib/paths";
 import { sceneRows, sceneTree, type SceneNode } from "@/lib/scene-groups";
 import { sceneThumb, type SceneThumb } from "@/lib/scene-thumbs";
+import { sceneMatches, wordsOf } from "@/lib/search";
 import { useStoredState } from "@/lib/stored-state";
 import { cn } from "@/lib/utils";
 import { hasShots } from "@/motion/data";
@@ -65,19 +68,40 @@ export function SceneList({ project, names }: { project: string; names: string[]
     setLayout(l);
     localStorage.setItem(LAYOUT_KEY, l);
   };
-  const tree = useMemo(() => sceneTree(names), [names]);
-  // The groups folded, kept for this project in this browser.
+  // The search: by a scene's name, or the models it uses (known once the scene is read).
+  const [query, setQuery] = useUrlQuery();
+  const words = useMemo(() => wordsOf(query), [query]);
+  const shown = useMemo(() => {
+    if (!words.length) return names;
+    return names.filter((n) => {
+      const got = scenes.get(n);
+      return sceneMatches(words, n, got && "push" in got ? got.push.data : undefined);
+    });
+  }, [names, scenes, words]);
+  const reading = scenes.size < names.length;
+  const tree = useMemo(() => sceneTree(shown), [shown]);
+  // The groups folded, saved for this project in this browser. A search opens
+  // them all, so every match shows; folding during a search lasts until it's cleared.
   const [foldedList, setFolded] = useStoredState<string[]>(`geumul:scenes-folded:${project}`, []);
-  const folded = useMemo(() => new Set(Array.isArray(foldedList) ? foldedList : []), [foldedList]);
-  const fold = (name: string) => setFolded((was) => (Array.isArray(was) && was.includes(name) ? was.filter((n) => n !== name) : [...(Array.isArray(was) ? was : []), name]));
+  const [searchFolded, setSearchFolded] = useState<{ query: string; names: string[] }>();
+  const folded = useMemo(() => {
+    if (!words.length) return new Set(Array.isArray(foldedList) ? foldedList : []);
+    return new Set(searchFolded?.query === query ? searchFolded.names : []);
+  }, [words, query, foldedList, searchFolded]);
+  const toggled = (was: unknown, name: string) => (Array.isArray(was) && was.includes(name) ? was.filter((n) => n !== name) : [...(Array.isArray(was) ? was : []), name]);
+  const fold = (name: string) => {
+    if (words.length) setSearchFolded({ query, names: toggled([...folded], name) });
+    else setFolded((was) => toggled(was, name));
+  };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-shrink-0 items-center gap-2 border-b border-border px-3 py-2">
-        <span className="tabular text-micro text-faint">
-          {names.length.toLocaleString()} {names.length === 1 ? "scene" : "scenes"}
+      <div className="flex flex-shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-2">
+        <SearchBox label="Search scenes" placeholder="Search scene names and the models in them" value={query} onChange={setQuery} />
+        <span className="ml-auto tabular text-micro text-faint">
+          {shown.length === names.length ? plural(names.length, "scene") : `${shown.length.toLocaleString()} of ${plural(names.length, "scene")}`}
         </span>
-        <div className="ml-auto flex gap-1" role="group" aria-label="Layout">
+        <div className="flex gap-1" role="group" aria-label="Layout">
           <Button variant="outline" size="xs" aria-pressed={layout === "grid"} aria-label="Cards" onClick={() => choose("grid")} className={cn(layout === "grid" && "border-accent bg-accent-soft")}>
             <LayoutGrid className="size-3.5" />
           </Button>
@@ -87,7 +111,21 @@ export function SceneList({ project, names }: { project: string; names: string[]
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
-        {layout === "grid" ? (
+        {shown.length === 0 ? (
+          reading ? (
+            <p className="text-label text-faint">Reading the scenes…</p>
+          ) : (
+            <EmptyState
+              icon={SearchX}
+              title="No scenes match"
+              action={
+                <Button variant="outline" size="xs" onClick={() => setQuery("")}>
+                  Clear the search
+                </Button>
+              }
+            />
+          )
+        ) : layout === "grid" ? (
           <div className="flex flex-col gap-5">
             {sections(sceneRows(tree, folded)).map((family) => (
               <section key={family[0].name} aria-label={family[0].inside ? family[0].name : undefined} className="flex flex-col gap-2">
