@@ -26,6 +26,7 @@ to hear about scene and asset changes.
   POST /api/mycelium/post                     posts as the person: from the app's own page only
   GET  /api/mycelium/rooms/:room/threads[/:thread|channel/messages]   a room's threads, and one thread
   POST /api/mycelium/tasks                    a new task, as the person: from the app's own page only
+  GET  /api/projects/:slug/assets/:id/worked-on, …/scenes/:name/worked-on   the threads it was made in
   GET  /api/hello, and a scene's file and changes, a new scene, an upload and a
        project's render: the CLI's, for an agent here or over a link (agent_routes.py)
 
@@ -65,6 +66,7 @@ from geumul.assets.derived import (
     write_derived,
 )
 from geumul.assets.log import thread_of
+from geumul.assets.store import AssetError
 from geumul.config import ConfigError, drop_value, project_config_path, set_value
 from geumul.home import (
     FolderRefused,
@@ -88,7 +90,7 @@ from geumul.render.jobs import (
 )
 from geumul.render.jobs import render as render_jobs
 from geumul.scene.edit import Edit, json_parse
-from geumul.scene.files import SceneError, inside, load_scene, resolve_scene
+from geumul.scene.files import SceneError, inside, load_scene, read_log, resolve_scene
 from geumul.scene.paths import parse_path
 from geumul.server.activity import activity
 from geumul.server.agent_routes import AgentRoutes, signed_by
@@ -145,6 +147,7 @@ STRIP_FRAMES = 24
 
 _FORGET = re.compile(r"^/api/projects/([^/]+)/forget$")
 _ROOM = re.compile(r"^/api/projects/([^/]+)/room$")
+_WORKED_ON = re.compile(r"^/api/projects/([^/]+)/(assets|scenes)/([^/]+)/worked-on$")
 _SCENE = re.compile(r"^/api/projects/([^/]+)/scenes/([^/]+)(/set|/thumb)?$")
 #: A scene's picture on the Scenes page: 4:3, as the page drew them.
 SCENE_THUMB_SIZE = (480, 360)
@@ -402,6 +405,49 @@ async def start_app_server(
         except FolderRefused as e:
             return json_reply(400, {"error": str(e)})
 
+    async def worked_on_route(req: web.BaseRequest, m: re.Match[str]) -> Reply:
+        """GET /api/projects/:slug/assets/:id/worked-on and …/scenes/:name/worked-on: the threads
+        its versions (a scene's changes) were made in, from the `thread` each line records,
+        newest first. An asset's are its version hashes; a scene's, its change numbers. A read of
+        Mycelium, so the app's own page, as the relay's are."""
+        if not page_ok(req):
+            return json_reply(403, {"error": "Mycelium is reached from the geumul app only"})
+        try:
+            slug, kind, name = (decode_uri_component(m.group(i)) for i in (1, 2, 3))
+        except URIError:
+            return send(400)
+        root = assets.project_path(slug)
+        if not root or not root.is_dir():
+            return json_reply(404, {"error": f'no project "{slug}"'})
+        made: list[dict[str, Any]]
+        if kind == "assets":
+            store = assets.store_for(slug)
+            if not store:
+                return json_reply(404, {"error": f'no project "{slug}"'})
+            try:
+                asset = store.resolve(name)
+            except AssetError as e:
+                return json_reply(404, {"error": str(e)})
+            made = [
+                {"id": v["hash"], "at": v.get("at"), "thread": v.get("thread")}
+                for v in store.log.versions(asset.id)
+            ]
+        else:
+            try:
+                scene = resolve_scene(root, name, root)
+            except (OSError, ValueError, SceneError):
+                scene = None
+            if not scene:
+                return json_reply(404, {"error": f'no scene "{name}" in {slug}'})
+            made = [
+                {"id": str(n), "at": e.get("at"), "thread": e.get("thread")}
+                for n, e in enumerate(read_log(root, scene), 1)
+            ]
+        try:
+            return json_reply(200, await relay.worked_on(made))
+        except RelayError as e:
+            return json_reply(e.status, {"error": str(e)})
+
     async def room_route(req: web.BaseRequest, raw_slug: str) -> Reply:
         """POST /api/projects/:slug/room {room}: sets the project's Mycelium room, mycelium.room in
         its .geumul/config.toml (committed: the team shares it); null unsets it. The app's page
@@ -489,6 +535,8 @@ async def start_app_server(
                 if forget_project(slug)
                 else json_reply(404, {"error": "no such project"})
             )
+        if (m := _WORKED_ON.match(pathname)) and req.method == "GET":
+            return await worked_on_route(req, m)
         if (m := _ROOM.match(pathname)) and req.method == "POST":
             return await room_route(req, m.group(1))
         if pathname.startswith("/api/mycelium/"):

@@ -561,3 +561,102 @@ def test_a_title_or_thread_starting_with_a_dash_is_never_a_flag(
             assert c[c.index("--") + 1] == value
 
     run(t)
+
+
+def test_worked_on_in_the_threads_its_versions_and_a_scenes_changes_were_made_in(
+    calls: Callable[[], list[list[str]]], project: Path
+) -> None:
+    from geumul.assets.store import AssetStore
+    from geumul.home import add_folder
+    from test_server import SCENE
+
+    add_folder(str(project))
+    store = AssetStore(project)
+    chair = project / "chair.glb"
+
+    def version(data: bytes, thread: dict[str, str] | None) -> dict[str, object]:
+        chair.write_bytes(data)
+        return store.add([str(chair)], by="coder", thread=thread)[0]
+
+    v1 = version(b"glTF 1", {"room": "geumul", "task": "work/chair-back-rail"})
+    version(b"glTF 2", None)  # nobody said
+    v3 = version(b"glTF 3", {"room": "geumul"})  # the channel
+    version(b"glTF 4", {"room": "nowhere", "task": "work/x"})  # a room Mycelium hasn't
+    version(b"glTF 5", {"room": "geumul", "task": "work/gone"})  # a task it no longer has
+    v6 = version(b"glTF 6", {"room": "geumul", "task": "work/chair-back-rail"})
+    v7 = version(b"glTF 7", {"room": "geumul", "task": "work/lamp-shade"})
+    rows = store.log.versions(str(v1["id"]))
+    hashes = [r["hash"] for r in rows]
+
+    (project / "scenes").mkdir()
+    (project / "scenes" / "demo.scene.json").write_text(SCENE)
+    studio = project / ".geumul" / "studio"
+    studio.mkdir(parents=True)
+    changes = [
+        {"at": "2026-12-06T08:00:00Z", "thread": {"room": "geumul", "task": "work/floor-plan"}},
+        {"at": "2026-12-06T08:05:00Z"},  # a person, in the studio
+        {"at": "2026-12-06T08:10:00Z", "thread": {"room": "geumul", "task": "work/floor-plan"}},
+    ]
+    (studio / "demo.log.jsonl").write_text(
+        "".join(
+            json.dumps({"who": "coder", "path": "camera.fov", "from": 1, "to": 2, **c}) + "\n"
+            for c in changes
+        )
+    )
+
+    async def t(server: AppServer, s: aiohttp.ClientSession, page: dict[str, str]) -> None:
+        base = f"{server.url}api/projects/proj"
+        r = await s.get(f"{base}/assets/{v1['id']}/worked-on", headers=page)
+        assert r.status == 200
+        got = await r.json()
+        assert [(w["kind"], w["thread_id"]) for w in got] == [
+            ("task", "t_lamp"),
+            ("task", "t_chair"),
+            ("channel", None),
+        ]
+        lamp, rail, channel = got
+        assert rail == {
+            "room": "geumul",
+            "thread_id": "t_chair",
+            "kind": "task",
+            "title": "Chair: a thinner back rail",
+            "status": "working",
+            "versions": [hashes[5], hashes[0]],  # newest first
+            "last_at": rows[5]["at"],
+        }
+        assert (lamp["status"], lamp["versions"]) == ("done", [hashes[6]])
+        assert channel == {
+            "room": "geumul",
+            "thread_id": None,
+            "kind": "channel",
+            "title": "geumul",
+            "versions": [hashes[2]],
+            "last_at": rows[2]["at"],
+        }
+        assert (v3["hash"], v6["hash"], v7["hash"]) == (hashes[2], hashes[5], hashes[6])
+
+        # a scene's: its change numbers
+        r = await s.get(f"{base}/scenes/demo/worked-on", headers=page)
+        assert await r.json() == [
+            {
+                "room": "geumul",
+                "thread_id": "t_floor",
+                "kind": "task",
+                "title": "Floor plan for the showroom",
+                "status": "blocked",
+                "versions": ["3", "1"],
+                "last_at": "2026-12-06T08:10:00Z",
+            }
+        ]
+
+        for missing in ("assets/a_00000000", "scenes/no-such", "../nowhere"):
+            assert (await s.get(f"{base}/{missing}/worked-on", headers=page)).status == 404
+        assert (
+            await s.get(f"{server.url}api/projects/nope/assets/x/worked-on", headers=page)
+        ).status == 404
+        # another site may not
+        evil = {"Origin": "https://evil.example"}
+        r = await s.get(f"{base}/assets/{v1['id']}/worked-on", headers=evil)
+        assert r.status == 403
+
+    run(t)
