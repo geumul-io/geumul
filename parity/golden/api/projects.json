@@ -101,7 +101,8 @@
           "valid-units-ft",
           "valid-unknown-fields",
           "valid-variant-empty"
-        ]
+        ],
+        "room": null
       },
       {
         "slug": "parity-project",
@@ -116,7 +117,8 @@
           "example",
           "lineup",
           "logo"
-        ]
+        ],
+        "room": null
       }
     ]
   }

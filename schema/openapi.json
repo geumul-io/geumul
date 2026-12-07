@@ -2644,6 +2644,95 @@
           }
         }
       }
+    },
+    "/api/projects/{slug}/room": {
+      "post": {
+        "operationId": "setProjectRoom",
+        "description": "Sets the project's Mycelium room: mycelium.room in its .geumul/config.toml, which is committed, so the team shares it. Null unsets it. From the app or the CLI, never another site.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectRoom"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK: the project, with its room.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No room in the body, or not a room's name or null.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "From another site.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, or its folder is gone.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The project's config couldn't be written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2759,6 +2848,17 @@
               "type": "string"
             },
             "description": "Scene names: file names without .scene.json."
+          },
+          "room": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The project's Mycelium room: mycelium.room in its own .geumul/config.toml (never the user's). Null when unset, or when the folder is gone; the thread panel then asks which room, once."
           }
         },
         "required": [
@@ -2767,7 +2867,8 @@
           "path",
           "addedAt",
           "missing",
-          "scenes"
+          "scenes",
+          "room"
         ],
         "additionalProperties": false
       },
@@ -4944,6 +5045,27 @@
           "title",
           "text",
           "context"
+        ],
+        "additionalProperties": false
+      },
+      "ProjectRoom": {
+        "type": "object",
+        "properties": {
+          "room": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A room's name, as GET /api/mycelium/rooms lists it; null for none."
+          }
+        },
+        "required": [
+          "room"
         ],
         "additionalProperties": false
       }

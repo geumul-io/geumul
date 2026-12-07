@@ -44,10 +44,10 @@ class Story {
   readonly p: MockProject;
   private readonly r: () => number;
 
-  constructor(slug: string, opts: { name?: string; addedMinutesAgo: number; seed: number; missing?: boolean }) {
+  constructor(slug: string, opts: { name?: string; addedMinutesAgo: number; seed: number; missing?: boolean; room?: string }) {
     this.r = rng(opts.seed);
     this.p = {
-      project: { slug, name: opts.name ?? slug, path: `${HOME}/${slug}`, addedAt: iso(opts.addedMinutesAgo), missing: opts.missing ?? false, scenes: [] },
+      project: { slug, name: opts.name ?? slug, path: `${HOME}/${slug}`, addedAt: iso(opts.addedMinutesAgo), missing: opts.missing ?? false, scenes: [], room: opts.room ?? null },
       events: [],
       scenes: new Map(),
       samples: new Map(),
@@ -101,7 +101,7 @@ const entry = (who: "agent" | "julia", minutesAgo: number, path: string, from: u
 export const STUDIO: Record<string, string> = {};
 
 function furnitureStudio(): MockProject {
-  const s = new Story("furniture-studio", { addedMinutesAgo: 60 * 24 * 9, seed: 11 });
+  const s = new Story("furniture-studio", { addedMinutesAgo: 60 * 24 * 9, seed: 11, room: "furniture-kit" });
   const chair = (STUDIO.chair = s.add("models/chair.glb", "chair-v1", agent("coder"), 2890, "imported: a stool, no back", ["furniture", "seating"]));
   s.version(chair, "chair-v2", JULIA, 1460, "a back with two rails, rust felt");
   s.version(chair, "chair", agent("design"), 12, "one wide rail, bevelled seat, teal felt");

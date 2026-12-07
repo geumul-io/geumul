@@ -8,6 +8,19 @@ export interface Project {
   addedAt: string;
   missing: boolean;
   scenes: string[];
+  /** Its Mycelium room: mycelium.room in its own .geumul/config.toml. Null: none yet, so the thread panel asks. */
+  room: string | null;
+}
+
+/** Sets the project's Mycelium room (null unsets it): POST /api/projects/:slug/room. */
+export async function setProjectRoom(slug: string, room: string | null): Promise<Project> {
+  const res = await fetch(`/api/projects/${encodeURIComponent(slug)}/room`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ room }),
+  });
+  if (!res.ok) throw new Error((await res.text().catch(() => "")) || `room: ${res.status}`);
+  return (await res.json()) as Project;
 }
 
 export async function fetchProjects(): Promise<Project[]> {

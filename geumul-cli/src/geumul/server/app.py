@@ -64,6 +64,7 @@ from geumul.assets.derived import (
     thumb_path,
     write_derived,
 )
+from geumul.config import ConfigError, drop_value, project_config_path, set_value
 from geumul.home import (
     FolderRefused,
     add_example,
@@ -71,6 +72,7 @@ from geumul.home import (
     forget_project,
     home_id,
     list_projects,
+    project_item,
     read_registry,
     register_project,
 )
@@ -141,6 +143,7 @@ STRIP_PX = 192
 STRIP_FRAMES = 24
 
 _FORGET = re.compile(r"^/api/projects/([^/]+)/forget$")
+_ROOM = re.compile(r"^/api/projects/([^/]+)/room$")
 _SCENE = re.compile(r"^/api/projects/([^/]+)/scenes/([^/]+)(/set|/thumb)?$")
 #: A scene's picture on the Scenes page: 4:3, as the page drew them.
 SCENE_THUMB_SIZE = (480, 360)
@@ -398,6 +401,43 @@ async def start_app_server(
         except FolderRefused as e:
             return json_reply(400, {"error": str(e)})
 
+    async def room_route(req: web.BaseRequest, raw_slug: str) -> Reply:
+        """POST /api/projects/:slug/room {room}: sets the project's Mycelium room, mycelium.room in
+        its .geumul/config.toml (committed: the team shares it); null unsets it. The app's page
+        asks which room once, when a project has none, and saves the answer here."""
+        # the app, or the CLI (which could write the file itself); never another site
+        if not local_ok(req):
+            return json_reply(403, {"error": "writes come from the geumul app or CLI only"})
+        if not is_json(req):
+            return json_reply(415, {"error": "send JSON"})
+        try:
+            slug = decode_uri_component(raw_slug)
+            body = json_parse(await read_body(req) or "{}")
+        except URIError:
+            return send(400)
+        except ValueError:
+            return json_reply(400, {"error": "the body isn't JSON"})
+        room = body.get("room", ...) if isinstance(body, dict) else ...
+        if room is not None and not isinstance(room, str):
+            return json_reply(400, {"error": "send { room }: a room's name, or null for none"})
+        entry = next((p for p in read_registry() if p.get("slug") == slug), None)
+        if entry is None:
+            return json_reply(404, {"error": "no such project"})
+        root = Path(entry["path"])
+        if not root.is_dir():
+            return json_reply(404, {"error": f"the project's folder is gone: {root}"})
+        file = project_config_path(root)
+        try:
+            if room is None:
+                drop_value(file, "mycelium.room")
+            else:
+                set_value(file, "mycelium.room", room.strip())
+        except ConfigError as e:
+            return json_reply(400, {"error": str(e)})
+        except OSError as e:
+            return json_reply(500, {"error": f"couldn't write {file}: {e.strerror}"})
+        return json_reply(200, project_item(entry))
+
     async def api(req: web.BaseRequest, pathname: str, search: str) -> web.StreamResponse | Reply:
         route = f"{req.method} {pathname}"
         if route == "GET /api/health":
@@ -448,6 +488,8 @@ async def start_app_server(
                 if forget_project(slug)
                 else json_reply(404, {"error": "no such project"})
             )
+        if (m := _ROOM.match(pathname)) and req.method == "POST":
+            return await room_route(req, m.group(1))
         if pathname.startswith("/api/mycelium/"):
             return await mycelium_route(req, route, search)
         if cli_ok(req) and (r0 := await agents.route(req, pathname, search)) is not None:
