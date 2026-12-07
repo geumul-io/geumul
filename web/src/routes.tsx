@@ -11,6 +11,8 @@ import { SettingsScreen } from "@/routes/settings";
 const studio = () => import("@/routes/studio").then((m) => ({ Component: m.StudioPage }));
 const viewer = () => import("@/viewer/viewer-page").then((m) => ({ Component: m.ViewerPage }));
 // A picture for the backlinks discussion, outside geumul's shell (see the file).
+// A picture of folders in the Library, for the plan on the board (see the file).
+const libraryFoldersMock = () => import("@/routes/library-folders-mock").then((m) => ({ Component: m.LibraryFoldersMockPage }));
 const myceliumMock = () => import("@/routes/mycelium-mock").then((m) => ({ Component: m.MyceliumMockPage }));
 
 /** Every page is a real path. The shell is drawn once, around all of them. */
@@ -23,6 +25,7 @@ export const routes: RouteObject[] = [
       { path: "studio/:project/:scene", lazy: studio },
       { path: "view/:project", lazy: viewer },
       { path: "library", element: <LibraryPage /> },
+      { path: "prototype/library-folders", lazy: libraryFoldersMock },
       { path: "activity", element: <ActivityPage /> },
       { path: "settings", element: <Navigate to="/settings/keys" replace /> },
       { path: "settings/:page", element: <SettingsScreen /> },
