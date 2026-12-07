@@ -74,11 +74,14 @@ describe("a first launch", () => {
   });
 });
 
-describe("the rail's folder button", () => {
-  it("adds a folder once there are projects too", async () => {
+describe("the sidebar's +", () => {
+  it("adds a folder once there are projects too, from its menu", async () => {
     env({ GEUMUL_UI_MOCK_WORLD: undefined });
     const { router } = renderApp("/", { mock: true });
-    await userEvent.click(await within(await screen.findByRole("complementary", { name: "Projects" })).findByRole("button", { name: "Add a project folder…" }));
+    await userEvent.click(await within(await screen.findByRole("complementary", { name: "Projects" })).findByRole("button", { name: "Add a project" }));
+    // the menu: a folder of yours, or the example
+    expect(await screen.findByRole("button", { name: "Try an example" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Add a folder…" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/p/chair"));
   });
 });

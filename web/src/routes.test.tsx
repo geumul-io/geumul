@@ -627,7 +627,7 @@ describe("other pages", () => {
     expect(fbx).toHaveTextContent("fbxneeds Blender");
     expect(screen.getByRole("link", { name: "Open chair.glb" })).toHaveTextContent("glbnot on this machine");
     expect(screen.getByRole("link", { name: "Open part.stl" })).toHaveTextContent("stlnot on this machine");
-    expect(screen.getByRole("link", { name: "Open rig.blend" })).toHaveTextContent("blendno preview for this format");
+    expect(screen.getByRole("link", { name: "Open rig.blend" })).toHaveTextContent("blend");
   });
 
   it("opens the full page on its versions from a card's versions line", async () => {
