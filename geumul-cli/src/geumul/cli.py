@@ -40,7 +40,7 @@ from geumul.output import err
 #: its help, so the first thing it tells them is where the skill is.
 HELP = (
     "[bold]geumul[/bold]: a 3D pipeline for coding agents. Build a model, light it, "
-    "render it, and keep every version, from the command line.\n\n"
+    "render it, and save every version, from the command line.\n\n"
     "stdout is the result (with [cyan]--json[/cyan], one JSON object); stderr has one "
     "timing line, then [cyan]warn:[/cyan]/[cyan]note:[/cyan] lines, and an "
     "[cyan]error:[/cyan] line last. Exit codes: 0 ok, 1 a check failed, 2 your input, "

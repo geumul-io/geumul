@@ -269,7 +269,7 @@ class AssetStore:
             )
             if not named:
                 raise AssetError(
-                    f"restore needs a version: `geumul restore {a.path} v1`, or a token such as {token_of(a.id, 1)}"
+                    f"restore needs a version: `geumul restore {a.path} v1`, or a link such as {token_of(a.id, 1)}"
                 )
             n = _js_number(re.sub(r"^v", "", named))
             version = next((x for x in self.log.versions(a.id) if x["v"] == n), None)
@@ -308,7 +308,7 @@ class AssetStore:
         if any(x["hash"] == got[0] for x in self.log.versions(a.id)):
             return
         raise AssetError(
-            f"{a.path} has changes on disk that no version holds; `geumul add {a.path}` to keep them, or --force to {doing}"
+            f"{a.path} changed since its newest version. Run `geumul add {a.path}` to save it, or pass --force to {doing}"
         )
 
     def tag(self, ref: str, tags: list[str], by: str, untag: bool = False) -> dict[str, Any]:

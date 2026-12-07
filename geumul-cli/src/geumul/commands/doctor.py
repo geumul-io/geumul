@@ -273,7 +273,7 @@ def _check_settings(project: Path | None) -> list[Check]:
         else Check(
             "home",
             False,
-            f"{short(home)} isn't writable; geumul keeps its settings and project list there",
+            f"{short(home)} isn't writable. geumul stores its settings and project list there",
         )
     )
     return checks

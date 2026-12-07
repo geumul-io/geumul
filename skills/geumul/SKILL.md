@@ -1,6 +1,6 @@
 ---
 name: geumul
-description: Build, light, render and keep 3D assets from the command line with geumul. Use when a task involves 3D models (GLB/glTF), scene files (*.scene.json), rendering a picture of a model or scene to look at, or keeping versions of 3D assets, textures and other project files.
+description: Build, light, render and version 3D assets from the command line with geumul. Use when a task involves 3D models (GLB/glTF), scene files (*.scene.json), rendering a picture of a model or scene to look at, or versioning 3D assets, textures and other project files.
 ---
 
 # geumul
@@ -13,7 +13,7 @@ them.
 
 ## How every command talks
 
-- **stdout is the result and nothing else**: a path, a token, or with
+- **stdout is the result and nothing else**: a path, a link, or with
   `--json` one JSON object. Parse it; never parse stderr.
 - **stderr** has one timing line, `[geumul] <command> · 42ms · …`, then
   `[geumul] warn: …` and `[geumul] note: …` lines. A failure is one
@@ -35,14 +35,14 @@ geumul changes shelf --since 10m              # who changed what (you, or the pe
 ```
 
 Open the PNG `render` prints and look at it before deciding what to change.
-`set` keeps the file's comments and refuses a value that would break the
+`set` leaves the file's comments in place and refuses a value that would break the
 scene, with one error line per problem. `geumul render --help` lists every
 render option (`--variants`, `--turntable`, `--camera studio` for the studio's
 current view, `--clean`, `--size`).
 
 ## Assets and versions
 
-Files in the project can be kept with every version, in plain files under
+Files in the project can be saved with every version, in plain files under
 `.geumul/` (no database):
 
 ```bash
@@ -50,7 +50,7 @@ geumul add models/ 'textures/*.png' --tag chair --note "first pass"
 geumul assets chair --format glb --animated   # id, version, path, size, clips, tags, "changed on disk"
 geumul versions models/chair.glb              # v1, v2, … who, when, the note
 geumul restore models/chair.glb v1            # v1's bytes back, recorded as a new version
-geumul tag models/chair.glb hero              # and untag; mv and rm keep the history
+geumul tag models/chair.glb hero              # and untag; the history stays through mv and rm
 ```
 
 A file changed on disk shows as *changed on disk* until `geumul add` records
@@ -58,20 +58,20 @@ it. Nothing is versioned by itself.
 
 ## Naming an asset in a message
 
-Every asset has an opaque id, `a_7k2p9qxm`. Its **token** names it in its
+Every asset has an opaque id, `a_7k2p9qxm`. Its **link** names it in its
 project, `geumul:shelf/7k2p9qxm`, or `geumul:shelf/7k2p9qxm@v3` for one version;
 a scene's is `geumul:shelf/scene/desk`. Older messages say `geumul:7k2p9qxm`,
-without the project. Put the token in a message or note (including Mycelium)
+without the project. Put the link in a message or note (including Mycelium)
 when you mean that asset, so the link survives renames:
 
 ```bash
 geumul ref models/chair.glb --version         # geumul:shelf/7k2p9qxm@v2
 ```
 
-Any command that names an asset takes its path, its id or its token, in either form.
+Any command that names an asset takes its path, its id or its link, in either form.
 
 A message sent from the app ends with a line saying what the person was looking at:
-the token, the scene's change number, what was selected, then the camera and
+the link, the scene's change number, what was selected, then the camera and
 the point they clicked. `change 12` means the scene had 12 changes then; see
 what changed since with `geumul changes desk --after 12`.
 

@@ -67,7 +67,7 @@
  },
  "invalid-background.scene.json": {
   "errors": [
-   "invalid-background.scene.json camera.background: must be a hex colour such as \"#d9d9d9\""
+   "invalid-background.scene.json camera.background: must be a hex color such as \"#d9d9d9\""
   ],
   "warnings": null
  },
@@ -115,13 +115,13 @@
  },
  "invalid-color-name.scene.json": {
   "errors": [
-   "invalid-color-name.scene.json materials.m.baseColor: must be a hex colour such as \"#d9d9d9\""
+   "invalid-color-name.scene.json materials.m.baseColor: must be a hex color such as \"#d9d9d9\""
   ],
   "warnings": null
  },
  "invalid-color-short.scene.json": {
   "errors": [
-   "invalid-color-short.scene.json materials.m.baseColor: must be a hex colour such as \"#d9d9d9\""
+   "invalid-color-short.scene.json materials.m.baseColor: must be a hex color such as \"#d9d9d9\""
   ],
   "warnings": null
  },

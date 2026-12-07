@@ -2,7 +2,7 @@
   "exit": 2,
   "stdout": null,
   "stderr": [
-    "[geumul] error: scenes/broken.scene.json materials.clay.baseColor: must be a hex colour such as \"#d9d9d9\"",
+    "[geumul] error: scenes/broken.scene.json materials.clay.baseColor: must be a hex color such as \"#d9d9d9\"",
     "[geumul] error: scenes/broken.scene.json objects.cube.material: no material named \"nope\" in materials"
   ]
 }

@@ -83,7 +83,7 @@ import { cn } from "@/lib/utils";
 
 /** "Collapse the rail (⌥+B)": spelled into the title so the strip says how to get back. */
 function railToggleTitle(expanded: boolean): string {
-  return `${expanded ? "Collapse" : "Expand"} the rail (${keyLabel("rail.toggle")})`;
+  return `${expanded ? "Collapse" : "Expand"} the sidebar (${keyLabel("rail.toggle")})`;
 }
 
 export const VIEW_LABELS: Record<ProjectView, string> = { home: "Home", library: "Library", scenes: "Scenes", shots: "Shots" };
@@ -709,7 +709,7 @@ function FolderHeader({
         </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem icon={FolderMinus} destructive onClick={onDelete}>
-          Delete folder (keeps its projects)
+          Delete folder
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
@@ -766,7 +766,7 @@ function ProjectContextMenu({
         </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem icon={Trash2} destructive onClick={() => onForget(place)}>
-          Forget (keeps its folder)
+          Remove from geumul
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>

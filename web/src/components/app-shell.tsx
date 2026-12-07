@@ -99,7 +99,7 @@ function Frame() {
   });
   useKeyAction("rail.toggle", () => setRailOpen((open) => !open));
   const railCommand = useMemo<PaletteCommand[]>(
-    () => [{ id: "rail.toggle", title: railOpen ? "Hide the rail" : "Show the rail", group: "Preferences", keywords: ["sidebar", "navigation"], run: () => setRailOpen((open) => !open) }],
+    () => [{ id: "rail.toggle", title: railOpen ? "Hide the sidebar" : "Show the sidebar", group: "Preferences", keywords: ["sidebar", "navigation"], run: () => setRailOpen((open) => !open) }],
     [railOpen, setRailOpen],
   );
   usePaletteCommands(railCommand);
@@ -178,7 +178,7 @@ function Frame() {
           page's own items. */}
       <footer className="flex h-6 flex-shrink-0 items-center gap-3 overflow-x-auto border-t border-border bg-surface px-2 text-label whitespace-nowrap text-muted-foreground [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <DockToggle
-          label={railOpen ? "Hide the rail" : "Show the rail"}
+          label={railOpen ? "Hide the sidebar" : "Show the sidebar"}
           keys={keyLabel("rail.toggle")}
           active={railOpen}
           onClick={() => setRailOpen((open) => !open)}

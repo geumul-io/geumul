@@ -233,7 +233,7 @@ export function AssetGallery({ assets, places, where, loading, empty }: Props) {
         <div role="toolbar" aria-label="Selected assets" className="flex items-center gap-2 border-b border-border bg-surface px-3 py-1.5">
           <span className="text-label text-text">{selected.size} selected</span>
           <Button variant="outline" size="xs" onClick={copyTokens}>
-            {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />} {copied ? "Copied" : "Copy tokens"}
+            {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />} {copied ? "Copied" : "Copy links"}
           </Button>
           <Button variant="outline" size="xs" onClick={downloadChosen}>
             <Download className="size-3.5" /> Download

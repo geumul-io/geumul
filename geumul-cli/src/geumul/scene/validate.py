@@ -277,7 +277,7 @@ class _Checker:
 
     def _color(self, v: Any, path: Path) -> str | None:
         if not isinstance(v, str) or not _HEX.fullmatch(v):
-            self.error(path, 'must be a hex colour such as "#d9d9d9"')
+            self.error(path, 'must be a hex color such as "#d9d9d9"')
             return None
         return (f"#{v[1]}{v[1]}{v[2]}{v[2]}{v[3]}{v[3]}" if len(v) == 4 else v).lower()
 

@@ -74,7 +74,7 @@ def test_the_options_as_the_server_gets_them() -> None:
         ({"size": "8x8"}, "--size must be WxH or one number, 16 to 8192 pixels"),
         (
             {"background": "red"},
-            '--background must be transparent or a colour such as #ffffff, not "red"',
+            '--background must be transparent or a color such as #ffffff, not "red"',
         ),
         ({"theme": "sepia"}, '--theme must be dark or light, not "sepia"'),
         ({"camera": "drone"}, '--camera must be scene or studio, not "drone"'),
@@ -84,8 +84,8 @@ def test_the_options_as_the_server_gets_them() -> None:
             "--variant renders one variant and --variants a lineup",
         ),
         ({"turntable": "1"}, '--turntable takes 2 to 360 frames, not "1"'),
-        ({"swing": "20"}, "--swing goes with --turntable"),
-        ({"gif": True}, "--gif goes with --turntable"),
+        ({"swing": "20"}, "--swing needs --turntable"),
+        ({"gif": True}, "--gif needs --turntable"),
         ({"sheet": True, "turntable": True}, "--sheet and --turntable make different pictures"),
         ({"camera": "studio", "sheet": True}, "--camera studio renders one view, not --sheet"),
         (

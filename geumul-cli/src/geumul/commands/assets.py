@@ -42,7 +42,7 @@ ASSET_FILE = re.compile(
     re.I,
 )
 
-ASSET_HELP = "An <asset> is its path, its id (a_7k2p9qxm) or its token (geumul:shelf/7k2p9qxm@v3, or the older geumul:7k2p9qxm)."
+ASSET_HELP = "An <asset> is its path, its id (a_7k2p9qxm) or its link (geumul:shelf/7k2p9qxm@v3, or the older geumul:7k2p9qxm)."
 
 
 def size_text(n: float) -> str:
@@ -346,14 +346,14 @@ def ref(
     port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
-    """Its token for a Mycelium message: geumul:<project>/7k2p9qxm, or …@v3."""
+    """Print an asset's link for a Mycelium message, such as geumul:<project>/7k2p9qxm@v3."""
     started = time.perf_counter()
     given = cli_options.optional_value("--version", r"v?\d+") if version else None
     args = list(asset or [])
     if given is not None and given in args:
         args.remove(given)
     if len(args) != 1:
-        raise UsageError("ref takes one asset: its path, id or token")
+        raise UsageError("ref takes one asset: its path, id or link")
     asset = args
     assert project is not None
     a, rows = AssetStore(project).versions(_asset_arg(asset[0], "ref"))
@@ -404,11 +404,11 @@ def _uri(s: str) -> str:
 def restore(
     ctx: typer.Context,
     args: list[str] | None = typer.Argument(
-        None, help="The asset, then the version (v3), unless its token names one."
+        None, help="The asset, then the version (v3), unless its link names one."
     ),
     note: str | None = typer.Option(None, "--note", help="A note for the new version."),
     force: bool = typer.Option(
-        False, "--force", help="Restore over changes on disk that no version holds."
+        False, "--force", help="Restore even if the file changed since its newest version."
     ),
     port: str | None = PORT_OPTION,
     project: Path | None = None,
@@ -506,7 +506,7 @@ def mv(
     port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
-    """Rename or move an asset; its history goes with it."""
+    """Rename or move an asset."""
     started = time.perf_counter()
     args = args or []
     if len(args) != 2:
@@ -529,12 +529,10 @@ def mv(
 def rm(
     ctx: typer.Context,
     asset: list[str] | None = typer.Argument(None, help="The asset."),
-    delete: bool = typer.Option(
-        False, "--delete", help="Delete the file too (its history is kept)."
-    ),
-    keep: bool = typer.Option(False, "--keep", help="Keep the file (the default)."),
+    delete: bool = typer.Option(False, "--delete", help="Delete the file too."),
+    keep: bool = typer.Option(False, "--keep", hidden=True),  # the default; an old flag still taken
     force: bool = typer.Option(
-        False, "--force", help="With --delete: delete changes no version holds."
+        False, "--force", help="Delete the file even if it changed since its newest version."
     ),
     port: str | None = PORT_OPTION,
     project: Path | None = None,
@@ -557,8 +555,7 @@ def rm(
         "rm",
         started,
         result["path"],
-        "file deleted" if result["deleted"] else "file kept",
-        "history kept",
+        "file deleted" if result["deleted"] else "file not deleted",
     )
     _done()
 

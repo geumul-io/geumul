@@ -76,7 +76,7 @@ export function ActivityFeed({
   }, [shown, count]);
 
   if (events.length === 0)
-    return empty ?? <EmptyState icon={HistoryIcon} className="h-full" title={where ? `Nothing has happened in ${where} yet` : "Nothing has happened yet"} description="Each change to an asset or a scene shows here as it's made." />;
+    return empty ?? <EmptyState icon={HistoryIcon} className="h-full" title={where ? `Nothing has happened in ${where} yet` : "Nothing has happened yet"} description="Each change to an asset shows here as it's made." />;
 
   const open = (e: AssetEvent, compare = false) => {
     const asset = byKey.get(keyOf(e.project, e.id));

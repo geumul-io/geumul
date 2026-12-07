@@ -282,7 +282,7 @@ function Composer({ room, threads, context, pinned, onPin, onSent }: {
                   </button>
                 </Tooltip>
               )}
-              <Tooltip content={pinned ? "Unpin: follow what's open" : "Pin: keep this while you look at something else"}>
+              <Tooltip content={pinned ? "Unpin" : "Pin"}>
                 <button type="button" aria-label={pinned ? "Unpin the context" : "Pin the context"} aria-pressed={pinned} onMouseDown={(e) => e.preventDefault()} onClick={onPin}
                   className={cn("grid size-6 place-items-center rounded hover:bg-hairline", pinned ? "text-accent" : "text-muted-foreground hover:text-text")}>
                   {pinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
@@ -301,7 +301,7 @@ function Composer({ room, threads, context, pinned, onPin, onSent }: {
           )}
         </ul>
       ) : (
-        <p className="px-3 pt-2.5 text-micro text-faint">Open an asset or a scene, and what&apos;s on screen comes with the message.</p>
+        <p className="px-3 pt-2.5 text-micro text-faint">Open an asset to attach it.</p>
       )}
       <div className="relative px-2.5 pt-2">
         {candidates.length > 0 && (
@@ -493,7 +493,7 @@ export function RoomsWindow({ onClose }: { onClose: () => void }) {
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto p-2">
               {!context ? (
-                <p className="px-2 py-1.5 text-label text-faint">Open an asset or a scene to see where it&apos;s discussed.</p>
+                <p className="px-2 py-1.5 text-label text-faint">Open an asset to see where it&apos;s discussed.</p>
               ) : (
                 <>
                   <h3 className="px-2 pt-1 pb-1.5 text-micro font-medium text-muted-foreground">

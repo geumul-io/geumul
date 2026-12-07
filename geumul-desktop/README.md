@@ -3,7 +3,7 @@
 A thin desktop shell over `geumul app`: it finds the geumul server already
 running, or starts one, and shows the studio in its own window. A menu-bar
 icon says whether the server is up, and has Open geumul, Start at Login, the
-app's log (`~/.geumul/logs/desktop.log`) and Quit. Closing the window keeps the
+app's log (`~/.geumul/logs/desktop.log`) and Quit. Closing the window leaves the
 app in the menu bar; quitting stops a server the app started, and leaves alone
 one it found running.
 
@@ -29,7 +29,7 @@ Tests: `cd src-tauri && cargo test`.
 
 `.github/workflows/desktop.yml` builds `geumul-macos-arm64.dmg` and
 `geumul-linux-x86_64.AppImage`; a pull request that changes the app runs it as
-a dry run, and keeps both as the run's artifacts. By hand, on a Mac:
+a dry run, and saves both as the run's artifacts. By hand, on a Mac:
 
 ```sh
 cd geumul-desktop && npm install
