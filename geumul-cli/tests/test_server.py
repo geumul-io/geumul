@@ -465,3 +465,35 @@ def test_a_mujoco_model_is_served_as_urdf_and_nothing_else(served: dict[str, Any
         assert r.status == 404
 
     run(t)
+
+
+def test_a_project_in_a_repositorys_subfolder_finds_its_models(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # issue #155: render, the studio and feed read a scene's files from the project, not the repository
+    web = tmp_path / "web"
+    (web / "assets").mkdir(parents=True)
+    (web / "index.html").write_text("<!doctype html><title>geumul</title>")
+    monkeypatch.setenv("GEUMUL_WEB_DIR", str(web))
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    sub = repo / "geumul"
+    (sub / ".geumul").mkdir(parents=True)
+    (sub / ".geumul" / "config.toml").write_text("")
+    (sub / "scenes").mkdir()
+    (sub / "models").mkdir()
+    glb = Path(__file__).parent.parent.parent / "parity/project/models/chair.glb"
+    (sub / "models" / "x.glb").write_bytes(glb.read_bytes())
+    (sub / "scenes" / "a.scene.json").write_text(
+        json.dumps({"geumul": 1, "objects": {"chair": {"source": "models/x.glb"}}})
+    )
+    # what the CLI sends for `render a -p geumul` from the repository's top
+    p = register_project(sub)
+    assert p and p["path"] == str(sub)
+
+    async def t(server: AppServer, s: aiohttp.ClientSession) -> None:
+        body = await (await s.get(f"{server.url}api/projects/{p['slug']}/scenes/a")).json()
+        assert body["errors"] == []
+        assert body["files"]["models/x.glb"]["mtime"] > 0
+
+    run(t)
