@@ -22,11 +22,11 @@ import { cn } from "@/lib/utils";
 import { Avatar, Change, Code, Mention, Msg, Notice, Viewport } from "@/routes/panes-prototype";
 
 const SCREENS = [
-  { id: "asset", label: "1 · An asset's threads" },
-  { id: "browse", label: "2 · Browse the room" },
+  { id: "asset", label: "1 · Threads" },
+  { id: "browse", label: "2 · Find thread" },
   { id: "read", label: "3 · Read and send" },
-  { id: "channel", label: "4 · The channel" },
-  { id: "new", label: "5 · A new task" },
+  { id: "channel", label: "4 · Channel" },
+  { id: "new", label: "5 · New task" },
 ] as const;
 type Screen = (typeof SCREENS)[number]["id"];
 
@@ -45,12 +45,12 @@ const A: Record<string, Asset> = {
 type Thread = { status: Status; title: string; latest: string; age: string; assets: (keyof typeof A)[]; why?: string };
 
 const THREADS: Thread[] = [
-  { status: "Claimed", title: "Thin the chair's back", latest: "@design has the floor", age: "8m", assets: ["chair"], why: "started from the chair" },
-  { status: "New", title: "Licenses for the furniture kit", latest: "new task by @julia", age: "40m", assets: ["lamp", "vase", "crate"] },
-  { status: "Blocked", title: "Hero shot of the showroom", latest: "waiting on chair v4", age: "1h", assets: ["showroom", "chair"], why: "uses chair v3" },
-  { status: "New", title: "A taller vase for the showroom", latest: "new task by @lead", age: "3h", assets: ["vase", "showroom"] },
-  { status: "Done", title: "Lamp shade casts no shadow", latest: "done by @coder", age: "2d", assets: ["lamp", "chair"], why: "made chair v3" },
-  { status: "Done", title: "Asset Tag from the Cisco spec sheet", latest: "done by @design", age: "4d", assets: [] },
+  { status: "Claimed", title: "Thin the chair's back", latest: "@design has the floor", age: "8m", assets: ["chair"], why: "Started from asset" },
+  { status: "New", title: "Licenses for the furniture kit", latest: "Filed by @julia", age: "40m", assets: ["lamp", "vase", "crate"] },
+  { status: "Blocked", title: "Hero shot of the showroom", latest: "Waiting on v4", age: "1h", assets: ["showroom", "chair"], why: "Uses v3" },
+  { status: "New", title: "A taller vase for the showroom", latest: "Filed by @lead", age: "3h", assets: ["vase", "showroom"] },
+  { status: "Done", title: "Lamp shade casts no shadow", latest: "Finished by @coder", age: "2d", assets: ["lamp", "chair"], why: "Made v3" },
+  { status: "Done", title: "Asset Tag from the Cisco spec sheet", latest: "Finished by @design", age: "4d", assets: [] },
 ];
 const ON_CHAIR = THREADS.filter((t) => t.assets.includes("chair"));
 
@@ -67,7 +67,7 @@ function StatusWord({ status }: { status: Status }) {
 
 /** The assets a thread is linked to, as small pictures. */
 function AssetChips({ ids, max = 3 }: { ids: (keyof typeof A)[]; max?: number }) {
-  if (!ids.length) return <span className="text-micro text-faint">no assets</span>;
+  if (!ids.length) return <span className="text-micro text-faint">No assets</span>;
   return (
     <span className="flex items-center -space-x-1">
       {ids.slice(0, max).map((id) => (
@@ -76,18 +76,6 @@ function AssetChips({ ids, max = 3 }: { ids: (keyof typeof A)[]; max?: number })
         </span>
       ))}
       {ids.length > max && <span className="pl-2 text-micro text-faint">+{ids.length - max}</span>}
-    </span>
-  );
-}
-
-function AssetTag({ id, on }: { id: keyof typeof A; on?: boolean }) {
-  const a = A[id];
-  return (
-    <span className={cn("flex items-center gap-1.5 rounded-md border py-0.5 pr-2 pl-0.5 text-micro", on ? "border-accent/50 bg-accent-soft text-text" : "border-border bg-surface text-muted-foreground")}>
-      <span className="grid size-5 place-items-center overflow-hidden rounded bg-viewport-bg">
-        {a.thumb ? <img src={a.thumb} alt="" className="size-full object-contain" /> : <Clapperboard className="size-3" />}
-      </span>
-      {a.name}
     </span>
   );
 }
@@ -101,9 +89,9 @@ function ThreadRow({ t, linked, open }: { t: Thread; linked?: boolean; open?: bo
         <div className="truncate text-label text-text">{t.title}</div>
         <div className="truncate text-micro text-faint">
           {linked && t.why ? <span className="text-accent"><Link2 className="mr-0.5 inline size-3" />{t.why}</span> : t.latest}
-          <span> · {t.age}</span>
         </div>
       </div>
+      <span className="w-8 flex-none text-right text-micro text-faint">{t.age}</span>
       <AssetChips ids={t.assets} />
       <MessageSquare className="size-3.5 flex-none text-faint" />
     </div>
@@ -126,8 +114,7 @@ function Composer({ to, placeholder, note, text }: { to: ReactNode; placeholder:
       <div className="mb-1.5 flex items-center gap-1.5 px-1 text-micro text-muted-foreground">{to}</div>
       <div className="rounded-xl border border-border bg-surface">
         <div className="flex items-center gap-1.5 px-3 pt-2.5 text-micro text-muted-foreground">
-          <span className="flex items-center gap-1 rounded-md border border-border bg-bg px-1.5 py-0.5"><Box className="size-3" />chair v4 · from the front left</span>
-          <span className="text-faint">goes with it</span>
+          <span className="flex items-center gap-1 rounded-md border border-border bg-bg px-1.5 py-0.5"><Crosshair className="size-3" />View<X className="size-3 text-faint" /></span>
         </div>
         <div className="min-h-[40px] px-3.5 py-2 text-label">{text ?? <span className="text-faint">{placeholder}</span>}</div>
         <div className="flex items-center gap-3 px-3 pb-2.5 text-muted-foreground">
@@ -145,7 +132,7 @@ function Composer({ to, placeholder, note, text }: { to: ReactNode; placeholder:
 function To({ icon: Icon = MessageSquare, children }: { icon?: typeof Box; children: ReactNode }) {
   return (
     <>
-      <span>Sending to</span>
+      <span>To</span>
       <span className="flex items-center gap-1 rounded-md border border-border bg-surface px-1.5 py-0.5 text-text">
         <Icon className="size-3" />{children}<ChevronDown className="size-3 text-faint" />
       </span>
@@ -199,12 +186,12 @@ function AssetScreen() {
     <Frame
       pane={
         <>
-          <Tab icon={MessageSquare} title="Talk about the chair" sub={`${ON_CHAIR.length} threads`} />
-          <Heading right={<span className="flex items-center gap-1 text-accent"><Search className="size-3" />Browse furniture-kit</span>}>Linked to the chair</Heading>
+          <Tab icon={MessageSquare} title="Threads" sub={ON_CHAIR.length} />
+          <Heading right={<span className="flex items-center gap-1 text-accent"><Search className="size-3" />Find thread</span>}>Linked</Heading>
           <div className="flex-none">
             {ON_CHAIR.map((t, i) => <ThreadRow key={t.title} t={t} linked open={i === 0} />)}
           </div>
-          <Heading>Thin the chair&apos;s back · latest</Heading>
+          <Heading>Thin the chair&apos;s back</Heading>
           <ol className="flex min-h-0 flex-1 flex-col justify-end gap-1 overflow-hidden pb-2">
             <Msg who="design" agent when="6:44 PM">On it: the back a third thinner, the seat as it is.</Msg>
             <Change who="design" label="New version" when="6:52 PM">chair v4</Change>
@@ -223,33 +210,30 @@ function BrowseScreen() {
     <Frame
       pane={
         <>
-          <Tab back="The chair" icon={Search} title="furniture-kit" sub="channel and tasks" close />
+          <Tab back="Threads" icon={Search} title="Find thread" close />
           <div className="flex-none px-4 pt-3">
             <div className="flex items-center gap-2 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-label">
               <Search className="size-3.5 text-muted-foreground" />
-              <span className="text-faint">Find a thread by what was said in it…</span>
+              <span className="text-faint">Find thread</span>
             </div>
             <div className="mt-2 flex gap-1.5 text-micro">
-              {["Everything", "Open tasks", "Done", "Linked to the chair"].map((f, i) => (
+              {["All", "Open", "Done", "Linked"].map((f, i) => (
                 <span key={f} className={cn("rounded-full border px-2 py-0.5", i === 0 ? "border-border2 bg-hairline text-text" : "border-border text-muted-foreground")}>{f}</span>
               ))}
             </div>
           </div>
-          <Heading>The channel</Heading>
+          <Heading>Channel</Heading>
           <div className="flex items-center gap-2 px-4 py-1.5">
             <Hash className="size-4 flex-none text-muted-foreground" />
             <div className="min-w-0 flex-1">
-              <div className="text-label text-text">furniture-kit</div>
-              <div className="truncate text-micro text-faint">julia: does anyone know where the crate came from? · 12m</div>
+              <div className="flex text-label text-text">furniture-kit<span className="ml-auto text-micro text-faint">12m</span></div>
+              <div className="truncate text-micro text-faint"><span className="text-muted-foreground">julia</span> does anyone know where the crate came from?</div>
             </div>
           </div>
-          <Heading right="6 tasks">Tasks</Heading>
+          <Heading right="6">Tasks</Heading>
           <div className="min-h-0 flex-1 overflow-hidden">
             {THREADS.map((t) => <ThreadRow key={t.title} t={t} linked open={t.title.startsWith("Licenses")} />)}
           </div>
-          <p className="flex-none border-t border-border px-4 py-2.5 text-micro leading-relaxed text-faint">
-            Every thread shows the assets it&apos;s linked to. Open one to read it here; send from it and the chair is linked too.
-          </p>
         </>
       }
     />
@@ -262,19 +246,12 @@ function ReadScreen() {
     <Frame
       pane={
         <>
-          <Tab back="furniture-kit" icon={MessageSquare} title="Licenses for the furniture kit" close />
+          <Tab back="Find thread" icon={MessageSquare} title="Licenses for the furniture kit" close />
           <div className="flex-none border-b border-border px-4 py-2">
             <div className="flex items-center gap-2 text-micro">
               <StatusWord status="New" />
               <span className="min-w-0 truncate font-mono text-muted-foreground">work/licenses-for-the-furniture-kit</span>
-              <span className="ml-auto flex-none text-faint">julia · 40m ago</span>
-            </div>
-            <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              <span className="text-micro text-faint">Assets</span>
-              <AssetTag id="lamp" />
-              <AssetTag id="vase" />
-              <AssetTag id="crate" />
-              <span className="flex items-center gap-1 rounded-md border border-dashed border-accent/60 px-1.5 py-0.5 text-micro text-accent"><Plus className="size-3" />chair, when you send</span>
+              <span className="ml-auto flex-none text-faint">Filed by @julia</span>
             </div>
           </div>
           <ol className="flex min-h-0 flex-1 flex-col justify-end gap-1 overflow-hidden py-2">
@@ -284,13 +261,12 @@ function ReadScreen() {
             <Msg who="design" agent when="6:05 PM">
               Lamp and vase are ours (made here, no license needed). The crate is from a free pack: <Code>CC-BY 4.0</Code>, credit to the author. I&apos;ve put both on the models.
             </Msg>
-            <Notice icon={Box} label="Facts" color="var(--color-accent)" task="crate · license CC-BY 4.0" when="6:05 PM">@design · in geumul</Notice>
+            <Notice icon={Box} label="License set" color="var(--color-accent)" task="crate" when="6:05 PM">CC-BY 4.0 by @design</Notice>
           </ol>
           <Composer
             to={<To>Licenses for the furniture kit</To>}
             placeholder="Reply in Licenses for the furniture kit…"
             text={<>the chair too please <Mention>@design</Mention></>}
-            note="Sending links the chair to this task. From then on the chair lists it, and it lists the chair."
           />
         </>
       }
@@ -304,7 +280,7 @@ function ChannelScreen() {
     <Frame
       pane={
         <>
-          <Tab back="furniture-kit" icon={Hash} title="Channel" sub="furniture-kit" close />
+          <Tab back="Find thread" icon={Hash} title="Channel" close />
           <ol className="flex min-h-0 flex-1 flex-col justify-end gap-1 overflow-hidden py-2">
             <Notice icon={MessageSquare} label="New task" color="var(--color-green)" task="Licenses for the furniture kit" when="5:58 PM">@julia for @design</Notice>
             <Msg who="lead" agent when="6:50 PM">Once the chair&apos;s in, I&apos;ll render the showroom&apos;s hero shot.</Msg>
@@ -312,9 +288,8 @@ function ChannelScreen() {
             <Msg who="coder" agent when="7:03 PM">It came in with the starter scene; @design wrote its license down this afternoon.</Msg>
           </ol>
           <Composer
-            to={<To icon={Hash}>the channel</To>}
+            to={<To icon={Hash}>Channel</To>}
             placeholder="Message furniture-kit…"
-            note={<>In the channel only your message carries the chair; replies won&apos;t be linked. To keep the talk with the chair, <span className="text-accent">start a task</span> or pick one.</>}
           />
         </>
       }
@@ -328,16 +303,14 @@ function NewScreen() {
     <Frame
       pane={
         <>
-          <Tab icon={MessageSquare} title="Talk about the chair" sub={`${ON_CHAIR.length} threads`} />
-          <Heading right={<span className="flex items-center gap-1 text-accent"><Search className="size-3" />Browse furniture-kit</span>}>Linked to the chair</Heading>
+          <Tab icon={MessageSquare} title="Threads" sub={ON_CHAIR.length} />
+          <Heading right={<span className="flex items-center gap-1 text-accent"><Search className="size-3" />Find thread</span>}>Linked</Heading>
           <div className="min-h-0 flex-1 overflow-hidden">
             {ON_CHAIR.map((t) => <ThreadRow key={t.title} t={t} linked />)}
           </div>
           <div className="flex-none border-t border-border p-3">
             <div className="mb-1.5 flex items-center gap-1.5 px-1 text-micro text-muted-foreground">
-              <span>A new task in</span>
-              <span className="flex items-center gap-1 text-text"><Hash className="size-3" />furniture-kit</span>
-              <span>for</span>
+              <span>New task for</span>
               <span className="flex items-center gap-1 rounded-md border border-border bg-surface py-0.5 pr-1.5 pl-0.5 text-text"><Avatar who="design" small />design<ChevronDown className="size-3 text-faint" /></span>
             </div>
             <div className="rounded-xl border border-accent/50 bg-surface">
@@ -346,15 +319,11 @@ function NewScreen() {
                 from the side they stick out past the seat; pull them in so it sits under the desk <span className="animate-pulse text-accent">|</span>
               </div>
               <div className="flex items-center gap-2 px-3 pb-2.5 text-micro text-muted-foreground">
-                <AssetTag id="chair" on />
-                <span className="flex items-center gap-1 rounded-md border border-border bg-bg px-1.5 py-0.5"><Crosshair className="size-3" />from the side</span>
+                <span className="flex items-center gap-1 rounded-md border border-border bg-bg px-1.5 py-0.5"><Crosshair className="size-3" />View<X className="size-3 text-faint" /></span>
                 <Plus className="size-4" />
                 <Send className="ml-auto size-4 text-accent" />
               </div>
             </div>
-            <p className="mt-1.5 px-1 text-micro leading-relaxed text-faint">
-              The task is tied to the chair from the start. Everything said in it, replies too, shows here; a version made for it says so.
-            </p>
           </div>
         </>
       }

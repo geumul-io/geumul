@@ -131,7 +131,7 @@ export function Notice({ icon: Icon, label, color, task, children, when, action 
 export function Change({ who, when, children, label = "Changed" }: { who: string; when: string; children: ReactNode; label?: string }) {
   return (
     <Notice icon={Box} label={label} color="var(--color-accent)" task={children} when={when} action={<span className="flex-none text-accent">Undo</span>}>
-      @{who} · in geumul
+      by @{who}
     </Notice>
   );
 }
