@@ -55,6 +55,8 @@ export interface PostContext {
   camera?: { position: number[]; target: number[]; fov: number };
   selection?: string[];
   clip?: { name: string; time: number };
+  /** A scene's shot open, and the playhead in it. */
+  shot?: { name: string; time: number };
   point?: number[];
   /** Pins put on the scene, in order: ① is the first. */
   pins?: { label: string; point: number[] }[];

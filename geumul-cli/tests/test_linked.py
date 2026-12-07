@@ -105,6 +105,10 @@ def test_ref_reads_a_scene_link(project: Path, geumul: Run) -> None:
     assert rows[3] == "changes   2 changes, the last by agent just now"
     assert rows[4] == "since     the message saw change 1; 1 change came after"
     assert rows[5] == "selected  key"
+    # a shot, and the playhead in it
+    code, out, err = geumul("ref", "↳ geumul:proj/scene/kitchen · shot push-in at 2.5 s")
+    assert code == 0, err
+    assert out.splitlines()[-1] == "shot     push-in at 2.5 s"
     code, _, err = geumul("ref", "geumul:proj/scene/hall")
     assert code != 0 and 'no scene "hall"' in err
 
