@@ -65,6 +65,8 @@ export interface ContextRead {
   selection?: string[];
   pins?: Pin[];
   clip?: { name: string; time: number | null };
+  /** A scene's shot, and the time in it. */
+  shot?: { name: string; time: number | null };
   camera?: { position: (number | null)[]; target: (number | null)[]; fov: number | null };
   point?: (number | null)[];
   /** The parts this reader doesn't know, as written. */
@@ -90,6 +92,7 @@ export function readContextLine(line: string): ContextRead | null {
     else if ((m = /^pins: (.+)$/.exec(part)))
       out.pins = m[1].split(", ").map((p) => ({ label: p.replace(new RegExp(`^${MARK} `), "") }));
     else if ((m = /^clip (.+) at (\S+) s$/.exec(part))) out.clip = { name: m[1], time: num(m[2]) };
+    else if ((m = /^shot (.+) at (\S+) s$/.exec(part))) out.shot = { name: m[1], time: num(m[2]) };
     else if ((m = new RegExp(`^view from ${VEC} to ${VEC} at (\\S+)°$`).exec(part)))
       out.camera = { position: vec(m[1]), target: vec(m[2]), fov: num(m[3]) };
     else if ((m = new RegExp(`^point ${VEC}$`).exec(part))) out.point = vec(m[1]);
