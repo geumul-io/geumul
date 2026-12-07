@@ -220,11 +220,12 @@ def build(
             stage.SetStartTimeCode(0)
             stage.SetEndTimeCode(frames / fps * usd.TCPS)
             built.shot, built.frames = shot, frames + 1
-        if len(shots) > (1 if shot else 0):
-            others = [n for n in shots if n != shot]
+        others = [n for n in shots if n != shot]
+        if others:
+            # a package has one timeline: a still unless --shot names a shot
             built.left_out.append(
-                f"the shot{'s' if len(others) > 1 else ''} {', '.join(others)}: "
-                "a package plays one shot; export again with --shot for another"
+                f"the shot{'s' if len(others) > 1 else ''} {', '.join(others)}"
+                f" (--shot {others[0]} bakes {'it' if len(others) == 1 else 'one'} in)"
             )
         layer.Save()
 

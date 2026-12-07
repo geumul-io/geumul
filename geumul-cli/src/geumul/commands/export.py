@@ -50,10 +50,14 @@ def export(
     ),
     fmt: str | None = typer.Option(None, "--format", "-f", help="glb, usdz or stl."),
     usdz: bool = typer.Option(
-        False, "--usdz", help="A scene as one .usdz, its models, environment and a shot in it."
+        False,
+        "--usdz",
+        help="A scene as one .usdz, with its models and environment: a still unless --shot names one.",
     ),
     shot: str | None = typer.Option(
-        None, "--shot", help="With --usdz: the shot played in it. Default: the scene's first."
+        None,
+        "--shot",
+        help="With --usdz: a shot, baked in a frame at a time. Default: none, a still.",
     ),
     variant: str | None = typer.Option(
         None, "--variant", help="With --usdz: the variant it shows. Default: none."
@@ -199,7 +203,6 @@ def _scene_usdz(
         raise UsageError(f"{ref.file.name} doesn't read: {loaded.problems[0]}")
     raw = loaded.raw
     shots: dict[str, Any] = raw["shots"] if isinstance(raw.get("shots"), dict) else {}
-    shot = shot if shot is not None else next(iter(shots), None)
     try:
         scene = usd_export.chosen(raw, variant)
     except ValueError as e:

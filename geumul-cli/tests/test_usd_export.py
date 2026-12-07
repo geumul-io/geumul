@@ -439,3 +439,22 @@ def test_export_usdz_needs_the_usd_flag(
     monkeypatch.delenv(usd.ENV)
     code, _, err = geumul("export", "example", "--usdz")
     assert code != 0 and usd.ENV in err
+
+
+def _samples(stage: Usd.Stage) -> int:
+    """How many times the ball's place is written: the lift shot moves it."""
+    ball = UsdGeom.Xformable(stage.GetPrimAtPath("/World/Objects/ball"))
+    return max(op.GetAttr().GetNumTimeSamples() for op in ball.GetOrderedXformOps())
+
+
+def test_a_plain_export_is_a_still_and_shot_bakes_one(example: Path, geumul) -> None:
+    """A scene gaining a shot doesn't change what a plain export means."""
+    code, _, err = geumul("export", "example", "--usdz")
+    assert code == 0, err
+    assert "the shot lift (--shot lift bakes it in)" in err
+    assert _samples(opened(example / "scenes/example.usdz")) == 0
+
+    code, _, err = geumul("export", "example", "--usdz", "--shot", "lift", "--force")
+    assert code == 0, err
+    assert "shot lift" in err and "not in it" not in err
+    assert _samples(opened(example / "scenes/example.usdz")) == 97  # 4 s at 24 fps, both ends
