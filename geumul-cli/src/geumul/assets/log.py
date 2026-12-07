@@ -177,6 +177,17 @@ def fold_meta(changes: list[tuple[str, int, dict[str, str | None]]]) -> dict[str
     return out
 
 
+def git_of(v: Any) -> dict[str, str] | None:
+    """The commit a version was picked up from by `geumul sync`: ``{commit, author}``."""
+    if (
+        isinstance(v, dict)
+        and isinstance(v.get("commit"), str)
+        and isinstance(v.get("author"), str)
+    ):
+        return {"commit": v["commit"], "author": v["author"]}
+    return None
+
+
 def thread_of(v: Any) -> dict[str, str] | None:
     """A version line's ``thread``, if it is one."""
     if not isinstance(v, dict) or not isinstance(v.get("room"), str) or not v["room"]:
@@ -508,6 +519,8 @@ class AssetLog:
                     v["note"] = e["note"]
                 if t := thread_of(e.get("thread")):
                     v["thread"] = t
+                if g := git_of(e.get("git")):
+                    v["git"] = g
                 out.append(v)
                 change = meta_change(e.get("meta"))
             elif op == "meta":

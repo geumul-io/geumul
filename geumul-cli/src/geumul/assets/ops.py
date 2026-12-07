@@ -13,7 +13,7 @@ from typing import Any
 from geumul.assets.store import AssetStore
 from geumul.exceptions import UsageError
 
-OPS = ("add", "restore", "meta", "tag", "untag", "mv", "rm", "gc")
+OPS = ("add", "restore", "meta", "sync", "tag", "untag", "mv", "rm", "gc")
 
 
 class BadOp(UsageError):
@@ -52,6 +52,9 @@ def perform(store: AssetStore, op: str, b: dict[str, Any], by: str) -> tuple[Any
             raise BadOp(f"send {what}")
         return v
 
+    if op == "sync":
+        result = store.sync(by=by, dry_run=b.get("dryRun") is True)
+        return result, [c["id"] for c in result["changed"]] if not result["dryRun"] else []
     if op == "add":
         out = store.add(
             need(texts("files"), "{ files: [absolute paths] }"),

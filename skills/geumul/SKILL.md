@@ -54,7 +54,10 @@ geumul tag models/chair.glb hero              # and untag; the history stays thr
 ```
 
 A file changed on disk shows as *changed on disk* until `geumul add` records
-it. Nothing is versioned by itself.
+it. Nothing is versioned by itself. After a `git pull`, or after editing files
+outside geumul, `geumul sync` makes a new version of every asset whose file
+changed; a version from a commit names the commit and its author.
+`geumul sync --dry-run` says what it would do.
 
 A version is its bytes' hash. v1, v2, v3 are labels counted by time, so they
 can change when versions made on two branches are merged: name a version in a
@@ -80,9 +83,9 @@ scene, `geumul set office lights.key.intensity=4 --thread work/office` (or set
 `GEUMUL_THREAD`; `--thread channel` for the room's channel). The room comes
 from `MYCELIUM_ROOM_ID`.
 
-If git stops a merge on `.geumul/assets.jsonl`, take both sides: delete only
-the `<<<<<<<`, `=======` and `>>>>>>>` lines, then commit. Every line from both
-sides belongs in the log.
+If git stops a merge on `.geumul/assets.jsonl`, run `geumul sync`: it takes
+both sides, as every line from both sides belongs in the log. Then
+`git add .geumul/assets.jsonl` and finish the merge.
 
 ## Naming an asset in a message
 

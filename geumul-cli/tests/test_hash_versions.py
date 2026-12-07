@@ -360,7 +360,7 @@ def test_a_merge_that_stops_on_the_log_says_what_to_do(
     assert code == 0
     assert [v["by"] for v in json.loads(out)["versions"]] == ["julia", "julia", "julia"]
     assert len(json.loads(out)["versions"]) == 3
-    assert "in the middle of a git merge" in err and "take both sides" in err
+    assert "in the middle of a git merge" in err and "geumul sync" in err
 
     # Taking both sides is all it takes.
     log = log_path(repo)
@@ -373,3 +373,100 @@ def test_a_merge_that_stops_on_the_log_says_what_to_do(
     )
     code, out, err = geumul("--json", "versions", a["id"])
     assert len(json.loads(out)["versions"]) == 3 and "merge" not in err
+
+
+def _clone(repo: Path, where: Path) -> Path:
+    git(where.parent, "clone", "-q", str(repo), where.name)
+    return where
+
+
+@needs_git
+def test_sync_makes_a_version_of_a_file_a_pull_changed_and_names_the_commit(
+    repo: Path, tmp_path: Path, geumul: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    a = write(AssetStore(repo), "models/tag.glb", b"glTF v1")
+    commit(repo, "v1")
+    # a teammate changes the model without geumul, and pushes
+    other = _clone(repo, tmp_path / "theirs")
+    (other / "models/tag.glb").write_bytes(b"glTF Ana's v2")
+    subprocess.run(["git", "-c", "user.name=Ana", "-c", "user.email=ana@example.invalid", "commit", "-qam", "brighter"],
+                   cwd=other, check=True)  # fmt: skip
+    sha = git(other, "rev-parse", "HEAD").strip()
+    git(repo, "pull", "-q", str(other), "main")
+
+    monkeypatch.chdir(repo)
+    code, out, err = geumul("sync")
+    assert code == 0, err
+    assert out.strip() == f"{a['id']}  v2  models/tag.glb  new version, from {sha[:7]} by Ana"
+    assert "1 new version" in err
+    v2 = AssetStore(repo).versions(a["id"])[1][-1]
+    assert v2["git"] == {"commit": sha, "author": "Ana"}
+    # run again: nothing to do
+    code, out, err = geumul("sync")
+    assert out == "" and "nothing changed" in err
+
+
+@needs_git
+def test_a_file_changed_by_hand_has_no_commit(
+    repo: Path, geumul: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    a = write(AssetStore(repo), "tag.glb", b"glTF v1")
+    commit(repo, "v1")
+    (repo / "tag.glb").write_bytes(b"glTF edited in Blender")
+    monkeypatch.chdir(repo)
+    code, out, _ = geumul("--json", "sync")
+    assert code == 0
+    (c,) = json.loads(out)["changed"]
+    assert (c["id"], c["v"], c["git"]) == (a["id"], 2, None)
+
+
+def test_dry_run_changes_nothing_and_a_gone_file_is_only_reported(
+    project: Path, geumul: Any
+) -> None:
+    s = AssetStore(project)
+    a = write(s, "a.glb", b"glTF a")
+    b = write(s, "b.glb", b"glTF b")
+    (project / "a.glb").write_bytes(b"glTF a, changed")
+    (project / "b.glb").unlink()
+    before = log_path(project).read_text()
+    code, out, err = geumul("sync", "--dry-run")
+    assert code == 0, err
+    assert out.splitlines() == [
+        f"{a['id']}  v2  a.glb  would be a new version",
+        f"{b['id']}  b.glb  isn't on disk",
+    ]
+    assert log_path(project).read_text() == before
+    assert "would make 1 new version" in err
+    code, out, _ = geumul("sync")
+    assert out.splitlines()[0] == f"{a['id']}  v2  a.glb  new version"
+    assert AssetStore(project).log.get(b["id"]).removed is False  # type: ignore[union-attr]
+
+
+@needs_git
+def test_sync_takes_both_sides_of_a_merge_that_stopped_on_the_log(
+    repo: Path, geumul: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(repo)
+    a = write(AssetStore(repo), "tag.glb", b"glTF v1")
+    write(AssetStore(repo), "desk.glb", b"glTF desk")
+    commit(repo, "v1")
+    git(repo, "checkout", "-q", "-b", "julia")
+    write(AssetStore(repo), "desk.glb", b"glTF julia's desk")
+    commit(repo, "julia's desk")
+    git(repo, "checkout", "-q", "main")
+    write(AssetStore(repo), "tag.glb", b"glTF design's tag")
+    commit(repo, "design's tag")
+    assert subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "merge", "-q", "julia"],
+                          cwd=repo, capture_output=True).returncode != 0  # fmt: skip
+
+    code, out, err = geumul("sync")
+    assert code == 0, err
+    assert ".geumul/assets.jsonl  took both sides of the merge" in out
+    assert "git add .geumul/assets.jsonl" in err
+    text = log_path(repo).read_text()
+    assert "<<<<<<<" not in text and "=======" not in text and ">>>>>>>" not in text
+    assert len(AssetStore(repo).versions(a["id"])[1]) == 2
+    git(repo, "add", ".geumul/assets.jsonl")
+    git(repo, "commit", "-q", "--no-edit")
+    code, out, err = geumul("versions", "tag.glb")
+    assert "merge" not in err

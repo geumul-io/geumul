@@ -145,6 +145,7 @@ function routes(p: Params, writes: boolean): Route[] {
     { path: "/api/projects/{slug}/room", method: "post", url: "/api/projects/no-such-project/room", body: { room: p.room }, status: 404 },
     { path: a("rm"), method: "post", url: at("rm"), body: { asset: p.file } },
     { path: a("gc"), method: "post", url: at("gc"), body: { dryRun: true } },
+    { path: a("sync"), method: "post", url: at("sync"), body: { dryRun: true } },
     ...mycelium,
   ];
 }
