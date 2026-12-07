@@ -419,19 +419,67 @@ def _version_line(v: dict[str, Any]) -> str:
     return f"v{v['v']}  {when}  {v['by']}  {size_text(v['size'])}  {v['hash'][:12]}{came}{said}{made_in}{away}"
 
 
+def _scene_named(project: Path, arg: str | None) -> Any:
+    """The scene ``arg`` names (its name, or its file), when it names one rather than a
+    model: a scene's versions are its saves (scene/versions.py), not files in the store."""
+    from geumul.scene.files import is_scene_file, resolve_scene
+
+    if not arg or parse_ref(arg) or (os.path.exists(arg) and not is_scene_file(arg)):
+        return None
+    return resolve_scene(project, arg, Path.cwd())
+
+
+def _scene_version_line(v: dict[str, Any]) -> str:
+    when = (v.get("at") or "").replace("T", " ", 1)[:16]
+    n = v["changes"]
+    what = "made" if v.get("made") else f"{n} {'change' if n == 1 else 'changes'}"
+    came = (
+        "  changed outside geumul"
+        if v.get("from") == "disk"
+        else f"  restored from {v['from']}"
+        if v.get("from")
+        else ""
+    )
+    said = f'  "{v["note"]}"' if v.get("note") else ""
+    t = v.get("thread")
+    made_in = (
+        f"  in {t['room']}/{t['task']}" if t and t.get("task") else f"  in {t['room']}" if t else ""
+    )
+    return f"v{v['v']}  {when}  {v['by']}  {what}{came}{said}{made_in}"
+
+
 @in_project(folder=True)
 @emits_json()
 def versions(
     ctx: typer.Context,
-    asset: list[str] | None = typer.Argument(None, help="The asset."),
+    asset: list[str] | None = typer.Argument(None, help="The asset: a model, or a scene."),
     port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
     """List an asset's versions.
 
-    Oldest first.
+    Oldest first. A scene's versions are its saves: each `set`, studio edit, shot key
+    or restore is one.
     """
     started = time.perf_counter()
+    scene = (
+        None
+        if remote.ACTIVE or project is None
+        else _scene_named(project, asset[0] if asset else None)
+    )
+    if scene is not None:
+        from geumul.scene.files import read_lines
+        from geumul.scene.versions import versions as scene_versions
+
+        assert project is not None
+        rows = scene_versions(read_lines(project, scene))
+        if ctx.obj.get("json"):
+            out_json({"scene": {"name": scene.name, "path": scene.rel}, "versions": rows})
+        else:
+            for v in rows:
+                out(_scene_version_line(v))
+        timing("versions", started, scene.rel, count(len(rows), "version"))
+        _done()
     if remote.ACTIVE:
         if not asset:
             raise UsageError("versions needs an asset: its id (a_…) or its path")
