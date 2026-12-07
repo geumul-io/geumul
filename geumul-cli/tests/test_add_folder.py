@@ -291,3 +291,27 @@ def test_commands_run_in_an_added_folder_find_it(
     monkeypatch.chdir(chair / "scenes")
     assert project(None).value == chair
     assert os.path.isdir(chair / ".geumul")
+
+
+def test_adding_a_subfolder_with_its_own_geumul_folder_makes_it_a_project(home: Path) -> None:
+    # #155: "Add a folder…" and `geumul project add` agree with project_root
+    repo = home / "code" / "robot"
+    (repo / ".git").mkdir(parents=True)
+    sub = repo / "geumul"
+    (sub / ".geumul").mkdir(parents=True)
+    assert project_root(sub) == repo
+    assert add_folder(str(sub))["path"] == str(sub)
+    assert (sub / ".geumul" / "config.toml").is_file()
+    assert project_root(sub / "scenes") == sub
+    # a config.toml already there is left as it is
+    (sub / ".geumul" / "config.toml").write_text('[mycelium]\nroom = "x"\n')
+    add_folder(str(sub))
+    assert "room" in (sub / ".geumul" / "config.toml").read_text()
+
+
+def test_adding_a_plain_subfolder_of_a_repository_adds_the_repository(home: Path) -> None:
+    repo = home / "code" / "robot"
+    (repo / ".git").mkdir(parents=True)
+    (repo / "src").mkdir()
+    assert add_folder(str(repo / "src"))["path"] == str(repo)
+    assert not (repo / "src" / ".geumul").exists()
