@@ -78,7 +78,7 @@ import {
   type ProjectFolder,
 } from "@/lib/project-folders";
 import { useProjects } from "@/lib/projects";
-import { AddMenu, AddProjectNote, FirstProject, useAddProject } from "@/components/add-project";
+import { AddButton, AddProjectNote, FirstProject, useAddProject } from "@/components/add-project";
 import { cn } from "@/lib/utils";
 
 /** "Collapse the rail (⌥+B)": spelled into the title so the strip says how to get back. */
@@ -339,12 +339,7 @@ export function ProjectsSidebar({ collapsed = false, onCollapsedChange }: Props)
       <div className="mb-1 flex h-8 flex-shrink-0 items-center gap-2 border-b border-border bg-surface px-3">
         <span className="text-micro font-medium text-muted-foreground">Projects</span>
         <span className="text-micro tabular text-muted-foreground">{places.length}</span>
-        <AddMenu adding={adding} />
-        <Tooltip content="New folder">
-          <button type="button" aria-label="New folder" onClick={() => setCreatingFolder(true)} className={iconButtonClass("sm")}>
-            <FolderPlus />
-          </button>
-        </Tooltip>
+        <AddButton adding={adding} />
         <Tooltip content={railToggleTitle(true)}>
           <button onClick={() => onCollapsedChange?.(true)} aria-label={railToggleTitle(true)} className={iconButtonClass("sm", "relative")}>
             <PanelLeftClose />
