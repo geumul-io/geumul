@@ -9,8 +9,8 @@
 // toggle and gains the server dot. Mycelium's search, settings, install, app
 // download, docs, hub, machines, metrics and agent controls are gone.
 
-import { useCallback, useEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent } from "react";
-import { Outlet } from "react-router";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { Outlet, useLocation } from "react-router";
 import { MessageSquare, PanelLeft, Search } from "lucide-react";
 import { useDefaultLayout } from "react-resizable-panels";
 import { ProjectsSidebar } from "@/components/projects-sidebar";
@@ -32,6 +32,8 @@ import {
   PANEL_RAIL,
   PANEL_WORKSPACE,
   RAIL_FOLD_WIDTH,
+  STUDIO_FOLD_WIDTH,
+  THREADS_DOCK,
   RAIL_PANEL,
   SHELL_GROUP_ID,
   SHELL_PANEL_IDS,
@@ -44,7 +46,7 @@ import { THREADS_LAST, THREADS_OPEN } from "@/lib/threads";
 import { readScreenContext, useScreenContextVersion } from "@/lib/room-context";
 import { useStoredState } from "@/lib/stored-state";
 import { useCollapsibleRail } from "@/lib/use-collapsible-rail";
-import { useSheetLayout } from "@/lib/use-viewport";
+import { useNarrowerThan, useSheetLayout } from "@/lib/use-viewport";
 
 /** A status-bar icon that shows or hides a dock, lit while the dock is open. */
 export function DockToggle({
@@ -93,8 +95,30 @@ function Frame() {
     panelIds: SHELL_PANEL_IDS,
   });
 
-  // Remembered, as Mycelium remembers the rooms rail: the studio never folds it on its own.
-  const [railOpen, setRailOpen] = useStoredState("geumul:rail-open", true);
+  // Remembered, as Mycelium remembers the rooms rail.
+  const [railChosen, setRailChosen] = useStoredState("geumul:rail-open", true);
+  const threads = useThreadPanel();
+  // The studio beside the thread panel on a narrow window folds the rail to its strip,
+  // without touching the remembered choice: it's back on leaving. Opened again there, it
+  // stays open until the studio is left (lead, adb53ce7).
+  const studio = useLocation().pathname.startsWith("/studio/");
+  const tight = useNarrowerThan(STUDIO_FOLD_WIDTH);
+  const [reopened, setReopened] = useState(false);
+  const [wasStudio, setWasStudio] = useState(studio);
+  if (studio !== wasStudio) {
+    setWasStudio(studio);
+    if (!studio) setReopened(false);
+  }
+  const studioFold = studio && tight && !!threads.shown && !reopened;
+  const railOpen = railChosen && !studioFold;
+  const setRailOpen = useCallback(
+    (next: boolean | ((open: boolean) => boolean)) => {
+      const open = typeof next === "function" ? next(railOpen) : next;
+      if (open && studioFold) setReopened(true);
+      else setRailChosen(open);
+    },
+    [railOpen, studioFold, setRailChosen],
+  );
   const { panelRef, size, onResize } = useCollapsibleRail({
     foldWidth: RAIL_FOLD_WIDTH,
     defaultWidth: RAIL_PANEL.default,
@@ -108,7 +132,6 @@ function Frame() {
   );
   usePaletteCommands(railCommand);
   const palette = usePalette();
-  const threads = useThreadPanel();
 
   // Too narrow for a split: the rail leaves the group and becomes a sheet over
   // the workspace, and its strip stays put so it is still one tap away.
@@ -253,7 +276,7 @@ function useThreadPanel(): {
   return { here, shown: here && open ? { project: project!.slug, room, subject, versions, versionOf } : null, toggle, close: () => setOpen(false) };
 }
 
-const DOCK = { default: 400, min: 300, max: 640 };
+const DOCK = THREADS_DOCK;
 
 /** The panel at the window's right edge, as wide as it was left; drag its left edge. */
 function ThreadsDock({ onClose, project, room, ...panel }: { project: string; room: string | null; subject: string | null; versions: string; versionOf?: (hash: string) => number | undefined; onClose: () => void }) {
