@@ -85,9 +85,9 @@ def _base_name(file: Path | str) -> str:
     return os.path.basename(file)[: -len(_suffix(file))]
 
 
-def find_scenes(root: Path) -> list[SceneRef]:
-    """Every *.scene.usda and *.scene.json in the project, skipping hidden folders and
-    dependencies; a USD scene hides a JSON one of its name."""
+def project_files(root: Path) -> list[tuple[Path, str]]:
+    """Every file in the project, as (absolute, from the top), skipping hidden folders and
+    dependencies: the files a scene could be, and a robot."""
     found: list[tuple[Path, str]] = []
 
     def walk(d: Path, depth: int) -> None:
@@ -102,10 +102,26 @@ def find_scenes(root: Path) -> list[SceneRef]:
             if e.is_dir(follow_symlinks=False):
                 if depth < MAX_DEPTH and e.name not in SKIP_DIRS:
                     walk(full, depth + 1)
-            elif e.is_file(follow_symlinks=False) and e.name.endswith(scene_suffixes()):
+            elif e.is_file(follow_symlinks=False):
                 found.append((full, _rel(root, full)))
 
     walk(Path(root), 0)
+    return found
+
+
+def find_scenes(root: Path) -> list[SceneRef]:
+    """Every *.scene.usda and *.scene.json in the project, skipping hidden folders and
+    dependencies; a USD scene hides a JSON one of its name."""
+    return _named([(f, r) for f, r in project_files(root) if f.name.endswith(scene_suffixes())])
+
+
+def scene_names(root: Path, rels: list[str]) -> dict[str, str]:
+    """The name each scene would have, were the project's scenes at these paths (from the top):
+    a move that renames a scene, or another one, asks this first."""
+    return {r.rel: r.name for r in _named([(Path(root) / r, r) for r in rels])}
+
+
+def _named(found: list[tuple[Path, str]]) -> list[SceneRef]:
     # A scene converted to USD is read from its .scene.usda; the .scene.json beside it is left as it was.
     usd_files = {str(f)[: -len(_suffix(f))] for f, _ in found if is_usd(f)}
     found = [(f, r) for f, r in found if is_usd(f) or str(f)[: -len(SCENE_SUFFIX)] not in usd_files]
@@ -315,12 +331,15 @@ def write_scene(
     who: str,
     now: datetime | None = None,
     thread: dict[str, str] | None = None,
+    convert: bool = True,
 ) -> WriteResult:
     """Writes edits into a scene file and logs them, holding the project's scenes
     lock, so another process writing the same file waits its turn. Refuses any
-    edit that would leave the file with an error; the write is atomic."""
+    edit that would leave the file with an error; the write is atomic. A JSON
+    scene's first change makes it USD, unless ``convert`` is off: `geumul mv`'s
+    path fix-ups, which its own undo has to be able to put back."""
     with locked(scenes_lock(Path(root))):
-        return _write_locked(Path(root), ref, edits, who, now or datetime.now(UTC), thread)
+        return _write_locked(Path(root), ref, edits, who, now or datetime.now(UTC), thread, convert)
 
 
 def _write_locked(
@@ -330,6 +349,7 @@ def _write_locked(
     who: str,
     now: datetime,
     thread: dict[str, str] | None = None,
+    convert: bool = True,
 ) -> WriteResult:
     from geumul.scene.robot import robots_in
     from geumul.scene.validate import read_scene
@@ -379,7 +399,7 @@ def _write_locked(
         usd.write_scene_raw(ref.file, before_raw, after.raw, parts, project=root)
         made_in = {"thread": thread} if thread else {}
         append_log(root, ref, [{**c, "who": who, "at": iso(now), **made_in} for c in changes])
-    elif changes and (moved := _to_usd(root, ref, after.raw)):
+    elif convert and changes and (moved := _to_usd(root, ref, after.raw)):
         # A JSON scene's first change makes it USD (0.1.4): the change goes in the new file.
         made_in = {"thread": thread} if thread else {}
         append_log(root, moved[0], [{**c, "who": who, "at": iso(now), **made_in} for c in changes])

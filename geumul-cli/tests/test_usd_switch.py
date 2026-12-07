@@ -138,3 +138,18 @@ def test_the_line_says_when_git_ignores_where_the_json_went(
         "its JSON moved to .geumul/studio/desk.scene.json, which git ignores; "
         "git's history has it if it was committed" in err
     )
+
+
+def test_a_move_leaves_a_json_scene_json(project: Path, geumul: Run) -> None:
+    """`geumul mv` fixes a scene's paths as part of a move its own undo can put back; that
+    isn't the scene's first change, so the scene stays JSON."""
+    (project / "models").mkdir()
+    (project / "scenes").mkdir()
+    (project / "models/box.glb").write_bytes(b"glTF")
+    (project / "scenes/desk.scene.json").write_text(
+        json.dumps({"geumul": 1, "objects": {"box": {"source": "models/box.glb"}}})
+    )
+    code, _, err = geumul("mv", "models", "kit")
+    assert code == 0, err
+    assert '"models/box.glb"' not in (project / "scenes/desk.scene.json").read_text()
+    assert not (project / "scenes/desk.scene.usda").exists()

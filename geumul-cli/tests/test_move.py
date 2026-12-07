@@ -1,0 +1,180 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Julia Valenti
+
+"""`geumul mv` for files, folders and several assets: the files move, each asset
+stays itself, every scene naming a moved file is changed (and logs it), and a
+move that would break a scene or a robot is refused with nothing moved."""
+
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+
+from geumul.assets.moving import written_as
+from geumul.assets.store import AssetStore
+from geumul.scene.files import find_scenes, read_log
+
+REPO = Path(__file__).resolve().parents[2]
+ROBOT = Path(__file__).parent / "fixtures/robot/arm_description"
+
+
+@pytest.fixture
+def lineup(project: Path, geumul) -> Path:
+    shutil.copytree(REPO / "parity/project/models", project / "models")
+    (project / "scenes").mkdir()
+    shutil.copy(REPO / "parity/project/scenes/lineup.scene.json", project / "scenes")
+    assert geumul("add", "models")[0] == 0
+    return project
+
+
+def scene(project: Path, name: str = "scenes/lineup.scene.json") -> dict:
+    from geumul.scene import jsonc
+
+    return jsonc.parse((project / name).read_text(), allow_trailing_comma=True)
+
+
+def ids(project: Path) -> dict[str, str]:
+    return {a.path: a.id for a in AssetStore(project).log.in_use()}
+
+
+def test_written_as_keeps_the_form_a_scene_used() -> None:
+    assert written_as("models/a.glb", "props/a.glb", "scenes/s.scene.json") == "props/a.glb"
+    assert written_as("../models/a.glb", "props/a.glb", "scenes/s.scene.json") == "../props/a.glb"
+    assert written_as("./a.glb", "scenes/kit/a.glb", "scenes/s.scene.json") == "./kit/a.glb"
+    assert written_as("./a.glb", "a.glb", "s.scene.json") == "./a.glb"
+
+
+def test_a_folder_moves_with_its_assets_and_the_scene_follows(lineup: Path, geumul) -> None:
+    before = ids(lineup)
+    (lineup / "models/notes.txt").write_text("not an asset")
+    code, out, err = geumul("mv", "models", "kit/")
+    assert code == 0, err
+    assert out.strip() == str(lineup / "kit/models")
+    assert "changed scenes/lineup.scene.json: 2 paths" in err
+    assert (lineup / "kit/models/notes.txt").exists() and not (lineup / "models").exists()
+    assert ids(lineup) == {p.replace("models/", "kit/models/", 1): i for p, i in before.items()}
+    raw = scene(lineup)
+    assert raw["objects"]["arm"]["source"] == "kit/models/robot-arm.glb"
+    assert raw["objects"]["ball"]["source"] == "kit/models/ball.glb"
+    log = read_log(lineup, find_scenes(lineup)[0])
+    assert {e["path"] for e in log[-2:]} == {"objects.arm.source", "objects.ball.source"}
+    assert log[-1]["from"] == "models/ball.glb" and log[-1]["to"] == "kit/models/ball.glb"
+
+
+def test_the_scene_file_text_changes_only_where_a_path_does(lineup: Path, geumul) -> None:
+    file = lineup / "scenes/lineup.scene.json"
+    file.write_text("// the lineup\n" + file.read_text())
+    before = file.read_text()
+    assert geumul("mv", "models/ball.glb", "models/toys/")[0] == 0
+    after = file.read_text()
+    assert after.startswith("// the lineup\n")
+    assert after == before.replace('"models/ball.glb"', '"models/toys/ball.glb"')
+
+
+def test_one_asset_says_what_it_always_has_and_the_scenes(lineup: Path, geumul) -> None:
+    code, out, _ = geumul("--json", "mv", "models/ball.glb", "models/toys/")
+    assert code == 0
+    got = json.loads(out)
+    assert {k: got[k] for k in ("from", "path", "op")} == {
+        "from": "models/ball.glb",
+        "path": "models/toys/ball.glb",
+        "op": "move",
+    }
+    assert got["scenes"] == [{"scene": "lineup", "file": "scenes/lineup.scene.json", "changes": 1}]
+
+
+def test_several_assets_go_into_a_folder(lineup: Path, geumul) -> None:
+    code, out, _ = geumul("mv", "models/ball.glb", "models/chair.glb", "props")
+    assert code == 0
+    assert out.split() == [str(lineup / "props/ball.glb"), str(lineup / "props/chair.glb")]
+    assert scene(lineup)["objects"]["ball"]["source"] == "props/ball.glb"
+
+
+def test_a_scene_that_moves_rewrites_its_own_relative_paths(lineup: Path, geumul) -> None:
+    file = lineup / "scenes/lineup.scene.json"
+    file.write_text(file.read_text().replace('"models/ball.glb"', '"../models/ball.glb"'))
+    assert geumul("mv", "scenes/lineup.scene.json", "scenes/old/")[0] == 0
+    raw = scene(lineup, "scenes/old/lineup.scene.json")
+    assert raw["objects"]["ball"]["source"] == "../../models/ball.glb"
+    assert raw["objects"]["arm"]["source"] == "models/robot-arm.glb"  # from the top: as it was
+
+
+def test_a_variant_s_paths_change_too(lineup: Path, geumul) -> None:
+    file = lineup / "scenes/lineup.scene.json"
+    raw = scene(lineup)
+    raw.setdefault("variants", {})["swap"] = {"objects": {"ball": {"source": "models/chair.glb"}}}
+    file.write_text(json.dumps(raw, indent=2))
+    assert geumul("mv", "models/chair.glb", "props/")[0] == 0
+    assert scene(lineup)["variants"]["swap"]["objects"]["ball"]["source"] == "props/chair.glb"
+
+
+def test_a_renamed_scene_takes_its_change_log(lineup: Path, geumul) -> None:
+    assert geumul("set", "lineup", "objects.ball.at=[1,2,3]")[0] == 0
+    # (that change made the scene USD)
+    assert geumul("mv", "scenes/lineup.scene.usda", "scenes/row.scene.usda")[0] == 0
+    (ref,) = find_scenes(lineup)
+    assert ref.name == "row"
+    assert read_log(lineup, ref)[0]["path"] == "objects.ball.at"
+    assert not (lineup / ".geumul/studio/lineup.log.jsonl").exists()
+
+
+def test_refused_when_another_scene_would_be_renamed(lineup: Path, geumul) -> None:
+    (lineup / "other").mkdir()
+    shutil.copy(lineup / "scenes/lineup.scene.json", lineup / "other/row.scene.json")
+    code, _, err = geumul("mv", "other/row.scene.json", "other/lineup.scene.json")
+    assert code != 0
+    assert "would rename the scene lineup to scenes~lineup" in err
+    assert (lineup / "other/row.scene.json").exists()
+
+
+def test_refused_when_a_scene_does_not_read(lineup: Path, geumul) -> None:
+    (lineup / "scenes/broken.scene.json").write_text("{ not json")
+    code, _, err = geumul("mv", "models", "kit/")
+    assert code != 0
+    assert "scenes/broken.scene.json doesn't read" in err
+    assert (lineup / "models/ball.glb").exists() and not (lineup / "kit").exists()
+
+
+@pytest.mark.parametrize(
+    ("given", "to", "says"),
+    [
+        ("models", "models/inner/", "can't move into itself"),
+        ("models/ball.glb", "models/chair.glb", "already exists"),
+        ("models/ball.glb", "models/ball.glb", "already there"),
+    ],
+)
+def test_refused_moves(lineup: Path, geumul, given: str, to: str, says: str) -> None:
+    code, _, err = geumul("mv", given, to)
+    assert code != 0 and says in err
+
+
+def test_a_robot_and_its_meshes_move_together_or_not_at_all(project: Path, geumul) -> None:
+    shutil.copytree(ROBOT, project / "arm_description")
+    # the MuJoCo file names base.stl from its own folder (meshdir="meshes")
+    code, _, err = geumul("mv", "arm_description/arm.xml", "arm.xml")
+    assert code != 0 and "leave arm_description/arm.xml without meshes/base.stl" in err
+    assert (project / "arm_description/arm.xml").exists() and not (project / "arm.xml").exists()
+    code, _, err = geumul("mv", "arm_description/meshes", "meshes")
+    assert code != 0 and "without" in err and "base.stl" in err
+    assert geumul("mv", "arm_description", "robots/")[0] == 0
+    assert (project / "robots/arm_description/meshes/base.stl").exists()
+
+
+def test_a_failed_scene_write_takes_the_whole_move_back(
+    lineup: Path, geumul, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from geumul.assets import moving
+
+    def fail(*_: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(moving, "_write", fail)
+    before = ids(lineup)
+    code, _, _ = geumul("mv", "models", "kit/")
+    assert code != 0
+    assert (lineup / "models/ball.glb").exists() and not (lineup / "kit/models").exists()
+    assert ids(lineup) == before
+    assert scene(lineup)["objects"]["ball"]["source"] == "models/ball.glb"

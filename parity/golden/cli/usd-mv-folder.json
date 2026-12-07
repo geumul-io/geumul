@@ -1,0 +1,46 @@
+{
+  "exit": 0,
+  "stdout": {
+    "moved": [
+      {
+        "from": "models",
+        "path": "shelf"
+      }
+    ],
+    "assets": [
+      {
+        "id": "a_<2>",
+        "from": "models/ball.glb",
+        "path": "shelf/ball.glb",
+        "op": "move"
+      },
+      {
+        "id": "a_<4>",
+        "from": "models/robot-arm.glb",
+        "path": "shelf/robot-arm.glb",
+        "op": "move"
+      },
+      {
+        "id": "a_<3>",
+        "from": "models/furniture/chair.glb",
+        "path": "shelf/furniture/chair.glb",
+        "op": "move"
+      }
+    ],
+    "scenes": [
+      {
+        "scene": "chair",
+        "file": "scenes/chair.scene.usda",
+        "changes": 1
+      },
+      {
+        "scene": "lineup",
+        "file": "scenes/lineup.scene.usda",
+        "changes": 2
+      }
+    ]
+  },
+  "stderr": [
+    "[geumul] mv · <n>ms · models → shelf"
+  ]
+}

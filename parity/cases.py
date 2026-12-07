@@ -830,4 +830,9 @@ CASES = [
     cli("usd-new", ["new", "usd-demo", "--json"]),
     cli("usd-new-exists", ["new", "usd-demo", "--json"], exit=2, stdout="none"),
     cli("usd-inspect-new", ["inspect", "usd-demo", "--json"]),
+    # moves, last: they change the lineup's sources and its name
+    cli("usd-mv-folder", ["mv", "models", "shelf", "--json"]),
+    cli("usd-mv-scene", ["mv", "scenes/lineup.scene.usda", "scenes/row.scene.usda", "--json"]),  # fmt: skip
+    cli("usd-inspect-moved", ["inspect", "row", "--json"]),
+    cli("mv-into-itself", ["mv", "shelf", "shelf/inner/", "--json"], exit=2, stdout="none"),
 ]
