@@ -19,7 +19,7 @@ from pathlib import Path
 import aiohttp
 import pytest
 
-from geumul.context_line import HELPERS
+from geumul.context_line import AGENTS, context_in
 from geumul.server.app import AppServer, start_app_server
 
 FAKE = Path(__file__).parent / "fixtures" / "fake_mycelium.py"
@@ -200,13 +200,23 @@ def test_posts_as_the_person_with_what_was_on_screen(calls: Callable[[], list[li
         # as whoever the CLI is: never --as
         assert "--as" not in channel and "--handle" not in channel
         text = channel[channel.index("--body") + 1]
-        assert text.startswith(
-            "can the back rail go thinner?\n\n↳ geumul:7k2p9qxm@v3 · selected: seat, back"
-            " · clip Wave at 0.5 s · view from 0,1.235,3"
-        )
-        assert text.splitlines()[2].endswith(" · point 0.1,0.2,0.3")
-        # under it, the line for agents a wake shows
-        assert text.splitlines()[3] == HELPERS
+        # under the words, Mycelium's context block: what was on screen, and its
+        # address in the app (the page's own), for the chip and for agents
+        assert text.splitlines()[:-1] == [
+            "can the back rail go thinner?",
+            "",
+            "```mycelium-context",
+            "ref: geumul:7k2p9qxm@v3",
+            f"url: {page['Origin']}/a/7k2p9qxm@v3",
+            "selected: seat, back",
+            "clip: Wave at 0.5 s",
+            "view: from 0,1.235,3 to 0,0.4,0 at 35°",
+            "point: 0.1,0.2,0.3",
+            f"agents: {AGENTS}",
+            "```",
+        ]
+        read = context_in(text)
+        assert read and read["selection"] == ["seat", "back"] and read["point"] == [0.1, 0.2, 0.3]
         assert text.splitlines()[-1].startswith("[[uploads/geumul-view-") and text.endswith(
             ".png]]"
         )
@@ -324,17 +334,19 @@ def test_a_post_about_a_scene_says_its_change_number(
         write_scene(shelf, ref, [Edit(["meta", "n"], n)], "agent")
 
     async def t(server: AppServer, s: aiohttp.ClientSession, page: dict[str, str]) -> None:
-        for token, line in (
-            ("geumul:shelf/scene/desk", "↳ geumul:shelf/scene/desk · change 2"),
+        for token, rows in (
+            ("geumul:shelf/scene/desk", ["change: 2"]),
             # not on this machine's list, or the older form: no number to give
-            ("geumul:elsewhere/scene/desk", "↳ geumul:elsewhere/scene/desk"),
-            ("geumul:scene/desk", "↳ geumul:scene/desk"),
+            ("geumul:elsewhere/scene/desk", []),
+            ("geumul:scene/desk", []),
         ):
             body = {"room": "geumul", "text": "here", "context": {"token": token}}
             r = await s.post(f"{server.url}api/mycelium/post", json=body, headers=page)
             assert r.status == 200
             text = sent(calls())[-1][-1]
-            assert text.splitlines()[-2:] == [line, HELPERS]
+            # the scene's name labels it
+            assert text.splitlines()[3:5] == [f"ref: {token}", "label: desk"]
+            assert text.splitlines()[6:-2] == rows
 
     run(t)
 
@@ -494,8 +506,10 @@ def test_a_new_task_as_the_person_with_what_was_on_screen(
         assert made[-2:] == ["--", "Thinner back rail"]
         assert made[made.index("--assign") + 1] == "@design"
         text = made[made.index("--body") + 1]
-        assert text.startswith("the back reads heavy\n\n↳ geumul:7k2p9qxm@v3")
-        assert text.splitlines()[3] == HELPERS
+        assert text.startswith(
+            "the back reads heavy\n\n```mycelium-context\nref: geumul:7k2p9qxm@v3\n"
+        )
+        assert f"agents: {AGENTS}\n```" in text
         assert "[[uploads/geumul-view-" in text
         # as whoever the CLI is: never --as
         assert "--as" not in made and "--handle" not in made

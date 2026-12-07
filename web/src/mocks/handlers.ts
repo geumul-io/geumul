@@ -478,7 +478,11 @@ async function myceliumRoute(req: Request, method: string, rest: string[], q: UR
     if (b.thread !== undefined && typeof b.thread !== "string") return json({ error: "thread is a thread's id" }, 400);
     if (!state.rooms.has(b.room)) return notFound(`no room "${b.room}"`);
     if (b.thread && !state.places.has(`${b.room}|${b.thread}`)) return notFound(`no thread "${b.thread}" in ${b.room}`);
-    return json(post(state, b as unknown as PostBody, PERSON));
+    // the model's file name labels the message's context, as the server's does
+    const r = parseRef(ctx.token);
+    const p = r?.project ? mockState().world.projects.get(r.project) : undefined;
+    const model = r?.asset && p ? fold(p).get(r.asset)?.asset.path.split("/").pop() : undefined;
+    return json(post(state, b as unknown as PostBody, PERSON, undefined, model));
   }
   return json({ error: `no route ${method} /api/mycelium/${rest.join("/")}` }, 404);
 }
