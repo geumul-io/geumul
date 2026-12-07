@@ -11,6 +11,9 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import type { Light, Material, Primitive, Scene, SceneObject } from "@/scene/types.ts";
 import { DEFAULT_MATERIAL } from "@/scene/validate.ts";
 import { formatOf, loadModel, type ModelFormat, type ParsedModel } from "@/viewer/load-model.ts";
+import { isRobot } from "@/scene/robot.ts";
+import type { URDFRobot } from "urdf-loader";
+import { loadRobot, poseRobot } from "./robot.ts";
 
 /** The folder of a project file's URL ("/api/projects/p/files/models/"), for what an OBJ names beside it; undefined for another route. */
 function folderOf(url: string | undefined): string | undefined {
@@ -18,8 +21,8 @@ function folderOf(url: string | undefined): string | undefined {
   return path?.includes("/files/") ? path.slice(0, path.lastIndexOf("/") + 1) : undefined;
 }
 
-/** A scene's files by the name it gives them: where the page fetches each, its change time, and for an OBJ the folder its MTL files are read from (else the folder of a /files/ URL). */
-export type FileUrls = Record<string, { url: string; mtime: number; beside?: string }>;
+/** A scene's files by the name it gives them: where the page fetches each, its change time, for an OBJ the folder its MTL files are read from (else the folder of a /files/ URL), and for a robot its meshes' URLs, by the path the .urdf writes. */
+export type FileUrls = Record<string, { url: string; mtime: number; beside?: string; meshes?: Record<string, string> }>;
 
 /** What a pick in the viewport or the outliner selects: "objects.net", "lights.key", "camera". */
 export type SelectKey = string;
@@ -32,6 +35,9 @@ interface Node {
   saved?: boolean;
   /** What the geometry was made from; rebuilt only when this changes. */
   shape?: string;
+  /** A robot, once loaded, and the pose the file last gave it. */
+  robot?: URDFRobot;
+  pose?: { joints?: Record<string, number | string>; units: string };
 }
 
 export class SceneView {
@@ -261,11 +267,15 @@ export class SceneView {
     } else if (def.source) {
       const file = files[def.source];
       const shape = file ? `${file.url}?v=${file.mtime}` : "";
+      node.pose = { joints: def.joints, units: data.units };
       if (node.shape !== shape) {
         node.shape = shape;
+        node.robot = undefined;
         clearChildren(group);
-        if (shape) this.loadGlb(shape, formatOf(def.source), group, node, key, data, file?.beside ?? folderOf(file?.url));
+        if (shape && isRobot(def.source)) this.loadRobot(shape, file.meshes ?? {}, group, node, key, data);
+        else if (shape) this.loadGlb(shape, formatOf(def.source), group, node, key, data, file?.beside ?? folderOf(file?.url));
       }
+      if (node.robot && node.pose) poseRobot(node.robot, node.pose.joints, node.pose.units);
     }
     // Materials: the object's own, else a scene material named as the GLB's is, else the GLB's.
     group.traverse((o) => {
@@ -338,6 +348,38 @@ export class SceneView {
       (e: Error) => {
         this.pending--;
         this.glbCache.delete(url);
+        this.notes.push(`couldn't load ${url.split("?")[0]}`);
+        const load = this.loads.get(key);
+        if (load?.url === url) Object.assign(load, { state: "failed", reason: loadReason(e) });
+        this.onChange();
+      },
+    );
+  }
+
+  private loadRobot(url: string, meshes: Record<string, string>, group: THREE.Group, node: Node, key: SelectKey, data: Scene) {
+    this.loads.set(key, { url, state: "loading", retry: () => this.loadRobot(url, meshes, group, node, key, data) });
+    this.pending++;
+    loadRobot(url, meshes).then(
+      ({ object, robot, problems }) => {
+        this.pending--;
+        if (node.shape !== url || this.nodes.get(key) !== node) return; // replaced meanwhile
+        const load = this.loads.get(key);
+        if (load?.url === url) load.state = "done";
+        for (const p of problems) this.notes.push(`${key.slice("objects.".length)}: couldn't load mesh ${p}`);
+        node.robot = robot;
+        if (node.pose) poseRobot(robot, node.pose.joints, node.pose.units);
+        group.add(object);
+        const def = data.objects[key.slice("objects.".length)];
+        const override = def?.material ? this.materials.get(def.material) : undefined;
+        object.traverse((o) => {
+          if (!(o instanceof THREE.Mesh)) return;
+          o.userData.ownMaterial = o.material;
+          o.material = override ?? this.materials.get((o.material as THREE.Material).name) ?? o.material;
+        });
+        this.onChange();
+      },
+      (e: Error) => {
+        this.pending--;
         this.notes.push(`couldn't load ${url.split("?")[0]}`);
         const load = this.loads.get(key);
         if (load?.url === url) Object.assign(load, { state: "failed", reason: loadReason(e) });

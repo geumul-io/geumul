@@ -1,4 +1,5 @@
-// A model's bytes as three.js objects, by its format: glTF, STL or OBJ. The
+// A model's bytes as three.js objects, by its format: glTF, STL, OBJ, or
+// Collada (only as a robot's link meshes, web/src/studio/robot.ts). The
 // viewer and the studio's scene (which draws thumbnails and `geumul render`)
 // both read models through here, so a model looks the same in each. FBX and
 // USD never get here: the server sends a GLB made of them in Blender
@@ -17,15 +18,16 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MTLLoader } from "three/addons/loaders/MTLLoader.js";
 import { OBJLoader } from "three/addons/loaders/OBJLoader.js";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
+import { ColladaLoader } from "three/addons/loaders/ColladaLoader.js";
 import { DEFAULT_MATERIAL } from "@/scene/validate.ts";
 
 /** How a model's bytes are read. */
-export type ModelFormat = "gltf" | "stl" | "obj";
+export type ModelFormat = "gltf" | "stl" | "obj" | "dae";
 
 /** How to read a file, by its name or its format ("chair.stl", "stl"); glTF for everything else, including a converted model's GLB. */
 export function formatOf(name: string): ModelFormat {
   const ext = name.split("?")[0].split(".").pop()?.toLowerCase();
-  return ext === "stl" || ext === "obj" ? ext : "gltf";
+  return ext === "stl" || ext === "obj" || ext === "dae" ? ext : "gltf";
 }
 
 export interface ParsedModel {
@@ -40,6 +42,8 @@ function plain(name = ""): THREE.MeshStandardMaterial {
 export interface ParseOptions {
   /** For an OBJ: its folder in the project's files route ("/api/projects/p/files/models/"), where its MTL files and their textures are read from. Without it, its materials are the default. */
   beside?: string;
+  /** Stand a Z-up STL or Collada file up Y (the default, for a model on its own); false leaves it as written, as a robot's link draws it. */
+  standUp?: boolean;
 }
 
 /** A file named in an OBJ or MTL, as a URL inside the project's files route; null for one outside it (an absolute path, a URL, or `..` past the top). */
@@ -113,10 +117,10 @@ function fromMtl(name: string, libs: Library[]): THREE.MeshStandardMaterial | nu
 }
 
 /** Reads a model's bytes. Throws as the loaders do when they can't. */
-export async function parseModel(buf: ArrayBuffer, format: ModelFormat, { beside }: ParseOptions = {}): Promise<ParsedModel> {
+export async function parseModel(buf: ArrayBuffer, format: ModelFormat, { beside, standUp = true }: ParseOptions = {}): Promise<ParsedModel> {
   if (format === "stl") {
     const geometry = new STLLoader().parse(buf);
-    geometry.rotateX(-Math.PI / 2);
+    if (standUp) geometry.rotateX(-Math.PI / 2);
     if (!geometry.attributes.normal) geometry.computeVertexNormals();
     const material = plain();
     // a binary STL may color its faces (geometry.hasColors)
@@ -144,6 +148,15 @@ export async function parseModel(buf: ArrayBuffer, format: ModelFormat, { beside
     // a picture (thumbnail, render) is taken once the model is ready, so its textures are in it
     if (textures.started) await textures.done;
     return { scene, animations: [] };
+  }
+  if (format === "dae") {
+    const dae = new ColladaLoader().parse(new TextDecoder().decode(buf), "");
+    if (!dae) throw new Error("it isn't a Collada file three.js can read");
+    // ColladaLoader turns a Z-up file Y-up; a robot's link takes it as written
+    if (!standUp) dae.scene.rotation.set(0, 0, 0);
+    const scene = new THREE.Group();
+    scene.add(dae.scene);
+    return { scene, animations: dae.scene.animations };
   }
   const gltf = await new GLTFLoader().parseAsync(buf, "");
   return { scene: gltf.scene, animations: gltf.animations };

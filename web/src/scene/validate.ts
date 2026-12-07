@@ -23,6 +23,9 @@ export interface ReadResult {
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 const VIEWS = ["front", "back", "left", "right", "top", "iso"] as const;
 const PRIMITIVES = ["box", "sphere", "cylinder", "cone", "torus", "plane"] as const;
+/** An object's source: a model, or a robot (its joints are checked against the file by the server, geumul-cli's scene/robot.py). */
+export const ROBOT_KINDS = [".urdf"];
+const SOURCE_KINDS = [".glb", ".gltf", ...ROBOT_KINDS];
 const TOP_LEVEL = new Set(["geumul", "units", "up", "objects", "materials", "lights", "environment", "look", "camera", "variants", "checks", "$schema"]);
 
 export const DEFAULT_MATERIAL: Material = {
@@ -33,6 +36,11 @@ export const DEFAULT_MATERIAL: Material = {
   emissiveStrength: 1,
   opacity: 1,
 };
+
+/** ".glb or .gltf"; ".glb, .gltf or .urdf". */
+function either(kinds: string[]): string {
+  return kinds.length < 3 ? kinds.join(" or ") : `${kinds.slice(0, -1).join(", ")} or ${kinds[kinds.length - 1]}`;
+}
 
 export function readScene(text: string, opts: ReadOptions = {}): ReadResult {
   const errors: ParseError[] = [];
@@ -200,17 +208,17 @@ class Checker {
   private file(v: unknown, path: Path, kinds: string[]): string | undefined {
     if (typeof v !== "string" || !v) return void this.error(path, "must be a file path");
     if (v.startsWith("/") || /^[a-z]+:/i.test(v)) return void this.error(path, "must be a path inside the project, not an absolute path or URL");
-    if (!kinds.some((k) => v.toLowerCase().endsWith(k))) return void this.error(path, `must be a ${kinds.join(" or ")} file`);
+    if (!kinds.some((k) => v.toLowerCase().endsWith(k))) return void this.error(path, `must be a ${either(kinds)} file`);
     if (this.opts.exists && !this.opts.exists(v)) return void this.error(path, `no such file ${v}`);
     return v;
   }
 
   private object(v: unknown, path: Path): SceneObject | undefined {
-    if (!this.fields(v, path, ["source", "build", "at", "rotate", "scale", "material", "visible", "group"])) return undefined;
+    if (!this.fields(v, path, ["source", "build", "at", "rotate", "scale", "material", "visible", "group", "joints"])) return undefined;
     const o: SceneObject = { at: [0, 0, 0], rotate: [0, 0, 0], scale: [1, 1, 1], visible: true };
     if (v.source !== undefined && v.build !== undefined) this.error(path, "has both source and build; give it one");
     else if (v.source === undefined && v.build === undefined) this.error(path, 'needs a source (a .glb file) or a build (such as { "primitive": "box" })');
-    if (v.source !== undefined) o.source = this.file(v.source, [...path, "source"], [".glb", ".gltf"]);
+    if (v.source !== undefined) o.source = this.file(v.source, [...path, "source"], SOURCE_KINDS);
     if (v.build !== undefined) o.build = this.build(v.build, [...path, "build"]);
     if (v.at !== undefined) o.at = this.vec3(v.at, [...path, "at"], (x, p) => this.length(x, p)) ?? o.at;
     if (v.rotate !== undefined) o.rotate = this.vec3(v.rotate, [...path, "rotate"], (x, p) => this.number(x, p)) ?? o.rotate;
@@ -230,7 +238,21 @@ class Checker {
       if (typeof v.group === "string" && v.group.split("/").every((s) => s.trim() !== "")) o.group = v.group;
       else this.error([...path, "group"], 'must be a path like "Floor 2/Kitchen", with no empty part');
     }
+    if (v.joints !== undefined) o.joints = this.joints(v.joints, [...path, "joints"], v.source);
     return o;
+  }
+
+  /** A robot's joint values, as written: degrees or "0.4rad" for a turning joint, a length for a sliding one. */
+  private joints(v: unknown, path: Path, written: unknown): Record<string, number | string> | undefined {
+    if (!isObj(v)) return void this.error(path, 'must be an object of joint values, such as { "shoulder": 40 }');
+    if (typeof written === "string" && !ROBOT_KINDS.some((k) => written.toLowerCase().endsWith(k))) return void this.error(path, "only a robot has joints: its source must be a .urdf file");
+    const out: Record<string, number | string> = {};
+    for (const name of Object.keys(v)) {
+      const x = v[name];
+      if (Number.isFinite(x) || typeof x === "string") out[name] = x as number | string;
+      else this.error([...path, name], 'must be a number, or a string such as "0.4rad" or "5cm"');
+    }
+    return out;
   }
 
   private build(v: unknown, path: Path): Primitive | undefined {

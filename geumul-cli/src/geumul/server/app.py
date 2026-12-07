@@ -60,6 +60,7 @@ from geumul.assets.derived import (
     CONVERTED,
     MESH,
     MODEL,
+    ROBOT,
     model_stats,
     scene_thumb_key,
     scene_thumb_meta_path,
@@ -139,6 +140,9 @@ PROJECT_FILE_TYPES = {
     ".mtl",
     ".bmp",
     ".bin",
+    # a robot, and the Collada meshes its links may draw
+    ".urdf",
+    ".dae",
     ".png",
     ".jpg",
     ".jpeg",
@@ -770,7 +774,7 @@ async def start_app_server(
     async def run_render(project: dict[str, Any], target: str, cwd: str, options: Any) -> Reply:
         """Renders ``target`` (a scene's name or file, or a model) in ``project``, for `geumul render`, here or over a link."""
         proot = Path(project["path"])
-        if MODEL.search(target):
+        if MODEL.search(target) or ROBOT.search(target):
             file = Path(os.path.abspath(os.path.join(cwd, target)))
             if not inside(proot, file):
                 return json_reply(

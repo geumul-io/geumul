@@ -35,7 +35,7 @@ from urllib.parse import parse_qs
 
 from aiohttp import web
 
-from geumul.assets.derived import MODEL
+from geumul.assets.derived import MODEL, ROBOT
 from geumul.assets.ops import BadOp, perform
 from geumul.assets.store import AssetError, AssetStore
 from geumul.exceptions import UsageError
@@ -49,7 +49,7 @@ from geumul.server.http import TYPES, BadRequest, Reply, is_json, json_reply, re
 MAX_UPLOAD = 500 * 1024 * 1024
 #: What an upload may be: an asset file, as `geumul add` takes from a folder.
 UPLOAD_FILE = re.compile(
-    r"\.(glb|gltf|bin|obj|mtl|fbx|stl|usdz|usd|usda|usdc|blend|png|jpe?g|webp|avif|gif|exr|hdr|tga|tiff?|ktx2|dds|mp4|mov|webm|m4v)$",
+    r"\.(glb|gltf|urdf|bin|obj|mtl|fbx|stl|usdz|usd|usda|usdc|blend|png|jpe?g|webp|avif|gif|exr|hdr|tga|tiff?|ktx2|dds|mp4|mov|webm|m4v)$",
     re.I,
 )
 
@@ -171,7 +171,7 @@ class AgentRoutes:
             target, options = body.get("target"), body.get("options")
             if not isinstance(target, str) or not isinstance(options, dict):
                 return json_reply(400, {"error": "send { target, options }"})
-            if MODEL.search(target) and not _rel_ok(target):
+            if (MODEL.search(target) or ROBOT.search(target)) and not _rel_ok(target):
                 return json_reply(422, {"error": f"{target} isn't a path inside the project"})
             done = await self.render(project, target, str(root), options)
             if done.status != 200:

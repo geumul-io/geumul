@@ -1,0 +1,79 @@
+<?xml version="1.0"?>
+<!-- A small arm for geumul's tests: every kind of joint a scene can set, a
+     mimic, a fixed tool point, and a mesh found through package://. -->
+<robot name="arm">
+  <link name="base_link">
+    <visual>
+      <origin xyz="0 0 0.05"/>
+      <geometry><mesh filename="package://arm_description/meshes/base.stl"/></geometry>
+    </visual>
+  </link>
+  <link name="upper_link">
+    <visual>
+      <origin xyz="0 0 0.2"/>
+      <geometry><cylinder radius="0.03" length="0.4"/></geometry>
+    </visual>
+  </link>
+  <link name="fore_link">
+    <visual>
+      <origin xyz="0 0 0.15"/>
+      <geometry><box size="0.05 0.05 0.3"/></geometry>
+    </visual>
+  </link>
+  <link name="tool_link">
+    <visual><geometry><sphere radius="0.03"/></geometry></visual>
+  </link>
+  <link name="hand"/>
+  <link name="finger_left">
+    <visual>
+      <origin xyz="0 0.02 0.03"/>
+      <geometry><box size="0.01 0.01 0.06"/></geometry>
+    </visual>
+  </link>
+  <link name="finger_right">
+    <visual>
+      <origin xyz="0 -0.02 0.03"/>
+      <geometry><box size="0.01 0.01 0.06"/></geometry>
+    </visual>
+  </link>
+  <link name="tcp"/>
+
+  <joint name="shoulder" type="revolute">
+    <parent link="base_link"/><child link="upper_link"/>
+    <origin xyz="0 0 0.1"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-1.5707963" upper="1.5707963" effort="10" velocity="1"/>
+  </joint>
+  <joint name="elbow" type="revolute">
+    <parent link="upper_link"/><child link="fore_link"/>
+    <origin xyz="0 0 0.4"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-2" upper="2" effort="10" velocity="1"/>
+  </joint>
+  <joint name="slide" type="prismatic">
+    <parent link="fore_link"/><child link="tool_link"/>
+    <origin xyz="0 0 0.3"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="0" upper="0.1" effort="10" velocity="0.1"/>
+  </joint>
+  <joint name="wrist" type="continuous">
+    <parent link="tool_link"/><child link="hand"/>
+    <origin xyz="0 0 0.03"/>
+    <axis xyz="0 0 1"/>
+  </joint>
+  <joint name="grip" type="revolute">
+    <parent link="hand"/><child link="finger_left"/>
+    <axis xyz="1 0 0"/>
+    <limit lower="0" upper="0.5" effort="1" velocity="1"/>
+  </joint>
+  <joint name="grip_mirror" type="revolute">
+    <parent link="hand"/><child link="finger_right"/>
+    <axis xyz="1 0 0"/>
+    <limit lower="-0.5" upper="0" effort="1" velocity="1"/>
+    <mimic joint="grip" multiplier="-1"/>
+  </joint>
+  <joint name="tool_point" type="fixed">
+    <parent link="hand"/><child link="tcp"/>
+    <origin xyz="0 0 0.06"/>
+  </joint>
+</robot>

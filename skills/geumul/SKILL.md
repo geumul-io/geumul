@@ -41,6 +41,23 @@ so they're read as metres, and `inspect` warns when that makes a model over
 100 m across (an STL saved in millimetres). An OBJ's colors and textures come from the
 .mtl files it names (`mtllib`), read only from inside the project.
 
+A robot comes from a URDF (`.urdf`). `geumul new cell --from arm.urdf` starts a
+scene with it, and its object takes `joints`, by joint name:
+
+```bash
+geumul inspect arm_description/urdf/arm.urdf   # joints, their limits, where the end links are at rest
+geumul set cell 'objects.arm.joints.shoulder=40' 'objects.arm.joints.elbow=0.4rad' 'objects.arm.joints.slide=5cm'
+geumul inspect cell                            # each robot's joint values, and its end links in the scene
+```
+
+A turning joint (revolute, continuous) takes degrees, or a string such as
+`"0.4rad"`; a sliding one (prismatic) takes a length, like `at`. A joint left
+out rests at 0, or at its nearest limit. `set` refuses a value past a limit, a
+joint the robot doesn't have, a fixed joint and a mimic (set the joint it
+follows), one line each. Its meshes (STL, OBJ, DAE, glTF) are found from the
+`.urdf`'s folder, or as `package://name/…` in a folder called `name` at or
+above it, never outside the project. A URDF is z-up; geumul stands it up y.
+
 Open the PNG `render` prints and look at it before deciding what to change.
 `set` leaves the file's comments in place and refuses a value that would break the
 scene, with one error line per problem. `geumul render --help` lists every

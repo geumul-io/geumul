@@ -133,6 +133,20 @@ geumul changes shelf --since 10m              # who changed what, in words
 and rejects invalid edits with one line per problem. Keys with dots or spaces go
 in brackets: `materials["wire.red"].roughness=0.3`.
 
+An object can also be a robot, from a URDF, posed by its joints:
+
+```jsonc
+"arm": {
+  "source": "arm_description/urdf/arm.urdf",
+  "joints": { "shoulder": 40, "elbow": "0.4rad", "slide": "5cm" } // degrees (or rad); lengths
+}
+```
+
+`geumul inspect arm.urdf` lists its joints, their limits and where its end links
+are; `geumul inspect <scene>` gives them for the pose. A value past a joint's
+limit is an error, like any other. Link meshes (STL, OBJ, DAE, glTF) are found
+from the URDF's folder or through `package://`, inside the project only.
+
 Open a scene in the studio at `/studio/<project>/<scene>` and it stays live. The
 server watches the scene file and every asset it references: any save (from
 `geumul set`, an agent's editor, or by hand) updates the viewport within a frame
@@ -155,6 +169,7 @@ geumul render arm --turntable 8 --swing 35 --gif
 geumul render arm --camera studio         # from where the studio's camera is pointed right now
 geumul inspect arm                        # the scene as text: warnings, objects, sizes, materials, lights
 geumul inspect robot-arm.glb              # a model, the same way
+geumul inspect arm.urdf                   # a robot: joints, limits, end links at rest
 ```
 
 Renders are produced by the studio's own scene code in a headless Chromium that

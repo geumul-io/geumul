@@ -16,13 +16,14 @@ from pathlib import Path
 
 import typer
 
-from geumul.assets.derived import MODEL
+from geumul.assets.derived import MODEL, ROBOT
 from geumul.cli_options import emits_json, in_project
 from geumul.exceptions import UsageError
 from geumul.output import OK, USAGE, err, out, out_json, timing
 from geumul.scene.files import resolve_scene
 from geumul.scene.gltf import GltfError
-from geumul.scene.inspect import inspect_model, inspect_scene
+from geumul.scene.inspect import inspect_model, inspect_robot, inspect_scene
+from geumul.scene.robot import RobotError
 
 
 @in_project(folder=True)
@@ -43,13 +44,22 @@ def inspect(
     args = args or []
     if not args:
         raise UsageError(
-            "inspect needs a scene (its name or file) or a model (.glb, .stl, .obj, .fbx, .usdz…)"
+            "inspect needs a scene (its name or file) or a model (.glb, .stl, .obj, .fbx, .usdz…) or a robot (.urdf)"
         )
     if len(args) > 1:
         raise UsageError(f'inspect takes one scene or model, got "{args[1]}" as well')
     target = args[0]
     cwd = os.getcwd()
-    if MODEL.search(target):
+    if ROBOT.search(target):
+        file = os.path.abspath(os.path.join(cwd, target))
+        if not os.path.exists(file):
+            raise UsageError(f"no such file {target}")
+        try:
+            # package:// meshes are looked for inside the project, or beside the file outside one
+            report = inspect_robot(file, cwd, project or Path(os.path.dirname(file)))
+        except RobotError as e:
+            raise UsageError(f"couldn't read {target} as a robot: {e}") from None
+    elif MODEL.search(target):
         file = os.path.abspath(os.path.join(cwd, target))
         if not os.path.exists(file):
             raise UsageError(f"no such file {target}")
