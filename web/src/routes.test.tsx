@@ -28,13 +28,13 @@ const projectsNav = () => screen.findByRole("complementary", { name: "Projects" 
 describe("the shell", () => {
   it("says geumul, and nothing of Mycelium", async () => {
     renderApp("/");
-    expect(await banner().findByText("geumul")).toBeInTheDocument();
+    expect(await banner().findByText("Geumul")).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/mycelium/i);
   });
 
   it("shows the mark and the name in the title bar", async () => {
     renderApp("/");
-    await banner().findByText("geumul");
+    await banner().findByText("Geumul");
     expect(document.querySelector('[data-title-bar] [data-brand-mark="small"]')).toBeInTheDocument();
   });
 
@@ -133,14 +133,14 @@ describe("the rail", () => {
     expect(router.state.location.pathname).toBe("/p/shelf");
   });
 
-  it("puts a missing project under Missing, greyed, with Remove from geumul in its menu", async () => {
+  it("puts a missing project under Missing, greyed, with Remove from Geumul in its menu", async () => {
     renderApp("/", { projects: [project("shelf"), project("gone", { missing: true })] });
     const nav = await projectsNav();
     expect(await within(nav).findByText("Missing")).toBeInTheDocument();
     const gone = within(nav).getByRole("link", { name: /gone/ });
     expect(gone).toHaveAttribute("aria-disabled", "true");
     await userEvent.pointer({ keys: "[MouseRight]", target: gone });
-    expect(await screen.findByRole("menuitem", { name: /Remove from geumul/ })).toBeInTheDocument();
+    expect(await screen.findByRole("menuitem", { name: /Remove from Geumul/ })).toBeInTheDocument();
   });
 
   it("files a project in a new folder from its menu, and keeps it there", async () => {
@@ -189,7 +189,7 @@ describe("the studio", () => {
     expect(banner().queryByRole("navigation", { name: "Mode" })).not.toBeInTheDocument();
     expect(screen.getByText("Select something to edit it.")).toBeInTheDocument();
     expect(screen.getByText("No changes yet")).toBeInTheDocument();
-    expect(document.title).toBe("logo · geumul");
+    expect(document.title).toBe("logo · Geumul");
   });
 
   it("says when a version of one of the scene's models lands, and Select picks its object", async () => {
@@ -315,7 +315,7 @@ describe("the studio", () => {
     await screen.findByRole("navigation", { name: "Scene contents" });
     await router.navigate("/activity");
     // "No changes yet" is also the studio's own empty change list, so wait for the title itself.
-    await waitFor(() => expect(document.title).toBe("geumul"));
+    await waitFor(() => expect(document.title).toBe("Geumul"));
   });
 
   it("says so when the browser can't draw 3D", async () => {
@@ -404,7 +404,7 @@ describe("other pages", () => {
     renderApp(`/a/${encodeURIComponent("shelf/00000003@99999999")}`, { projects: [project("shelf")], assets: { shelf: [apiAsset("a_00000003", "models/desk.glb", { versions: 3 })] } });
     expect(await screen.findByText("Nothing here is geumul:shelf/00000003@99999999")).toBeInTheDocument();
     renderApp("/a/chair", { projects: [project("shelf")] });
-    expect(await screen.findByText("That isn't a geumul link.")).toBeInTheDocument();
+    expect(await screen.findByText("That isn't a Geumul link.")).toBeInTheDocument();
   });
 
   it("the Scenes page says what each scene is: its file, what's in it, its checks and its last edit (dev:mock's furniture studio)", async () => {
@@ -787,8 +787,8 @@ describe("other pages", () => {
   it("names the path it couldn't find, with a way home", async () => {
     renderApp("/that/path");
     expect(await screen.findByText("Nothing at /that/path")).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "geumul (그물)" })).toBeInTheDocument();
-    expect(screen.getByText("geumul (그물): a net")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Geumul (그물)" })).toBeInTheDocument();
+    expect(screen.getByText("Geumul (그물): a net")).toBeInTheDocument();
     expect(within(screen.getByRole("main")).getByRole("link", { name: /home/i })).toHaveAttribute("href", "/");
   });
 });

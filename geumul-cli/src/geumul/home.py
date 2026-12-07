@@ -138,7 +138,7 @@ def add_folder(path: object) -> dict[str, Any]:
     try:
         (root / ".geumul").mkdir(exist_ok=True)
     except OSError as e:
-        raise FolderRefused(f"geumul can't write in that folder: {e.strerror or e}.") from None
+        raise FolderRefused(f"Geumul can't write in that folder: {e.strerror or e}.") from None
     return project_item(_register(root))
 
 
@@ -154,14 +154,14 @@ def add_example(source: Path) -> dict[str, Any]:
         if (Path(p["path"]) / ".geumul" / EXAMPLE).is_file():
             return project_item(p)
     if not source.is_dir():
-        raise FileNotFoundError(f"this geumul has no example to copy ({source} is missing)")
+        raise FileNotFoundError(f"this Geumul has no example to copy ({source} is missing)")
     n = 1
     while (dest := _home() / (EXAMPLE if n == 1 else f"{EXAMPLE}-{n}")).exists():
         n += 1
     shutil.copytree(source, dest, ignore=shutil.ignore_patterns("__pycache__", "__init__.py"))
     (dest / ".geumul").mkdir(exist_ok=True)
     (dest / ".geumul" / EXAMPLE).write_text(
-        "This folder is geumul's example, copied from the app's \"Try an example\".\n",
+        "This folder is Geumul's example, copied from the app's \"Try an example\".\n",
         encoding="utf-8",
     )
     return project_item(_register(dest))

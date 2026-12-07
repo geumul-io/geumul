@@ -16,7 +16,7 @@ from geumul.output import OK, out, out_json, timing
 from geumul.remote import Remote, check_name, read_remotes, save_remotes
 
 app = typer.Typer(
-    help="Work on someone else's geumul over an SSH link.",
+    help="Work on someone else's Geumul over an SSH link.",
     no_args_is_help=True,
 )
 
@@ -32,7 +32,7 @@ def remote_add(
     ),
     project: str | None = typer.Option(None, "--project", "-p", help="The project to work in."),
 ) -> None:
-    """Add someone's geumul."""
+    """Add someone's Geumul."""
     from geumul import remote
 
     started = time.perf_counter()

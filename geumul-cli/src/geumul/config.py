@@ -67,7 +67,7 @@ class UserConfig(BaseModel):
 
 
 class ServerConfig(BaseModel):
-    public_url: StrictStr | None = Field(None, description="the base for links geumul prints")
+    public_url: StrictStr | None = Field(None, description="the base for links Geumul prints")
 
     @field_validator("public_url")
     @classmethod
@@ -100,7 +100,7 @@ class MyceliumSection(BaseModel):
 
 class ToolsConfig(BaseModel):
     blender: StrictStr | None = Field(
-        None, description="the Blender geumul uses (geumul install finds one)"
+        None, description="the Blender Geumul uses (geumul install finds one)"
     )
 
     @field_validator("blender")
@@ -238,7 +238,7 @@ def _read_layer(file: Path, label: str, problems: list[str]) -> _Layer:
         return layer
     for section, table in doc.items():
         if not isinstance(table, dict):
-            problems.append(f"{file}: {section} isn't a [section] geumul knows")
+            problems.append(f"{file}: {section} isn't a [section] Geumul knows")
             continue
         for name, value in table.items():
             key = f"{section}.{name}"

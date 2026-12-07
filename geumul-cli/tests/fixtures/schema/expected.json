@@ -453,7 +453,7 @@
  },
  "invalid-up.scene.json": {
   "errors": [
-   "invalid-up.scene.json up: must be \"+y\", glTF's convention; geumul converts imports to it"
+   "invalid-up.scene.json up: must be \"+y\", glTF's convention; Geumul converts imports to it"
   ],
   "warnings": null
  },
@@ -566,7 +566,7 @@
  "valid-unknown-fields.scene.json": {
   "errors": [],
   "warnings": [
-   "extra: isn't a scene field; geumul ignores it",
+   "extra: isn't a scene field; Geumul ignores it",
    "objects.a.colour: isn't a field here; expected one of source, build, at, rotate, scale, material, visible, group, joints",
    "camera.zoom: isn't a field here; expected one of view, fit, fov, size, background, at, target"
   ]

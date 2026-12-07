@@ -61,7 +61,7 @@ with locked({str(f)!r}):
 """
     other = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True)
     assert other.stdout is not None and other.stdout.readline() == "held\n"
-    with pytest.raises(LockedError, match="another geumul is writing"), locked(f, wait_s=0.2):
+    with pytest.raises(LockedError, match="another Geumul is writing"), locked(f, wait_s=0.2):
         pass
     t0 = time.monotonic()
     with locked(f, wait_s=5):  # it lets go after 1.5 s

@@ -58,7 +58,7 @@ pub struct Snapshot {
 
 impl Default for Snapshot {
     fn default() -> Self {
-        Self { phase: "starting", message: "Starting geumul…".into(), url: None, owned: false, program: None }
+        Self { phase: "starting", message: "Starting Geumul…".into(), url: None, owned: false, program: None }
     }
 }
 
@@ -140,7 +140,7 @@ pub fn restart(app: &AppHandle) {
         stop_child(&mut inner);
         inner.generation
     };
-    set(app, generation, "starting", "Starting geumul…", None, false);
+    set(app, generation, "starting", "Starting Geumul…", None, false);
     let app = app.clone();
     thread::spawn(move || run(app, generation));
 }
@@ -217,7 +217,7 @@ fn browser(app: &AppHandle, generation: u64, program: &std::path::Path) {
     if ok != Some(false) {
         return;
     }
-    set(app, generation, "installing", "Fetching the browser geumul renders with (once; about 100 MB)…", None, false);
+    set(app, generation, "installing", "Fetching the browser Geumul renders with (once; about 100 MB)…", None, false);
     let installed = geumul(program).args(["--json", "install", "--yes", "--no-doctor"]).output();
     match installed {
         Ok(o) if o.status.success() => crate::log("the browser is installed"),
@@ -240,7 +240,7 @@ fn run(app: AppHandle, generation: u64) {
                 &app,
                 generation,
                 "stopped",
-                "geumul isn't in this app or on this computer. Reinstall geumul.",
+                "Geumul isn't in this app or on this computer. Reinstall Geumul.",
                 None,
                 false,
             );
@@ -258,7 +258,7 @@ fn run(app: AppHandle, generation: u64) {
             .stderr(Stdio::piped())
             .spawn();
         let reason = match spawned {
-            Err(e) => format!("geumul didn't start: {e}"),
+            Err(e) => format!("Geumul didn't start: {e}"),
             Ok(mut child) => {
                 let exited = Arc::new(AtomicBool::new(false));
                 {
@@ -293,7 +293,7 @@ fn run(app: AppHandle, generation: u64) {
                         sup.inner.lock().unwrap().pid = None;
                         ready(&app, generation, &started, false);
                         watch(&app, generation, started.port);
-                        "The geumul server this was using stopped.".to_string()
+                        "The Geumul server this was using stopped.".to_string()
                     }
                     Some(started) => {
                         ready(&app, generation, &started, true);
@@ -306,8 +306,8 @@ fn run(app: AppHandle, generation: u64) {
                         exited.store(true, Ordering::SeqCst);
                         let last = last_err.lock().unwrap().clone();
                         match status {
-                            Ok(s) if last.is_empty() => format!("geumul's server stopped ({s})."),
-                            _ => format!("geumul's server stopped: {last}"),
+                            Ok(s) if last.is_empty() => format!("Geumul's server stopped ({s})."),
+                            _ => format!("Geumul's server stopped: {last}"),
                         }
                     }
                     None => {
@@ -346,7 +346,7 @@ fn run(app: AppHandle, generation: u64) {
 }
 
 fn ready(app: &AppHandle, generation: u64, started: &Started, owned: bool) {
-    let message = if owned { "geumul is running." } else { "Using the geumul server already running." };
+    let message = if owned { "Geumul is running." } else { "Using the Geumul server already running." };
     set(app, generation, "ready", message, Some(started.url.clone()), owned);
     if app.state::<Supervisor>().take_ready(generation) {
         crate::show_studio(app, &started.url);
