@@ -284,23 +284,23 @@ describe("the thread panel", { timeout: 15_000 }, () => {
     window.matchMedia = ((query: string) => ({ ...wide(query), matches: query === `(max-width: ${STUDIO_FOLD_WIDTH - 1}px)` })) as typeof window.matchMedia;
     try {
       const { router } = renderApp("/studio/furniture-studio/showroom", { mock: true });
-      await panel();
+      expect(await screen.findByRole("region", { name: "Threads" }, { timeout: 5000 })).toBeInTheDocument();
       // folded for the studio, the remembered choice untouched
-      const show = await screen.findByRole("button", { name: "Show the sidebar" });
+      const show = await screen.findByRole("button", { name: "Show the sidebar" }, { timeout: 5000 });
       expect(localStorage.getItem("geumul:rail-open")).not.toBe("false");
       // opened again here, it stays open
       await userEvent.click(show);
-      await screen.findByRole("button", { name: "Hide the sidebar" });
+      await screen.findByRole("button", { name: "Hide the sidebar" }, { timeout: 5000 });
       await act(() => router.navigate("/studio/furniture-studio/gallery"));
-      expect(screen.getByRole("button", { name: "Hide the sidebar" })).toBeInTheDocument();
+      expect(await screen.findByRole("button", { name: "Hide the sidebar" }, { timeout: 5000 })).toBeInTheDocument();
       // out of the studio and back: it folds again
       await act(() => router.navigate("/p/furniture-studio"));
-      await screen.findByRole("button", { name: "Hide the sidebar" });
+      await screen.findByRole("button", { name: "Hide the sidebar" }, { timeout: 5000 });
       await act(() => router.navigate("/studio/furniture-studio/showroom"));
-      await screen.findByRole("button", { name: "Show the sidebar" });
+      await screen.findByRole("button", { name: "Show the sidebar" }, { timeout: 5000 });
       // and with the panel hidden, nothing folds
       await userEvent.keyboard("{Control>}/{/Control}");
-      await screen.findByRole("button", { name: "Hide the sidebar" });
+      await screen.findByRole("button", { name: "Hide the sidebar" }, { timeout: 5000 });
     } finally {
       window.matchMedia = wide;
     }

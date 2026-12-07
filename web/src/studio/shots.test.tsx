@@ -5,7 +5,7 @@ import { readScreenContext } from "@/lib/room-context";
 import { readScene } from "@/scene/validate.ts";
 import type { Scene } from "@/scene/types.ts";
 import { renderApp, scenePush } from "@/test/render-app";
-import { keyableOf, keyedEdit, newShotName, shotCamera, shownAt, trackLabel, viewKeyed, withKey } from "@/studio/shots";
+import { keyableOf, keyedEdit, newShotName, renamedShots, shotNameProblem, shotCamera, shownAt, trackLabel, viewKeyed, withKey } from "@/studio/shots";
 
 afterEach(() => localStorage.clear());
 
@@ -78,6 +78,15 @@ describe("reading a shot", () => {
     expect(keyedEdit(shot, shown, "cm", ["objects", "cube", "at"], [0, 0, 0], 2)).toBeNull();
   });
 
+  it("renames a shot in its place, and says why a name won't do", () => {
+    expect(Object.keys(renamedShots({ a: 1, b: 2, c: 3 }, "b", "z"))).toEqual(["a", "z", "c"]);
+    expect(shotNameProblem("dolly", { "push-in": 1 })).toBeUndefined();
+    expect(shotNameProblem("push-in", { "push-in": 1 }, "push-in")).toBeUndefined();
+    expect(shotNameProblem("push-in", { "push-in": 1 })).toBe("There's already a shot called push-in");
+    expect(shotNameProblem("-x", {})).toMatch(/^Letters, digits/);
+    expect(shotNameProblem("key", {})).toMatch(/own words/);
+  });
+
   it("keys the view as camera.at, target and fov, lengths in the file's units", () => {
     const tracks = viewKeyed({ "camera.fov": [{ t: 0, value: 30 }] }, { position: [1, 2, 3], target: [0, 0.5, 0], fov: 35 }, "cm", 1.5);
     expect(tracks["camera.at"]).toEqual([{ t: 1.5, value: [100, 200, 300] }]);
@@ -140,6 +149,60 @@ describe("the studio's shots", () => {
     await userEvent.type(length, "6{Enter}", { skipClick: true });
     await waitFor(() => expect(server.writes).toHaveLength(2));
     expect(server.writes[1].body).toEqual({ edits: [{ path: "shots.push-in.duration", value: 6 }] });
+  });
+
+  it("renames a shot in place, in one change that holds its place in the file, and refuses a name the file would", async () => {
+    const { server, router } = studio();
+    const shots = within(await screen.findByRole("list", { name: "Shots" }));
+    await userEvent.dblClick(shots.getByRole("button", { name: /push-in/ }));
+    const field = shots.getByRole("textbox", { name: "Rename push-in" });
+    await userEvent.type(field, "rm{Enter}", { skipClick: true });
+    expect(shots.getByRole("alert")).toHaveTextContent("one of geumul shot's own words");
+    expect(server.writes).toHaveLength(0);
+    await userEvent.clear(field);
+    await userEvent.type(field, "dolly{Enter}", { skipClick: true });
+    await waitFor(() => expect(server.writes).toHaveLength(1));
+    expect(server.writes[0].body).toEqual({ edits: [{ path: "shots", value: { dolly: JSON.parse(SHELF).shots["push-in"] } }] });
+    // the open shot follows its name
+    await waitFor(() => expect(router.state.location.search).toBe("?shot=dolly"));
+  });
+
+  it("deletes a shot from its menu, closing it", async () => {
+    const { server, router } = studio();
+    const shots = within(await screen.findByRole("list", { name: "Shots" }));
+    await userEvent.pointer({ keys: "[MouseRight]", target: shots.getByRole("button", { name: /push-in/ }) });
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Delete shot" }));
+    await waitFor(() => expect(server.writes).toHaveLength(1));
+    expect(server.writes[0].body).toEqual({ edits: [{ path: "shots.push-in", remove: true }] });
+    expect(router.state.location.search).toBe("");
+  });
+
+  it("adds, renames and deletes markers, each the whole list in time order", async () => {
+    const { server } = studio();
+    await screen.findByRole("region", { name: "Shot" });
+    // a new one at the playhead
+    await userEvent.keyboard("...");
+    await userEvent.click(dock().getByRole("button", { name: "Marker" }));
+    await userEvent.type(dock().getByRole("textbox", { name: "New marker at 0.3 s" }), "turn{Enter}", { skipClick: true });
+    await waitFor(() => expect(server.writes).toHaveLength(1));
+    expect(server.writes[0].body).toEqual({ edits: [{ path: "shots.push-in.markers", value: [{ t: 0.3, label: "turn" }, { t: 2, label: "lands" }] }] });
+    // Marker where one is renames that one: one per moment
+    await userEvent.click(dock().getByRole("button", { name: "Marker" }));
+    expect(dock().getByRole("textbox", { name: "Rename the marker" })).toHaveValue("turn");
+    await userEvent.keyboard("{Escape}");
+    // renamed by double-click
+    await userEvent.dblClick(dock().getByRole("button", { name: "Marker lands at 2 s" }));
+    const field = dock().getByRole("textbox", { name: "Rename the marker" });
+    await userEvent.clear(field);
+    await userEvent.type(field, "touches down{Enter}", { skipClick: true });
+    await waitFor(() => expect(server.writes).toHaveLength(2));
+    // the page shows a write at once: the new marker is there
+    expect(server.writes[1].body).toEqual({ edits: [{ path: "shots.push-in.markers", value: [{ t: 0.3, label: "turn" }, { t: 2, label: "touches down" }] }] });
+    // deleted from its menu
+    await userEvent.pointer({ keys: "[MouseRight]", target: await dock().findByRole("button", { name: "Marker touches down at 2 s" }) });
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Delete marker" }));
+    await waitFor(() => expect(server.writes).toHaveLength(3));
+    expect(server.writes[2].body).toEqual({ edits: [{ path: "shots.push-in.markers", value: [{ t: 0.3, label: "turn" }] }] });
   });
 
   it("starts a new shot and opens it; closing it brings the log back", async () => {

@@ -99,8 +99,11 @@ export const KEYMAP: Binding[] = [
 
   // ── Camera: the viewer and the studio ──────────────────────────────────────
   { id: "camera.move", keys: ["w", "a", "s", "d"], every: true, hold: true, label: "Move", group: "Camera", scope: VIEWS, palette: false },
-  // Julia (ea757aba, over 165d8485's Q/E turn): Q/E go straight down and up, as in most 3D tools; the mouse turns
-  { id: "camera.rise", keys: ["q", "e"], every: true, hold: true, label: "Down / up", group: "Camera", scope: VIEWS, palette: false },
+  // The camera style (Settings → Keys) says which keys turn and rise: these are Gaming's,
+  // Julia's default (a8f1dee8). 3D's are in STYLE_3D. Each run is in order: left, right; down, up.
+  { id: "camera.turn", keys: ["q", "e"], every: true, hold: true, label: "Turn left / right", group: "Camera", scope: VIEWS, palette: false },
+  // C, not Ctrl: Ctrl+W closes the browser tab
+  { id: "camera.rise", keys: ["c", "Space"], every: true, hold: true, label: "Down / up", group: "Camera", scope: VIEWS, palette: false },
   { id: "camera.faster", keys: ["Shift"], hold: true, label: "Hold to move faster", group: "Camera", scope: VIEWS, palette: false },
   { id: "camera.walk", keys: ["o"], label: "Walk", group: "Camera", scope: VIEWS },
   { id: "camera.frame", keys: ["f"], label: "Frame selection", group: "Camera", scope: VIEWS },
@@ -125,12 +128,14 @@ export const KEYMAP: Binding[] = [
   // ── Model ─────────────────────────────────────────────────────────────────
   { id: "version.prev", keys: ["["], label: "Previous version", group: "Model", scope: "viewer" },
   { id: "version.next", keys: ["]"], label: "Next version", group: "Model", scope: "viewer" },
-  { id: "version.compare", keys: ["c"], label: "Compare with previous version", group: "Model", scope: "viewer" },
+  // V for versus: C is Gaming's down, held whatever modifiers are down (lead, Shift+C wouldn't fire)
+  { id: "version.compare", keys: ["v"], label: "Compare with previous version", group: "Model", scope: "viewer" },
   { id: "tool.measure", keys: ["m"], label: "Measure", group: "Model", scope: "viewer" },
   { id: "panel.inspect", keys: ["i"], label: "Inspect", group: "Model", scope: "viewer" },
 
   // ── Animation: the viewer's clips, the motion studio's shot ─────────────────
-  { id: "anim.play", keys: ["Space"], label: "Play / pause", group: "Animation", scope: VIEWS },
+  // K in Gaming, where Space goes up (as in video editors); Space in 3D
+  { id: "anim.play", keys: ["k"], label: "Play / pause", group: "Animation", scope: VIEWS },
   // ← → too in the motion studio, as before; the preview's ← → step through assets.
   { id: "anim.stepBack", keys: [",", "ArrowLeft"], label: "Previous frame", group: "Animation", scope: "studio" },
   { id: "anim.stepForward", keys: [".", "ArrowRight"], label: "Next frame", group: "Animation", scope: "studio" },
@@ -251,14 +256,71 @@ export function formatChord(chord: string, mac: boolean): string {
  *  sense whole, and those whose order means something (W A S D). */
 export const FIXED_BINDINGS: ReadonlySet<string> = new Set(["projects.digit", "camera.view", "camera.viewOpposite", "camera.focus"]);
 
+/** How the camera keys feel: Gaming (Q/E turn, Space up, C down, K plays) or 3D
+ *  (Q/E down and up, the mouse turns, Space plays), as most 3D tools have it. */
+export type CameraStyle = "gaming" | "3d";
+export const CAMERA_STYLES: readonly { value: CameraStyle; label: string }[] = [
+  { value: "gaming", label: "Gaming" },
+  { value: "3d", label: "3D" },
+];
+export const DEFAULT_CAMERA_STYLE: CameraStyle = "gaming";
+
+/** 3D's keys where they differ from the table's; null: no such action in 3D. */
+const STYLE_3D: Readonly<Record<string, readonly string[] | null>> = {
+  "camera.turn": null,
+  "camera.rise": ["q", "e"],
+  "anim.play": ["Space"],
+};
+
+/** The table for a camera style, before anyone's changes. */
+export function keymapFor(style: CameraStyle): Binding[] {
+  if (style === "gaming") return KEYMAP;
+  return KEYMAP.flatMap((b) => {
+    const keys = STYLE_3D[b.id];
+    if (keys === undefined) return [b];
+    return keys ? [{ ...b, keys: [...keys] }] : [];
+  });
+}
+
+let style: CameraStyle = DEFAULT_CAMERA_STYLE;
 let overrides: Readonly<Record<string, readonly string[]>> = {};
 let active: Binding[] = KEYMAP;
+let version = 0;
+const listeners = new Set<() => void>();
+
+function rebuild(): void {
+  active = applyOverrides(keymapFor(style), overrides);
+  version += 1;
+  for (const l of [...listeners]) l();
+}
+
+/** Hear the table change (a style picked, a key changed): for useSyncExternalStore. */
+export function subscribeKeymap(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** A number that changes whenever the table does. */
+export function keymapVersion(): number {
+  return version;
+}
+
+export function cameraStyle(): CameraStyle {
+  return style;
+}
+
+export function setCameraStyle(next: CameraStyle): void {
+  style = next;
+  rebuild();
+}
 
 /** Replace the person's changed shortcuts. An override for an unknown or fixed
  *  action is ignored, and so is one for a held run with the wrong number of keys. */
 export function setKeyOverrides(next: Readonly<Record<string, readonly string[]>>): void {
   overrides = next;
-  active = applyOverrides(KEYMAP, next);
+  rebuild();
 }
 
 /** The table with a set of overrides applied. */
@@ -272,6 +334,11 @@ export function applyOverrides(table: readonly Binding[], changes: Readonly<Reco
   });
 }
 
+/** The person's changed keys, as saved. */
+export function currentOverrides(): Record<string, string[]> {
+  return Object.fromEntries(Object.entries(overrides).map(([k, v]) => [k, [...v]]));
+}
+
 /** The bindings in force: the table with the person's changes applied. */
 export function activeKeymap(): readonly Binding[] {
   return active;
@@ -279,7 +346,12 @@ export function activeKeymap(): readonly Binding[] {
 
 /** The keys an action has by default, before anyone changed them. */
 export function defaultKeys(id: string): string[] {
-  return KEYMAP.find((b) => b.id === id)?.keys ?? [];
+  return keymapFor(style).find((b) => b.id === id)?.keys ?? [];
+}
+
+/** An action's keys in force, in order (a run's: left, right; down, up); empty where there's no such action. */
+export function keysOf(id: string): readonly string[] {
+  return active.find((b) => b.id === id)?.keys ?? [];
 }
 
 /** Whether the person changed an action's keys. */

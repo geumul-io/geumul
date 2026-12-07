@@ -106,7 +106,7 @@ def check_thread(thread: dict[str, str] | None) -> dict[str, str] | None:
 
 #: What to do when git stopped merging the log: every line from both sides belongs in it.
 MERGING = (
-    ".geumul/assets.jsonl is in the middle of a git merge. geumul reads both sides' versions. "
+    ".geumul/assets.jsonl is in the middle of a git merge. Geumul reads both sides' versions. "
     "To finish: run `geumul sync` (or delete only the <<<<<<<, ======= and >>>>>>> lines), "
     "then `git add .geumul/assets.jsonl` and commit."
 )
@@ -157,7 +157,7 @@ class AssetStore:
             raise AssetError(f"{abs_path} is outside the project ({self.root})")
         parts = rel.split(os.sep)
         if parts[0] in (".geumul", ".git"):
-            raise AssetError(f"{'/'.join(parts)} is geumul's or git's own; it can't be an asset")
+            raise AssetError(f"{'/'.join(parts)} is Geumul's or git's own; it can't be an asset")
         return "/".join(parts)
 
     def abs(self, rel: str) -> Path:

@@ -19,6 +19,7 @@ import socket
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -70,6 +71,42 @@ def call(port: int, route: str, body: Any) -> tuple[int, Any]:
     return r.status, parsed if isinstance(parsed, dict) else {}
 
 
+def call_lines(
+    port: int, route: str, body: Any, heard: Callable[[dict[str, Any]], None]
+) -> tuple[int, Any]:
+    """As call, for a route that streams (``progress: true``): each line as it comes to
+    ``heard``, until the one with the answer, ``{"status", "body"}``. A route that
+    answers at once, as one that refuses does, is read as call reads it."""
+    headers = {"Content-Type": "application/json"}
+    if name := agent_name():
+        headers[AGENT_HEADER] = name
+    c = http.client.HTTPConnection(HOST, port, timeout=15 * 60)
+    try:
+        c.request("POST", route, json.dumps(body).encode("utf-8"), headers)
+        r = c.getresponse()
+        if "ndjson" not in (r.getheader("Content-Type") or ""):
+            data = r.read()
+            try:
+                parsed = json.loads(data)
+            except ValueError:
+                parsed = {}
+            return r.status, parsed if isinstance(parsed, dict) else {}
+        while raw := r.readline():
+            try:
+                line = json.loads(raw)
+            except ValueError:
+                continue
+            if not isinstance(line, dict):
+                continue
+            if "status" in line and "body" in line:
+                answer = line["body"]
+                return int(line["status"]), answer if isinstance(answer, dict) else {}
+            heard(line)
+    finally:
+        c.close()
+    return 500, {"error": "the geumul server stopped before it answered"}
+
+
 def get(port: int, route: str) -> tuple[int, Any]:
     """A JSON GET from the server, as the CLI (no Origin): (status, parsed body)."""
     headers = {}
@@ -117,7 +154,7 @@ def choose_server(port: int, studio: bool = False) -> Chosen:
                 "`geumul render`, so it can't; restart `geumul app` there, or render without --camera studio"
             )
         warn(
-            f"the geumul server on port {port} runs other code than this geumul; rendering the studio's camera with it anyway"
+            f"the Geumul server on port {port} runs other code than this Geumul; rendering the studio's camera with it anyway"
         )
         return Chosen(port, False)
     if running and running["background"]:
@@ -128,12 +165,12 @@ def choose_server(port: int, studio: bool = False) -> Chosen:
         return Chosen(port, True)
     if studio:
         raise UsageError(
-            f"--camera studio needs the studio's geumul server on port {port}, and none is running there; "
+            f"--camera studio needs the studio's Geumul server on port {port}, and none is running there; "
             "open the scene in `geumul app`"
         )
     # Not ours to replace, or the port is taken: a private server.
     why = (
-        f"the geumul server on port {port} runs other code (another worktree or an older build)"
+        f"the Geumul server on port {port} runs other code (another worktree or an older build)"
         if running
         else f"port {port} is taken"
     )
@@ -150,7 +187,7 @@ def choose_server(port: int, studio: bool = False) -> Chosen:
             _note_file().parent.mkdir(parents=True, exist_ok=True)
             _note_file().write_text(json.dumps({"port": free}) + "\n", encoding="utf-8")
             return Chosen(free, True, f"{why}; started a private server on port {free}")
-    raise UsageError(f"couldn't start a geumul server; run `geumul app --port {port}` to see why")
+    raise UsageError(f"couldn't start a Geumul server; run `geumul app --port {port}` to see why")
 
 
 def _read_note() -> int | None:

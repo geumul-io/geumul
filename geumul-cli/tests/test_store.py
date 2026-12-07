@@ -64,7 +64,7 @@ def test_bad_tags_and_paths_are_refused(root: Path) -> None:
         store.add([str(root.parent / "elsewhere.glb")], by="x")
     (root / ".geumul").mkdir()
     (root / ".geumul/x.glb").write_bytes(b"x")
-    with pytest.raises(AssetError, match="geumul's or git's own"):
+    with pytest.raises(AssetError, match="Geumul's or git's own"):
         store.add([str(root / ".geumul/x.glb")], by="x")
 
 

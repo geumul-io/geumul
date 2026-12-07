@@ -40,7 +40,7 @@ function sofar(p: Progress): string {
 
 function draw(p: Progress) {
   root.dataset.phase = p.phase;
-  title.textContent = p.phase === "failed" ? "The update didn't install" : `Updating to geumul ${p.version}`;
+  title.textContent = p.phase === "failed" ? "The update didn't install" : `Updating to Geumul ${p.version}`;
   const share = p.total ? Math.min(1, p.received / p.total) : null;
   const moving = p.phase === "downloading" || p.phase === "retrying";
   // With no size given, the bar runs back and forth rather than guessing.
@@ -62,7 +62,7 @@ function draw(p: Progress) {
   note.textContent =
     p.phase === "failed"
       ? `You still have ${p.current}.`
-      : "geumul restarts itself when it's ready.";
+      : "Geumul restarts itself when it's ready.";
   retry.hidden = p.phase !== "failed";
   retry.disabled = false;
 }

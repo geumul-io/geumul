@@ -65,7 +65,7 @@ def host_target() -> str:
     target = f"{os_name}-{arch}"
     if target not in TARGETS:
         raise ReleaseError(
-            f"geumul has no release for {target} yet (it builds {', '.join(TARGETS)})"
+            f"Geumul has no release for {target} yet (it builds {', '.join(TARGETS)})"
         )
     return target
 

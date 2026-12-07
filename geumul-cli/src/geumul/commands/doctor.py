@@ -158,7 +158,7 @@ def _check_skill() -> list[Check]:
                 Check(
                     "skill",
                     True,
-                    f"{s.agent}: {short(s.link)} is a folder of its own, not geumul's link; it may be out of date",
+                    f"{s.agent}: {short(s.link)} is a folder of its own, not Geumul's link; it may be out of date",
                     warn=True,
                 )
             )
@@ -168,7 +168,7 @@ def _check_skill() -> list[Check]:
                 Check(
                     "skill",
                     True,
-                    f"{s.agent}: geumul's skill isn't linked{was}; `geumul install` links it",
+                    f"{s.agent}: Geumul's skill isn't linked{was}; `geumul install` links it",
                     warn=True,
                 )
             )
@@ -242,13 +242,13 @@ def _check_server() -> Check:
     port = server_port()
     running = running_server(port)
     if not running:
-        return Check("server", True, f"not running on port {port} (geumul starts it when needed)")
+        return Check("server", True, f"not running on port {port} (Geumul starts it when needed)")
     v = running.get("version")
     if v and v != __version__:
         return Check(
             "server",
             True,
-            f"port {port} runs geumul {v}, this is {__version__}; it restarts for the next command that writes",
+            f"port {port} runs Geumul {v}, this is {__version__}; it restarts for the next command that writes",
             warn=True,
         )
     return Check("server", True, f"running on port {port}, {v or __version__}")
@@ -273,7 +273,7 @@ def _check_settings(project: Path | None) -> list[Check]:
         else Check(
             "home",
             False,
-            f"{short(home)} isn't writable. geumul stores its settings and project list there",
+            f"{short(home)} isn't writable. Geumul stores its settings and project list there",
         )
     )
     return checks
