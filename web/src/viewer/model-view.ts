@@ -10,6 +10,7 @@ import { defaultLighting, LightRig, type Lighting } from "@/scene/light-rig";
 import { rgb } from "@/studio/grid";
 import { readViewportColors, watchTheme } from "@/studio/viewport-colors";
 import { CameraRig } from "@/viewer/camera-rig";
+import { FrameStats } from "@/viewer/frame-stats";
 import { setXray } from "@/viewer/xray";
 import { parseModel, type ModelFormat, type ParsedModel } from "@/viewer/load-model";
 
@@ -40,11 +41,14 @@ export interface Measure {
 
 export class ModelView {
   private renderer: THREE.WebGLRenderer;
-  private scene = new THREE.Scene();
+  /** What's drawn: the model, the grid and the lights. */
+  readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(35, 1, 0.01, 1000);
   readonly controls: OrbitControls;
   /** The keyboard's camera: WASD, the views, the glides. */
   readonly rig: CameraRig;
+  /** The rail's Stats: what drawing the model costs. */
+  readonly frameStats: FrameStats;
   /** In a compare, the other view: this one's camera moves with it. */
   private leader?: ModelView;
 
@@ -102,6 +106,7 @@ export class ModelView {
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
     this.rig = new CameraRig(this.camera, this.controls, { bounds: () => this.bounds() });
+    this.frameStats = new FrameStats(this.renderer);
     // a drag turns about the part under the pointer; over empty space, about the target as ever
     this.rig.orbitAbout(canvas, (e) => (this.leader ? null : this.hitAt(e.clientX, e.clientY)?.point));
     this.ro = new ResizeObserver(() => this.resize());
@@ -136,7 +141,7 @@ export class ModelView {
         this.rig.tick(dt);
         this.controls.update();
       }
-      this.renderer.render(this.scene, this.camera);
+      this.frameStats.draw(this.scene, this.camera);
       this.reportMeasure();
     };
     loop();

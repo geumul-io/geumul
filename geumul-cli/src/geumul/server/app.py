@@ -93,6 +93,7 @@ from geumul.render.engine import RenderEngine
 from geumul.render.jobs import (
     RenderInputError,
     Target,
+    render_robot_thumb,
     render_scene_thumb,
     render_strip,
     render_thumb,
@@ -341,6 +342,13 @@ async def start_app_server(
         """A model version's thumbnail or hover strip, rendered and kept by hash and by the
         fingerprint ``fp`` of its model's own ``lighting`` (None: the default). An STL or OBJ is
         read as itself; an FBX or USD by the GLB Blender makes of it."""
+        if rel and ROBOT.search(rel):
+            # a robot by its file in the project, where its meshes are (h is its picture's key)
+            webp = await render_robot_thumb(
+                engine(), root=store.root, slug=slug, rel=rel, size=THUMB_PX, lighting=lighting
+            )
+            write_derived(thumb_path(store.root, h, fp), webp)
+            return True
         base = f"http://{HOST}:{bound['port']}/api/projects/{encode_uri_component(slug)}"
         url, ext, beside = f"{base}/objects/{h}", "glb", None
         if rel and MESH.search(rel):

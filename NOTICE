@@ -59,6 +59,7 @@ changed. Unless it says otherwise, each was taken at mycelium-io/mycelium
   web/src/components/ui/checkbox.tsx
   web/src/components/ui/context-menu.tsx  (changed: no keymap `action` on an item)
   web/src/components/ui/dialog.tsx
+  web/src/components/ui/popover.tsx
   web/src/components/ui/scroll-area.tsx
   web/src/components/ui/select.tsx
 

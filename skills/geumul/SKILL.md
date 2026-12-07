@@ -162,7 +162,7 @@ both sides, as every line from both sides belongs in the log. Then
 
 ## How a model on its own is lit
 
-A model on its own (the viewer, its thumbnail, `geumul render models/chair.glb`)
+A model or robot on its own (the viewer, its thumbnail, `geumul render models/chair.glb`)
 is lit the same way everywhere: by the default (a key light with its shadow, a
 rim light and the studio environment), or by lighting of its own. Its own
 lighting is a scene's `lights`, `environment` and `look`, checked the same way,

@@ -39,6 +39,7 @@ from aiohttp import web
 from geumul.assets.derived import (
     CONVERTED,
     MODEL,
+    ROBOT,
     has_stats,
     model_stats,
     scene_thumb_path,
@@ -50,7 +51,7 @@ from geumul.assets.derived import (
 )
 from geumul.assets.display import CantShow, can_show, display_glb
 from geumul.assets.history import missing_note
-from geumul.assets.lighting import fingerprint, lighting_dir, read_lighting
+from geumul.assets.lighting import fingerprint, lighting_dir, lit_by, read_lighting
 from geumul.assets.log import Asset, log_path
 from geumul.assets.objects import HASH, has_object, object_path
 from geumul.assets.ops import BadOp, perform
@@ -126,6 +127,8 @@ class AssetRoutes:
         self.watchers: dict[str, list[Push]] = {}
         self.renderer: Renderer | None = None
         self._thumbs: dict[str, asyncio.Future[bool]] = {}
+        #: Each robot's picture key (robot_look), as the asset list named it: the robot file's path and its asset.
+        self._robots: dict[str, tuple[str, str]] = {}
         self._displays: dict[str, asyncio.Future[Path]] = {}
         self._warm: list[tuple[AssetStore, str, str]] = []
         self._tasks: list[asyncio.Task[None]] = []
@@ -475,7 +478,14 @@ class AssetRoutes:
         if kind == "thumbs" and (t := _THUMB.match(rest)):
             h, fp = t.group(1), t.group(2)
             file = thumb_path(store.root, h, fp)
-            if not file.exists():
+            if not file.exists() and h in self._robots:
+                # a robot, by its picture key (robot_look), lit as that robot is
+                path, aid = self._robots[h]
+                own, now = lit_by(store.root, aid)
+                if now != fp:
+                    return json_reply(404, {"error": f"{path} isn't lit that way"})
+                await self._derived(slug, store, h, path, False, own if fp else None, fp)
+            elif not file.exists():
                 if h not in store.log.referenced() or not has_object(store.root, h):
                     return json_reply(404, {"error": "no version with that hash here"})
                 lit = self._lit_by(store, fp)
@@ -520,7 +530,11 @@ class AssetRoutes:
         shown = present and MODEL.search(r["path"]) and can_show(store.root, h, r["path"])
         clip = strip_clip((r.get("stats") or {}).get("clips") or []) if shown else None
         thumb = None
-        if shown:
+        look = robot_look(store.root, r) if present and ROBOT.search(r["path"]) else None
+        if look:
+            self._robots[look] = (r["path"], r["id"])
+            thumb = thumb_url(base, look, fp)
+        elif shown:
             thumb = thumb_url(base, h, fp)
         elif present and IMAGE.search(r["path"]):
             thumb = f"{base}/assets/{r['id']}/v/{r['head']['v']}"
@@ -569,3 +583,28 @@ class AssetRoutes:
                 with contextlib.suppress(OSError):
                     out[f.stem] = f.stat().st_mtime_ns
         return out
+
+
+def robot_look(root: Path, r: dict[str, Any]) -> str | None:
+    """A robot's picture key: its file's hash and its meshes' sizes and times, so the
+    picture is drawn again when a mesh changes, not only the robot file. None when it
+    has no picture: its file on disk isn't its newest version (the meshes beside it
+    may not be that version's), or it doesn't read as a robot."""
+    import hashlib
+
+    from geumul.scene.robot import RobotError, robot_file
+
+    if r.get("disk") in ("changed", "missing"):
+        return None
+    try:
+        rf = robot_file(root, root / r["path"])
+    except (RobotError, OSError, ValueError):
+        return None
+    parts = [r["head"]["hash"]]
+    for name, mesh in sorted(rf.meshes.items()):
+        try:
+            st = mesh.stat()
+            parts.append(f"{name}:{st.st_size}:{st.st_mtime_ns}")
+        except OSError:
+            parts.append(f"{name}:-")
+    return hashlib.sha256("\n".join(parts).encode()).hexdigest()

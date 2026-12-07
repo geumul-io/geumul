@@ -1,5 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
+import { KeymapProvider, useKeyScope } from "@/components/keymap-provider";
 import type { LightingRaw } from "@/scene/light-rig";
 import { bearingOf, directionOf, LightingFlyout, SAVE_AFTER_MS, setIn, useLightingEdits } from "@/viewer/lighting-panel";
 import { Rail } from "@/viewer/viewer-rail";
@@ -30,7 +32,18 @@ describe("setIn", () => {
 
 function Viewer({ saved, environments = [] }: { saved?: LightingRaw; environments?: string[] }) {
   const lighting = useLightingEdits("furniture-studio", "a_lamp0000", saved);
-  return <Rail label="Viewer" rig={() => null} frame="Frame the model" look={{ xray: false, backdrop: "theme" }} afterLook={<LightingFlyout {...lighting} environments={environments} />} />;
+  return (
+    <KeymapProvider>
+      <InViewer>
+        <Rail label="Viewer" rig={() => null} frame="Frame the model" look={{ xray: false, backdrop: "theme" }} afterLook={<LightingFlyout {...lighting} environments={environments} />} />
+      </InViewer>
+    </KeymapProvider>
+  );
+}
+
+function InViewer({ children }: { children: ReactNode }) {
+  useKeyScope("viewer");
+  return children;
 }
 
 describe("the rail's Lighting", () => {
