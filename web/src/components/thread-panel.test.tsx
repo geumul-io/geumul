@@ -169,6 +169,44 @@ describe("the thread panel", { timeout: 15_000 }, () => {
     expect(within(p).getByText(/can the back rail go thinner\?/)).toBeInTheDocument();
   });
 
+  it("puts whoever you messaged last first in the @ list, keeps a draft, and recalls what was sent with Up", async () => {
+    localStorage.clear();
+    const app = renderApp(CHAIR, { mock: true });
+    await viewer();
+    const p = await panel();
+    const box = await within(p).findByRole("textbox", { name: "Message Chair: a back that reads at a glance" });
+    box.focus();
+    const firstOffered = () => within(within(p).getByLabelText("Mention")).getAllByRole("button")[0];
+    // the room's order, before anyone was messaged
+    await userEvent.type(box, "@", { skipClick: true });
+    expect(firstOffered()).toHaveAccessibleName(/@julia/);
+    // a silent mention says what it does, and its pick keeps the ~
+    await userEvent.type(box, "~cod", { skipClick: true });
+    expect(within(p).getByTestId("mention-mode")).toHaveTextContent("Silent");
+    await userEvent.keyboard("{Enter}");
+    expect(box).toHaveValue("@~coder ");
+    await userEvent.type(box, "thanks{Enter}", { skipClick: true });
+    await waitFor(() => expect(box).toHaveValue(""));
+    await waitFor(() => expect(within(p).queryByTestId("pending-message")).toBeNull());
+    // the last person messaged now heads the list
+    await userEvent.type(box, "@", { skipClick: true });
+    expect(firstOffered()).toHaveAccessibleName(/@coder/);
+    await userEvent.keyboard("{Escape}");
+    expect(within(p).queryByLabelText("Mention")).toBeNull();
+    // Up at the start steps back to what was sent; Down comes back to what was typed
+    await userEvent.keyboard("{Home}{ArrowUp}");
+    expect(box).toHaveValue("@~coder thanks");
+    await userEvent.keyboard("{ArrowDown}");
+    expect(box).toHaveValue("@");
+    // what's typed and not sent is still there when the panel comes back
+    await userEvent.type(box, "design, a lighter felt?", { skipClick: true });
+    app.unmount();
+    renderApp(CHAIR, { mock: true });
+    await viewer();
+    const again = await within(await panel()).findByRole("textbox", { name: "Message Chair: a back that reads at a glance" });
+    expect(again).toHaveValue("@design, a lighter felt?");
+  });
+
   it("lists every thread in the room, newest first, filters them, and reads one in place", async () => {
     localStorage.clear();
     renderApp(LAMP, { mock: true });
