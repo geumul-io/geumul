@@ -59,7 +59,7 @@ from geumul.assets.ref import BODY
 from geumul.assets.store import AssetError, AssetStore
 from geumul.config import GeumulConfig
 from geumul.exceptions import UsageError
-from geumul.home import read_registry
+from geumul.home import find_project, read_registry
 from geumul.lock import LockedError
 from geumul.server.base import URIError, decode_uri_component, encode_uri_component
 from geumul.server.http import (
@@ -152,7 +152,7 @@ class AssetRoutes:
         self._warm_task = None
 
     def project_path(self, slug: str) -> Path | None:
-        p = next((x for x in read_registry() if x["slug"] == slug), None)
+        p = find_project(slug)
         return Path(p["path"]) if p else None
 
     def store_for(self, slug: str) -> AssetStore | None:

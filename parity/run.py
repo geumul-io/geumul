@@ -476,10 +476,12 @@ class Run:
                     else errors,
                 )
 
+        # On the project list, as the API cases expect: a command run in a folder doesn't add
+        # it (#156), so it's added as a person would.
+        self.geumul_run(["project", "add", str(self.schema_project)], cwd=self.schema_project)
         for f in sorted((HERE / "schema-cases").glob("*.scene.json")):
             name = f.name.removesuffix(".scene.json")
             errors = schema_errors(f.read_text())
-            # Run even when not compared: it registers the schema project, which later cases see.
             r = self.geumul_run(
                 [
                     "inspect",

@@ -46,6 +46,8 @@ def app(
     if args:
         raise UsageError(f'app takes no arguments, got "{args[0]}"')
     p = port_from(port)
+    if not background:
+        _add_here()
 
     def report(url: str, reused: bool) -> None:
         ms = (time.perf_counter() - t0) * 1000
@@ -73,6 +75,23 @@ def app(
             report(f"http://{HOST}:{p}/", True)
             raise typer.Exit(OK)
     raise typer.Exit(asyncio.run(_serve(p, background, report)))
+
+
+def _add_here() -> None:
+    """`geumul app` run in a project adds it to the project list: that's opening it in the
+    studio. No other command does (#156), nor the background server a render starts, so a
+    scratch folder an agent renders in isn't a project until someone adds it. Never fails."""
+    from pathlib import Path
+
+    from geumul.home import project_root, register_project
+
+    try:
+        root = project_root(os.getcwd())
+        # The desktop app starts it in the home folder, which isn't a project even under git.
+        if root is not None and root != Path.home() and root.parent != root:
+            register_project(root)
+    except Exception as e:  # noqa: BLE001
+        warn(f"couldn't add this project to the project list: {e}")
 
 
 async def _serve(port: int, background: bool, report: Callable[[str, bool], None]) -> int:

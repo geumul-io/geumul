@@ -306,7 +306,14 @@ Nothing else does, by design. Every change is signed with your name
 geumul doctor                                 # what geumul needs, and whether it's here
 geumul config --sources                       # settings, and where each came from
 geumul update                                 # a newer release, verified; --rollback undoes it
+geumul project ls                             # the projects the studio shows; add, rm <name>, rm --gone
 ```
+
+Commands work in any project folder without putting it on the studio's
+project list, so a scratch copy you render in doesn't show up for the person.
+`geumul app` run in a project, `geumul project add` and the app's Add a
+folder… put one there. `geumul ref` names an unlisted project by its folder's
+name, so a link made in your clone of `furniture-studio` opens in theirs.
 
 If a render fails with "no browser", run `geumul install --yes`, which fetches
 the headless Chromium geumul renders with.
