@@ -108,7 +108,12 @@ def test_showing_a_file_never_opens_it(tmp_path: Path, monkeypatch: pytest.Monke
     assert checkouts.reveal_command(f) is None
 
 
-def test_the_routes(repo: dict[str, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_routes(repo: dict[str, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # A stand-in for the built app, as test_server's tests have: no npm run build needed.
+    web = tmp_path / "web"
+    web.mkdir()
+    (web / "index.html").write_text("<!doctype html><title>geumul</title>")
+    monkeypatch.setenv("GEUMUL_WEB_DIR", str(web))
     shown: list[Path] = []
     monkeypatch.setattr("geumul.server.app.reveal", lambda p: shown.append(p) or True)
     kitchen = str(repo["main"] / "scenes" / "kitchen.scene.json")
