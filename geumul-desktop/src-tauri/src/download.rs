@@ -299,10 +299,16 @@ mod tests {
         assert!(matches!(result, Err(Failed::Retry(_))), "{result:?}");
     }
 
+    /// A folder of the test's own. The tests run at once, and the clock alone
+    /// can give two of them the same name (a CI runner's clock moves in 100 ns
+    /// steps): then one test starts on the other's finished file, and a cut
+    /// connection reads as a complete download. A count can't repeat.
     fn tempdir() -> std::path::PathBuf {
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "geumul-download-{}-{}",
+            "geumul-download-{}-{}-{}",
             std::process::id(),
+            NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
         ));
         std::fs::create_dir_all(&dir).unwrap();
