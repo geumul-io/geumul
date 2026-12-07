@@ -373,7 +373,7 @@ function DopeSheet({ shot, t, shown, picked, onPick, scrub, onTrack }: {
   const ticks = Math.min(Math.ceil(shot.duration), 120);
   return (
     <div className="flex min-h-0 flex-1 overflow-y-auto bg-bg">
-      <div className="w-[200px] flex-shrink-0 border-r border-border">
+      <div className="w-[240px] flex-shrink-0 border-r border-border">
         <div className="h-7 border-b border-border" />
         {Object.keys(shot.tracks).map((track) => {
           const { owner, field } = trackLabel(track);
@@ -385,8 +385,8 @@ function DopeSheet({ shot, t, shown, picked, onPick, scrub, onTrack }: {
           }
           return (
             <div key={track} className={cn("flex h-7 items-center justify-between gap-2 border-b border-hairline px-2.5 text-label", picked?.track === track ? "bg-accent-soft text-text" : "text-muted-foreground")}>
-              <span className="truncate"><span className="text-faint">{owner} · </span>{field}</span>
-              <span className="truncate font-mono text-[11px] text-faint tabular-nums">{shortValue(now)}</span>
+              <span className="flex-none whitespace-nowrap"><span className="text-faint">{owner} · </span>{field}</span>
+              <span className="min-w-0 truncate font-mono text-[11px] text-faint tabular-nums" title={shortValue(now)}>{shortValue(now)}</span>
             </div>
           );
         })}

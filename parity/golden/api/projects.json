@@ -120,6 +120,62 @@
           "valid-unknown-fields",
           "valid-variant-empty"
         ],
+        "shots": {
+          "beyond-shot-key-order": [
+            {
+              "name": "move",
+              "duration": 8
+            }
+          ],
+          "beyond-shot-key-value": [
+            {
+              "name": "move",
+              "duration": 8
+            }
+          ],
+          "beyond-shot-no-object": [
+            {
+              "name": "move",
+              "duration": 8
+            }
+          ],
+          "beyond-shot-not-keyable": [
+            {
+              "name": "move",
+              "duration": 8
+            }
+          ],
+          "invalid-shot-fps": [
+            {
+              "name": "move",
+              "duration": 8
+            }
+          ],
+          "invalid-shot-key-time": [
+            {
+              "name": "move",
+              "duration": 8
+            }
+          ],
+          "invalid-shot-name-word": [
+            {
+              "name": "ls",
+              "duration": 4
+            }
+          ],
+          "invalid-shot-track-empty": [
+            {
+              "name": "move",
+              "duration": 8
+            }
+          ],
+          "valid-shot": [
+            {
+              "name": "move",
+              "duration": 8
+            }
+          ]
+        },
         "room": null
       },
       {
@@ -137,6 +193,14 @@
           "lineup",
           "logo"
         ],
+        "shots": {
+          "dolly": [
+            {
+              "name": "push-in",
+              "duration": 8
+            }
+          ]
+        },
         "room": null
       }
     ]

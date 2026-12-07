@@ -108,3 +108,26 @@ change, the same one `geumul shot … key` makes:
 - a key added, moved or removed: `{ path: 'shots.push-in.tracks["camera.at"]', value: <the whole key list, in time order> }`
 - the length: `{ path: "shots.push-in.duration", value: 8 }`
 - a track's last key removed: `{ path: 'shots.push-in.tracks["camera.at"]', remove: true }`
+
+`GET /api/projects` lists each scene's shots with its project (`shots`: by
+scene name, each shot's `name` and `duration`), for Home, the scene list and the
+project's Shots view.
+
+## In the studio
+
+The outliner lists a scene's shots, and **New shot** starts one (5 s, 24 fps).
+Opening one (`?shot=push-in`) puts its timeline under the viewport and draws the
+scene as `sceneAt` has it at the playhead, through the shot's camera.
+
+- **The camera.** Orbiting by hand leaves the shot's camera for **Free view**.
+  **Key this view** keys `camera.at`, `target` and `fov` at the playhead and
+  goes back to the shot's camera, now through the new key; **Back to shot
+  camera** goes back without keying.
+- **Key** keys a field of what's selected, an object's or a light's, with the
+  value it has at the playhead.
+- **An edit to a field the shot keys** (a handle, a field in Properties) sets
+  its key at the playhead, rather than the scene's own value, which the shot
+  would hide. A field the shot doesn't key is edited as always.
+- **Keys** move by dragging, snapped to frames, and go with Delete; the last
+  key of a track takes the track with it. **Length** is the shot's `duration`.
+- A message sent with a shot open says `shot push-in at 2.5 s` in its ↳ line.
