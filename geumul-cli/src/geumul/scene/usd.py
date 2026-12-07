@@ -136,6 +136,53 @@ def _close(a: Any, b: Any) -> bool:
     return a == b
 
 
+# ── light units ──────────────────────────────────────────────────────────────
+#
+# A scene's intensities are glTF's (KHR_lights_punctual): lux for a directional
+# light, candela for a point or spot light. UsdLux's are luminance (nits), with
+# `normalize` dividing by the light's size (usdLux/schema.usda, inputs:normalize):
+#
+# - DistantLight, normalize on: "intensity becomes ... the illuminance, expressed
+#   in lux". So lux goes over as it is.
+# - SphereLight, normalize on: luminance = intensity / 4πr². A sphere shows πr²
+#   from any side, so it gives intensity / 4 candela, whatever its radius.
+#
+# geumul writes normalize on. A light from elsewhere may have it off, an exposure,
+# or a size: gltf_intensity reads any of them.
+
+#: UsdLux intensity per candela, for a normalized sphere light.
+PER_CANDELA = 4.0
+
+
+def usd_intensity(kind: Any, value: float) -> float:
+    """A scene light's intensity (lux, or candela) as UsdLux's, normalize on."""
+    return value * PER_CANDELA if kind in ("point", "spot") else value
+
+
+def gltf_intensity(prim: Any, meters_per_unit: float) -> float:
+    """A UsdLux light's intensity as glTF's: lux for a DistantLight, candela for a SphereLight."""
+
+    def get(name: str, default: Any) -> Any:
+        a = prim.GetAttribute(name)
+        v = a.Get() if a and a.HasAuthoredValue() else None
+        return default if v is None else v
+
+    value = float(get("inputs:intensity", 1.0)) * 2 ** float(get("inputs:exposure", 0.0))
+    normalize = bool(get("inputs:normalize", False))
+    if prim.GetTypeName() == "DistantLight":
+        if normalize:
+            return value
+        half = min(max(math.radians(float(get("inputs:angle", 0.53))) / 2, 0.0), math.pi)
+        if half == 0:
+            return value
+        size = math.sin(half) ** 2 * math.pi
+        return value * (size if half <= math.pi / 2 else 2 * math.pi - size)
+    r = float(get("inputs:radius", 0.5)) * meters_per_unit
+    if normalize:
+        return value / PER_CANDELA
+    return value * math.pi * r * r
+
+
 def torus_mesh(radius: float, tube: float) -> dict[str, Any]:
     """A torus as a mesh, the way three's TorusGeometry builds it, so other tools see the shape the
     studio draws: a ring of ``radius`` around +Z, its tube ``tube`` thick, in quads, with normals and
@@ -187,12 +234,73 @@ def prim_name(name: str) -> str:
 # ── writing ──────────────────────────────────────────────────────────────────
 
 
+class Anchor:
+    """A layer's place in a project: what its asset paths are relative to (its folder), and what
+    a scene's own paths are (the project's top, or ./ from the scene file)."""
+
+    def __init__(self, project: Path, scene_file: Path, layer_dir: Path) -> None:
+        self.project, self.scene_file, self.layer_dir = project, scene_file, layer_dir
+
+    def to_usd(self, ref: str) -> str:
+        from geumul.scene.files import resolve_ref
+
+        file = resolve_ref(self.project, self.scene_file, ref)
+        if file is None:
+            return ref
+        rel = os.path.relpath(file, self.layer_dir).replace(os.sep, "/")
+        return rel if rel.startswith("../") else f"./{rel}"
+
+    def to_scene(self, file: str) -> str:
+        """An absolute file as the scene names it: from the project's top."""
+        rel = os.path.relpath(file, self.project).replace(os.sep, "/")
+        return file if rel.startswith("../") else rel
+
+
+def anchor_of(layer: Any, project: Path | None = None) -> Anchor | None:
+    """The anchor of a scene's layer on disk: its scene file (``<name>.scene.usda``, or the one
+    whose ``<name>/base.usda`` it is) and project (given, or found from it). None for a layer
+    that isn't a file, or one outside any project."""
+    real = getattr(layer, "realPath", "") if layer is not None else ""
+    if not real:
+        return None
+    path = Path(real)
+    scene = path.parent.parent / f"{path.parent.name}{SUFFIX}" if path.name == "base.usda" else path
+    if project is None:
+        from geumul.home import project_root
+
+        project = project_root(scene.parent)
+    return Anchor(project, scene, path.parent) if project is not None else None
+
+
+def _asset_file(a: Any, anchor_dir: Path | None) -> str | None:
+    """An asset attribute's file as an absolute path, from the layer it's written in (or
+    ``anchor_dir``, for a layer in memory); None if it has no value."""
+    v = a.Get()
+    p = getattr(v, "path", None)
+    if not p:
+        return None
+    if p.startswith(("./", "../")):
+        stack = a.GetPropertyStack()
+        real = stack[0].layer.realPath if stack else ""
+        base = Path(real).parent if real else anchor_dir
+        if base is not None:
+            return os.path.normpath(os.path.join(base, p))
+    return p
+
+
 class Writer:
     """Writes a scene's parts into a stage, at its edit target (the base layer, a
     variant, or a time in a shot). ``context`` is the whole scene as written, for
     what a part depends on elsewhere (its units, a spot light's target)."""
 
-    def __init__(self, stage: Any, context: dict[str, Any], time: float | None = None) -> None:
+    def __init__(
+        self,
+        stage: Any,
+        context: dict[str, Any],
+        time: float | None = None,
+        project: Path | None = None,
+        anchor: Anchor | None = None,
+    ) -> None:
         self.Gf, self.Sdf, self.Usd, self.UsdGeom, self.UsdLux, self.UsdShade = _pxr()
         self.stage = stage
         self.ctx = context
@@ -204,6 +312,15 @@ class Writer:
         )
         #: The scene's top-level keys in order, written on /World so reading gives them back in order.
         self.keys: list[str] | None = list(context) if isinstance(context, dict) else None
+        #: The project's folder: a USD source is referenced from it (usd_foreign.write_model).
+        self.project = project
+        #: Where asset paths are written from: the layer being written (asset_path).
+        self.anchor = anchor or anchor_of(stage.GetEditTarget().GetLayer(), project)
+
+    def asset_path(self, ref: str) -> str:
+        """A file the scene names, in its own form (from the project's top, or ./ from the scene
+        file), as USD reads it: relative to the layer it's written in, so other tools find it."""
+        return self.anchor.to_usd(ref) if self.anchor else ref
 
     # paths
 
@@ -319,6 +436,14 @@ class Writer:
         )
         if isinstance(obj.get("source"), str):
             self._set(prim, "geumul:source", self.Sdf.ValueTypeNames.String, obj["source"])
+            from geumul.scene import usd_foreign
+
+            if (
+                full
+                and usd_foreign.is_usd_source(obj["source"])
+                and self.time == self.Usd.TimeCode.Default()
+            ):
+                usd_foreign.write_model(self, prim, obj["source"], self.project)
         if "visible" in obj:
             self.UsdGeom.Imageable(prim).CreateVisibilityAttr().Set(
                 "invisible" if obj["visible"] is False else "inherited", self.time
@@ -422,7 +547,7 @@ class Writer:
         if isinstance(m.get("baseColorTexture"), str) and self.time == self.Usd.TimeCode.Default():
             tex = self.UsdShade.Shader(self._prim(f"{path}/Texture", "Shader", True))
             tex.CreateIdAttr("UsdUVTexture")
-            tex.CreateInput("file", ft.Asset).Set(m["baseColorTexture"])
+            tex.CreateInput("file", ft.Asset).Set(self.asset_path(m["baseColorTexture"]))
             st = self.UsdShade.Shader(self._prim(f"{path}/UV", "Shader", True))
             st.CreateIdAttr("UsdPrimvarReader_float2")
             st.CreateInput("varname", ft.Token).Set("st")
@@ -447,12 +572,16 @@ class Writer:
         ft = self.Sdf.ValueTypeNames
         if kind in ("point", "spot") and (full or "type" in light):
             self._set(prim, "treatAsPoint", ft.Bool, True)
+        if full or "type" in light:
+            self._set(prim, "inputs:normalize", ft.Bool, True)
         if "color" in light and isinstance(light["color"], str):
             self._set(
                 prim, "inputs:color", ft.Color3f, self.Gf.Vec3f(*_hex_to_linear(light["color"]))
             )
         if is_number(light.get("intensity")):
-            self._set(prim, "inputs:intensity", ft.Float, float(light["intensity"]))
+            self._set(
+                prim, "inputs:intensity", ft.Float, usd_intensity(kind, float(light["intensity"]))
+            )
         whole = {**(base if isinstance(base, dict) else {}), **light}
         at = _vec(whole["at"], self.units) if isinstance(whole.get("at"), list) else None
         orient = None
@@ -485,7 +614,7 @@ class Writer:
 
         hdri = env.get("hdri")
         if isinstance(hdri, str) and hdri not in BUILT_IN_HDRIS:
-            self._set(prim, "inputs:texture:file", ft.Asset, hdri)
+            self._set(prim, "inputs:texture:file", ft.Asset, self.asset_path(hdri))
         if is_number(env.get("intensity")):
             self._set(prim, "inputs:intensity", ft.Float, float(env["intensity"]))
         if is_number(env.get("rotate")):
@@ -522,9 +651,9 @@ class Writer:
         self._written(prim, "written", _dump(cam if written is None else written))
 
 
-def write_base(stage: Any, raw: dict[str, Any], time: float | None = None) -> None:
+def write_base(stage: Any, raw: dict[str, Any], project: Path | None = None) -> None:
     """Writes the scene, without variants and shots, into the stage's edit target."""
-    w = Writer(stage, raw, time)
+    w = Writer(stage, raw, project=project)
     world = {
         k: v for k, v in raw.items() if k not in (*SECTIONS, *LAYERED, "environment", "camera")
     }
@@ -574,7 +703,7 @@ def _merge(base: Any, over: dict[str, Any]) -> dict[str, Any]:
 # ── the two files ────────────────────────────────────────────────────────────
 
 
-def convert(raw: dict[str, Any], scene_file: Path) -> list[Path]:
+def convert(raw: dict[str, Any], scene_file: Path, project: Path | None = None) -> list[Path]:
     """Writes a scene, as a .scene.json parses to, as USD: the scene file and its
     base layer. Returns both paths."""
     _, Sdf, Usd, UsdGeom, _, _ = _pxr()
@@ -584,7 +713,7 @@ def convert(raw: dict[str, Any], scene_file: Path) -> list[Path]:
 
     base = Sdf.Layer.CreateNew(str(base_file))
     stage = Usd.Stage.Open(base)
-    write_base(stage, raw)
+    write_base(stage, raw, project)
     base.Save()
 
     top = Sdf.Layer.CreateNew(str(scene_file))
@@ -776,11 +905,13 @@ def read_stage(stage: Any) -> dict[str, Any]:
     objects: dict[str, Any] = {}
     top = stage.GetPrimAtPath("/World/Objects")
     if top:
-        for prim in Usd.PrimRange(top):
+        it = iter(Usd.PrimRange(top))
+        for prim in it:
             if prim == top or not _is_object(prim):
                 continue
             name, obj = probe.object(prim)
             objects[name] = obj
+            it.PruneChildren()  # what's under an object is its own (a USD source's Model)
     materials: dict[str, Any] = {}
     looks = stage.GetPrimAtPath("/World/Looks")
     if looks:
@@ -863,6 +994,23 @@ class _Probe:
         self.raw = raw
         self.units = raw.get("units", "m")
         self.Gf, self.Sdf, self.Usd, self.UsdGeom, self.UsdLux, self.UsdShade = _pxr()
+        #: The scene's place in its project, for its asset paths.
+        self.anchor = anchor_of(stage.GetRootLayer())
+
+    def _scene_asset(self, attr: Any, written: Any) -> str | None:
+        """An asset attribute's file as the scene names it: as written, when that's still the
+        file; else from the project's top."""
+        file = _asset_file(attr, self.anchor.layer_dir if self.anchor else None)
+        if file is None:
+            return None
+        if self.anchor is None or not os.path.isabs(file):
+            return file
+        if isinstance(written, str):
+            from geumul.scene.files import resolve_ref
+
+            if resolve_ref(self.anchor.project, self.anchor.scene_file, written) == Path(file):
+                return written
+        return self.anchor.to_scene(file)
 
     # Does writing ``written`` again give this prim's values? Written into a scratch stage, compared.
     def _agrees(
@@ -872,7 +1020,7 @@ class _Probe:
             return False
         scratch = self.Usd.Stage.CreateInMemory()
         self.UsdGeom.SetStageMetersPerUnit(scratch, self.UsdGeom.GetStageMetersPerUnit(self.stage))
-        w = Writer(scratch, context)
+        w = Writer(scratch, context, anchor=self.anchor)
         if kind == "objects":
             w.object(name, written, True)
         elif kind == "materials":
@@ -888,7 +1036,8 @@ class _Probe:
         )
         if not mine or mine.GetPath() != prim.GetPath():
             return False
-        return _same(_values(mine), _values(prim))
+        here = self.anchor.layer_dir if self.anchor else None
+        return _same(_values(mine, here), _values(prim, here))
 
     def _written(self, prim: Any) -> tuple[str, Any]:
         d = _data(prim)
@@ -1001,7 +1150,14 @@ class _Probe:
             if tex:
                 f = self.UsdShade.Shader(tex).GetInput("file")
                 if f:
-                    m["baseColorTexture"] = f.Get().path
+                    file = self._scene_asset(
+                        f.GetAttr(),
+                        (written or {}).get("baseColorTexture")
+                        if isinstance(written, dict)
+                        else None,
+                    )
+                    if file:
+                        m["baseColorTexture"] = file
         return name, _as_written(m, written, self.units)
 
     def light(self, prim: Any) -> tuple[str, dict[str, Any]]:
@@ -1019,7 +1175,9 @@ class _Probe:
             light["color"] = _linear_to_hex(c.Get())
         i = prim.GetAttribute("inputs:intensity")
         if i and i.HasAuthoredValue():
-            light["intensity"] = _clean(i.Get())
+            light["intensity"] = _clean(
+                gltf_intensity(prim, self.UsdGeom.GetStageMetersPerUnit(self.stage))
+            )
         ops = self._ops(prim)
         if "xformOp:translate" in ops:
             light["at"] = [_clean(x) for x in ops["xformOp:translate"]]
@@ -1044,7 +1202,8 @@ class _Probe:
         env: dict[str, Any] = {}
         f = prim.GetAttribute("inputs:texture:file")
         if f and f.HasAuthoredValue():
-            env["hdri"] = f.Get().path
+            given = written.get("hdri") if isinstance(written, dict) else None
+            env["hdri"] = self._scene_asset(f, given) or f.Get().path
         elif isinstance(written, dict) and isinstance(written.get("hdri"), str):
             env["hdri"] = written["hdri"]
         i = prim.GetAttribute("inputs:intensity")
@@ -1075,20 +1234,21 @@ class _Probe:
         return _as_written(cam, written, self.units)
 
 
-def _values(prim: Any) -> dict[str, Any]:
+def _values(prim: Any, anchor_dir: Path | None = None) -> dict[str, Any]:
     """A prim's values that writing sets: its type, attributes (at the default
-    time), schemas, material and its shaders', for comparing two prims."""
+    time), schemas, material and its shaders', for comparing two prims. A file is
+    compared as the file it names (``anchor_dir`` for a layer in memory)."""
     out: dict[str, Any] = {"type": prim.GetTypeName(), "schemas": sorted(prim.GetAppliedSchemas())}
     for a in prim.GetAttributes():
         if a.HasAuthoredValue():
             v = a.Get()
-            out[a.GetName()] = v.path if hasattr(v, "path") else v
+            out[a.GetName()] = _asset_file(a, anchor_dir) if hasattr(v, "path") else v
     for r in prim.GetRelationships():
         if r.HasAuthoredTargets():
             out[r.GetName()] = [t.pathString for t in r.GetTargets()]
     for child in prim.GetChildren():
         if child.GetTypeName() == "Shader":
-            out[f"child:{child.GetName()}"] = _values(child)
+            out[f"child:{child.GetName()}"] = _values(child, anchor_dir)
     return out
 
 
@@ -1122,7 +1282,11 @@ def part_of(path: KeyPath) -> KeyPath:
 
 
 def write_scene_raw(
-    scene_file: Path, before: dict[str, Any], after: dict[str, Any], parts: list[KeyPath]
+    scene_file: Path,
+    before: dict[str, Any],
+    after: dict[str, Any],
+    parts: list[KeyPath],
+    project: Path | None = None,
 ) -> None:
     """Writes the parts that changed between ``before`` and ``after`` into the
     scene's layers, as USD edits: each part's prim in the base layer is written
@@ -1139,7 +1303,7 @@ def write_scene_raw(
             continue
         _clear(stage, before, after, part)
         value = get_at(after, part) if part else None
-        w = Writer(stage, after)
+        w = Writer(stage, after, project=project)
         if not part:
             write_base_world(w, after)
         elif part[0] == "environment" and isinstance(value, dict):

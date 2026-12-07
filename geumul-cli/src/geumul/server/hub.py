@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from geumul.home import read_registry
+from geumul.home import find_project
 from geumul.scene.changes import diff_scenes
 from geumul.scene.edit import Edit
 from geumul.scene.files import (
@@ -86,7 +86,7 @@ class SceneHub:
         self.poll_s = poll_s
 
     def _project(self, slug: str) -> Path:
-        p = next((x for x in read_registry() if x["slug"] == slug), None)
+        p = find_project(slug)
         if not p:
             raise SceneNotFound(f'no project "{slug}"')
         return Path(p["path"])
@@ -211,9 +211,11 @@ class SceneHub:
             diff = diff_scenes(entry.last[0], loaded.raw) if entry.last else []
             changed = [c["path"] for c in diff]
             if entry.last:
-                before = {f["file"]: f["mtime"] for f in entry.last[2].files}
+                before = {f["file"]: (f["mtime"], f.get("stamp")) for f in entry.last[2].files}
                 changed += [
-                    f"file:{f['ref']}" for f in loaded.files if before.get(f["file"]) != f["mtime"]
+                    f"file:{f['ref']}"
+                    for f in loaded.files
+                    if before.get(f["file"]) != (f["mtime"], f.get("stamp"))
                 ]
             if log and diff:
                 now = datetime.now(UTC)
@@ -265,6 +267,12 @@ class SceneHub:
                 m
                 for f in ((loaded or (shown[2] if shown else None)) or _NO_FILES).files
                 for m in f.get("meshes", {}).values()
+            ),
+            # what a USD source references, and its textures
+            *(
+                u
+                for f in ((loaded or (shown[2] if shown else None)) or _NO_FILES).files
+                for u in f.get("uses", [])
             ),
         ]
         entry.watched = {Path(f): _stat_key(Path(f)) for f in files}

@@ -432,7 +432,7 @@ def _write_locked(
                 json.dumps(p): p for p in (usd.part_of(parse_path(c["path"])) for c in changes)
             }.values()
         )
-        usd.write_scene_raw(ref.file, before_raw, after.raw, parts)
+        usd.write_scene_raw(ref.file, before_raw, after.raw, parts, project=root)
         made_in = {"thread": thread} if thread else {}
         append_log(root, ref, [{**c, "who": who, "at": iso(now), **made_in} for c in changes])
     elif text != before:
@@ -515,13 +515,28 @@ def _mtime_ms(file: Path) -> float:
         return 0
 
 
+def is_usd_source(ref: str) -> bool:
+    from geumul.scene.validate import USD_KINDS
+
+    return ref.lower().endswith(USD_KINDS)
+
+
 def file_entry(root: Path, ref: str, file: Path) -> dict[str, Any]:
     """A file a scene names, resolved, with its mtime in ms (0 if missing). A
     robot's also has its meshes (each as written, and where it is), and its
-    mtime is its newest file's, so a changed mesh reloads it too."""
+    mtime is its newest file's, so a changed mesh reloads it too. A USD's has the files
+    it uses (``uses``) and their hash (``stamp``), so a changed reference reloads it."""
     from geumul.scene.robot import RobotError, is_robot, robot_file
 
     entry: dict[str, Any] = {"ref": ref, "file": file, "mtime": _mtime_ms(file)}
+    if is_usd_source(ref) and file.is_file():
+        # what its USDZ is kept by: a change to a file it references or a texture is a change to it
+        from geumul.assets.display import usd_key
+
+        found = usd_key(file)
+        if found:
+            entry["stamp"] = found[0][:16]
+            entry["uses"] = [p for p in found[1] if p != file.resolve()]
     if is_robot(ref) and file.is_file():
         try:
             meshes = robot_file(root, file).meshes
@@ -534,10 +549,15 @@ def file_entry(root: Path, ref: str, file: Path) -> dict[str, Any]:
 
 def pushed_file(slug: str, root: Path, f: dict[str, Any]) -> dict[str, Any]:
     """A scene's file as the page gets it: its URL and mtime, and a robot's mesh URLs."""
+    from geumul.scene.validate import USD_KINDS
     from geumul.server.hub import file_url
 
+    url = file_url(slug, os.path.relpath(f["file"], root))
+    # a USD model is shown through the USDZ the files route flattens it into, named by what it uses
+    if str(f["file"]).lower().endswith(USD_KINDS):
+        url += "?as=usdz" + (f"&k={f['stamp']}" if f.get("stamp") else "")
     out: dict[str, Any] = {
-        "url": file_url(slug, os.path.relpath(f["file"], root)),
+        "url": url,
         "mtime": f["mtime"],
     }
     if "meshes" in f:

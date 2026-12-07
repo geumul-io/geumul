@@ -282,6 +282,80 @@ def read_obj(file: Path, root: Path | None = None) -> dict[str, Any]:
     return _doc(objects, used, "OBJ", looks)
 
 
+def read_usd(file: Path) -> dict[str, Any]:
+    """A USD file's meshes, as usd-core composes them (references, sublayers and all), stood
+    y-up and in metres: each Mesh prim with its triangles, box and bound UsdPreviewSurface."""
+    from geumul.scene.usd import _pxr
+
+    _, _, Usd, UsdGeom, _, UsdShade = _pxr()
+    stage = Usd.Stage.Open(str(file))
+    if stage is None:
+        raise GltfError(f"USD can't read {file.name}")
+    mpu = UsdGeom.GetStageMetersPerUnit(stage)
+    z_up = UsdGeom.GetStageUpAxis(stage) == UsdGeom.Tokens.z
+    cache = UsdGeom.XformCache()
+    objects: list[dict[str, Any]] = []
+    materials: list[str] = []
+    looks: dict[str, dict[str, Any]] = {}
+    from geumul.scene.usd_mesh import SHAPES, shape_mesh, triangles
+
+    for prim in stage.Traverse():
+        if prim.IsA(UsdGeom.Mesh):
+            mesh = UsdGeom.Mesh(prim)
+            counts = mesh.GetFaceVertexCountsAttr().Get() or []
+            points = mesh.GetPointsAttr().Get() or []
+        elif prim.GetTypeName() in SHAPES and (made := shape_mesh(prim)):
+            # as the browser gets it (assets/display.usd_display)
+            points, counts, _ = made
+        else:
+            continue
+        m = cache.GetLocalToWorldTransform(prim)
+        box = _box()
+        for p in points:
+            x, y, z = (float(v) * mpu for v in m.Transform(p))
+            _grow(box, *((x, z, -y) if z_up else (x, y, z)))
+        part: dict[str, Any] = {"triangles": triangles(list(counts)), "box": box}
+        bound = UsdShade.MaterialBindingAPI(prim).ComputeBoundMaterial()[0]
+        if bound:
+            name = bound.GetPrim().GetName()
+            if name not in materials:
+                materials.append(name)
+                looks[name] = _usd_look(bound)
+            part["material"] = name
+        objects.append({"name": prim.GetName(), "parts": [part]})
+    doc = _doc(objects, materials, "USD")
+    doc["materials"] = [looks[m] for m in materials]
+    return doc
+
+
+def _usd_look(material: Any) -> dict[str, Any]:
+    """A UsdPreviewSurface as a glTF material: its colors are linear already."""
+    pbr: dict[str, Any] = {"metallicFactor": 0, "roughnessFactor": 0.5}
+    out: dict[str, Any] = {"name": material.GetPrim().GetName(), "pbrMetallicRoughness": pbr}
+    shader = material.ComputeSurfaceSource()[0]
+    if not shader:
+        return out
+
+    def value(name: str) -> Any:
+        i = shader.GetInput(name)
+        return i.Get() if i and not i.HasConnectedSource() else None
+
+    color = value("diffuseColor")
+    opacity = value("opacity")
+    alpha = float(opacity) if opacity is not None else 1.0
+    pbr["baseColorFactor"] = [
+        *(float(c) for c in (color if color is not None else (0.18, 0.18, 0.18))),
+        alpha,
+    ]
+    for key, name in (("roughnessFactor", "roughness"), ("metallicFactor", "metallic")):
+        v = value(name)
+        if v is not None:
+            pbr[key] = round(float(v), 3)
+    if alpha < 1:
+        out["alphaMode"] = "BLEND"
+    return out
+
+
 def read_mesh(file: Path | str, ext: str | None = None, root: Path | None = None) -> dict[str, Any]:
     """An STL or OBJ, described as ``read_gltf`` describes a GLB. ``ext`` says which, for a file
     whose name doesn't (a version's bytes, kept by hash). ``root`` is the project, for an OBJ's

@@ -157,12 +157,12 @@ def _camera_from(where: str, name: str, port: str | None) -> tuple[dict[str, Any
 
 def _slug() -> str:
     from geumul import caller
-    from geumul.home import register_project
+    from geumul.home import listed_project
 
     root = caller.project_folder(None)
-    proj = register_project(root)
+    proj = listed_project(root)
     if not proj:
-        raise UsageError(f"{root} isn't on the project list; run `geumul app` there once")
+        raise UsageError(f"{root} isn't on the project list; `geumul project add` adds it")
     return proj["slug"]
 
 

@@ -15,7 +15,7 @@ import pytest
 
 pytest.importorskip("pxr")
 
-from pxr import Usd  # noqa: E402
+from pxr import Sdf, Usd  # noqa: E402
 
 from geumul.scene import jsonc, usd  # noqa: E402
 from geumul.scene.files import find_scenes, load_scene, read_log  # noqa: E402
@@ -134,6 +134,65 @@ def test_a_usd_scene_loads_for_the_studio(lineup: Path, project: Path) -> None:
     assert loaded.raw == parse(project / "scenes/lineup.scene.json")
 
 
+# ── light units: glTF's (lux, candela) and UsdLux's, as usdLux/schema.usda defines them ──
+
+
+def test_a_point_light_is_four_times_its_candela_normalized(tmp_path: Path) -> None:
+    raw = {
+        "geumul": 1,
+        "units": "m",
+        "lights": {
+            "sun": {"type": "directional", "intensity": 3, "direction": [0, -1, 0]},
+            "bulb": {"type": "point", "intensity": 100, "at": [0, 2, 0]},
+        },
+    }
+    target = tmp_path / ("s" + usd.SUFFIX)
+    usd.convert(raw, target)
+    stage = Usd.Stage.Open(str(target))
+    sun, bulb = (stage.GetPrimAtPath(f"/World/Lights/{n}") for n in ("sun", "bulb"))
+    assert sun.GetAttribute("inputs:intensity").Get() == 3  # lux, as it is
+    assert bulb.GetAttribute("inputs:intensity").Get() == 400  # luminance / 4πr² → 100 cd
+    assert (
+        sun.GetAttribute("inputs:normalize").Get() and bulb.GetAttribute("inputs:normalize").Get()
+    )
+    assert usd.read(target)["lights"] == raw["lights"]
+
+
+def _light(tmp_path: Path, kind: str, **values: object) -> float:
+    from pxr import UsdGeom
+
+    stage = Usd.Stage.CreateNew(str(tmp_path / f"{kind}.usda"))
+    UsdGeom.SetStageMetersPerUnit(stage, values.pop("mpu", 1.0))  # type: ignore[arg-type]
+    prim = stage.DefinePrim("/l", kind)
+    for name, v in values.items():
+        prim.CreateAttribute(f"inputs:{name}", _TYPES[name]).Set(v)
+    return usd.gltf_intensity(prim, UsdGeom.GetStageMetersPerUnit(stage))
+
+
+_TYPES = {
+    "intensity": Sdf.ValueTypeNames.Float,
+    "exposure": Sdf.ValueTypeNames.Float,
+    "normalize": Sdf.ValueTypeNames.Bool,
+    "angle": Sdf.ValueTypeNames.Float,
+    "radius": Sdf.ValueTypeNames.Float,
+}
+
+
+def test_a_light_from_elsewhere_is_read_in_lux_and_candela(tmp_path: Path) -> None:
+    import math
+
+    # a distant light without normalize: luminance over the disc it fills
+    assert _light(tmp_path, "DistantLight", intensity=2.0, angle=10.0) == pytest.approx(
+        2 * math.pi * math.sin(math.radians(5)) ** 2
+    )
+    assert _light(tmp_path, "DistantLight", intensity=2.0, exposure=1.0, normalize=True) == 4
+    # a sphere without normalize: luminance times the disc it shows, πr² in metres
+    assert _light(tmp_path, "SphereLight", intensity=10.0, radius=10.0, mpu=0.01) == pytest.approx(
+        10 * math.pi * 0.1**2
+    )
+    assert _light(tmp_path, "SphereLight", intensity=10.0, radius=3.0, normalize=True) == 2.5
+
+
 def test_convert_says_how_many_comments_it_dropped(
     project: Path, monkeypatch: pytest.MonkeyPatch, geumul
 ) -> None:
@@ -143,3 +202,189 @@ def test_convert_says_how_many_comments_it_dropped(
     code, _, err = geumul("convert", "example")
     assert code == 0
     assert "has 6 comments; USD doesn't carry them" in err
+
+
+# ── other people's USD: geumul open ──
+
+
+def _blender_file(project: Path) -> Path:
+    """A stage as Blender 5.2 writes one: z-up, a quarter-strength sun, a point light, a cube."""
+    from pxr import Gf, UsdGeom, UsdLux
+
+    file = project / "models/kitchen.usda"
+    file.parent.mkdir(parents=True, exist_ok=True)
+    stage = Usd.Stage.CreateNew(str(file))
+    stage.GetRootLayer().documentation = "Blender v5.2.5 LTS"
+    UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.z)
+    UsdGeom.SetStageMetersPerUnit(stage, 1.0)
+    root = UsdGeom.Xform.Define(stage, "/root")
+    stage.SetDefaultPrim(root.GetPrim())
+    UsdGeom.Cube.Define(stage, "/root/Cube/Cube")
+    sun = UsdLux.DistantLight.Define(stage, "/root/Sun/Sun")
+    sun.CreateIntensityAttr(0.75)
+    sun.CreateNormalizeAttr(True)
+    UsdGeom.Xform.Define(stage, "/root/Point")
+    point = UsdLux.SphereLight.Define(stage, "/root/Point/Point")
+    point.CreateIntensityAttr(400)
+    point.CreateNormalizeAttr(True)
+    UsdGeom.XformCommonAPI(stage.GetPrimAtPath("/root/Point")).SetTranslate(Gf.Vec3d(2, -2, 3))
+    stage.GetRootLayer().Save()
+    return file
+
+
+def test_open_makes_a_scene_of_their_file_and_leaves_it_alone(
+    project: Path, monkeypatch: pytest.MonkeyPatch, geumul
+) -> None:
+    monkeypatch.setenv(usd.ENV, "1")
+    file = _blender_file(project)
+    before = file.read_bytes()
+    code, out, err = geumul("open", "models/kitchen.usda")
+    assert code == 0, err
+    scene = project / "scenes/kitchen.scene.usda"
+    raw = usd.read(scene)
+    assert raw["objects"] == {"kitchen": {"source": "models/kitchen.usda"}}
+    assert raw["lights"]["Sun"] == {
+        "type": "directional",
+        "intensity": 3,
+        "direction": [0, -1, 0],
+    }  # Blender's ×4
+    assert raw["lights"]["Point"] == {
+        "type": "point",
+        "intensity": 100,
+        "at": [2, 3, 2],
+    }  # z-up → y-up
+    assert geumul("set", "kitchen", "lights.Sun.intensity=5")[0] == 0
+    assert file.read_bytes() == before
+    stage = Usd.Stage.Open(str(scene))
+    lit = [
+        str(p.GetPath())
+        for p in stage.Traverse()
+        if p.GetTypeName() in ("DistantLight", "SphereLight")
+    ]
+    assert lit == [
+        "/World/Lights/Sun",
+        "/World/Lights/Point",
+    ]  # theirs are switched off under Model
+    assert stage.GetPrimAtPath("/World/Objects/kitchen/Model/Cube/Cube").IsValid()
+    assert usd.read(scene)["lights"]["Sun"]["intensity"] == 5
+
+
+def test_a_usd_is_shown_flattened_without_blender(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pxr import UsdGeom
+
+    from geumul.assets import display
+    from geumul.scene.files import pushed_file
+
+    file = _blender_file(project)
+    part_file = project / "models/part.usda"
+    part = Usd.Stage.CreateNew(str(part_file))
+    part.SetDefaultPrim(UsdGeom.Sphere.Define(part, "/part").GetPrim())
+    part.GetRootLayer().Save()
+    top = Usd.Stage.Open(str(file))
+    top.DefinePrim("/root/Part").GetReferences().AddReference("./part.usda")
+    top.GetRootLayer().Save()
+    monkeypatch.setattr(display, "blender_here", lambda: False)
+    assert display.can_show(project, "0" * 64, "models/kitchen.usda")
+    out = display.usd_display(project, file)
+    shown = Usd.Stage.Open(str(out))
+    assert (
+        not shown.GetRootLayer().GetCompositionAssetDependencies()
+    )  # one layer: the reference is in it
+    # three.js draws meshes only, so the shapes come as meshes
+    assert shown.GetPrimAtPath("/root/Part").GetTypeName() == "Mesh"
+    assert shown.GetPrimAtPath("/root/Cube/Cube").GetTypeName() == "Mesh"
+    assert display.usd_display(project, file) == out  # kept
+    UsdGeom.Sphere(part.GetPrimAtPath("/part")).CreateRadiusAttr(4.0)
+    part.GetRootLayer().Save()
+    assert display.usd_display(project, file) != out  # the part changed, so it's made again
+    entry = pushed_file("p", project, {"file": file, "mtime": 1})
+    assert entry["url"].endswith("models/kitchen.usda?as=usdz")
+
+
+def test_inspect_reads_a_usd_with_usd_core(project: Path, geumul) -> None:
+    _blender_file(project)
+    code, out, err = geumul("inspect", "models/kitchen.usda")
+    assert code == 0, err
+    assert "read by usd-core" in out
+    assert "triangles  12 " in out  # the Cube prim, as the mesh the browser gets
+    assert "2 × 2 × 2 m" in out
+
+
+def test_a_change_to_a_file_a_usd_references_reloads_it(project: Path) -> None:
+    import os
+
+    from pxr import UsdGeom
+
+    from geumul.scene.files import file_entry, pushed_file
+
+    file = _blender_file(project)
+    part_file = project / "models/part.usda"
+    part = Usd.Stage.CreateNew(str(part_file))
+    part.SetDefaultPrim(UsdGeom.Sphere.Define(part, "/part").GetPrim())
+    part.GetRootLayer().Save()
+    top = Usd.Stage.Open(str(file))
+    top.DefinePrim("/root/Part").GetReferences().AddReference("./part.usda")
+    top.GetRootLayer().Save()
+    first = file_entry(project, "models/kitchen.usda", file)
+    assert first["uses"] == [part_file.resolve()]  # watched, as a robot's meshes are
+    url = pushed_file("p", project, first)["url"]
+    assert url.endswith(f"?as=usdz&k={first['stamp']}")
+    mtime = os.stat(file).st_mtime_ns
+    UsdGeom.Sphere(part.GetPrimAtPath("/part")).CreateRadiusAttr(4.0)
+    part.GetRootLayer().Save()
+    assert os.stat(file).st_mtime_ns == mtime  # their file is as it was
+    second = file_entry(project, "models/kitchen.usda", file)
+    assert second["mtime"] == first["mtime"]
+    assert pushed_file("p", project, second)["url"] != url  # but the page's URL isn't
+
+
+def test_files_a_scene_names_resolve_for_other_tools(
+    project: Path, monkeypatch: pytest.MonkeyPatch, geumul
+) -> None:
+    import json
+    import shutil
+
+    monkeypatch.setenv(usd.ENV, "1")
+    swatch = Path(__file__).parent.parent.parent / "parity/project/textures/swatch.png"
+    (project / "textures").mkdir()
+    shutil.copy(swatch, project / "textures/swatch.png")
+    (project / "scenes").mkdir()
+    shutil.copy(swatch, project / "scenes/here.png")
+    (project / "hdri").mkdir()
+    (project / "hdri/sky.hdr").write_bytes(b"#?RADIANCE\n")
+    raw = {
+        "geumul": 1,
+        "units": "m",
+        "materials": {
+            "m": {"baseColorTexture": "textures/swatch.png"},
+            "n": {"baseColorTexture": "./here.png"},
+        },
+        "objects": {"a": {"build": {"primitive": "box", "size": [1, 1, 1]}, "material": "m"}},
+        "environment": {"hdri": "hdri/sky.hdr"},
+        "variants": {"other": {"materials": {"m": {"baseColorTexture": "./here.png"}}}},
+    }
+    (project / "scenes/tex.scene.json").write_text(json.dumps(raw))
+    assert geumul("convert", "tex")[0] == 0
+    scene = project / "scenes/tex.scene.usda"
+    stage = Usd.Stage.Open(str(scene))
+
+    def resolved(path: str, attr: str) -> str:
+        return Path(stage.GetPrimAtPath(path).GetAttribute(attr).Get().resolvedPath).name
+
+    # as USD finds them: from the layer each is written in
+    assert resolved("/World/Looks/m/Texture", "inputs:file") == "swatch.png"
+    assert resolved("/World/Looks/n/Texture", "inputs:file") == "here.png"
+    assert resolved("/World/Environment", "inputs:texture:file") == "sky.hdr"
+    stage.GetPrimAtPath("/World").GetVariantSet("variant").SetVariantSelection("other")
+    assert resolved("/World/Looks/m/Texture", "inputs:file") == "here.png"
+    # and geumul reads the scene's own form back
+    assert usd.read(scene) == raw
+    # another tool points the texture elsewhere, relative to the layer, as USD writes it
+    base = Usd.Stage.Open(str(usd.base_path(scene)))
+    base.GetPrimAtPath("/World/Looks/m/Texture").GetAttribute("inputs:file").Set(
+        Sdf.AssetPath("./../here.png")
+    )
+    base.GetRootLayer().Save()
+    assert usd.read(scene)["materials"]["m"]["baseColorTexture"] == "scenes/here.png"

@@ -10,7 +10,7 @@ import type { Light, Material, Primitive, Scene, SceneObject } from "@/scene/typ
 import { DEFAULT_MATERIAL } from "@/scene/validate.ts";
 export { aimDirectional, fitDirectionalShadow } from "@/scene/light-rig.ts";
 import { applyLook, boxReach, EnvironmentMap, fitDirectionalShadow, makeLight, setLight } from "@/scene/light-rig.ts";
-import { formatOf, loadModel, type ModelFormat, type ParsedModel } from "@/viewer/load-model.ts";
+import { formatOf, glbOf, loadModel, type ModelFormat, type ParsedModel } from "@/viewer/load-model.ts";
 import type { Pose } from "@/scene/feed.ts";
 import { isRobot } from "@/scene/robot.ts";
 import type { URDFRobot } from "urdf-loader";
@@ -314,7 +314,7 @@ export class SceneView {
       }
     } else if (def.source) {
       const file = files[def.source];
-      const shape = file ? `${file.url}?v=${file.mtime}` : "";
+      const shape = file ? `${file.url}${file.url.includes("?") ? "&" : "?"}v=${file.mtime}` : "";
       node.pose = { joints: def.joints, units: data.units };
       if (node.shape !== shape) {
         node.shape = shape;
@@ -366,7 +366,7 @@ export class SceneView {
     this.loads.set(key, { url, state: "loading", retry: () => this.loadGlb(url, format, group, node, key, data, beside) });
     let promise = this.glbCache.get(url);
     if (!promise) {
-      promise = loadModel(url, format, { beside });
+      promise = loadModel(url, format, { beside, fallback: format === "usd" ? glbOf(url) : undefined });
       this.glbCache.set(url, promise);
     }
     this.loading++;

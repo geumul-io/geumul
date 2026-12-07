@@ -30,7 +30,8 @@ const STREAM = 8;
 const SCENES = 12;
 
 export function HomePage() {
-  const { projects } = useProjects();
+  // a project whose folder is gone isn't listed (#156)
+  const projects = useProjects().projects?.filter((p) => !p.missing);
   const { assets, loading } = useAssets();
   // a click opens a model's full page; Space, its quick look
   const quick = useQuickLook();
