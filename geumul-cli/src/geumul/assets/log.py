@@ -177,6 +177,10 @@ def fold_meta(changes: list[tuple[str, int, dict[str, str | None]]]) -> dict[str
     return out
 
 
+#: The lines git writes around a conflict; ||||||| starts a diff3 conflict's base section.
+MARKERS = (b"<<<<<<<", b"|||||||", b"=======", b">>>>>>>")
+
+
 def git_of(v: Any) -> dict[str, str] | None:
     """The commit a version was picked up from by `geumul sync`: ``{commit, author}``."""
     if (
@@ -212,6 +216,8 @@ class AssetLog:
         self.skipped = 0
         #: Whether the log has git's conflict lines in it: a merge that stopped on it.
         self.merging = False
+        #: Inside a conflict's base section (diff3, zdiff3): lines already on both sides.
+        self._base = False
         #: How many full folds.
         self.folds = 0
         #: How many appends this log has made.
@@ -249,6 +255,7 @@ class AssetLog:
         self._tail = b""
         self.skipped = 0
         self.merging = False
+        self._base = False
         if ino != -1:
             self.folds += 1
 
@@ -299,9 +306,14 @@ class AssetLog:
     def _apply(self, line: bytes, offset: int, length: int) -> None:
         if not line:
             return
-        if line.startswith((b"<<<<<<<", b"=======", b">>>>>>>")):
-            # Both sides' lines between these are read as they are: only the merge is unfinished.
+        if line.startswith(MARKERS):
+            # Both sides' lines are read as they are: only the merge is unfinished. A
+            # diff3 conflict's base lines (from ||||||| to =======) are skipped:
+            # they're on both sides already, and read twice they'd be two versions.
             self.merging = True
+            self._base = line.startswith(b"|||||||")
+            return
+        if self._base:
             return
         try:
             e = parse_line(line)

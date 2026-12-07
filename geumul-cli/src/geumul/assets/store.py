@@ -27,7 +27,7 @@ from typing import Any, TypeVar
 from geumul.assets.derived import is_model, model_stats
 from geumul.assets.disk import DiskState, mtime_ms
 from geumul.assets.history import commit_of, from_git, missing_note
-from geumul.assets.log import Asset, AssetLog, Event, log_path
+from geumul.assets.log import MARKERS, Asset, AssetLog, Event, log_path
 from geumul.assets.objects import (
     geumul_dir,
     has_object,
@@ -110,9 +110,6 @@ MERGING = (
     "To finish: run `geumul sync` (or delete only the <<<<<<<, ======= and >>>>>>> lines), "
     "then `git add .geumul/assets.jsonl` and commit."
 )
-
-#: The lines git writes around a conflict.
-MARKERS = (b"<<<<<<<", b"=======", b">>>>>>>")
 
 
 def _ext(p: str) -> str:
@@ -247,7 +244,7 @@ class AssetStore:
                             "hash": h,
                             "size": size,
                             "from": "disk",
-                            "git": git,
+                            **({"git": git} if git else {}),
                         }
                     )
                 changed.append(
@@ -268,8 +265,14 @@ class AssetStore:
     def _take_both_sides(self) -> None:
         """Rewrites the log without git's conflict markers: every line from both sides stays."""
         f = log_path(self.root)
-        lines = f.read_bytes().splitlines(keepends=True)
-        kept = [x for x in lines if not x.startswith(MARKERS)]
+        kept: list[bytes] = []
+        base = False
+        for x in f.read_bytes().splitlines(keepends=True):
+            if x.startswith(MARKERS):
+                # a diff3 conflict's base lines are on both sides already
+                base = x.startswith(b"|||||||")
+            elif not base:
+                kept.append(x)
         if kept and not kept[-1].endswith(b"\n"):
             kept[-1] += b"\n"
         tmp = f.with_name(f"{f.name}.{os.getpid()}.{secrets.token_hex(3)}.tmp")

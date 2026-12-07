@@ -418,6 +418,7 @@ def test_a_file_changed_by_hand_has_no_commit(
     assert code == 0
     (c,) = json.loads(out)["changed"]
     assert (c["id"], c["v"], c["git"]) == (a["id"], 2, None)
+    assert "git" not in lines(repo)[-1]  # unknown: left off the line
 
 
 def test_dry_run_changes_nothing_and_a_gone_file_is_only_reported(
@@ -470,3 +471,52 @@ def test_sync_takes_both_sides_of_a_merge_that_stopped_on_the_log(
     git(repo, "commit", "-q", "--no-edit")
     code, out, err = geumul("versions", "tag.glb")
     assert "merge" not in err
+
+
+@needs_git
+@pytest.mark.parametrize("style", ["merge", "diff3", "zdiff3"])
+def test_sync_takes_both_sides_whatever_the_conflict_style(
+    repo: Path, geumul: Any, monkeypatch: pytest.MonkeyPatch, style: str
+) -> None:
+    monkeypatch.chdir(repo)
+    git(repo, "config", "merge.conflictStyle", style)
+    a = write(AssetStore(repo), "tag.glb", b"glTF v1")
+    commit(repo, "v1")
+    git(repo, "checkout", "-q", "-b", "julia")
+    write(AssetStore(repo), "tag.glb", b"glTF julia's v2")
+    commit(repo, "julia's v2")
+    git(repo, "checkout", "-q", "main")
+    write(AssetStore(repo), "desk.glb", b"glTF desk")
+    commit(repo, "a desk")
+    assert subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "merge", "-q", "julia"],
+                          cwd=repo, capture_output=True).returncode != 0  # fmt: skip
+    before = log_path(repo).read_text()
+    assert "<<<<<<<" in before and (("|||||||" in before) == (style != "merge"))
+    assert len(AssetStore(repo).versions(a["id"])[1]) == 2
+
+    code, _, err = geumul("sync")
+    assert code == 0, err
+    text = log_path(repo).read_text()
+    assert not any(
+        x.startswith(("<<<<<<<", "|||||||", "=======", ">>>>>>>")) for x in text.splitlines()
+    )
+    assert len(AssetStore(repo).versions(a["id"])[1]) == 2
+
+
+def test_a_conflicts_base_lines_are_read_once(plain: Path) -> None:
+    from geumul.assets.log import AssetLog
+
+    s = AssetStore(plain)
+    a = write(s, "tag.glb", b"glTF v1")
+    write(s, "tag.glb", b"glTF v2")
+    v1, v2 = log_path(plain).read_text().splitlines(keepends=True)
+    v3 = v2.replace('"by":"julia"', '"by":"agent:design"').replace("2026", "2027")
+    # as diff3 writes it: the base side repeats a line the log already has
+    log_path(plain).write_text(
+        f"{v1}<<<<<<< HEAD\n{v2}||||||| base\n{v1}=======\n{v3}>>>>>>> julia\n"
+    )
+    log = AssetLog(plain)
+    log.refresh()
+    assert log.merging and log.get(a["id"]).versions == 3  # type: ignore[union-attr]
+    AssetStore(plain).sync(by="julia")
+    assert log_path(plain).read_text() == f"{v1}{v2}{v3}"
