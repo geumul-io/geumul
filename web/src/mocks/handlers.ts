@@ -274,6 +274,15 @@ export async function handleMock(req: Request): Promise<Response | null> {
     world.projects.delete(slug);
     return json({ ok: true });
   }
+  // the project's Mycelium room, as the thread panel's "which room?" saves it
+  if (what === "room" && tail.length === 0 && method === "POST") {
+    const b = await body(req);
+    if (b instanceof Response) return b;
+    if (!("room" in b) || (b.room !== null && (typeof b.room !== "string" || !b.room.trim()))) return json({ error: "send { room }: a room's name, or null for none" }, 400);
+    if (!p || p.project.missing) return notFound("no such project");
+    p.project = { ...p.project, room: b.room === null ? null : (b.room as string).trim() };
+    return json(p.project);
+  }
   if (!["scenes", "files", "assets", "objects", "thumbs", "activity"].includes(what)) return null;
   if (!p || p.project.missing) return notFound(`no project "${slug}"`);
   try {
