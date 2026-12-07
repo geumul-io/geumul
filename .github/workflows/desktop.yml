@@ -111,6 +111,18 @@ jobs:
       - name: Build the web app
         run: npm ci && npm run build
 
+      # render --video encodes H.264 in the render page; on the Mac it must
+      # (scripts/video_check.py). A Chromium that loses the encoder falls back
+      # to VP9, and this fails before a release ships it. ci.yml checks Linux.
+      - name: Render a video, encoded as H.264
+        if: runner.os == 'macOS'
+        env:
+          UV_PYTHON: '3.12'
+        run: |
+          uv sync --frozen --project geumul-cli
+          uv run --project geumul-cli playwright install chromium-headless-shell
+          uv run --project geumul-cli scripts/video_check.py --require H.264
+
       - name: Stage the geumul the app carries
         env:
           SKIP_WEB_BUILD: '1'
