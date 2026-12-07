@@ -110,7 +110,7 @@ def test_the_cli_works_on_a_project_and_its_name_is_on_each_change(
         assert r.status == 200, body
         assert body["file"] == "scenes/demo.scene.json"
         assert log_of(root, "demo")[-1] | {"at": None} == {
-            "path": "lights.key.intensity", "from": 3, "to": 5, "who": "agent:lead", "at": None,
+            "path": "lights.key.intensity", "from": 3, "to": 5, "who": "agent:lead", "at": None, "v": 1,
         }  # fmt: skip
 
         r = await s.get(f"{url}/api/projects/proj/scenes/demo/changes")

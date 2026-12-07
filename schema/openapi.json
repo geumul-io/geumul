@@ -3819,6 +3819,25 @@
           },
           "thread": {
             "$ref": "#/components/schemas/VersionThread"
+          },
+          "v": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The version (save) this line is part of: v1, v2… counted in save order. Lines written before versions have none (scene/versions.py)."
+          },
+          "note": {
+            "type": "string",
+            "description": "The version's note, as `geumul set --note` or `restore --note` gave it."
+          },
+          "restored": {
+            "type": "string",
+            "description": "For a restore: the version it put back (\"v3\")."
+          },
+          "via": {
+            "enum": [
+              "disk"
+            ],
+            "description": "An edit made outside geumul, seen afterwards."
           }
         },
         "required": [
@@ -3829,7 +3848,7 @@
           "at"
         ],
         "additionalProperties": false,
-        "description": "One line of .geumul/studio/<scene>.log.jsonl."
+        "description": "One line of .geumul/studio/<scene>.log.jsonl: one value a save changed."
       },
       "ScenePush": {
         "type": "object",

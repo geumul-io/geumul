@@ -238,8 +238,13 @@ def log_file(root: Path, ref: SceneRef) -> Path:
 
 
 def append_log(root: Path, ref: SceneRef, entries: list[dict[str, Any]]) -> None:
+    """Appends one save's lines: each gets the save's version number, ``v`` (scene/versions.py)."""
     if not entries:
         return
+    from geumul.scene.versions import next_v
+
+    v = next_v(read_lines(root, ref))
+    entries = [{**e, "v": v} for e in entries]
     file = log_file(root, ref)
     file.parent.mkdir(parents=True, exist_ok=True)
     with open(file, "ab") as f:
@@ -256,6 +261,15 @@ def _json_line(line: str) -> Any:
 
 
 def read_log(root: Path, ref: SceneRef) -> list[dict[str, Any]]:
+    """The scene's changes, one line per value a save changed, oldest first. "Change N"
+    counts these. A version's own line (``op``: the scene being made) isn't one."""
+    from geumul.scene.versions import is_change
+
+    return [e for e in read_lines(root, ref) if is_change(e)]
+
+
+def read_lines(root: Path, ref: SceneRef) -> list[dict[str, Any]]:
+    """Every line of the scene's log, its versions' own lines too (scene/versions.py)."""
     try:
         text = log_file(root, ref).read_bytes().decode("utf-8", "replace")
     except OSError:

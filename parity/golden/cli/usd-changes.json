@@ -16,14 +16,16 @@
           3
         ],
         "who": "agent:tester",
-        "at": "<time>"
+        "at": "<time>",
+        "v": 1
       },
       {
         "path": "lights.key.intensity",
         "from": 3,
         "to": 5,
         "who": "agent:tester",
-        "at": "<time>"
+        "at": "<time>",
+        "v": 1
       }
     ]
   },
