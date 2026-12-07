@@ -10,11 +10,14 @@ import { RefPage } from "@/routes/ref";
 const studio = () => import("@/routes/studio").then((m) => ({ Component: m.StudioPage }));
 const viewer = () => import("@/viewer/viewer-page").then((m) => ({ Component: m.ViewerPage }));
 // A picture for the backlinks discussion, outside geumul's shell (see the file).
+// The studio's joint sliders for a robot, before the studio loads robots (see the file).
+const jointsMock = () => import("@/routes/joints-mock").then((m) => ({ Component: m.JointsMockPage }));
 const myceliumMock = () => import("@/routes/mycelium-mock").then((m) => ({ Component: m.MyceliumMockPage }));
 
 /** Every page is a real path. The shell is drawn once, around all of them. */
 export const routes: RouteObject[] = [
   { path: "prototype/mycelium", lazy: myceliumMock },
+  { path: "prototype/joints", lazy: jointsMock },
   {
     element: <AppShell />,
     children: [
