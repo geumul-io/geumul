@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
-import { besideUrl, formatOf, parseModel } from "@/viewer/load-model";
+import { besideUrl, formatOf, glbOf, parseModel } from "@/viewer/load-model";
 import { folderUrl, shownSrc } from "@/lib/model-formats";
 
 /** A binary STL of one triangle, Z-up: 1 along x, 2 along y, 3 up. */
@@ -16,13 +16,35 @@ const size = (o: THREE.Object3D) => new THREE.Box3().setFromObject(o).getSize(ne
 
 describe("load-model", () => {
   it("reads a file by its name or format, glTF for the rest", () => {
-    expect(["chair.STL", "parts.obj?v=3", "stl", "chair.glb", "fbx", "x.usdz"].map(formatOf)).toEqual(["stl", "obj", "stl", "gltf", "gltf", "gltf"]);
+    expect(["chair.STL", "parts.obj?v=3", "stl", "chair.glb", "fbx", "x.usdz", "usda", "x.usd?as=glb"].map(formatOf)).toEqual(["stl", "obj", "stl", "gltf", "gltf", "usd", "usd", "gltf"]);
   });
 
-  it("asks the server for a GLB of an FBX or USD only", () => {
-    expect(shownSrc("/api/projects/p/assets/a_1/v/2", "usdz")).toBe("/api/projects/p/assets/a_1/v/2?as=glb");
+  it("asks the server for a USD flattened into a USDZ, and a GLB of an FBX", () => {
+    expect(shownSrc("/api/projects/p/assets/a_1/v/2", "usdz")).toBe("/api/projects/p/assets/a_1/v/2?as=usdz");
+    expect(glbOf("/api/projects/p/files/k.usda?as=usdz&v=3")).toBe("/api/projects/p/files/k.usda?as=glb&v=3");
+    expect(glbOf("/api/projects/p/files/.geumul/display/ab.usdz")).toBe("/api/projects/p/files/.geumul/display/ab.usdz?as=glb");
     expect(shownSrc("/api/projects/p/files/rig.fbx?v=9", "fbx")).toBe("/api/projects/p/files/rig.fbx?v=9&as=glb");
     expect(shownSrc("/api/projects/p/assets/a_1/v/2", "stl")).toBe("/api/projects/p/assets/a_1/v/2");
+  });
+
+  it("reads a USD with three's USDLoader, stood Y-up, and says when it has no meshes", async () => {
+    const usda = `#usda 1.0
+(
+    upAxis = "Z"
+    metersPerUnit = 1
+)
+def Mesh "quad"
+{
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    point3f[] points = [(0, 0, 0), (2, 0, 0), (2, 0, 1), (0, 0, 1)]
+}
+`;
+    const { scene } = await parseModel(new TextEncoder().encode(usda).buffer as ArrayBuffer, "usd");
+    scene.updateMatrixWorld(true);
+    expect(size(scene)).toEqual([2, 1, 0]);
+    const empty = new TextEncoder().encode('#usda 1.0\ndef Xform "root"\n{\n}\n').buffer as ArrayBuffer;
+    await expect(parseModel(empty, "usd")).rejects.toThrow("no meshes");
   });
 
   it("stands an STL up: its Z-up becomes Y-up, as inspect reads it", async () => {
