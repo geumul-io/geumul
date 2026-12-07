@@ -364,6 +364,7 @@ def project_item(p: dict[str, Any]) -> dict[str, Any]:
         **p,
         "missing": missing,
         "scenes": [s.name for s in scenes],
+        "sceneFiles": {s.name: s.rel for s in scenes},
         "shots": shots,
         "room": None if missing else project_room(Path(p["path"])),
     }
