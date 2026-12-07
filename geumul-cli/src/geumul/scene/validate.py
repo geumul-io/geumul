@@ -47,10 +47,10 @@ _URL = re.compile(r"[a-z]+:", re.I | re.ASCII)
 VIEWS = ("front", "back", "left", "right", "top", "iso")
 PRIMITIVES = ("box", "sphere", "cylinder", "cone", "torus", "plane")
 #: An object's source: a model, or a robot (scene/robot.py).
-ROBOT_KINDS = (".urdf",)
+ROBOT_KINDS = (".urdf", ".xml")
 SOURCE_KINDS = (".glb", ".gltf", *ROBOT_KINDS)
 #: A file a scene's object can take as its source (SOURCE_KINDS).
-SOURCE_FILE = re.compile(r"\.(glb|gltf|urdf)$", re.I)
+SOURCE_FILE = re.compile(r"\.(glb|gltf|urdf|xml)$", re.I)
 TOP_LEVEL = frozenset({"geumul", "units", "up", "objects", "materials", "lights", "environment", "look", "camera", "variants", "checks", "$schema"})  # fmt: skip
 #: Number.MIN_VALUE, the least number above 0.
 MIN_VALUE = 5e-324
@@ -372,7 +372,9 @@ class _Checker:
             self.error(path, 'must be an object of joint values, such as { "shoulder": 40 }')
             return None
         if isinstance(written, str) and not written.lower().endswith(ROBOT_KINDS):
-            self.error(path, "only a robot has joints: its source must be a .urdf file")
+            self.error(
+                path, "only a robot has joints: its source must be a .urdf or a MuJoCo .xml file"
+            )
             return None
         out: dict[str, Any] = {}
         for name in js_keys(v):

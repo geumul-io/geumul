@@ -4,11 +4,11 @@
     "kind": "scene",
     "file": "invalid-source-ext.scene.json",
     "errors": [
-      "invalid-source-ext.scene.json objects.a.source: must be a .glb, .gltf or .urdf file"
+      "invalid-source-ext.scene.json objects.a.source: must be a .glb, .gltf, .urdf or .xml file"
     ]
   },
   "stderr": [
     "[geumul] inspect · <n>ms · invalid-source-ext.scene.json",
-    "[geumul] error: invalid-source-ext.scene.json objects.a.source: must be a .glb, .gltf or .urdf file"
+    "[geumul] error: invalid-source-ext.scene.json objects.a.source: must be a .glb, .gltf, .urdf or .xml file"
   ]
 }

@@ -24,7 +24,7 @@ const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 const VIEWS = ["front", "back", "left", "right", "top", "iso"] as const;
 const PRIMITIVES = ["box", "sphere", "cylinder", "cone", "torus", "plane"] as const;
 /** An object's source: a model, or a robot (its joints are checked against the file by the server, geumul-cli's scene/robot.py). */
-export const ROBOT_KINDS = [".urdf"];
+export const ROBOT_KINDS = [".urdf", ".xml"];
 const SOURCE_KINDS = [".glb", ".gltf", ...ROBOT_KINDS];
 const TOP_LEVEL = new Set(["geumul", "units", "up", "objects", "materials", "lights", "environment", "look", "camera", "variants", "checks", "$schema"]);
 
@@ -245,7 +245,7 @@ class Checker {
   /** A robot's joint values, as written: degrees or "0.4rad" for a turning joint, a length for a sliding one. */
   private joints(v: unknown, path: Path, written: unknown): Record<string, number | string> | undefined {
     if (!isObj(v)) return void this.error(path, 'must be an object of joint values, such as { "shoulder": 40 }');
-    if (typeof written === "string" && !ROBOT_KINDS.some((k) => written.toLowerCase().endsWith(k))) return void this.error(path, "only a robot has joints: its source must be a .urdf file");
+    if (typeof written === "string" && !ROBOT_KINDS.some((k) => written.toLowerCase().endsWith(k))) return void this.error(path, "only a robot has joints: its source must be a .urdf or a MuJoCo .xml file");
     const out: Record<string, number | string> = {};
     for (const name of Object.keys(v)) {
       const x = v[name];

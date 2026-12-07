@@ -6,6 +6,7 @@ import type { URDFRobot } from "urdf-loader";
 import { jointValue } from "@/scene/robot.ts";
 import { checkScene } from "@/scene/validate.ts";
 import { SceneView } from "./scene-view";
+import { asUrdf } from "./robot";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -100,6 +101,31 @@ describe("a robot in a scene", () => {
   });
 });
 
+describe("a MuJoCo robot", () => {
+  it("is fetched as the URDF the server writes of it", () => {
+    expect(asUrdf("/api/projects/p/files/arm.xml?v=3")).toBe("/api/projects/p/files/arm.xml?v=3&as=urdf");
+    expect(asUrdf("/api/projects/p/files/arm.XML")).toBe("/api/projects/p/files/arm.XML?as=urdf");
+    expect(asUrdf("/api/projects/p/files/arm.urdf?v=3")).toBe("/api/projects/p/files/arm.urdf?v=3");
+  });
+
+  it("draws an ellipsoid as a sphere it makes, stretched", async () => {
+    // as geumul-cli's to_urdf writes an MJCF ellipsoid
+    const urdf = `<robot name="m"><link name="world"><visual><origin xyz="0 0 0" rpy="0 0 0"/><geometry><mesh filename="geumul:sphere" scale="0.1 0.2 0.3"/></geometry></visual></link></robot>`;
+    const fetch = vi.fn(async (_req: string | Request) => new Response(urdf));
+    vi.stubGlobal("fetch", fetch);
+    const v = view();
+    const { scene } = checkScene({ geumul: 1, objects: { m: { source: "m.xml" } } });
+    v.apply(scene!, { "m.xml": { url: "http://geumul.test/files/m.xml", mtime: 2, meshes: {} } });
+    await settle();
+    expect(v.progress()).toEqual({ done: 1, total: 1, failed: [] });
+    expect(fetch.mock.calls.map((c) => urlOf(c[0]))).toEqual(["http://geumul.test/files/m.xml?v=2&as=urdf"]);
+    v.root.updateMatrixWorld(true);
+    const size = new THREE.Box3().setFromObject(robotIn(v)).getSize(new THREE.Vector3());
+    // stood up: its z (0.6) is the scene's y; a sphere of 30 segments falls a hair short of its poles
+    expect(size.toArray().map((x) => +x.toFixed(2))).toEqual([0.2, 0.6, 0.4]);
+  });
+});
+
 describe("joint values", () => {
   it("are degrees or radians for a turning joint, lengths for a sliding one", () => {
     expect(jointValue("revolute", 90, "cm")).toBeCloseTo(Math.PI / 2);
@@ -116,10 +142,11 @@ describe("joint values", () => {
       checkScene({ geumul: 1, objects })
         .problems.filter((p) => p.level === "error")
         .map((p) => `${p.path}: ${p.message}`);
-    expect(errors({ a: { source: "chair.glb", joints: { x: 1 } } })).toEqual(["objects.a.joints: only a robot has joints: its source must be a .urdf file"]);
+    expect(errors({ a: { source: "chair.glb", joints: { x: 1 } } })).toEqual(["objects.a.joints: only a robot has joints: its source must be a .urdf or a MuJoCo .xml file"]);
+    expect(errors({ a: { source: "arm.xml", joints: { x: 1 } } })).toEqual([]);
     expect(errors({ a: { source: "arm.urdf", joints: { x: true } } })).toEqual(['objects.a.joints.x: must be a number, or a string such as "0.4rad" or "5cm"']);
     expect(errors({ a: { source: "arm.urdf", joints: [1] } })).toEqual(['objects.a.joints: must be an object of joint values, such as { "shoulder": 40 }']);
-    expect(errors({ a: { source: "arm.stl" } })).toEqual(["objects.a.source: must be a .glb, .gltf or .urdf file"]);
+    expect(errors({ a: { source: "arm.stl" } })).toEqual(["objects.a.source: must be a .glb, .gltf, .urdf or .xml file"]);
     expect(errors({ a: { source: "arm.urdf", joints: { shoulder: 400 } } })).toEqual([]);
   });
 });
