@@ -86,16 +86,31 @@ describe("the thread panel", () => {
     expect(within(p).getAllByText("Working").length).toBeGreaterThan(0);
   });
 
-  it("hides and shows with Ctrl+/, and isn't there for a project with no room", async () => {
+  it("hides and shows with Ctrl+/", async () => {
     localStorage.clear();
-    const { router } = renderApp(CHAIR, { mock: true });
+    renderApp(CHAIR, { mock: true });
     await viewer();
     await panel();
     await userEvent.keyboard("{Control>}/{/Control}");
     await waitFor(() => expect(screen.queryByRole("region", { name: "Threads" })).toBeNull());
     await userEvent.keyboard("{Control>}/{/Control}");
     await panel();
-    await router.navigate("/view/scratch?file=chair.glb");
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Threads" })).toBeNull());
+  });
+
+  it("asks a project with no room which room is its, once", async () => {
+    localStorage.clear();
+    const { router } = renderApp("/view/furniture-studio?file=models/chair.glb", { mock: true });
+    await viewer();
+    await panel();
+    // a project of the busy machine's, with no room yet
+    const other = ((await (await fetch("/api/projects")).json()) as { projects: { slug: string; room?: string | null; missing?: boolean }[] }).projects.find((x) => !x.room && !x.missing && x.slug !== "scratch")!;
+    const assets = (await (await fetch(`/api/projects/${other.slug}/assets`)).json()) as { assets: { path: string }[] };
+    await router.navigate(`/view/${other.slug}?file=${encodeURIComponent(assets.assets[0].path)}`);
+    const rooms = await screen.findByRole("list", { name: "Which room is this project's?" }, { timeout: 5000 });
+    await userEvent.click(within(rooms).getByRole("button", { name: /factory-sim/ }));
+    // saved: the panel is the room's now
+    expect(await screen.findByRole("textbox", { name: /^Message #?factory-sim$/ }, { timeout: 3000 })).toBeInTheDocument();
+    const saved = ((await (await fetch("/api/projects")).json()) as { projects: { slug: string; room?: string }[] }).projects.find((x) => x.slug === other.slug);
+    expect(saved?.room).toBe("factory-sim");
   });
 });
