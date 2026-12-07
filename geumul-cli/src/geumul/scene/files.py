@@ -84,8 +84,9 @@ def _base_name(file: Path | str) -> str:
     return os.path.basename(file)[: -len(_suffix(file))]
 
 
-def find_scenes(root: Path) -> list[SceneRef]:
-    """Every *.scene.json in the project, skipping hidden folders and dependencies."""
+def project_files(root: Path) -> list[tuple[Path, str]]:
+    """Every file in the project, as (absolute, from the top), skipping hidden folders and
+    dependencies: the files a scene could be, and a robot."""
     found: list[tuple[Path, str]] = []
 
     def walk(d: Path, depth: int) -> None:
@@ -100,10 +101,25 @@ def find_scenes(root: Path) -> list[SceneRef]:
             if e.is_dir(follow_symlinks=False):
                 if depth < MAX_DEPTH and e.name not in SKIP_DIRS:
                     walk(full, depth + 1)
-            elif e.is_file(follow_symlinks=False) and e.name.endswith(scene_suffixes()):
+            elif e.is_file(follow_symlinks=False):
                 found.append((full, _rel(root, full)))
 
     walk(Path(root), 0)
+    return found
+
+
+def find_scenes(root: Path) -> list[SceneRef]:
+    """Every *.scene.json in the project, skipping hidden folders and dependencies."""
+    return _named([(f, r) for f, r in project_files(root) if f.name.endswith(scene_suffixes())])
+
+
+def scene_names(root: Path, rels: list[str]) -> dict[str, str]:
+    """The name each scene would have, were the project's scenes at these paths (from the top):
+    a move that renames a scene, or another one, asks this first."""
+    return {r.rel: r.name for r in _named([(Path(root) / r, r) for r in rels])}
+
+
+def _named(found: list[tuple[Path, str]]) -> list[SceneRef]:
     # A scene converted to USD is read from its .scene.usda; the .scene.json beside it is left as it was.
     usd_files = {str(f)[: -len(_suffix(f))] for f, _ in found if is_usd(f)}
     found = [(f, r) for f, r in found if is_usd(f) or str(f)[: -len(SCENE_SUFFIX)] not in usd_files]
