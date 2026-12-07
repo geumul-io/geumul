@@ -294,8 +294,8 @@ describe("the studio", () => {
     const { router } = studio();
     await screen.findByRole("navigation", { name: "Scene contents" });
     await router.navigate("/activity");
-    await screen.findByText("No changes yet");
-    expect(document.title).toBe("geumul");
+    // "No changes yet" is also the studio's own empty change list, so wait for the title itself.
+    await waitFor(() => expect(document.title).toBe("geumul"));
   });
 
   it("says so when the browser can't draw 3D", async () => {
