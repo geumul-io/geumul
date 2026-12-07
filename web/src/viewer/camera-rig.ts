@@ -1,7 +1,8 @@
 // The keyboard's camera, shared by the viewer and the studio: WASD move level,
 // along the floor, whichever way the camera looks (looking down, W goes
-// forward, not into the floor); Q/E go straight down and up; O walks with the
-// mouse; and F, Home, 0 and 1–5 glide the camera to a new view rather than
+// forward, not into the floor); the camera style says the rest (Settings →
+// Keys): in Gaming, Q/E turn where the camera stands and Space/C go up and
+// down; in 3D, Q/E go down and up and the mouse turns. O walks with the mouse; and F, Home, 0 and 1–5 glide the camera to a new view rather than
 // jump. It drives the same PerspectiveCamera and OrbitControls the mouse does,
 // so the two never disagree.
 //
@@ -22,6 +23,7 @@
 
 import * as THREE from "three";
 import type { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { keysOf } from "@/lib/keymap";
 
 /** Which keys of a held action are down now ("w", "d"). */
 export type HeldKeys = (id: string) => readonly string[];
@@ -54,6 +56,9 @@ const ACCELERATE = 10;
 const BRAKE = 6;
 /** Radians of turn per pixel of mouse, walking. */
 const LOOK = 0.0022;
+/** Gaming's Q/E: how fast the camera turns, in radians a second (×2 with Shift). */
+export const TURN = Math.PI / 2;
+const TURN_FAST = 2;
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 const UP = new THREE.Vector3(0, 1, 0);
@@ -73,6 +78,8 @@ export class CameraRig {
   baseFov: number;
 
   private velocity = new THREE.Vector3();
+  /** Radians a second the camera is turning, + to the left. */
+  private spin = 0;
   private glide?: Glide;
   private flying = false;
   private looked = false;
@@ -147,8 +154,25 @@ export class CameraRig {
         if (k === "d") want.add(right);
         if (k === "a") want.sub(right);
       }
-      for (const k of rise) want.y += k === "e" ? 1 : -1;
+      const up = keysOf("camera.rise")[1];
+      for (const k of rise) want.y += k === up ? 1 : -1;
       if (want.lengthSq() > 0) want.normalize().multiplyScalar(this.speed() * (fast ? FAST : 1));
+    }
+
+    // Gaming's Q/E: turn about where the camera stands; the orbit target swings round with it.
+    let wantSpin = 0;
+    const left = keysOf("camera.turn")[0];
+    for (const k of this.down("camera.turn")) wantSpin += k === left ? 1 : -1;
+    wantSpin *= TURN * (fast ? TURN_FAST : 1);
+    this.spin += (wantSpin - this.spin) * (1 - Math.exp(-(wantSpin ? ACCELERATE : BRAKE) * dt));
+    if (!wantSpin && Math.abs(this.spin) < TURN * 0.01) this.spin = 0;
+    if (this.spin) {
+      this.glide = undefined;
+      const look = this.controls.target.clone().sub(this.camera.position).applyAxisAngle(UP, this.spin * dt);
+      this.controls.target.copy(this.camera.position).add(look);
+      this.camera.lookAt(this.controls.target);
+      this.flying = true;
+      moved = true;
     }
 
     const going = want.lengthSq() > 0;
@@ -161,7 +185,7 @@ export class CameraRig {
       this.controls.target.add(step);
       this.flying = true;
       moved = true;
-    } else if (this.flying) {
+    } else if (this.flying && !this.spin) {
       this.flying = false;
       this.onSettle?.();
     }
@@ -202,8 +226,10 @@ export class CameraRig {
     return (
       this.glide !== undefined ||
       this.velocity.lengthSq() > 0 ||
+      this.spin !== 0 ||
       this.down("camera.move").length > 0 ||
-      this.down("camera.rise").length > 0
+      this.down("camera.rise").length > 0 ||
+      this.down("camera.turn").length > 0
     );
   }
 

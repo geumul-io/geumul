@@ -14,6 +14,7 @@ import { useKeyAction } from "@/components/keymap-provider";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip } from "@/components/ui/tooltip";
+import { KbdChord } from "@/components/ui/kbd";
 import { formatPath, getAt, parsePath, type Path } from "@/scene/paths.ts";
 import { sceneAt } from "@/scene/shots.ts";
 import type { Key, Scene, Shot } from "@/scene/types.ts";
@@ -107,7 +108,7 @@ export function keyableOf(selected: SelectKey | undefined): { track: string; fie
 
 export type ShotClock = ReturnType<typeof useShotClock>;
 
-/** The playhead, and playing. Space plays; , . and ← → step a frame (lib/keymap.ts). */
+/** The playhead, and playing. K (Gaming) or Space (3D) plays; , . and ← → step a frame (lib/keymap.ts). */
 export function useShotClock(name: string | undefined, shot: Shot | undefined) {
   const [at, setAt] = useState<{ name?: string; t: number }>({ name, t: 0 });
   const [playing, setPlaying] = useState(false);
@@ -329,7 +330,9 @@ export function ShotDock({ name, shot, clock, shown, units, selected, onTrack, o
       <div className="flex h-9 flex-shrink-0 items-center gap-1 border-y border-border bg-surface px-2 text-label">
         <span className="mr-2 flex items-center gap-1.5 text-label font-medium text-text"><Clapperboard className="size-3.5 text-muted-foreground" />{name}</span>
         <button type="button" aria-label="To the start" onClick={() => clock.scrub(0)} className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-hairline hover:text-text"><SkipBack className="size-3.5" /></button>
-        <button type="button" aria-label={clock.playing ? "Pause" : "Play"} onClick={clock.toggle} className="btn-accent flex size-7 items-center justify-center rounded-md">{clock.playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}</button>
+        <Tooltip content={<span className="flex items-center gap-1.5">{clock.playing ? "Pause" : "Play"}<KbdChord size="xs" tone="muted" action="anim.play" /></span>}>
+          <button type="button" aria-label={clock.playing ? "Pause" : "Play"} onClick={clock.toggle} className="btn-accent flex size-7 items-center justify-center rounded-md">{clock.playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}</button>
+        </Tooltip>
         <button type="button" aria-label="To the end" onClick={() => clock.scrub(shot.duration)} className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-hairline hover:text-text"><SkipForward className="size-3.5" /></button>
         <span className="ml-2 font-mono text-label font-semibold tabular-nums" aria-label="Playhead">{clock.t.toFixed(2)} s</span>
         <span className="ml-1 font-mono text-micro text-faint tabular-nums">frame {Math.round(clock.t * shot.fps)} of {Math.round(shot.duration * shot.fps)}</span>
