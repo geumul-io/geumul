@@ -91,6 +91,17 @@ describe("Home", () => {
     expect(within(changed).getByRole("link", { name: /side-table/ })).toHaveAttribute("href", "/studio/furniture-studio/side-table");
   }, 15_000);
 
+  it("Home says a whole move as one row, which opens the folder it went to (dev:mock)", async () => {
+    renderApp("/", { mock: true });
+    const changed = await screen.findByRole("region", { name: "Recently changed" }, { timeout: 5000 });
+    // as the Library does it: two assets into renders/, on the mock's server
+    const mv = await fetch("/api/projects/furniture-studio/assets/mv", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ assets: ["models/chair.glb", "models/vase.glb"], to: "renders/" }) });
+    expect(mv.status).toBe(200);
+    const row = (await within(changed).findByText("moved to renders/", {}, { timeout: 5000 })).closest("a")!;
+    expect(row).toHaveTextContent("2 files");
+    expect(row).toHaveAttribute("href", "/p/furniture-studio/library?in=renders");
+  }, 15_000);
+
   it("shows a project a command added while the page was open, with no reload", async () => {
     const { server } = renderApp("/");
     expect(await screen.findByText("Start with a folder")).toBeInTheDocument();

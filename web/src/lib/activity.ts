@@ -149,6 +149,7 @@ export function groupActivity(events: ActivityEvent[], gap = BURST_GAP_MS): Card
     let made: Card;
     if (e.kind === "scene-file") made = { kind: "scene-file", key, by: "", agent: false, scene: e.scene, events: [e] };
     else if (e.kind === "scene") made = { kind: "scene", key, by: e.by, agent: e.agent, scene: e.scene, events: [e] };
+    else if (e.kind === "move") made = { kind: "line", key, by: e.by, agent: e.agent, events: [e] };
     else if (kind === "added") made = { kind: "added", key, by: e.by, agent: e.agent, folder: on, events: [e] };
     else if (kind === "versions") made = { kind: "versions", key, by: e.by, agent: e.agent, id: e.id, path: e.path, events: [e] };
     else if (kind === "tags") made = { kind: "tags", key, by: e.by, agent: e.agent, id: e.id, path: e.path, events: [e] };
