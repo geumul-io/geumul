@@ -427,8 +427,8 @@ describe("other pages", () => {
     localStorage.removeItem("geumul:scenes-layout");
   });
 
-  it("a project's Home is every change as a feed of cards by day; a version opens the window comparing it with the one before (dev:mock's furniture studio)", async () => {
-    renderApp("/p/furniture-studio", { mock: true });
+  it("a project's Home is every change as a feed of cards by day; a version opens its page comparing it with the one before, Space the quick look (dev:mock's furniture studio)", async () => {
+    const { router } = renderApp("/p/furniture-studio", { mock: true });
     // the rail fetches every project's assets too: on a loaded runner that's more than findBy's 1s
     const today = await screen.findByRole("region", { name: "Today" }, { timeout: 5000 });
     // @design's v3 of the chair is its own card, with its note
@@ -437,10 +437,21 @@ describe("other pages", () => {
       expect(found).toBeDefined();
       return found!;
     });
-    await userEvent.click(within(card).getByRole("button", { name: /one wide rail.*Compare v2 with v3$/ }));
+    const compare = within(card).getByRole("link", { name: /one wide rail.*Compare v2 with v3$/ });
+    // Space on it: the quick look, comparing
+    await userEvent.hover(compare);
+    await userEvent.keyboard(" ");
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByRole("button", { name: /End compare/ })).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // a click: its full page, comparing; Back to the feed
+    await userEvent.click(compare);
+    expect(router.state.location.pathname).toBe("/view/furniture-studio");
+    expect(router.state.location.search).toMatch(/&v=3&compare=2$/);
+    expect(await screen.findByRole("button", { name: /End compare/ }, { timeout: 5000 })).toBeInTheDocument();
+    await router.navigate(-1);
+    await screen.findByRole("region", { name: "Today" }, { timeout: 5000 });
     // a scene's edits are a card with the change list
     const scene = screen.getAllByRole("article").find((x) => /julia\s*changed\s*showroom/.test(x.textContent ?? ""))!;
     expect(within(scene).getByText("objects.chair.rotate")).toBeInTheDocument();
@@ -456,10 +467,10 @@ describe("other pages", () => {
     const search = await screen.findByPlaceholderText("Search names, paths, tags, clips");
     expect(await screen.findByText(/^2,\d{3} assets$/, {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Today" })).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: /^Preview / })).toHaveLength(60);
+    expect(screen.getAllByRole("link", { name: /^Open / })).toHaveLength(60);
     expect(screen.getByText(/^2,\d{3} more$/)).toBeInTheDocument();
     // versions stay inside an asset: some have dozens, none is a row of its own
-    expect(screen.getAllByRole("button", { name: /^v\d\d of \d\d/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: /^v\d\d of \d\d/ }).length).toBeGreaterThan(0);
     search.focus();
     await userEvent.type(search, "desk-lamp", { skipClick: true });
     expect(await screen.findByText("desk-lamp.glb")).toBeInTheDocument();
@@ -478,7 +489,7 @@ describe("other pages", () => {
     await userEvent.type(search, "pick", { skipClick: true });
     // the robot arms have a Pick clip, whatever they're called
     expect((await screen.findAllByText(/robot-arm-\w+\.glb/)).length).toBeGreaterThan(0);
-    const names = screen.getAllByRole("button", { name: /^Preview / }).map((b) => b.getAttribute("aria-label")!);
+    const names = screen.getAllByRole("link", { name: /^Open / }).map((b) => b.getAttribute("aria-label")!);
     expect(names.some((n) => !n.includes("pick"))).toBe(true);
   }, 15_000);
 
@@ -491,7 +502,7 @@ describe("other pages", () => {
     expect(await screen.findByText("chair.glb")).toBeInTheDocument();
     expect(screen.getByText("3 assets")).toBeInTheDocument();
     expect(screen.getByText("changed on disk")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^v3 of 3/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^v3 of 3/ })).toBeInTheDocument();
     expect(screen.getByText(/@design ·/)).toBeInTheDocument();
     await userEvent.selectOptions(screen.getByLabelText("Made by"), "@design");
     expect(screen.getByText("1 of 3")).toBeInTheDocument();
@@ -501,26 +512,65 @@ describe("other pages", () => {
     expect(screen.getByText("lamp.glb")).toBeInTheDocument();
   });
 
-  it("opens an asset in a preview window whose arrows step through the gallery as it's filtered", async () => {
+  it("opens a model's full page on a click, and Back finds the library as it was left", async () => {
+    const { router } = renderApp("/library", { projects: [project("shelf")], assets: { shelf: [
+      apiAsset("a_00000001", "models/chair.glb", { at: "2026-12-06T09:00:00Z" }),
+      apiAsset("a_00000002", "models/lamp.glb", { at: "2026-12-06T08:00:00Z" }),
+    ] } });
+    const search = await screen.findByPlaceholderText("Search names, paths, tags, clips");
+    search.focus();
+    await userEvent.type(search, "chair", { skipClick: true });
+    await waitFor(() => expect(screen.queryByText("lamp.glb")).toBeNull());
+    await userEvent.click(screen.getByRole("link", { name: "Open chair.glb" }));
+    expect(router.state.location.pathname).toBe("/view/shelf");
+    expect(router.state.location.search).toBe("?asset=a_00000001");
+    await waitFor(() => expect(document.querySelector("[data-viewer-canvas]")).not.toBeNull());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await router.navigate(-1);
+    expect(await screen.findByPlaceholderText("Search names, paths, tags, clips")).toHaveValue("chair");
+    expect(screen.getByText("chair.glb")).toBeInTheDocument();
+    expect(screen.queryByText("lamp.glb")).toBeNull();
+  });
+
+  it("opens the quick look with Space on the card under the pointer, whose arrows step through the gallery as it's filtered", async () => {
     renderApp("/library", { projects: [project("shelf")], assets: { shelf: [
       apiAsset("a_00000001", "models/chair.glb", { at: "2026-12-06T09:00:00Z" }),
       apiAsset("a_00000002", "models/lamp.glb", { at: "2026-12-06T08:00:00Z" }),
     ] } });
-    await userEvent.click(await screen.findByRole("button", { name: "Preview chair.glb" }));
+    // nothing under the pointer: Space does nothing
+    await screen.findByRole("link", { name: "Open chair.glb" });
+    await userEvent.keyboard(" ");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await userEvent.hover(screen.getByRole("link", { name: "Open chair.glb" }));
+    await userEvent.keyboard(" ");
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("heading", { name: /^chair\.glb/ })).toBeInTheDocument();
-    // the window is the viewer: the model live, its tools and its versions, with nowhere else to go
+    // the window is the viewer: the model live, its tools and its versions, and Open for its full page
     expect(await within(dialog).findByRole("button", { name: "Frame the model" })).toBeInTheDocument();
     expect(dialog.querySelector("[data-viewer-canvas]")).not.toBeNull();
     expect(within(dialog).getByRole("tab", { name: /Versions/ })).toBeInTheDocument();
-    expect(within(dialog).queryByRole("link", { name: /viewer/i })).toBeNull();
-    expect(within(dialog).getByText("1 of 2")).toBeInTheDocument();
-    await userEvent.click(within(dialog).getByRole("button", { name: "Next asset" }));
-    expect(await within(dialog).findByRole("heading", { name: /^lamp\.glb/ })).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "Open" })).toHaveAttribute("href", expect.stringMatching(/^\/view\/shelf\?asset=a_00000001&v=\d+$/));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // and on the card focused from the keyboard, without the pointer
+    await userEvent.unhover(screen.getByRole("link", { name: "Open chair.glb" }));
+    screen.getByRole("link", { name: "Open lamp.glb" }).focus();
+    await userEvent.keyboard(" ");
+    expect(within(await screen.findByRole("dialog")).getByRole("heading", { name: /^lamp\.glb/ })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // a focused card wins over the pointer; with no card focused, the pointer's
+    (document.activeElement as HTMLElement | null)?.blur();
+    await userEvent.hover(screen.getByRole("link", { name: "Open chair.glb" }));
+    await userEvent.keyboard(" ");
+    const again = await screen.findByRole("dialog");
+    expect(within(again).getByText("1 of 2")).toBeInTheDocument();
+    await userEvent.click(within(again).getByRole("button", { name: "Next asset" }));
+    expect(await within(again).findByRole("heading", { name: /^lamp\.glb/ })).toBeInTheDocument();
     // ← and → step too, wrapping at the ends; one viewer at a time
     await userEvent.keyboard("{ArrowRight}");
-    expect(await within(dialog).findByRole("heading", { name: /^chair\.glb/ })).toBeInTheDocument();
-    await waitFor(() => expect(dialog.querySelectorAll("[data-viewer-canvas]")).toHaveLength(1));
+    expect(await within(again).findByRole("heading", { name: /^chair\.glb/ })).toBeInTheDocument();
+    await waitFor(() => expect(again.querySelectorAll("[data-viewer-canvas]")).toHaveLength(1));
   });
 
   it("says why a card has no picture: a format geumul doesn't picture, or bytes on another machine", async () => {
@@ -528,16 +578,16 @@ describe("other pages", () => {
       apiAsset("a_00000001", "models/rig.fbx", { thumb: null }),
       apiAsset("a_00000002", "models/chair.glb", { thumb: null }),
     ] } });
-    const fbx = await screen.findByRole("button", { name: "Preview rig.fbx" });
+    const fbx = await screen.findByRole("link", { name: "Open rig.fbx" });
     expect(fbx).toHaveTextContent("fbxno preview for this format");
-    expect(screen.getByRole("button", { name: "Preview chair.glb" })).toHaveTextContent("glbnot on this machine");
+    expect(screen.getByRole("link", { name: "Open chair.glb" })).toHaveTextContent("glbnot on this machine");
   });
 
-  it("opens the window on an asset's versions from its card's versions line", async () => {
-    renderApp("/library", { projects: [project("shelf")], assets: { shelf: [apiAsset("a_00000001", "models/chair.glb", { versions: 3 })] } });
-    await userEvent.click(await screen.findByRole("button", { name: /^v3 of 3/ }));
-    const dialog = await screen.findByRole("dialog");
-    expect(await within(dialog).findByRole("tab", { name: /Versions/, selected: true })).toBeInTheDocument();
+  it("opens the full page on its versions from a card's versions line", async () => {
+    const { router } = renderApp("/library", { projects: [project("shelf")], assets: { shelf: [apiAsset("a_00000001", "models/chair.glb", { versions: 3 })] } });
+    await userEvent.click(await screen.findByRole("link", { name: /^v3 of 3/ }));
+    expect(router.state.location.search).toBe("?asset=a_00000001&tab=versions");
+    expect(await screen.findByRole("tab", { name: /Versions/, selected: true })).toBeInTheDocument();
   });
 
   it("selects several assets to copy their links", async () => {
@@ -563,7 +613,7 @@ describe("other pages", () => {
     expect(await screen.findByText("chair.glb")).toBeInTheDocument();
     expect(screen.queryByText("lamp.glb")).toBeNull();
     expect(screen.getByLabelText("In")).toHaveValue("project:shelf");
-    expect(screen.getByRole("button", { name: "1 version" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "1 version" })).toBeInTheDocument();
   });
 
   it("plays a real model's clip strip on hover, once it has loaded, over the clip's length", async () => {
@@ -580,7 +630,7 @@ describe("other pages", () => {
     renderApp("/library", { projects: [project("shelf")], assets: { shelf: [
       apiAsset("a_00000005", "rigs/arm.glb", { clips: [{ name: "Idle", duration: 4, channels: 6 }, { name: "Wave", duration: 2, channels: 6 }], strip: { src, frames: 24, clip: "Wave", duration: 2 } }),
     ] } });
-    const card = await screen.findByRole("button", { name: "Preview arm.glb" });
+    const card = await screen.findByRole("link", { name: "Open arm.glb" });
     expect(card.querySelector("[data-strip]")).toBeNull();
     await userEvent.hover(card.firstElementChild!);
     const strip = await waitFor(() => {

@@ -58,7 +58,13 @@ export function ViewerPage() {
   // ?v=2 opens a version, as a geumul:<id>@v2 link from a thread would
   const asked = Number(search.get("v"));
   const start = asked >= 1 && asked <= a.count ? asked : latest(a).v;
-  return <AssetViewer key={`${a.slug}/${a.id}`} asset={a} start={start} clip={search.get("clip") ?? undefined} />;
+  // ?tab=versions opens on the Versions list (the library's versions line); ?compare=2 beside the version (the activity feed's)
+  const against = Number(search.get("compare"));
+  const compare = against >= 1 && against <= a.count && against !== start ? against : undefined;
+  return (
+    <AssetViewer key={`${a.slug}/${a.id}`} asset={a} start={start} clip={search.get("clip") ?? undefined}
+      startTab={search.get("tab") === "versions" ? "versions" : undefined} startCompare={compare} />
+  );
 }
 
 /**
