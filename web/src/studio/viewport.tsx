@@ -59,6 +59,19 @@ export interface ViewportProps {
   onCamera?: (camera: { position: [number, number, number]; target: [number, number, number]; fov: number }) => void;
   /** Each robot's joints, by object name, whenever a robot loads or goes. */
   onRobots?: (robots: Record<string, JointDef[]>) => void;
+  /**
+   * A shot's camera, at the playhead: the view stands there (metres) whenever it
+   * changes. Looking at the middle of the scene when it has no target.
+   */
+  drive?: ShotCamera | null;
+  /** The person moved the camera themselves while `drive` held it. */
+  onLeaveDrive?: () => void;
+}
+
+export interface ShotCamera {
+  position: number[];
+  target?: number[];
+  fov: number;
 }
 
 interface Stage {
@@ -87,7 +100,7 @@ interface Stage {
 const MODES = { move: "translate", rotate: "rotate", scale: "scale" } as const;
 const DEG = Math.PI / 180;
 
-export function Viewport({ data, files = {}, pose = null, selected, onSelect, lookHidden, frameRequest = 0, onCamera, onTransform, onRobots }: ViewportProps) {
+export function Viewport({ data, files = {}, pose = null, selected, onSelect, lookHidden, frameRequest = 0, onCamera, onTransform, onRobots, drive = null, onLeaveDrive }: ViewportProps) {
   const host = useRef<HTMLDivElement>(null);
   const triad = useRef<AxisTriadHandle>(null);
   const stage = useRef<Stage | null>(null);
@@ -95,9 +108,17 @@ export function Viewport({ data, files = {}, pose = null, selected, onSelect, lo
   const onCameraRef = useRef(onCamera);
   const onTransformRef = useRef(onTransform);
   const onRobotsRef = useRef(onRobots);
+  const driveRef = useRef(drive);
+  const onLeaveDriveRef = useRef(onLeaveDrive);
   useEffect(() => {
     onRobotsRef.current = onRobots;
+    driveRef.current = drive;
+    onLeaveDriveRef.current = onLeaveDrive;
   });
+  /** The person takes the camera: a shot's camera lets go of it. */
+  const leaveDrive = () => {
+    if (driveRef.current) onLeaveDriveRef.current?.();
+  };
   // reported only when they change: a robot loaded, or went
   const robotsSaid = useRef("{}");
   const reportRobots = (view: SceneView) => {
@@ -247,6 +268,7 @@ export function Viewport({ data, files = {}, pose = null, selected, onSelect, lo
     controls.addEventListener("change", request);
     controls.addEventListener("start", () => {
       if (stage.current) stage.current.touched = true;
+      leaveDrive();
     });
     const reportCamera = () =>
       onCameraRef.current?.({
@@ -277,6 +299,7 @@ export function Viewport({ data, files = {}, pose = null, selected, onSelect, lo
       last = now;
       if (rig.tick(dt)) {
         if (stage.current) stage.current.touched = true;
+        leaveDrive();
         controls.update();
         request();
       }
@@ -416,6 +439,26 @@ export function Viewport({ data, files = {}, pose = null, selected, onSelect, lo
     // Only on request: data changing must not move Julia's camera.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frameRequest]);
+
+  // A shot's camera holds the view: where it stands at the playhead, each time that changes.
+  const driven = drive ? JSON.stringify(drive) : "";
+  useEffect(() => {
+    const s = stage.current;
+    if (!s || !drive) return;
+    s.touched = true;
+    s.framed = true;
+    s.camera.position.fromArray(drive.position);
+    s.camera.fov = drive.fov;
+    s.rig.setBaseFov(drive.fov);
+    s.camera.updateProjectionMatrix();
+    if (drive.target) s.controls.target.fromArray(drive.target);
+    else new THREE.Box3().setFromPoints(worldPoints(s.view.root)).getCenter(s.controls.target);
+    s.camera.lookAt(s.controls.target);
+    s.controls.update();
+    s.request();
+    // `driven` says when it moved; the object itself is new every render
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [driven, drawn]);
 
   // The outliner's eyes: what's hidden goes from the view (and from picking and framing), not from the file.
   useEffect(() => {

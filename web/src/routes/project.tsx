@@ -18,7 +18,6 @@ import { useActivity } from "@/lib/activity";
 import { useAssets, type Asset } from "@/lib/asset-model";
 import { PROJECT_VIEWS, projectPath, studioPath, type ProjectView } from "@/lib/paths";
 import { usePlaces, type Place } from "@/lib/places";
-import { hasShots, SHOT } from "@/motion/data";
 import { NotFoundPage } from "@/routes/not-found";
 
 export function ProjectPage() {
@@ -85,26 +84,22 @@ function Scenes({ place }: { place: Place }) {
 }
 
 function Shots({ place }: { place: Place }) {
-  const scenes = place.project.scenes.filter(hasShots);
-  if (scenes.length === 0)
+  const shots = Object.entries(place.project.shots ?? {}).flatMap(([scene, list]) => list.map((shot) => ({ scene, ...shot })));
+  if (shots.length === 0)
     return <EmptyState icon={Film} className="h-full" title={`No shots in ${place.name}`} description="A shot is a camera move over a scene." />;
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
       <ul className="flex flex-col gap-2">
-        {scenes.map((s) => (
-          <li key={s}>
+        {shots.map((s) => (
+          <li key={`${s.scene}/${s.name}`}>
             <Link
-              to={`${studioPath(place.place, s)}?shot=${SHOT.id}`}
+              to={`${studioPath(place.place, s.scene)}?shot=${encodeURIComponent(s.name)}`}
               className="flex items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2.5 transition-colors hover:border-border2"
             >
               <Film className="size-4 flex-shrink-0 text-muted-foreground" strokeWidth={1.8} />
-              <span className="text-label text-text">
-                {SHOT.id} {SHOT.name}
-              </span>
-              <span className="text-micro text-muted-foreground">in {s}</span>
-              <span className="ml-auto tabular text-micro text-faint">
-                {SHOT.duration} s · {SHOT.fps} fps
-              </span>
+              <span className="text-label text-text">{s.name}</span>
+              <span className="text-micro text-muted-foreground">in {s.scene}</span>
+              <span className="ml-auto tabular text-micro text-faint">{s.duration} s</span>
             </Link>
           </li>
         ))}

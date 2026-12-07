@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 import secrets
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -82,6 +83,34 @@ def find_scenes(root: Path) -> list[SceneRef]:
             rel,
         )
         for f, rel in found
+    ]
+
+
+_SHOT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
+
+
+def shots_listed(file: Path) -> list[dict[str, Any]]:
+    """A scene's shots as the project list names them: each one's name and length
+    (seconds), as the file has them. Empty when it has none or can't be read; the
+    studio says what's wrong with one."""
+    try:
+        data = file.read_bytes()
+    except OSError:
+        return []
+    # most scenes have no shots: those aren't parsed
+    if b'"shots"' not in data:
+        return []
+    raw = jsonc.parse(data.decode("utf-8", "replace"), allow_trailing_comma=True)
+    shots = raw.get("shots") if isinstance(raw, dict) else None
+    if not isinstance(shots, dict):
+        return []
+    return [
+        {"name": name, "duration": s["duration"]}
+        for name, s in shots.items()
+        if _SHOT_NAME.fullmatch(name)
+        and isinstance(s, dict)
+        and isinstance(s.get("duration"), (int, float))
+        and not isinstance(s["duration"], bool)
     ]
 
 
