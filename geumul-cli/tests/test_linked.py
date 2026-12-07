@@ -1,0 +1,178 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Julia Valenti
+
+"""The wake helpers: `geumul ref <link>` says what a message's link names, and
+`geumul render "<line>"` draws the view the message's line names."""
+
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+
+from conftest import Run
+from geumul.commands.render import _line_options, _linked_target
+from geumul.context_line import read_context_line
+from geumul.exceptions import GeumulError, UsageError
+from geumul.linked import ago, render_target, scene_at
+
+MODELS = Path(__file__).parents[2] / "parity" / "project" / "models"
+
+
+@pytest.fixture
+def chair(project: Path, geumul: Run) -> dict[str, str]:
+    """models/chair.glb at v1 (the robot arm's bytes, with a note) and v2 (the chair's), tagged and with meta."""
+    (project / "models").mkdir()
+    shutil.copy(MODELS / "robot-arm.glb", project / "models/chair.glb")
+    assert geumul("add", "models/chair.glb", "--note", "first cut")[0] == 0
+    shutil.copy(MODELS / "chair.glb", project / "models/chair.glb")
+    assert geumul("add", "models/chair.glb", "--tag", "sample")[0] == 0
+    assert geumul("meta", "models/chair.glb", "license=CC0")[0] == 0
+    _, v1, _ = geumul("ref", "models/chair.glb", "--version", "1")
+    _, v2, _ = geumul("ref", "models/chair.glb", "--version")
+    return {"v1": v1.strip(), "v2": v2.strip()}
+
+
+def test_ref_reads_a_link_to_an_older_version(chair: dict[str, str], geumul: Run) -> None:
+    code, out, err = geumul("ref", chair["v1"])
+    assert code == 0, err
+    rows = out.splitlines()
+    assert rows[0] == chair["v1"]
+    assert rows[1].startswith("model    models/chair.glb in proj (a_")
+    assert rows[2] == 'version  v1 of 2 by agent just now  "first cut"'
+    assert rows[3] == f"newest   v2 by agent just now: {chair['v2']}"
+    assert rows[4] == "size     93 KB, 900 triangles, 3 clips: Idle, Wave, Pick"
+    assert rows[5:] == ["tags     #sample", "meta     license: CC0"]
+
+
+def test_ref_json_names_the_version_and_the_newest(chair: dict[str, str], geumul: Run) -> None:
+    code, out, _ = geumul("ref", chair["v1"], "--json")
+    got = json.loads(out)
+    assert code == 0
+    # what ref --json gave a link before, first
+    assert list(got)[:4] == ["token", "id", "path", "v"]
+    assert (got["token"], got["v"], got["kind"], got["project"]) == (
+        chair["v1"],
+        1,
+        "model",
+        "proj",
+    )
+    assert (got["version"]["of"], got["version"]["note"], got["newest"]["v"]) == (2, "first cut", 2)
+    assert got["stats"]["triangles"] == 900 and got["tags"] == ["sample"]
+    _, out, _ = geumul("ref", chair["v2"], "--json")
+    assert "newest" not in json.loads(out)
+
+
+def test_ref_reads_the_whole_line_from_anywhere(
+    chair: dict[str, str], geumul: Run, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    line = f"↳ {chair['v1']} · clip Wave at 0.5 s · view from 1.2,0.9,2 to 0,0.4,0 at 45°"
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    code, out, err = geumul("ref", line)
+    assert code == 0, err
+    assert out.splitlines()[-2:] == [
+        "clip     Wave at 0.5 s",
+        "view     from 1.2,0.9,2 to 0,0.4,0 at 45°",
+    ]
+    code, out, _ = geumul("ref", line, "--json")
+    assert json.loads(out)["line"] == {
+        "clip": {"name": "Wave", "time": 0.5},
+        "camera": {"position": [1.2, 0.9, 2], "target": [0, 0.4, 0], "fov": 45},
+    }
+    # a project this machine doesn't have
+    code, _, err = geumul("ref", chair["v1"].replace("proj/", "nope/"))
+    assert code != 0 and 'no project "nope" on this machine' in err
+
+
+def test_ref_still_makes_links(chair: dict[str, str], geumul: Run) -> None:
+    code, out, _ = geumul("ref", chair["v1"], "--version")
+    assert (code, out.strip()) == (0, chair["v2"])
+
+
+def test_ref_reads_a_scene_link(project: Path, geumul: Run) -> None:
+    assert geumul("new", "kitchen")[0] == 0
+    assert geumul("set", "kitchen", "lights.key.intensity=4")[0] == 0
+    assert geumul("set", "kitchen", "lights.key.intensity=5")[0] == 0
+    code, out, err = geumul("ref", "↳ geumul:proj/scene/kitchen · change 1 · selected: key")
+    assert code == 0, err
+    rows = out.splitlines()
+    assert rows[0] == "geumul:proj/scene/kitchen"
+    assert rows[1] == "scene     scenes/kitchen.scene.json in proj"
+    assert rows[3] == "changes   2 changes, the last by agent just now"
+    assert rows[4] == "since     the message saw change 1; 1 change came after"
+    assert rows[5] == "selected  key"
+    code, _, err = geumul("ref", "geumul:proj/scene/hall")
+    assert code != 0 and 'no scene "hall"' in err
+
+
+def test_ago() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    now = datetime(2026, 12, 7, 12, tzinfo=UTC)
+    iso = [
+        (now - timedelta(seconds=s)).isoformat().replace("+00:00", "Z")
+        for s in (5, 300, 7200, 3 * 86400, 60 * 86400)
+    ]
+    assert [ago(t, now.timestamp() * 1000) for t in iso] == [
+        "just now",
+        "5m ago",
+        "2h ago",
+        "3d ago",
+        "2026-10-08",
+    ]
+
+
+def test_render_draws_the_linked_version(chair: dict[str, str], project: Path) -> None:
+    # the newest, which the working file holds: the file itself
+    assert render_target(project, chair["v2"]) == ("models/chair.glb", [])
+    # an older one: its bytes, under .geumul, by the version's hash
+    rel, said = render_target(project, chair["v1"])
+    assert rel.startswith(".geumul/renders/versions/") and rel.endswith("/chair.glb") and not said
+    assert (project / rel).read_bytes() == (MODELS / "robot-arm.glb").read_bytes()
+    with pytest.raises(GeumulError, match="has no version 00000000"):
+        render_target(project, chair["v1"].split("@")[0] + "@00000000")
+
+
+def test_a_scene_is_rebuilt_as_the_message_saw_it(project: Path, geumul: Run) -> None:
+    from geumul.scene.files import load_scene, read_log, resolve_scene
+
+    assert geumul("new", "kitchen")[0] == 0
+    assert geumul("set", "kitchen", "lights.key.intensity=4")[0] == 0  # change 1
+    assert geumul("set", "kitchen", "lights.fill.type=point")[0] == 0  # change 2: a light added
+    assert geumul("set", "kitchen", "lights.key.intensity=9")[0] == 0  # change 3
+    assert render_target(project, "geumul:proj/scene/kitchen") == ("kitchen", [])
+    ref = resolve_scene(project, "kitchen", project)
+    assert ref
+    raw, log = load_scene(project, ref).raw, read_log(project, ref)
+    at1 = scene_at(raw, log, 1)
+    assert at1["lights"]["key"]["intensity"] == 4 and "fill" not in at1["lights"]
+    assert scene_at(raw, log, 2)["lights"]["fill"] == {"type": "point"}
+    assert scene_at(raw, log, 3) == raw
+    first = scene_at(raw, log, 0)
+    assert first["lights"]["key"]["intensity"] != 4 and "fill" not in first["lights"]
+    # edited by hand after the log: it can't be rebuilt
+    edited = {**raw, "lights": {**raw["lights"], "key": {**raw["lights"]["key"], "intensity": 2}}}
+    assert scene_at(edited, log, 1) is None
+
+
+def test_render_takes_the_lines_view_clip_and_change() -> None:
+    line = read_context_line(
+        "↳ geumul:shop/7k2p9qxm@3fa9c1d2 · change 4 · clip Wave at 0.5 s · view from 1,2,3 to 0,0.5,0 at 45°"
+    )
+    assert line
+    assert _linked_target(line, {}, []) == "geumul:shop/7k2p9qxm@3fa9c1d2"
+    assert _line_options(line) == {
+        "look": {"position": [1, 2, 3], "target": [0, 0.5, 0], "fov": 45},
+        "clip": {"name": "Wave", "time": 0.5},
+        "seen": 4,
+    }
+    with pytest.raises(UsageError, match="so does --view"):
+        _linked_target(line, {}, ["front"])
+    torn = read_context_line("↳ geumul:shop/scene/x · view from 1,?,3 to 0,0,0 at 45°")
+    assert torn
+    with pytest.raises(UsageError, match="isn't whole"):
+        _line_options(torn)

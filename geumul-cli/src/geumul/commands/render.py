@@ -26,13 +26,16 @@ from geumul import cli_options, remote
 from geumul.assets.derived import MODEL, ROBOT
 from geumul.cli_options import emits_json, in_project
 from geumul.commands.scenes import ScenesProblems
+from geumul.context_line import token
 from geumul.exceptions import GeumulError, UsageError
+from geumul.linked import read_link
 from geumul.output import OK, note, out, out_json, timing, warn
 from geumul.render.jobs import parse_view
 from geumul.scene.feeds import RUN_ID
 from geumul.server.client import call, choose_server, port_from
 
 RENDER_USAGE = """geumul render <scene|model|robot> [options]
+geumul render "<the line under a message: ↳ geumul:…>"   that view of that version
   a model: .glb, .gltf, .stl, .obj, or .fbx, .usd, .usdz (read in Blender); a robot: .urdf
   --view front|back|left|right|top|iso|3/4|<az>,<el>   repeatable; default iso
   --fit 0.85               how much of the frame the scene fills
@@ -210,6 +213,52 @@ def render_options(flags: dict[str, Any], views_given: list[str]) -> dict[str, A
     return opts
 
 
+def _shown(target: str) -> str:
+    """The target as the timing line names it: a link whole, a file by its name."""
+    return target if target.startswith("geumul:") else os.path.basename(target)
+
+
+def _linked_target(line: dict[str, Any], flags: dict[str, Any], views: list[str]) -> str:
+    """The link a message's line names, as render's target; refused with flags that place the camera
+    another way, since the line says where it is."""
+    if line.get("camera"):
+        clash = [
+            f
+            for f, on in (
+                ("--view", views),
+                ("--camera", flags.get("camera")),
+                ("--sheet", flags.get("sheet")),
+                ("--variants", flags.get("variants")),
+                ("--turntable", flags.get("turntable")),
+            )
+            if on
+        ]
+        if clash:
+            raise UsageError(
+                f"the line says where the camera is, and so does {clash[0]}; give one of them"
+            )
+    r = line["ref"]
+    return token(r["project"], asset=r["asset"], scene=r["scene"], v=r["v"], sha=r["sha"])
+
+
+def _line_options(line: dict[str, Any]) -> dict[str, Any]:
+    """The camera, clip and change a message's line names, as the render route takes them."""
+    opts: dict[str, Any] = {}
+    cam = line.get("camera")
+    if cam:
+        nums = [*cam["position"], *cam["target"], cam["fov"]]
+        if len(cam["position"]) != 3 or len(cam["target"]) != 3 or any(n is None for n in nums):
+            raise UsageError(
+                "the line's view isn't whole (a ? or a missing number), so it can't be rendered from"
+            )
+        opts["look"] = {"position": cam["position"], "target": cam["target"], "fov": cam["fov"]}
+    if line.get("clip") and line["ref"]["asset"]:
+        opts["clip"] = line["clip"]
+    if line.get("change") is not None:
+        opts["seen"] = line["change"]
+    return opts
+
+
 def _render_remote(
     ctx: typer.Context, target: str, options: dict[str, Any], started: float
 ) -> None:
@@ -227,9 +276,7 @@ def _render_remote(
         for p in here:
             out(p)
     w, h = body["size"]
-    timing(
-        "render", started, remote.ACTIVE.name, f"{w}x{h}", body["what"], os.path.basename(target)
-    )
+    timing("render", started, remote.ACTIVE.name, f"{w}x{h}", body["what"], _shown(target))
     for line in body.get("warnings") or []:
         warn(line)
     raise typer.Exit(OK)
@@ -241,7 +288,7 @@ def render(
     ctx: typer.Context,
     args: list[str] | None = typer.Argument(
         None,
-        help="The scene (its name or file), a model (.glb, .gltf, .stl, .obj, .fbx, .usd, .usdz) or a robot (.urdf).",
+        help="The scene (its name or file), a model (.glb, .gltf, .stl, .obj, .fbx, .usd, .usdz), a robot (.urdf, .xml), or a geumul: link or the whole line under a message.",
     ),
     view: list[str] | None = typer.Option(
         None, "--view", help="front|back|left|right|top|iso|3/4|<az>,<el>; repeatable."
@@ -280,7 +327,9 @@ def render(
 ) -> None:
     """Render a scene or model to a PNG.
 
-    Prints the PNG's path.
+    Prints the PNG's path. Given the line under a message (↳ geumul:… · view
+    from … to … at …°), renders what it names from that view: a model at the
+    linked version, posed at the clip and time the line gives.
     """
     started = time.perf_counter()
     positional = list(args or [])
@@ -298,10 +347,20 @@ def render(
         flags[flag[2:]] = value if value is not None else True
     if not positional:
         raise UsageError(f"render needs a scene or a model.\n{RENDER_USAGE}")
+    line = read_link(" ".join(positional))
+    if line:
+        positional = [_linked_target(line, flags, view or [])]
     if len(positional) > 1:
         raise UsageError(f'render takes one scene or model, got "{positional[1]}" as well')
     target = positional[0]
     options = render_options(flags, view or [])
+    root = project
+    if line:
+        options |= _line_options(line)
+        from geumul.linked import locate
+
+        assert project is not None
+        root = locate(line, project).root or project
     if remote.ACTIVE:
         _render_remote(ctx, target, options, started)
     assert project is not None
@@ -311,7 +370,7 @@ def render(
         status, body = call(
             server.port,
             "/api/render",
-            {"root": str(project), "target": target, "cwd": os.getcwd(), "options": options},
+            {"root": str(root), "target": target, "cwd": os.getcwd(), "options": options},
         )
     except OSError as e:
         if server.note:
@@ -345,7 +404,7 @@ def render(
         "preview",
         f"{w}x{h}",
         body["what"],
-        os.path.basename(target),
+        _shown(target),
     )
     if server.note:
         note(server.note)

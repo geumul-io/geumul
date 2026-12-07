@@ -181,6 +181,26 @@ the link, the scene's change number, what was selected, then the camera and
 the point they clicked. `change 12` means the scene had 12 changes then; see
 what changed since with `geumul changes desk --after 12`.
 
+**When a wake brings a `geumul:` link, run these two first**, with the whole
+line, quoted, as the message wrote it (from any folder: the link names its
+project):
+
+```bash
+geumul ref "↳ geumul:shelf/7k2p9qxm@3fa9c1d2 · clip Wave at 0.5 s · view from 1.2,0.9,2 to 0,0.4,0 at 45°"
+geumul render "↳ geumul:shelf/7k2p9qxm@3fa9c1d2 · clip Wave at 0.5 s · view from 1.2,0.9,2 to 0,0.4,0 at 45°"
+```
+
+`ref` says what the link names: for a model, its path, the version ("v4 of 6
+by design 2h ago") with its note, the newest version if that's a later one,
+size, triangles, clips, tags, meta and the thread it was made in; for a scene,
+its objects and its changes, and how many came after the message. Then
+what the message saw (selection, clip, view). `render` draws what the person
+saw: that version, from that camera, at that moment of the clip, and a scene
+as it was at the message's change, rebuilt from its log (it warns "as at change
+12; it's at 15 now", or draws it as it is now when the file was edited outside
+geumul). Don't look for a
+link's id in `geumul assets`: `ref` reads it. Both work over `--remote`.
+
 ## Converting, cleaning and decimating models
 
 `geumul toolkit` runs Blender for a few model chores. Each one writes a .glb and

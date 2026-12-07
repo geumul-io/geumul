@@ -1,0 +1,63 @@
+{
+  "exit": 0,
+  "stdout": {
+    "token": "geumul:parity-project/<3>@68954344",
+    "id": "a_<3>",
+    "path": "models/chair.glb",
+    "v": 1,
+    "kind": "model",
+    "project": "parity-project",
+    "version": {
+      "v": 1,
+      "of": 2,
+      "hash": "689543445c56b21ee9676230215ef8206d8e80c7f2f6f827ee9f0cb33681ef73",
+      "by": "agent:tester",
+      "at": "<time>",
+      "size": 14896,
+      "present": true
+    },
+    "newest": {
+      "v": 2,
+      "of": 2,
+      "hash": "a7a989f68defc5bf7b96736a154a854501c620360dc4372faecf3f07d9e108e8",
+      "by": "agent:tester",
+      "at": "<time>",
+      "size": 28616,
+      "note": "taller back",
+      "present": true
+    },
+    "stats": {
+      "triangles": 188,
+      "vertices": 312,
+      "size": [
+        0.48,
+        0.505,
+        0.48
+      ],
+      "materials": 2,
+      "textures": 0,
+      "clips": []
+    },
+    "line": {
+      "selection": [
+        "seat"
+      ],
+      "camera": {
+        "position": [
+          0.6,
+          0.5,
+          0.9
+        ],
+        "target": [
+          0,
+          0.25,
+          0
+        ],
+        "fov": 45
+      }
+    }
+  },
+  "stderr": [
+    "[geumul] ref · <n>ms · models/chair.glb"
+  ]
+}

@@ -145,3 +145,87 @@ def context_line(context: dict[str, Any], change: int | None = None) -> str:
     if placed:
         bits.append("pinned " + " ".join(f"{pin_mark(i)} {_vec(p['point'])}" for i, p in placed))
     return LEAD + SEP.join(bits)
+
+
+# ── reading it back (web/src/lib/context-line.ts readContextLine) ─────────────
+
+_VEC = r"([-\d.?e]+(?:,[-\d.?e]+)*|\?)"
+_MARK = r"(?:[\u2460-\u2473]|\(\d+\))"
+
+
+def _read_num(s: str) -> float | None:
+    """A number as the line writes it; None for "?" or what isn't one. Whole numbers come back as ints."""
+    if s == "?":
+        return None
+    try:
+        n = float(s)
+    except ValueError:
+        return None
+    if not math.isfinite(n):
+        return None
+    return int(n) if n.is_integer() else n
+
+
+def _read_vec(s: str) -> list[float | None]:
+    return [_read_num(x) for x in s.split(",")]
+
+
+def _mark_index(m: str) -> int:
+    return int(m[1:-1]) - 1 if m.startswith("(") else ord(m) - 0x2460
+
+
+def read_context_line(line: str) -> dict[str, Any] | None:
+    """The line under a message's text (from "↳ "), read as the page reads it:
+    the same keys, each there only when the line has it; None when it isn't one.
+    Parts this reader doesn't know are kept, as written, in ``other``."""
+    parts = re.sub(r"^\s*↳ ", "", line.strip()).split(SEP)
+    ref = parse_token(parts[0]) if parts else None
+    if not ref:
+        return None
+    out: dict[str, Any] = {
+        "ref": {
+            "project": ref.project,
+            "asset": ref.asset,
+            "scene": ref.scene,
+            "v": ref.v,
+            "sha": ref.sha,
+        },
+    }
+    other: list[str] = []
+    for part in parts[1:]:
+        if m := re.fullmatch(r"change (\d+)", part):
+            out["change"] = int(m[1])
+        elif m := re.fullmatch(r"selected: (.+)", part):
+            out["selection"] = m[1].split(", ")
+        elif m := re.fullmatch(r"pins: (.+)", part):
+            pins: list[dict[str, Any]] = [
+                {"label": re.sub(rf"^{_MARK} ", "", p)} for p in m[1].split(", ")
+            ]
+            out["pins"] = pins
+        elif m := re.fullmatch(r"clip (.+) at (\S+) s", part):
+            out["clip"] = {"name": m[1], "time": _read_num(m[2])}
+        elif m := re.fullmatch(rf"view from {_VEC} to {_VEC} at (\S+)°", part):
+            out["camera"] = {
+                "position": _read_vec(m[1]),
+                "target": _read_vec(m[2]),
+                "fov": _read_num(m[3]),
+            }
+        elif m := re.fullmatch(rf"point {_VEC}", part):
+            out["point"] = _read_vec(m[1])
+        elif (m := re.fullmatch(r"pinned (.+)", part)) and "pins" in out:
+            for mark, at in re.findall(rf"({_MARK}) {_VEC}", m[1]):
+                i = _mark_index(mark)
+                if 0 <= i < len(out["pins"]):
+                    out["pins"][i]["point"] = _read_vec(at)
+        else:
+            other.append(part)
+    out["other"] = other
+    return out
+
+
+def context_in(text: str) -> dict[str, Any] | None:
+    """The context line in a message's text, read; or a bare link; None when it has neither."""
+    for line in text.splitlines():
+        if line.lstrip().startswith(LEAD + "geumul:") or line.strip().startswith("geumul:"):
+            return read_context_line(line)
+    return None
