@@ -267,3 +267,26 @@ def test_open_makes_a_scene_of_their_file_and_leaves_it_alone(
     ]  # theirs are switched off under Model
     assert stage.GetPrimAtPath("/World/Objects/kitchen/Model/Cube/Cube").IsValid()
     assert usd.read(scene)["lights"]["Sun"]["intensity"] == 5
+
+
+def test_a_shot_key_changed_in_another_tool_is_read_from_usd(lineup: Path, geumul) -> None:
+    assert geumul("shot", "lineup", "add", "orbit", "--duration", "4")[0] == 0
+    assert geumul("shot", "lineup", "orbit", "key", "lights.rim.intensity", "0", "60")[0] == 0
+    assert geumul("shot", "lineup", "orbit", "key", "lights.rim.intensity", "2", "10")[0] == 0
+    stage = Usd.Stage.Open(str(lineup))
+    world = stage.GetPrimAtPath("/World")
+    vs = world.GetVariantSet("shot")
+    vs.SetVariantSelection("orbit")
+    with vs.GetVariantEditContext():
+        rim = stage.GetPrimAtPath("/World/Lights/rim").GetAttribute("inputs:intensity")
+        rim.Set(200.0, Usd.TimeCode(2 * usd.TCPS))  # another tool: 50 cd at 2 s
+        rim.Set(80.0, Usd.TimeCode(3 * usd.TCPS))  # and a new key at 3 s
+    vs.ClearVariantSelection()
+    stage.GetRootLayer().Save()
+    shot = usd.read(lineup)["shots"]["orbit"]
+    assert shot["tracks"]["lights.rim.intensity"] == [
+        {"t": 0, "value": 60},
+        {"t": 2, "value": 50},
+        {"t": 3, "value": 20},
+    ]
+    assert shot["duration"] == 4

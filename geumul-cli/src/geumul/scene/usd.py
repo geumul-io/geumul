@@ -666,6 +666,124 @@ def _write_shot(stage: Any, raw: dict[str, Any], shot: Any) -> None:
                 pass
 
 
+# ── shots read back ──────────────────────────────────────────────────────────
+
+
+def _samples(stage: Any) -> dict[tuple[str, str], list[tuple[float, Any]]]:
+    """Every keyed value on the stage's own prims (not inside a USD source's Model)."""
+    out: dict[tuple[str, str], list[tuple[float, Any]]] = {}
+    for prim in stage.Traverse():
+        path = prim.GetPath().pathString
+        if "/Model/" in path or path.endswith("/Model"):
+            continue
+        for a in prim.GetAttributes():
+            times = a.GetTimeSamples()
+            if times:
+                out[(path, a.GetName())] = [(t, a.Get(t)) for t in times]
+    return out
+
+
+def _same_samples(a: dict[Any, Any], b: dict[Any, Any]) -> bool:
+    if set(a) != set(b):
+        return False
+    for k, keys in a.items():
+        other = b[k]
+        if len(keys) != len(other) or any(
+            not _close(t1, t2) or not _close(v1, v2)
+            for (t1, v1), (t2, v2) in zip(keys, other, strict=True)
+        ):
+            return False
+    return True
+
+
+def _shot_as_keyed(stage: Any, raw: dict[str, Any], written: Any) -> Any:
+    """A shot as written, when its keys are still the stage's; else its tracks read
+    from the stage's keyed values (a key changed in another tool)."""
+    _, _, Usd, UsdGeom, _, _ = _pxr()
+    actual = _samples(stage)
+    scratch = Usd.Stage.CreateInMemory()
+    UsdGeom.SetStageMetersPerUnit(scratch, UsdGeom.GetStageMetersPerUnit(stage))
+    write_base(scratch, raw)
+    _write_shot(scratch, raw, written)
+    if _same_samples(_samples(scratch), actual):
+        return written
+    shot = dict(written) if isinstance(written, dict) else {}
+    tracks = _tracks(stage, raw, actual)
+    given = shot.get("tracks")
+    kept: dict[str, Any] = given if isinstance(given, dict) else {}
+    # a track USD can't give back (a camera's or a spot's target, a light's direction) stays as written
+    for path, keys in kept.items():
+        if path.rsplit(".", 1)[-1] in ("target", "direction") and path not in tracks:
+            tracks[path] = keys
+    shot["tracks"] = tracks
+    return shot
+
+
+def _tracks(
+    stage: Any, raw: dict[str, Any], actual: dict[Any, Any]
+) -> dict[str, list[dict[str, Any]]]:
+    """Tracks by path, from the keyed values on each part's prim."""
+    from geumul.scene.paths import format_path
+
+    w = Writer(stage, raw)
+    owners: dict[str, tuple[list[str | int], str]] = {}
+    for section in SECTIONS:
+        parts = raw.get(section)
+        for name, part in parts.items() if isinstance(parts, dict) else []:
+            path = w.part_path(section, name)
+            kind = part.get("type") if isinstance(part, dict) else None
+            owners[path + ("/Surface" if section == "materials" else "")] = (
+                [section, name],
+                str(kind),
+            )
+    owners["/World/Camera"] = (["camera"], "camera")
+    owners["/World/Environment"] = (["environment"], "environment")
+    tracks: dict[str, list[dict[str, Any]]] = {}
+    for (prim_path, attr), keys in actual.items():
+        if prim_path not in owners:
+            continue
+        owner, kind = owners[prim_path]
+        found = _field(stage, prim_path, attr, kind)
+        if found is None:
+            continue
+        field, read = found
+        tracks[format_path([*owner, field])] = [
+            {"t": _clean(t / TCPS), "value": read(v)} for t, v in keys
+        ]
+    return tracks
+
+
+def _field(stage: Any, prim_path: str, attr: str, kind: str) -> tuple[str, Any] | None:
+    """The scene field a keyed attribute is, and how its value reads."""
+    vec = lambda v: [_clean(x) for x in v]  # noqa: E731
+    if attr == "xformOp:translate":
+        return "at", vec
+    if attr == "xformOp:rotateXYZ":
+        return ("rotate", vec) if kind != "environment" else ("rotate", lambda v: _clean(v[1]))
+    if attr == "xformOp:scale":
+        return "scale", vec
+    if attr == "visibility":
+        return "visible", lambda v: v != "invisible"
+    if attr == "inputs:intensity":
+        per = PER_CANDELA if kind in ("point", "spot") else 1.0
+        return "intensity", lambda v: _clean(float(v) / per)
+    if attr == "inputs:color":
+        return "color", _linear_to_hex
+    if attr == "inputs:shaping:cone:angle":
+        return "angle", _clean
+    surface = {"inputs:diffuseColor": ("baseColor", _linear_to_hex), "inputs:emissiveColor": ("emissive", _linear_to_hex)}  # fmt: skip
+    if attr in surface:
+        return surface[attr]
+    if attr in ("inputs:roughness", "inputs:metallic", "inputs:opacity"):
+        return attr.split(":")[1], _clean
+    if attr == "focalLength":
+        aperture = stage.GetPrimAtPath(prim_path).GetAttribute("verticalAperture").Get() or 24.0
+        return "fov", lambda f: _clean(
+            round(math.degrees(2 * math.atan(aperture / 2 / float(f))), 4)
+        )
+    return None
+
+
 # ── reading ──────────────────────────────────────────────────────────────────
 
 
@@ -694,7 +812,8 @@ def read(scene_file: Path) -> dict[str, Any]:
     for name in names["shot"]:
         with _selection(stage, {"shot": name, "variant": ""}):
             text = _data(stage.GetPrimAtPath("/World")).get("shot")
-            shots[name] = json.loads(text) if isinstance(text, str) else {}
+            written = json.loads(text) if isinstance(text, str) else {}
+            shots[name] = _shot_as_keyed(stage, raw, written)
     variants: dict[str, Any] = {}
     for name in names["variant"]:
         with _selection(stage, {"shot": "", "variant": name}):
