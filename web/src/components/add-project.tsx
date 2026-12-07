@@ -1,96 +1,74 @@
 // Adding a project from the app, so a first launch isn't a dead end: the
 // machine's own folder picker (the server shows it: the page can't learn a
-// folder's path), or geumul's example. Home's empty state carries both; the
-// sidebar's header has them under a +, as Mycelium's adds a room (AddMenu).
+// folder's path). Home's empty state has it, and so does the sidebar's +,
+// which opens the picker straight away: no menu, and no example (Julia,
+// ceca81fd).
 
 import { useCallback, useState } from "react";
 import { useNavigate } from "react-router";
-import { FolderOpen, Plus, Sparkles, X } from "lucide-react";
+import { FolderOpen, Plus, X } from "lucide-react";
 import { AddProjectError, type Project } from "@/lib/api";
-import { projectPath, studioPath } from "@/lib/paths";
+import { projectPath } from "@/lib/paths";
 import { useProjects } from "@/lib/projects";
 import { Mark } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { CopyField } from "@/components/ui/copy-field";
 import { iconButtonClass } from "@/components/ui/icon-button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 export type AddProblem = { kind: AddProjectError["kind"]; message: string };
 
-/** The picker and the example, and what's happening with them. Each opens the project it added. */
+/** The folder picker, and what's happening with it. It opens the project it added. */
 export function useAddProject() {
-  const { pick, example, adding } = useProjects();
+  const { pick, adding } = useProjects();
   const navigate = useNavigate();
-  const [busy, setBusy] = useState<"pick" | "example" | null>(null);
+  const [busy, setBusy] = useState<"pick" | null>(null);
   const [problem, setProblem] = useState<AddProblem | null>(null);
 
-  const run = useCallback(
-    async (what: "pick" | "example", act: () => Promise<Project | null>, to: (p: Project) => string) => {
-      setBusy(what);
+  const pickFolder = useCallback(
+    async () => {
+      setBusy("pick");
       setProblem(null);
       try {
-        const p = await act();
-        if (p) navigate(to(p));
+        const p: Project | null = await pick();
+        if (p) navigate(projectPath(p.slug));
       } catch (e) {
         setProblem(e instanceof AddProjectError ? { kind: e.kind, message: e.message } : { kind: "failed", message: "The geumul app didn't answer. Is it still running?" });
       } finally {
         setBusy(null);
       }
     },
-    [navigate],
-  );
-
-  const pickFolder = useCallback(() => run("pick", pick, (p) => projectPath(p.slug)), [run, pick]);
-  const tryExample = useCallback(
-    () => run("example", example, (p) => (p.scenes.includes("example") ? studioPath(p.slug, "example") : projectPath(p.slug))),
-    [run, example],
+    [navigate, pick],
   );
   // `busy` is this button's own (its note says what's going on); `waiting`, any button's
-  return { busy, waiting: adding !== null, problem, pickFolder, tryExample, dismiss: () => setProblem(null) };
+  return { busy, waiting: adding !== null, problem, pickFolder, dismiss: () => setProblem(null) };
 }
 
-/** The sidebar's +: a folder of yours, or the example, from a small menu (Julia, 7253e1bc). */
-export function AddMenu({ adding }: { adding: ReturnType<typeof useAddProject> }) {
-  const [open, setOpen] = useState(false);
-  const item = "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-label text-text transition-colors hover:bg-hairline disabled:opacity-50";
-  const pick = (run: () => Promise<void>) => () => {
-    setOpen(false);
-    void run();
-  };
+/** The sidebar's +: the folder picker, straight away. */
+export function AddButton({ adding }: { adding: ReturnType<typeof useAddProject> }) {
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <Tooltip content="Add a project">
-        <PopoverTrigger
-          aria-label="Add a project"
-          disabled={adding.waiting}
-          className={iconButtonClass("sm", cn("ml-auto data-[popup-open]:bg-hairline data-[popup-open]:text-text", adding.busy && "animate-pulse text-accent"))}
-        >
-          <Plus />
-        </PopoverTrigger>
-      </Tooltip>
-      <PopoverContent align="end" className="w-44 p-1">
-        <button type="button" onClick={pick(adding.pickFolder)} disabled={adding.waiting} className={item}>
-          <FolderOpen className="size-3.5 text-muted-foreground" />
-          Add a folder…
-        </button>
-        <button type="button" onClick={pick(adding.tryExample)} disabled={adding.waiting} className={item}>
-          <Sparkles className="size-3.5 text-muted-foreground" />
-          Try an example
-        </button>
-      </PopoverContent>
-    </Popover>
+    <Tooltip content="Add a folder…">
+      <button
+        type="button"
+        aria-label="Add a folder…"
+        onClick={() => void adding.pickFolder()}
+        disabled={adding.waiting}
+        className={iconButtonClass("sm", cn("ml-auto", adding.busy && "animate-pulse text-accent"))}
+      >
+        <Plus />
+      </button>
+    </Tooltip>
   );
 }
 
-/** What the picker or the example is doing, or why it didn't work, in a line. */
-export function AddProjectNote({ busy, problem, onDismiss, className }: { busy: "pick" | "example" | null; problem: AddProblem | null; onDismiss?: () => void; className?: string }) {
+/** What the picker is doing, or why it didn't work, in a line. */
+export function AddProjectNote({ busy, problem, onDismiss, className }: { busy: "pick" | null; problem: AddProblem | null; onDismiss?: () => void; className?: string }) {
   if (busy) {
     return (
       <p role="status" className={cn("flex items-center gap-1.5 text-micro text-muted-foreground", className)}>
         <span aria-hidden className="size-1.5 flex-none animate-pulse rounded-full bg-accent" />
-        {busy === "pick" ? "Choose a folder in the window that opened…" : "Making the example…"}
+        Choose a folder in the window that opened…
       </p>
     );
   }
@@ -114,12 +92,12 @@ export function AddProjectNote({ busy, problem, onDismiss, className }: { busy: 
 }
 
 /**
- * Where a first launch lands: a folder of yours, or the example. When the
+ * Where a first launch lands: a folder of yours. When the
  * machine has no folder picker, the terminal line takes the picker's place.
  * `sm` is the rail's: quieter, as Home says the same thing beside it.
  */
 export function FirstProject({ size = "md", className }: { size?: "sm" | "md"; className?: string }) {
-  const { busy, waiting, problem, pickFolder, tryExample } = useAddProject();
+  const { busy, waiting, problem, pickFolder } = useAddProject();
   const sm = size === "sm";
   const noPicker = problem?.kind === "no-picker";
   return (
@@ -136,10 +114,6 @@ export function FirstProject({ size = "md", className }: { size?: "sm" | "md"; c
             Add a folder…
           </Button>
         )}
-        <Button size={sm ? "xs" : "lg"} variant={sm ? "link" : "outline"} onClick={() => void tryExample()} disabled={waiting}>
-          {!sm && <Sparkles />}
-          {busy === "example" ? "Making the example…" : "Try an example"}
-        </Button>
       </div>
       {noPicker ? (
         <div className="flex flex-col items-center gap-1.5">
@@ -148,7 +122,7 @@ export function FirstProject({ size = "md", className }: { size?: "sm" | "md"; c
         </div>
       ) : (
         <>
-          <AddProjectNote busy={busy === "pick" ? busy : null} problem={problem} className="max-w-sm" />
+          <AddProjectNote busy={busy} problem={problem} className="max-w-sm" />
           {!sm && !busy && !problem && (
             <p className="mt-2 text-micro text-faint">
               Or run <code className="font-mono">geumul app</code> in a folder, from a terminal.
