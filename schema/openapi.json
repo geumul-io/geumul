@@ -423,7 +423,7 @@
     "/api/projects/{slug}/scenes/{scene}/thumb": {
       "get": {
         "operationId": "sceneThumb",
-        "description": "The scene's picture for the Scenes page, and its size. Drawn the first time it's asked for, and kept by the scene's text and its files' change times, so it's drawn again only after a change.",
+        "description": "The scene's picture for the Scenes page, and its size. Drawn the first time it's asked for, and again only after the scene or its files change.",
         "parameters": [
           {
             "name": "slug",
@@ -2190,7 +2190,7 @@
             }
           },
           "409": {
-            "description": "A file the project doesn't keep is at that path, or the assets are locked.",
+            "description": "A file that isn't an asset is at that path, or the assets are locked.",
             "content": {
               "application/json": {
                 "schema": {
