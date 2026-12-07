@@ -217,7 +217,9 @@ class Client:
         return f"{self.remote.name}:{self.project()}/{rel}"
 
     def scene(self, name: str) -> str:
-        return f"{self.base()}/scenes/{encode_uri_component(name.removesuffix('.scene.json'))}"
+        from geumul.scene.files import scene_name_of
+
+        return f"{self.base()}/scenes/{encode_uri_component(scene_name_of(name))}"
 
     def fail(self, status: int, body: dict[str, Any]) -> GeumulError:
         lines = body.get("errors") or [body.get("error") or f"{self.remote.name} answered {status}"]
