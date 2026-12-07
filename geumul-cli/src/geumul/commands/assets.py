@@ -204,7 +204,10 @@ def add(
     port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
-    """Add files as assets, or as new versions. A new version starts with its parent's metadata."""
+    """Add files as assets, or as new versions. A new version starts with its parent's metadata.
+
+    Prints one line per file.
+    """
     started = time.perf_counter()
     change, made_in = _meta(meta), _thread(thread)
     if not files:
@@ -291,7 +294,11 @@ def assets(
     port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
-    """List the assets."""
+    """List the assets.
+
+    Prints one line per asset: id, version, path, size, clips, tags, and
+    "changed on disk" or "missing on disk".
+    """
     started = time.perf_counter()
     if animated and static:
         raise UsageError("--animated and --static don't go together")
@@ -347,7 +354,10 @@ def versions(
     port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
-    """List an asset's versions."""
+    """List an asset's versions.
+
+    Oldest first.
+    """
     started = time.perf_counter()
     if remote.ACTIVE:
         if not asset:
@@ -391,7 +401,10 @@ def ref(
     port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
-    """Print an asset's link for a Mycelium message, such as geumul:<project>/7k2p9qxm@3fa9c1d2."""
+    """Print the link to an asset, for a Mycelium message.
+
+    Such as geumul:shelf/7k2p9qxm, or geumul:shelf/7k2p9qxm@3fa9c1d2 with --version.
+    """
     started = time.perf_counter()
     given = cli_options.optional_value("--version", r"v?\d+|[0-9a-f]{8,64}") if version else None
     args = list(asset or [])
@@ -656,7 +669,10 @@ def rm(
     port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
-    """Stop tracking an asset."""
+    """Stop tracking an asset.
+
+    The file isn't deleted unless you pass --delete.
+    """
     started = time.perf_counter()
     if asset and len(asset) > 1:
         raise UsageError("rm takes one asset at a time")

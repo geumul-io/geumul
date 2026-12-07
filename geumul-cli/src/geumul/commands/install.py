@@ -379,8 +379,8 @@ def uninstall(
         out(json.dumps({"removed": removed, "kept": kept}, ensure_ascii=False))
     else:
         for r in removed:
-            out(f"removed  {r}")
+            out(f"removed      {r}")
         for k in kept:
-            out(f"stays    {k}")
+            out(f"not removed  {k}")
     timing("uninstall", started, f"{len(removed)} removed")
     raise typer.Exit(OK)

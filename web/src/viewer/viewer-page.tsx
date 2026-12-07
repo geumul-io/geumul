@@ -183,7 +183,7 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
       ...(compare ? [] : [{ id: "viewer:measure", title: measuring ? "Stop measuring" : "Measure", group: here, keywords: ["ruler", "distance"], run: () => setMeasuring((m) => !m) }]),
     ];
     return [...list, ...model, {
-      id: "viewer:copy-token", title: `Copy ${shown}`, group: here, hint: "Link to this version, for Mycelium", keywords: ["link", "share", "reference"],
+      id: "viewer:copy-token", title: `Copy ${shown}`, group: here, hint: "Link for a Mycelium message", keywords: ["link", "share", "reference"],
       run: () => {
         void navigator.clipboard?.writeText(shown);
         setNote(`Copied ${shown}`);

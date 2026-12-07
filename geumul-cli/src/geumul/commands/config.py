@@ -32,7 +32,11 @@ from geumul.exceptions import UsageError
 from geumul.output import out, out_json, timing, warn
 
 app = typer.Typer(
-    help=(f"Show or change geumul's settings. Settings: {', '.join(KEYS)}."),
+    help=(
+        "Show or change geumul's settings.\n\n"
+        "The project's .geumul/config.toml overrides yours (~/.geumul/config.toml). "
+        f"Settings: {', '.join(KEYS)}."
+    ),
     invoke_without_command=True,
     no_args_is_help=False,
 )

@@ -2450,6 +2450,298 @@
         },
         "x-geumul-caller": "cli"
       }
+    },
+    "/api/mycelium/rooms/{room}/threads": {
+      "get": {
+        "operationId": "myceliumRoomThreads",
+        "description": "A room's threads: its channel, then every task, open and done, newest activity first. The channel heads the first page, whatever its age, unless status is given. Everything comes from the mycelium CLI: the tasks from `memory ls work/`, what was said last from `room search`'s newest pages.",
+        "parameters": [
+          {
+            "name": "room",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The room's name."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only threads where something matching it was said (`mycelium room search`), or whose title has it."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "open",
+                "done"
+              ]
+            },
+            "description": "Only tasks that are done, or only those that aren't. Leaves the channel out."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            },
+            "description": "How many in the page."
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only threads last active before this ISO 8601 time: the last page's next."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A status or limit it doesn't take.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "From another site; for a post, not from the geumul app's own page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such room.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No Mycelium here: [mycelium] enabled = false, no mycelium command, or no hub it can reach. The rooms window says so.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mycelium/rooms/{room}/threads/{thread}/messages": {
+      "get": {
+        "operationId": "myceliumThreadMessages",
+        "description": "One thread, a page at a time: the newest page first, and oldest first within it. A task's comes from `mycelium board messages`, the channel's from `mycelium room search \"in:channel\"`.",
+        "parameters": [
+          {
+            "name": "room",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The room's name."
+          },
+          {
+            "name": "thread",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "A task's thread id, or channel for the room's channel."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            },
+            "description": "How many in the page."
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only messages before this ISO 8601 time: the last page's next."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A limit it doesn't take.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "From another site; for a post, not from the geumul app's own page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such room, or no such thread in it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No Mycelium here: [mycelium] enabled = false, no mycelium command, or no hub it can reach. The rooms window says so.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mycelium/tasks": {
+      "post": {
+        "operationId": "myceliumNewTask",
+        "description": "Makes a task in a room as the person (whoever the mycelium CLI is on this machine), with `mycelium board new`. What they were looking at goes into its body as a post's does: a line under the text, and the snapshot uploaded to the room.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MyceliumNewTask"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No room, title or context, or a for that isn't a handle.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "From another site; for a post, not from the geumul app's own page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such room.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Mycelium couldn't make the task, or couldn't upload the snapshot.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No Mycelium here: [mycelium] enabled = false, no mycelium command, or no hub it can reach. The rooms window says so.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2883,7 +3175,7 @@
             "type": "string"
           },
           "thread": {
-            "$ref": "#/components/schemas/Thread"
+            "$ref": "#/components/schemas/VersionThread"
           }
         },
         "required": [
@@ -3224,7 +3516,7 @@
             ]
           },
           "thread": {
-            "$ref": "#/components/schemas/Thread"
+            "$ref": "#/components/schemas/VersionThread"
           },
           "meta": {
             "$ref": "#/components/schemas/Meta"
@@ -3291,7 +3583,7 @@
             "description": "Set on each new version; on the newest, for a file that hasn't changed."
           },
           "thread": {
-            "$ref": "#/components/schemas/Thread"
+            "$ref": "#/components/schemas/VersionThread"
           }
         },
         "required": [
@@ -3381,7 +3673,7 @@
             "type": "string"
           },
           "thread": {
-            "$ref": "#/components/schemas/Thread"
+            "$ref": "#/components/schemas/VersionThread"
           }
         },
         "required": [
@@ -3638,7 +3930,7 @@
             "$ref": "#/components/schemas/MetaChange"
           },
           "thread": {
-            "$ref": "#/components/schemas/Thread"
+            "$ref": "#/components/schemas/VersionThread"
           }
         },
         "required": [
@@ -4495,6 +4787,304 @@
         ],
         "additionalProperties": false
       },
+      "ThreadSummary": {
+        "type": "object",
+        "description": "A row of a room's thread list: its channel, or a task.",
+        "properties": {
+          "room": {
+            "type": "string"
+          },
+          "thread_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for the room's channel."
+          },
+          "kind": {
+            "enum": [
+              "channel",
+              "task"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "description": "The task's title; the room's name for the channel."
+          },
+          "status": {
+            "enum": [
+              "open",
+              "working",
+              "blocked",
+              "done"
+            ],
+            "description": "A task's state, in Mycelium's own words (as `mycelium board show` gives it)."
+          },
+          "owner": {
+            "type": "string",
+            "description": "The handle that holds the task."
+          },
+          "latest": {
+            "$ref": "#/components/schemas/ThreadLatest"
+          },
+          "last_activity": {
+            "type": "string",
+            "description": "ISO 8601."
+          },
+          "url": {
+            "type": "string",
+            "description": "It, opened in Mycelium."
+          }
+        },
+        "required": [
+          "room",
+          "thread_id",
+          "kind",
+          "title",
+          "last_activity",
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "ThreadLatest": {
+        "type": "object",
+        "description": "What was said last in a thread: its first line. Missing for a thread quiet longer than the room's newest 600 messages reach.",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "description": "ISO 8601."
+          }
+        },
+        "required": [
+          "from",
+          "text",
+          "at"
+        ],
+        "additionalProperties": false
+      },
+      "ThreadList": {
+        "type": "object",
+        "properties": {
+          "threads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ThreadSummary"
+            }
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The before for the next page; null on the last."
+          }
+        },
+        "required": [
+          "threads",
+          "next"
+        ],
+        "additionalProperties": false
+      },
+      "ThreadMessage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "description": "The sender's handle."
+          },
+          "kind": {
+            "enum": [
+              "person",
+              "agent"
+            ],
+            "description": "From the room's members."
+          },
+          "at": {
+            "type": "string",
+            "description": "ISO 8601."
+          },
+          "text": {
+            "type": "string",
+            "description": "Markdown, as written."
+          }
+        },
+        "required": [
+          "id",
+          "from",
+          "kind",
+          "at",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "ThreadPage": {
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ThreadMessage"
+            },
+            "description": "Oldest first."
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The before for the page above (older); null at the thread's start."
+          }
+        },
+        "required": [
+          "messages",
+          "next"
+        ],
+        "additionalProperties": false
+      },
+      "MyceliumNewTask": {
+        "type": "object",
+        "properties": {
+          "room": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The task's title: its first line is used."
+          },
+          "text": {
+            "type": "string",
+            "description": "What the task is, in markdown."
+          },
+          "for": {
+            "type": "string",
+            "description": "Who it's for: a handle, with or without its @."
+          },
+          "context": {
+            "type": "object",
+            "description": "What was on screen.",
+            "properties": {
+              "token": {
+                "type": "string",
+                "description": "\"geumul:furniture-studio/7k2p9qxm@v3\", or a scene's \"geumul:furniture-studio/scene/kitchen\". The message carries it, with the rest of the context, as one line under the text: schema/context-line.json."
+              },
+              "camera": {
+                "type": "object",
+                "properties": {
+                  "position": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    }
+                  },
+                  "target": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    }
+                  },
+                  "fov": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "position",
+                  "target",
+                  "fov"
+                ],
+                "additionalProperties": false
+              },
+              "selection": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "clip": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "time": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "name",
+                  "time"
+                ],
+                "additionalProperties": false
+              },
+              "point": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              },
+              "pins": {
+                "type": "array",
+                "description": "Pins put on the scene, in order: ① is the first.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "point": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      }
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "point"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "token"
+            ],
+            "additionalProperties": false
+          },
+          "snapshot": {
+            "type": "string",
+            "description": "What was on screen, as a PNG data URL."
+          }
+        },
+        "required": [
+          "room",
+          "title",
+          "text",
+          "context"
+        ],
+        "additionalProperties": false
+      },
       "Meta": {
         "type": "object",
         "additionalProperties": {
@@ -4516,7 +5106,7 @@
         },
         "description": "Keys to set; null takes a key off."
       },
-      "Thread": {
+      "VersionThread": {
         "type": "object",
         "properties": {
           "room": {
