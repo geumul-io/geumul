@@ -29,7 +29,7 @@ from geumul.scene.gltf import (
 )
 from geumul.scene.robot import Z_UP, RobotError, is_robot, posed, robot_file, robot_values
 from geumul.scene.units import LENGTH_UNITS, is_length_unit
-from geumul.scene.validate import group_path
+from geumul.scene.validate import USD_KINDS, group_path
 
 Box = dict[str, list[float]]
 
@@ -164,9 +164,18 @@ def _round(n: float) -> str:
     return js_str(fixed(n, 3))
 
 
+def _usd_here() -> bool:
+    try:
+        import pxr  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
 def _read_model(file: str, root: Path | None) -> tuple[dict[str, Any], str]:
     """The model described as read_gltf describes a GLB, and what its first line says of how it
-    was read: STL and OBJ here, FBX and USD from the GLB Blender makes (assets/display.py)."""
+    was read: STL and OBJ here, USD by usd-core when it's installed, FBX (and USD without
+    usd-core) from the GLB Blender makes (assets/display.py)."""
     from geumul.assets.derived import CONVERTED, MESH
 
     if MESH.search(file):
@@ -176,6 +185,17 @@ def _read_model(file: str, root: Path | None) -> tuple[dict[str, Any], str]:
         if file.lower().endswith(".stl"):
             return g, "STL · z-up, shown y-up · read as metres"
         return g, "OBJ · y-up · read as metres"
+    if file.lower().endswith(USD_KINDS) and _usd_here():
+        from geumul.scene.gltf import describe
+        from geumul.scene.meshes import read_usd
+
+        try:
+            doc = read_usd(Path(file))
+        except Exception:  # noqa: BLE001 - usd-core can't read it: Blender may (below)
+            doc = None
+        if doc is not None:
+            g = describe(file, os.path.getsize(file), doc, None)
+            return g, "USD · read by usd-core · shown y-up · metres"
     if CONVERTED.search(file):
         from geumul.assets.display import FORMATS, display_file
 
@@ -526,7 +546,7 @@ def inspect_scene(root: Path, ref: SceneRef) -> InspectReport:
                 models.append((name, info))
                 expand_by_corners(box, info["min"], info["max"], m)
                 tris = info["triangles"]
-                mat = mat or (f"{len(info['materials'])} in the GLB" if info["materials"] else "")
+                mat = mat or (f"{len(info['materials'])} in the model" if info["materials"] else "")
                 warns += [f"objects.{name} ({o['source']}): {w}" for w in info["warnings"]]
             except Exception as e:  # noqa: BLE001 - said as a warning, as the TypeScript does
                 warns.append(f"objects.{name}: couldn't read {o['source']}: {e}")

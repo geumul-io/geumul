@@ -460,7 +460,7 @@ def pushed_file(slug: str, root: Path, f: dict[str, Any]) -> dict[str, Any]:
     url = file_url(slug, os.path.relpath(f["file"], root))
     # a USD model is shown through the GLB the files route makes of it in Blender
     if str(f["file"]).lower().endswith(USD_KINDS):
-        url += "?as=glb"
+        url += "?as=usdz"
     out: dict[str, Any] = {
         "url": url,
         "mtime": f["mtime"],

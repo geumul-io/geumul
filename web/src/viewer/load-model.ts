@@ -1,9 +1,11 @@
 // A model's bytes as three.js objects, by its format: glTF, STL, OBJ, or
 // Collada (only as a robot's link meshes, web/src/studio/robot.ts). The
 // viewer and the studio's scene (which draws thumbnails and `geumul render`)
-// both read models through here, so a model looks the same in each. FBX and
-// USD never get here: the server sends a GLB made of them in Blender
-// (`…/v/:v?as=glb`).
+// both read models through here, so a model looks the same in each. FBX never
+// gets here: the server sends a GLB made of it in Blender (`…/v/:v?as=glb`).
+// USD comes flattened by the server into one USDZ (`?as=usdz`), which
+// three.js's USDLoader reads; when it can't, or finds no meshes, the model is
+// read from the GLB Blender makes of it instead (`fallback`).
 //
 // STL is taken as Z-up, as 3D printing and CAD write it, and stood Y-up; OBJ
 // is Y-up as written. An STL says nothing of its surfaces, so it gets the
@@ -19,14 +21,18 @@ import { MTLLoader } from "three/addons/loaders/MTLLoader.js";
 import { OBJLoader } from "three/addons/loaders/OBJLoader.js";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
 import { ColladaLoader } from "three/addons/loaders/ColladaLoader.js";
+import { USDLoader } from "three/addons/loaders/USDLoader.js";
 import { DEFAULT_MATERIAL } from "@/scene/validate.ts";
 
 /** How a model's bytes are read. */
-export type ModelFormat = "gltf" | "stl" | "obj" | "dae";
+export type ModelFormat = "gltf" | "stl" | "obj" | "dae" | "usd";
+
+const USD = new Set(["usd", "usda", "usdc", "usdz"]);
 
 /** How to read a file, by its name or its format ("chair.stl", "stl"); glTF for everything else, including a converted model's GLB. */
 export function formatOf(name: string): ModelFormat {
   const ext = name.split("?")[0].split(".").pop()?.toLowerCase();
+  if (ext && USD.has(ext) && !/[?&]as=glb\b/.test(name)) return "usd";
   return ext === "stl" || ext === "obj" || ext === "dae" ? ext : "gltf";
 }
 
@@ -44,6 +50,30 @@ export interface ParseOptions {
   beside?: string;
   /** Stand a Z-up STL or Collada file up Y (the default, for a model on its own); false leaves it as written, as a robot's link draws it. */
   standUp?: boolean;
+  /** For a USD: where to read it from instead (the GLB Blender makes, `?as=glb`) when USDLoader can't, or finds no meshes. */
+  fallback?: string;
+}
+
+/** A USD's GLB, for the URL its flattened USDZ came from: `…?as=usdz` → `…?as=glb`. */
+export function glbOf(url: string): string {
+  return /[?&]as=usdz\b/.test(url) ? url.replace(/([?&]as=)usdz\b/, "$1glb") : `${url}${url.includes("?") ? "&" : "?"}as=glb`;
+}
+
+function readUsd(buf: ArrayBuffer): Promise<THREE.Group> {
+  return new Promise((resolve, reject) => {
+    try {
+      // onLoad waits for its textures, so a picture taken once it's ready has them
+      new USDLoader().parse(buf, "", resolve, (e: unknown) => reject(e instanceof Error ? e : new Error(String(e))));
+    } catch (e) {
+      reject(e instanceof Error ? e : new Error(String(e)));
+    }
+  });
+}
+
+function hasMesh(scene: THREE.Object3D): boolean {
+  let found = false;
+  scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) found = true; });
+  return found;
 }
 
 /** A file named in an OBJ or MTL, as a URL inside the project's files route; null for one outside it (an absolute path, a URL, or `..` past the top). */
@@ -117,7 +147,19 @@ function fromMtl(name: string, libs: Library[]): THREE.MeshStandardMaterial | nu
 }
 
 /** Reads a model's bytes. Throws as the loaders do when they can't. */
-export async function parseModel(buf: ArrayBuffer, format: ModelFormat, { beside, standUp = true }: ParseOptions = {}): Promise<ParsedModel> {
+export async function parseModel(buf: ArrayBuffer, format: ModelFormat, { beside, standUp = true, fallback }: ParseOptions = {}): Promise<ParsedModel> {
+  if (format === "usd") {
+    let why = "it has no meshes three.js can read";
+    try {
+      const scene = await readUsd(buf);
+      if (hasMesh(scene)) return { scene, animations: [] };
+    } catch (e) {
+      why = (e as Error).message;
+    }
+    if (!fallback) throw new Error(why);
+    const gltf = await new GLTFLoader().loadAsync(fallback);
+    return { scene: gltf.scene, animations: gltf.animations };
+  }
   if (format === "stl") {
     const geometry = new STLLoader().parse(buf);
     if (standUp) geometry.rotateX(-Math.PI / 2);

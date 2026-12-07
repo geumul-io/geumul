@@ -6,9 +6,10 @@ Omniverse or anywhere opened as a geumul scene, without writing their file.
 
 ``geumul open <file.usd>`` writes a scene whose one object is their file:
 
-- In geumul, the object's ``source`` is their file. The studio shows it through
-  the GLB Blender makes of it (the files route's ``?as=glb``), so its meshes and
-  materials look as they do in Blender, y-up and in metres.
+- In geumul, the object's ``source`` is their file. The studio shows it as the
+  server flattens it with usd-core into one USDZ (the files route's ``?as=usdz``,
+  assets/display.usd_display), read by three.js's USDLoader, y-up and in metres;
+  Blender's GLB of it only when three.js can't read that.
 - In USD, the object holds a child prim, ``Model``, that references their file,
   turned y-up and scaled to the scene's metres. So any USD tool sees the whole
   scene: their geometry, with geumul's lights and camera.

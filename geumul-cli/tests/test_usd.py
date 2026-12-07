@@ -267,3 +267,46 @@ def test_open_makes_a_scene_of_their_file_and_leaves_it_alone(
     ]  # theirs are switched off under Model
     assert stage.GetPrimAtPath("/World/Objects/kitchen/Model/Cube/Cube").IsValid()
     assert usd.read(scene)["lights"]["Sun"]["intensity"] == 5
+
+
+def test_a_usd_is_shown_flattened_without_blender(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pxr import UsdGeom
+
+    from geumul.assets import display
+    from geumul.scene.files import pushed_file
+
+    file = _blender_file(project)
+    part_file = project / "models/part.usda"
+    part = Usd.Stage.CreateNew(str(part_file))
+    part.SetDefaultPrim(UsdGeom.Sphere.Define(part, "/part").GetPrim())
+    part.GetRootLayer().Save()
+    top = Usd.Stage.Open(str(file))
+    top.DefinePrim("/root/Part").GetReferences().AddReference("./part.usda")
+    top.GetRootLayer().Save()
+    monkeypatch.setattr(display, "blender_here", lambda: False)
+    assert display.can_show(project, "0" * 64, "models/kitchen.usda")
+    out = display.usd_display(project, file)
+    shown = Usd.Stage.Open(str(out))
+    assert (
+        not shown.GetRootLayer().GetCompositionAssetDependencies()
+    )  # one layer: the reference is in it
+    # three.js draws meshes only, so the shapes come as meshes
+    assert shown.GetPrimAtPath("/root/Part").GetTypeName() == "Mesh"
+    assert shown.GetPrimAtPath("/root/Cube/Cube").GetTypeName() == "Mesh"
+    assert display.usd_display(project, file) == out  # kept
+    UsdGeom.Sphere(part.GetPrimAtPath("/part")).CreateRadiusAttr(4.0)
+    part.GetRootLayer().Save()
+    assert display.usd_display(project, file) != out  # the part changed, so it's made again
+    entry = pushed_file("p", project, {"file": file, "mtime": 1})
+    assert entry["url"].endswith("models/kitchen.usda?as=usdz")
+
+
+def test_inspect_reads_a_usd_with_usd_core(project: Path, geumul) -> None:
+    _blender_file(project)
+    code, out, err = geumul("inspect", "models/kitchen.usda")
+    assert code == 0, err
+    assert "read by usd-core" in out
+    assert "triangles  12 " in out  # the Cube prim, as the mesh the browser gets
+    assert "2 × 2 × 2 m" in out
