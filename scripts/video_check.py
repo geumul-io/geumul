@@ -3,14 +3,16 @@
 # Copyright 2026 Julia Valenti
 
 """Renders a short turntable video with geumul's own render browser, and says
-what it was encoded as. CI runs it on Linux and macOS (ci.yml's `video` job):
-open-source Chromium builds may have no H.264 encoder, and the render page
-then falls back to VP9 or AV1 (web/src/render/main.ts's CODECS).
+what it was encoded as. Open-source Chromium builds may have no H.264 encoder,
+and the render page then falls back to VP9 or AV1 (web/src/render/main.ts's
+CODECS). ci.yml's `video` job runs it on Linux; desktop.yml's macOS build runs
+it with --require H.264, so a release proves the Mac encodes H.264.
 
-    uv run --project geumul-cli scripts/video_check.py
+    uv run --project geumul-cli scripts/video_check.py [--require H.264]
 
 Fails if no video comes out, or if it isn't an MP4 holding the frames asked
-for. Prints the codec either way, so the log shows each machine's.
+for, or (with --require) if it's encoded as anything else. Prints the codec
+either way, so the log shows each machine's.
 """
 
 import os
@@ -59,6 +61,12 @@ def read_mp4(data: bytes) -> tuple[str, int]:
 
 
 def main() -> int:
+    args = sys.argv[1:]
+    want = args[1] if args[:1] == ["--require"] and len(args) == 2 else None
+    if args and not want:
+        raise SystemExit(f"usage: video_check.py [--require {'|'.join(CODECS.values())}]")
+    if want and want not in CODECS.values():
+        raise SystemExit(f"--require takes {', '.join(CODECS.values())}, not {want!r}")
     with tempfile.TemporaryDirectory() as home:
         env = {**os.environ, "GEUMUL_HOME": home, "GEUMUL_WRITER": "local"}
         r = subprocess.run(
@@ -75,6 +83,8 @@ def main() -> int:
     print(f"encoded as {codec}, {frames} frames")
     if frames != FRAMES:
         raise SystemExit(f"{frames} frames, not {FRAMES}")
+    if want and codec != want:
+        raise SystemExit(f"encoded as {codec}, not {want}")
     return 0
 
 

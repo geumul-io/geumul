@@ -129,15 +129,12 @@ jobs:
           retention-days: 7
 
   # render --video encodes in the render page (WebCodecs). Open-source Chromium
-  # builds may have no H.264 encoder, so this renders a short video on both
-  # systems geumul ships for and prints what it was encoded as (H.264, or the
-  # VP9/AV1 fallback).
+  # builds may have no H.264 encoder, so this renders a short video and prints
+  # what it was encoded as (H.264, or the VP9/AV1 fallback). Linux only, as the
+  # rest of ci.yml: desktop.yml's macOS build runs the same check, and there
+  # it requires H.264.
   video:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
