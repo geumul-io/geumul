@@ -29,9 +29,7 @@ use std::io::Write as _;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-#[cfg(target_os = "macos")]
-use tauri::menu::{CheckMenuItem, Submenu};
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Url, Webview, WebviewUrl, WebviewWindowBuilder, WindowEvent, Wry};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt as _};
@@ -106,6 +104,19 @@ fn local_only(app: &AppHandle, webview: &Webview) -> Result<(), String> {
         Ok(())
     } else {
         Err("only the app's own page can ask that".into())
+    }
+}
+
+/// The studio's Settings page may ask for Start at Login, as Mycelium's does
+/// (`capabilities/studio.json` names those two commands for the local server's
+/// pages), and only while the page is the studio this app shows: the server's
+/// exact origin, once it's up.
+fn studio_only(app: &AppHandle, webview: &Webview) -> Result<(), String> {
+    let snapshot = app.state::<Supervisor>().snapshot();
+    let studio = if snapshot.phase == "ready" { snapshot.url.and_then(|u| Url::parse(&u).ok()) } else { None };
+    match (webview.url(), studio) {
+        (Ok(page), Some(studio)) if page.origin() == studio.origin() => Ok(()),
+        _ => Err("only the app's own page can ask that".into()),
     }
 }
 
@@ -188,31 +199,18 @@ fn open_log(app: AppHandle, webview: Webview) -> Result<(), String> {
 fn set_autostart_to(app: &AppHandle, on: bool) -> bool {
     let launcher = app.autolaunch();
     let _ = if on { launcher.enable() } else { launcher.disable() };
-    let now = launcher.is_enabled().unwrap_or(on);
-    // the macOS app menu's tick, where there is one
-    if let Some(item) = app
-        .menu()
-        .and_then(|menu| menu.items().ok())
-        .into_iter()
-        .flatten()
-        .filter_map(|item| item.as_submenu().cloned())
-        .find_map(|sub| sub.get("autostart"))
-        .and_then(|item| item.as_check_menuitem().cloned())
-    {
-        let _ = item.set_checked(now);
-    }
-    now
+    launcher.is_enabled().unwrap_or(on)
 }
 
 #[tauri::command]
 fn get_autostart(app: AppHandle, webview: Webview) -> Result<bool, String> {
-    local_only(&app, &webview)?;
+    local_only(&app, &webview).or_else(|_| studio_only(&app, &webview))?;
     Ok(app.autolaunch().is_enabled().unwrap_or(false))
 }
 
 #[tauri::command]
 fn set_autostart(app: AppHandle, webview: Webview, on: bool) -> Result<bool, String> {
-    local_only(&app, &webview)?;
+    local_only(&app, &webview).or_else(|_| studio_only(&app, &webview))?;
     Ok(set_autostart_to(&app, on))
 }
 
@@ -251,13 +249,27 @@ fn update_retry(app: AppHandle, webview: Webview) -> Result<(), String> {
 const DEVTOOLS: &str = "devtools";
 
 /// The tray, as Mycelium's (Julia, ef02f28c): whether it's running, Open,
-/// Settings… and Check for Updates…, Quit. Start at Login and the logs are on
-/// the loading page, and on a Mac in the app menu too.
+/// Settings…, the logs and Check for Updates…, Quit. Start at Login is on the
+/// Settings page (and the loading page).
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     // Clickable: it opens the window, which says why when something stopped.
     let status = MenuItem::with_id(app, "status", tray_status(&Snapshot::default()), true, None::<&str>)?;
     let open = MenuItem::with_id(app, "open", "Open Geumul", true, Some("CmdOrCtrl+O"))?;
     let settings = MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?;
+    // Where to look when it won't start: the app's log, Geumul's folder, and
+    // the window's own console.
+    let logs = Submenu::with_id_and_items(
+        app,
+        "logs",
+        "Logs",
+        true,
+        &[
+            &MenuItem::with_id(app, "log", "App log", true, None::<&str>)?,
+            &MenuItem::with_id(app, "folder", "Open the Geumul folder", true, None::<&str>)?,
+            &PredefinedMenuItem::separator(app)?,
+            &MenuItem::with_id(app, DEVTOOLS, "Developer Console", true, None::<&str>)?,
+        ],
+    )?;
     let updates = MenuItem::with_id(app, "updates", "Check for Updates…", true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, "quit", "Quit Geumul", true, Some("CmdOrCtrl+Q"))?;
     let menu = Menu::with_items(
@@ -268,6 +280,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             &open,
             &PredefinedMenuItem::separator(app)?,
             &settings,
+            &logs,
             &updates,
             &PredefinedMenuItem::separator(app)?,
             &quit_item,
@@ -301,10 +314,6 @@ fn front_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
 fn on_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
     match event.id().as_ref() {
         "open" | "status" => show_main(app),
-        "autostart" => {
-            let on = !app.autolaunch().is_enabled().unwrap_or(false);
-            set_autostart_to(app, on);
-        }
         "log" => {
             if let Err(e) = open_log_file() {
                 log(&e);
@@ -332,12 +341,13 @@ fn on_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
     }
 }
 
-/// Settings…: the studio's Settings page in the main window, once the studio
-/// is up; before that, the window, which says how starting is going.
+/// Settings…: the studio's Settings, at the app's own page (Start at Login),
+/// once the studio is up; before that, the window, which says how starting is
+/// going.
 fn open_settings(app: &AppHandle) {
     show_main(app);
     if let Some(url) = app.state::<Supervisor>().snapshot().url {
-        if let Ok(page) = Url::parse(&url).and_then(|u| u.join("/settings")) {
+        if let Ok(page) = Url::parse(&url).and_then(|u| u.join("/settings/app")) {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.navigate(page);
             }
@@ -368,42 +378,20 @@ fn handle_link(app: &AppHandle, link: &str) {
     }
 }
 
-/// The macOS app menu: the standard one, with Check for Updates…, Settings…
-/// (⌘,), Start at Login and the logs where a Mac app keeps them, View's zoom
-/// items (⌘0, ⌘=, ⌘−) and the Developer Console (⌥⌘I). Linux gets no menu
-/// bar; the tray and the loading page have the rest, and a script in the
-/// window takes the zoom keys.
+/// The macOS app menu: the standard one, with Check for Updates… and
+/// Settings… (⌘,) where a Mac app keeps them, View's zoom items (⌘0, ⌘=, ⌘−)
+/// and the Developer Console (⌥⌘I). Linux gets no menu bar; the tray has the
+/// rest, and a script in the window takes the zoom keys.
 #[cfg(target_os = "macos")]
 fn app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let menu = Menu::default(app)?;
     if let Some(app_submenu) = menu.items()?.into_iter().next().and_then(|first| first.as_submenu().cloned()) {
         let updates = MenuItem::with_id(app, "updates", "Check for Updates…", true, None::<&str>)?;
         let settings = MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?;
-        let autostart = CheckMenuItem::with_id(
-            app,
-            "autostart",
-            "Start at Login",
-            true,
-            app.autolaunch().is_enabled().unwrap_or(false),
-            None::<&str>,
-        )?;
-        // Where to look when it won't start: the app's log and Geumul's folder.
-        let logs = Submenu::with_id_and_items(
-            app,
-            "logs",
-            "Logs",
-            true,
-            &[
-                &MenuItem::with_id(app, "log", "App log", true, None::<&str>)?,
-                &MenuItem::with_id(app, "folder", "Open the Geumul folder", true, None::<&str>)?,
-            ],
-        )?;
         // After "About Geumul" and its separator.
         app_submenu.insert(&updates, 2)?;
         app_submenu.insert(&settings, 3)?;
-        app_submenu.insert(&autostart, 4)?;
-        app_submenu.insert(&logs, 5)?;
-        app_submenu.insert(&PredefinedMenuItem::separator(app)?, 6)?;
+        app_submenu.insert(&PredefinedMenuItem::separator(app)?, 4)?;
     }
     let actual = MenuItem::with_id(app, "zoom:reset", "Actual Size", true, Some("CmdOrCtrl+0"))?;
     let zoom_in = MenuItem::with_id(app, "zoom:in", "Zoom In", true, Some("CmdOrCtrl+="))?;

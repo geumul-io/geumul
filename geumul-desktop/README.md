@@ -3,10 +3,12 @@
 A thin desktop shell over `geumul app`: it finds the Geumul server already
 running, or starts one, and shows the studio in its own window. A menu-bar
 icon, as Mycelium's, says whether Geumul is running, and has Open Geumul,
-Settings… (the studio's Settings page), Check for Updates… and Quit Geumul. On
-a Mac the app menu also has Start at Login and the logs: the app's log
-(`~/.geumul/logs/desktop.log`) and the Geumul folder; on Linux the loading
-page has them. Closing the window leaves the app in the menu bar; quitting
+Settings…, Logs (the app's log, `~/.geumul/logs/desktop.log`, the Geumul
+folder and the Developer Console), Check for Updates… and Quit Geumul. On a
+Mac the app menu has Check for Updates… and Settings… (⌘,) too. Settings… opens
+the studio's Settings at **Geumul app**, a page only the app shows, with
+Start at Login (the studio may call `get_autostart` and `set_autostart` and
+nothing else: `capabilities/studio.json`). Closing the window leaves the app in the menu bar; quitting
 stops a server the app started, and leaves alone one it found running.
 
 While the app knows of a newer version, the studio says **Update available**

@@ -43,7 +43,7 @@ import { parseRef, refOf } from "@/lib/context-line";
 import { useProjects } from "@/lib/projects";
 import { readScreenContext, useScreenContextVersion } from "@/lib/room-context";
 import { useStoredState } from "@/lib/stored-state";
-import { updateLink, useDesktopUpdate } from "@/lib/desktop-update";
+import { updateLink, useDesktopUpdate } from "@/lib/desktop";
 import { useCollapsibleRail } from "@/lib/use-collapsible-rail";
 import { useSheetLayout } from "@/lib/use-viewport";
 
