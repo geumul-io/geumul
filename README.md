@@ -84,7 +84,12 @@ geumul app
   scratch copy doesn't pile up there. `geumul project add` adds one,
   `geumul project ls` lists them and `geumul project rm <name>` takes one off.
   A project whose folder is gone isn't shown; `geumul project rm --gone` clears
-  them.
+  them. `geumul find <name>` says which project a scene or asset is in, and
+  where its file is.
+- A project's page notices scenes in another checkout of its repository (an
+  agent's git worktree, say) and offers to add it. In the studio, click a
+  scene's name in the title bar for its full path, to copy it or show it in
+  the file manager.
 
 ### Updating and uninstalling
 
