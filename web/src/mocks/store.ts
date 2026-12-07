@@ -39,8 +39,26 @@ export interface MockScene {
   text: string;
   /** `.geumul/studio/<name>.log.jsonl`, oldest first. */
   log: LogEntry[];
+  /** When the file was last written, where that's not its newest change: a scene with no
+   * changes (made), or one changed on disk since. */
+  fileAt?: string;
   /** Goes up on every push, as the hub's does. */
   version: number;
+}
+
+/** A file this much newer than its scene's last change was changed on disk (geumul-cli's DISK_SLACK_MS). */
+const DISK_SLACK_MS = 2000;
+
+/**
+ * A scene's last edit as geumul-cli's last_edited finds it: its newest change and who made it,
+ * or its file's time (no who) when that's newer or it has no changes. `onDisk` is set when the
+ * file's time wins, and `made` when there are no changes at all.
+ */
+export function sceneEdited(s: MockScene, addedAt: string): { at: string; who?: LogEntry["who"]; onDisk: boolean; made: boolean } {
+  const last = s.log.at(-1);
+  const fileAt = s.fileAt ?? last?.at ?? addedAt;
+  if (last && !(Date.parse(fileAt) - Date.parse(last.at) > DISK_SLACK_MS)) return { at: last.at, who: last.who, onDisk: false, made: false };
+  return { at: fileAt, onDisk: true, made: !last };
 }
 
 export interface MockProject {

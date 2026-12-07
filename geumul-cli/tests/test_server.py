@@ -14,6 +14,7 @@ import json
 import os
 import threading
 from collections.abc import Awaitable, Callable
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -246,6 +247,9 @@ def test_activity_pages_back_keeping_moments_whole(served: dict[str, Any]) -> No
     ]
     log.write_text("".join(json.dumps({"path": f"p{i}", "from": i, "to": i + 1, "who": "agent", "at": at}) + "\n"
                            for i, at in enumerate(times)))  # fmt: skip
+    # the file as geumul leaves it: written with its last change, so no on-disk event
+    last = datetime.fromisoformat(times[-1]).timestamp()
+    os.utime(find_scenes(root)[0].file, (last, last))
 
     async def t(server: AppServer, s: aiohttp.ClientSession) -> None:
         url = f"{server.url}api/projects/{slug}/activity"
