@@ -74,6 +74,7 @@ from geumul.assets.display import CantShow, display_file
 from geumul.assets.log import thread_of
 from geumul.assets.store import AssetError
 from geumul.config import ConfigError, drop_value, project_config_path, set_value
+from geumul.exceptions import GeumulError
 from geumul.home import (
     FolderRefused,
     add_example,
@@ -86,6 +87,7 @@ from geumul.home import (
     register_project,
 )
 from geumul.js import js_round, stringify
+from geumul.linked import render_target
 from geumul.render.engine import RenderEngine
 from geumul.render.jobs import (
     RenderInputError,
@@ -787,6 +789,17 @@ async def start_app_server(
     async def run_render(project: dict[str, Any], target: str, cwd: str, options: Any) -> Reply:
         """Renders ``target`` (a scene's name or file, or a model) in ``project``, for `geumul render`, here or over a link."""
         proot = Path(project["path"])
+        said: list[str] = []
+        if target.startswith("geumul:"):
+            # a message's link (`render "<line>"`): the scene, or the model at that version
+            seen = options.get("seen") if isinstance(options, dict) else None
+            try:
+                target, said = await asyncio.to_thread(
+                    render_target, proot, target, seen if isinstance(seen, int) else None
+                )
+            except GeumulError as e:
+                return json_reply(422, {"error": str(e)})
+            cwd = str(proot)
         if MODEL.search(target) or ROBOT.search(target):
             file = Path(os.path.abspath(os.path.join(cwd, target)))
             if not inside(proot, file):
@@ -827,6 +840,8 @@ async def start_app_server(
                 },
             )
         ms = js_round((time.perf_counter() - t0) * 1000)
+        if said:
+            done = {**done, "warnings": [*said, *(done.get("warnings") or [])]}
         return json_reply(200, {**done, "ms": ms, "browser": engine().which})
 
     async def serve_project_file(

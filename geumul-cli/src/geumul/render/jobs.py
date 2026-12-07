@@ -358,6 +358,12 @@ async def render(
         return file
 
     camera = opts.get("camera", "scene")
+    look = opts.get("look")
+    if look:
+        # the view a message's line names (`render "<line>"`): drawn as a studio camera is
+        studio_camera, camera = look, "studio"
+        if target.kind == "model":
+            _stand_as_the_viewer_does(base, target)
     if camera == "studio" and not studio_camera:
         raise RenderInputError(
             f"the studio doesn't have {base.name} open, so there's no camera to render from; "
@@ -387,14 +393,16 @@ async def render(
             "clean": bool(opts.get("clean")),
             "background": opts.get("background", "theme"),
             "caption": f"{scene.file}  ·  {at_words}" if at_words else scene.file,
-            "viewName": view_label(view) if is_view else "studio camera",
+            "viewName": view_label(view) if is_view else cam_words,
             "units": base.data["units"],
             "pose": pose,
+            "clip": opts.get("clip"),
             **extra,
         }
         return _drop_none(j)
 
     notes: list[str] = []
+    cam_words = "the message's view" if look else "studio camera"
 
     def note(r: dict[str, Any]) -> None:
         for n in r.get("notes") or []:
@@ -494,9 +502,9 @@ async def render(
                 job(scene, studio_camera if v == "studio" else v, opts.get("theme", "dark"))
             )
             note(r)
-            label = "studio" if v == "studio" else file_label(v)
+            label = ("view" if look else "studio") if v == "studio" else file_label(v)
             paths.append(write(f"{out(f'{name}.{label}')}.png", r["png"]))
-        return paths, ", ".join("studio camera" if v == "studio" else view_label(v) for v in shown)
+        return paths, ", ".join(cam_words if v == "studio" else view_label(v) for v in shown)
 
     (paths, what), cold, start_ms = await engine.run(work)
     return {
@@ -507,6 +515,29 @@ async def render(
         "what": f"{what} · {at_words}" if at_words else what,
         "warnings": [*scene.warnings, *at_warnings, *(f"the render page {n}" for n in notes)],
     }
+
+
+def _stand_as_the_viewer_does(base: Loaded, target: Target) -> None:
+    """Moves a model as the viewer moves it, centered on the grid with its lowest point on it
+    (web/src/viewer/model-view.ts), so a camera from the viewer sees what it saw."""
+    from geumul.assets.derived import MESH
+    from geumul.scene.gltf import read_gltf
+    from geumul.scene.meshes import read_mesh
+
+    file = target.shown or target.file
+    assert file is not None
+    try:
+        g = read_mesh(file, file.suffix) if MESH.search(file.name) else read_gltf(file)
+    except Exception:  # noqa: BLE001 - drawn where it is, then
+        return
+    lo, hi = g["min"], g["max"]
+    if not all(math.isfinite(x) for x in (*lo, *hi)):
+        return
+    base.data["objects"]["model"]["position"] = [
+        -(lo[0] + hi[0]) / 2,
+        -lo[1],
+        -(lo[2] + hi[2]) / 2,
+    ]
 
 
 def _pose_at(

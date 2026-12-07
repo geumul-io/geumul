@@ -383,6 +383,39 @@ async function strip(job: StripJob): Promise<StripResult> {
   }
 }
 
-const page: RenderPage = { frame, render: renderView, compose, gif, strip };
+/** One picture; with a clip, the model posed at its time, as the viewer showed it. */
+async function render(job: ViewJob): Promise<ViewResult> {
+  const want = job.clip;
+  if (!want) return renderView(job);
+  let posed: { mixer: THREE.AnimationMixer; root: THREE.Object3D } | null = null;
+  let missing = false;
+  try {
+    const r = await renderView(job, (v) => {
+      const found = findClip(v, want.name);
+      if (!found) {
+        missing = true;
+        return;
+      }
+      const mixer = new THREE.AnimationMixer(found.root);
+      mixer.clipAction(found.clip).play();
+      mixer.setTime(Math.min(Math.max(want.time ?? 0, 0), found.clip.duration));
+      found.root.updateMatrixWorld(true);
+      posed = { mixer, root: found.root };
+    });
+    return missing ? { ...r, notes: [...r.notes, `has no clip "${want.name}"; drawn at rest`] } : r;
+  } finally {
+    const p = posed as { mixer: THREE.AnimationMixer; root: THREE.Object3D } | null;
+    if (p) {
+      p.mixer.stopAllAction();
+      p.mixer.uncacheRoot(p.root);
+      // the pose stays on the copy: drop the view, so the next job loads it at rest
+      view?.dispose();
+      view = null;
+      viewKey = "";
+    }
+  }
+}
+
+const page: RenderPage = { frame, render, compose, gif, strip };
 (window as unknown as { geumul: RenderPage }).geumul = page;
 document.body.dataset.ready = "true";
