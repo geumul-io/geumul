@@ -41,7 +41,6 @@ import {
   Search,
   SearchX,
   Trash2,
-  TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
@@ -115,9 +114,9 @@ export function ProjectsSidebar({ collapsed = false, onCollapsedChange }: Props)
 
   // Filter by the query, already in recency order (newest change
   // first). Your folders come first, in your order; the projects filed in
-  // none follow, with the missing ones as their own group below. The list is
-  // that concatenation, so ⌥1..9 and next/prev follow the screen.
-  const { groups, loose, missing } = useMemo(() => {
+  // none follow. A project whose folder is gone isn't in places (#156). The list
+  // is that concatenation, so ⌥1..9 and next/prev follow the screen.
+  const { groups, loose } = useMemo(() => {
     const q = query.trim().toLowerCase();
     const base = q ? places.filter((p) => p.name.toLowerCase().includes(q)) : places;
     const { groups, loose } = groupProjects(base.map((p) => ({ slug: p.place, place: p })), layout);
@@ -125,17 +124,16 @@ export function ProjectsSidebar({ collapsed = false, onCollapsedChange }: Props)
     return {
       // While narrowing the list, a folder with nothing to show gets out of the way.
       groups: q ? all.filter((g) => g.projects.length > 0) : all,
-      loose: loose.map((x) => x.place).filter((p) => !p.project.missing),
-      missing: loose.map((x) => x.place).filter((p) => p.project.missing),
+      loose: loose.map((x) => x.place),
     };
   }, [places, query, layout]);
   // A folded folder hides its projects, except from a search.
   const filtered = useMemo(
-    () => [...groups.flatMap((g) => (g.folder.collapsed && !searching ? [] : g.projects)), ...loose, ...missing],
-    [groups, loose, missing, searching],
+    () => [...groups.flatMap((g) => (g.folder.collapsed && !searching ? [] : g.projects)), ...loose],
+    [groups, loose, searching],
   );
   // The strip has no folds to hide behind, so every project in it is reachable.
-  const stripProjects = useMemo(() => [...groups.flatMap((g) => g.projects), ...loose, ...missing], [groups, loose, missing]);
+  const stripProjects = useMemo(() => [...groups.flatMap((g) => g.projects), ...loose], [groups, loose]);
   const onScreen = collapsed ? stripProjects : filtered;
   const indexOf = useMemo(() => new Map(onScreen.map((p, i) => [p.place, i])), [onScreen]);
 
@@ -144,7 +142,7 @@ export function ProjectsSidebar({ collapsed = false, onCollapsedChange }: Props)
   // listed, so the digits and next/prev agree with what you're looking at.
   const go = useCallback((p: Place | undefined) => p && navigate(projectPath(p.place)), [navigate]);
   const cycle = (delta: number) => {
-    const list = onScreen.filter((p) => !p.project.missing);
+    const list = onScreen;
     if (list.length === 0) return;
     const at = list.findIndex((p) => p.place === activePlace);
     go(list[at < 0 ? (delta > 0 ? 0 : list.length - 1) : (at + delta + list.length) % list.length]);
@@ -163,7 +161,7 @@ export function ProjectsSidebar({ collapsed = false, onCollapsedChange }: Props)
   // the filtered one: the palette has a query of its own.
   const commands = useMemo<PaletteCommand[]>(
     () => [
-      ...places.filter((p) => !p.project.missing).map((p) => ({
+      ...places.map((p) => ({
         id: `project:${p.place}`,
         title: p.name,
         group: "Projects",
@@ -206,19 +204,15 @@ export function ProjectsSidebar({ collapsed = false, onCollapsedChange }: Props)
       ? "home"
       : (PROJECT_VIEWS.find((v) => pathname === projectPath(viewsNav.place, v)) ?? null);
 
-  /** One project's row in the list; a missing one greyed, saying so. */
+  /** One project's row in the list. */
   const row = (p: Place) => {
     const active = p.place === activePlace;
     const i = indexOf.get(p.place) ?? -1;
-    const gone = p.project.missing;
     return (
       <ProjectContextMenu key={p.place} place={p} onOpen={() => go(p)} {...fileProject}>
         <div className="group/room relative">
           <Link
-            to={gone ? "#" : projectPath(p.place)}
-            aria-disabled={gone || undefined}
-            onClick={gone ? (e) => e.preventDefault() : undefined}
-            title={gone ? `${p.project.path} is gone` : undefined}
+            to={projectPath(p.place)}
             // Dragged onto a folder to file it there.
             draggable
             onDragStart={(e) => {
@@ -233,22 +227,18 @@ export function ProjectsSidebar({ collapsed = false, onCollapsedChange }: Props)
               active && !view ? "bg-hairline" : "hover:bg-hairline",
             )}
           >
-            <RoomAvatar name={p.name} className={cn("size-[18px] rounded-[4px] text-[8px]", gone && "opacity-40")}>
+            <RoomAvatar name={p.name} className="size-[18px] rounded-[4px] text-[8px]">
               {altHeld && i >= 0 && i < 9 && <DigitBadge n={i + 1} />}
             </RoomAvatar>
             <span
               className={cn(
                 "min-w-0 flex-1 truncate text-label",
-                gone ? "text-faint" : active ? "font-medium text-text" : "text-muted-foreground group-hover:text-text",
+                active ? "font-medium text-text" : "text-muted-foreground group-hover:text-text",
               )}
             >
               {p.name}
             </span>
-            {gone ? (
-              <span className="flex-shrink-0 text-micro text-faint">missing</span>
-            ) : (
-              <span className="flex-shrink-0 text-micro tabular text-faint">{p.counts.library || ""}</span>
-            )}
+            <span className="flex-shrink-0 text-micro tabular text-faint">{p.counts.library || ""}</span>
           </Link>
         </div>
       </ProjectContextMenu>
@@ -299,18 +289,18 @@ export function ProjectsSidebar({ collapsed = false, onCollapsedChange }: Props)
             {stripProjects.map((p, i) => {
               const active = p.place === activePlace;
               // A rule where one group of the list ends and the next begins:
-              // a folder, the projects filed nowhere, the missing ones.
-              const section = (r: Place) => folderOf(layout, r.place)?.id ?? (r.project.missing ? "missing" : "loose");
+              // a folder, then the projects filed nowhere.
+              const section = (r: Place) => folderOf(layout, r.place)?.id ?? "loose";
               const breaks = i > 0 && section(stripProjects[i - 1]) !== section(p);
               return (
                 <div key={p.place} className="flex flex-col items-center">
                   {breaks && <div aria-hidden className="mt-1 mb-2 h-px w-5 bg-border" />}
                   <ProjectContextMenu place={p} onOpen={() => go(p)} {...fileProject}>
                     <div className="group/room relative">
-                      <Tooltip content={p.project.missing ? `${p.name} (missing)` : p.name} side="right">
+                      <Tooltip content={p.name} side="right">
                         <Link
-                          to={p.project.missing ? "#" : projectPath(p.place)}
-                          className={cn("relative flex size-6 flex-shrink-0 items-center justify-center", p.project.missing && "opacity-40")}
+                          to={projectPath(p.place)}
+                          className="relative flex size-6 flex-shrink-0 items-center justify-center"
                         >
                           {active && (
                             <span aria-hidden className="absolute top-1/2 -left-2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-accent" />
@@ -437,16 +427,7 @@ export function ProjectsSidebar({ collapsed = false, onCollapsedChange }: Props)
                 <EmptyState size="sm" icon={SearchX} title="No matches" />
               )
             ) : (
-              <>
-                {loose.map(rowWithViews)}
-                {missing.length > 0 && (loose.length > 0 || groups.length > 0) && (
-                  <div className="mt-2 flex h-6 items-center gap-1.5 px-1.5 text-micro font-medium text-faint">
-                    <TriangleAlert className="size-3" />
-                    Missing
-                  </div>
-                )}
-                {missing.map(rowWithViews)}
-              </>
+              loose.map(rowWithViews)
             )}
           </DropZone>
         </nav>
@@ -724,11 +705,9 @@ function ProjectContextMenu({
     <ContextMenu>
       <ContextMenuTrigger>{children}</ContextMenuTrigger>
       <ContextMenuContent>
-        {!place.project.missing && (
-          <ContextMenuItem icon={ArrowRight} onClick={onOpen}>
-            Open
-          </ContextMenuItem>
-        )}
+        <ContextMenuItem icon={ArrowRight} onClick={onOpen}>
+          Open
+        </ContextMenuItem>
         <ContextMenuSub label="Move to folder" icon={FolderInput}>
           {folders.map((f) => (
             <ContextMenuItem key={f.id} icon={f.id === current ? Check : Folder} disabled={f.id === current} onClick={() => onMove(place.place, f.id)}>
