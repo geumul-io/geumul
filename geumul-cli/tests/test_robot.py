@@ -122,7 +122,7 @@ def test_a_joint_left_out_rests_at_0_or_its_nearest_limit() -> None:
     ("text", "message"),
     [
         ("<robot", "line 1, column 1: isn't well-formed XML"),
-        ("<mujoco/>", "the top element is <mujoco>, not <robot>"),
+        ("<mujoco/>", "the top element is <mujoco>, not <robot> (URDF)"),
         ('<robot name="r"/>', "it has no links"),
         (
             '<robot name="r"><link name="a"/><link name="b"/></robot>',
@@ -206,7 +206,10 @@ def test_only_a_robot_has_joints(project: Path, geumul: Run) -> None:
     scene(project, {"chair": {"source": "chair.glb", "joints": {"a": 1}}})
     code, _, err = geumul("inspect", "arm")
     assert code == 2
-    assert "objects.chair.joints: only a robot has joints: its source must be a .urdf file" in err
+    assert (
+        "objects.chair.joints: only a robot has joints: its source must be a .urdf or a MuJoCo .xml file"
+        in err
+    )
 
 
 def test_a_robot_that_wont_read_is_an_error_on_its_source(project: Path, geumul: Run) -> None:

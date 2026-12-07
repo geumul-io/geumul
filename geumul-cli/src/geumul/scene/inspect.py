@@ -246,6 +246,8 @@ def _joint_rows(rf: Any, values: dict[str, float], unit: str) -> list[list[str]]
     now = pose_values(rf.robot, values)
     rows = []
     for j in rf.robot.joints.values():
+        if j.implied:
+            continue
         if j.type not in MOVING:
             rows.append([j.name, j.type, "", "", ""])
             continue
@@ -269,6 +271,8 @@ def _joint_data(rf: Any, values: dict[str, float]) -> list[dict[str, Any]]:
     now = pose_values(rf.robot, values)
     out = []
     for j in rf.robot.joints.values():
+        if j.implied:
+            continue
         d: dict[str, Any] = {"name": j.name, "type": j.type, "parent": j.parent, "child": j.child}
         if j.type in ("revolute", "continuous", "prismatic"):
             # degrees for a turning joint, metres for a sliding one, as a scene writes them
@@ -305,10 +309,10 @@ def inspect_robot(file: str, cwd: str, root: Path) -> InspectReport:
     unit = "m" if biggest >= 1 else "cm" if biggest >= 0.01 else "mm"
     moving = len(rf.robot.movable)
     lines = [
-        f"{os.path.relpath(file, cwd) or os.path.basename(file)}  · URDF robot {rf.robot.name} · "
+        f"{os.path.relpath(file, cwd) or os.path.basename(file)}  · {rf.robot.kind} robot {rf.robot.name} · "
         f"{size_text(os.path.getsize(file))} · z-up, turned to y-up · metres",
         f"size       {dims(p.box, unit)}  (w × h × d) at rest",
-        f"triangles  {num(p.triangles)}   links {len(rf.robot.links)}   joints {len(rf.robot.joints)} ({moving} move)   "
+        f"triangles  {num(p.triangles)}   links {len(rf.robot.links)}   joints {sum(not j.implied for j in rf.robot.joints.values())} ({moving} move)   "
         f"meshes {len(rf.robot.meshes)}",
     ]
     warns = [

@@ -1,4 +1,6 @@
-// A robot (.urdf) as three.js objects, posed by a scene's joint values.
+// A robot (.urdf, or a MuJoCo .xml) as three.js objects, posed by a scene's
+// joint values. A MuJoCo model comes as the URDF the server writes of it
+// (`?as=urdf`, geumul-cli's scene/mjcf.py), so one loader draws both.
 // urdf-loader builds the links and joints; their meshes come through
 // viewer/load-model.ts, from the URLs the server found for them (it resolves
 // package:// and relative paths inside the project: geumul-cli's
@@ -33,6 +35,18 @@ async function linkMesh(url: string): Promise<THREE.Object3D> {
   return cloneSkinned((await promise).scene);
 }
 
+/** A mesh the server's URDF names for the page to make, not fetch (geumul-cli's robot.py SPHERE_MESH). */
+const SPHERE_MESH = "geumul:sphere";
+/** The color of an MJCF geom (robot.py MJCF_COLOR): it's the look of whatever mesh the geom draws, as in MuJoCo. */
+const MJCF_COLOR = "geumul:mjcf";
+
+/** Where to fetch a robot as URDF: a .urdf as it is, a MuJoCo .xml through the server's ?as=urdf. */
+export function asUrdf(url: string): string {
+  const [path, query = ""] = url.split("?");
+  if (!path.toLowerCase().endsWith(".xml")) return url;
+  return `${path}?${query ? `${query}&` : ""}as=urdf`;
+}
+
 export interface LoadedRobot {
   /** The robot, stood up: add this to the scene. */
   object: THREE.Group;
@@ -43,7 +57,7 @@ export interface LoadedRobot {
 
 /** Loads the robot at `url`; `meshes` maps each mesh as the file writes it to its URL. */
 export async function loadRobot(url: string, meshes: Record<string, string>): Promise<LoadedRobot> {
-  const res = await fetch(url);
+  const res = await fetch(asUrdf(url));
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const text = await res.text();
   const loader = new URDFLoader();
@@ -54,6 +68,11 @@ export async function loadRobot(url: string, meshes: Record<string, string>): Pr
   const problems: string[] = [];
   const waits: Promise<void>[] = [];
   loader.loadMeshCb = (path, _manager, material, done) => {
+    if (path === SPHERE_MESH) {
+      // an MJCF ellipsoid: a unit sphere the <mesh scale> stretches
+      done(new THREE.Mesh(new THREE.SphereGeometry(1, 30, 30), material));
+      return;
+    }
     const meshUrl = meshes[path];
     if (!meshUrl) {
       problems.push(`${path}: not in the project`);
@@ -62,8 +81,8 @@ export async function loadRobot(url: string, meshes: Record<string, string>): Pr
     waits.push(
       linkMesh(meshUrl).then(
         (obj) => {
-          // an STL has no materials of its own: it takes the link's <material>
-          if (formatOf(meshUrl) === "stl")
+          // an STL has no materials of its own, and an MJCF geom's color is its mesh's: the link's <material>
+          if (formatOf(meshUrl) === "stl" || material.name === MJCF_COLOR)
             obj.traverse((o) => {
               if (o instanceof THREE.Mesh) o.material = material;
             });
@@ -79,12 +98,31 @@ export async function loadRobot(url: string, meshes: Record<string, string>): Pr
   if (!robot || !(robot as THREE.Object3D).isObject3D) throw new Error("it isn't a URDF robot");
   await Promise.all(waits);
   robot.traverse((o) => {
-    if (o instanceof THREE.Mesh) o.castShadow = o.receiveShadow = true;
+    if (!(o instanceof THREE.Mesh)) return;
+    o.castShadow = o.receiveShadow = true;
+    // urdf-loader's materials are Phong, which the room's light doesn't reach: standard ones, of the same color
+    if (Array.isArray(o.material)) o.material = o.material.map(standard);
+    else o.material = standard(o.material);
   });
   const object = new THREE.Group();
   object.rotation.x = -Math.PI / 2;
   object.add(robot);
   return { object, robot, problems };
+}
+
+const made = new WeakMap<THREE.Material, THREE.Material>();
+
+/** A Phong material as a standard one; one standard material for each Phong one, however many meshes share it. */
+function standard(m: THREE.Material): THREE.Material {
+  if (!(m instanceof THREE.MeshPhongMaterial)) return m;
+  let out = made.get(m);
+  if (!out) {
+    // urdf-loader takes rgba as linear; MuJoCo and rviz show those numbers as they are on screen (sRGB)
+    const color = new THREE.Color().setRGB(m.color.r, m.color.g, m.color.b, THREE.SRGBColorSpace);
+    out = new THREE.MeshStandardMaterial({ name: m.name === MJCF_COLOR ? "" : m.name, color, opacity: m.opacity, transparent: m.opacity < 1, roughness: 0.5, metalness: 0 });
+    made.set(m, out);
+  }
+  return out;
 }
 
 /** Sets the robot's joints from a scene's values; any not given go to rest (0, or the nearest limit). */

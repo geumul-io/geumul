@@ -98,6 +98,7 @@ from geumul.render.jobs import render as render_jobs
 from geumul.scene.edit import Edit, json_parse
 from geumul.scene.files import SceneError, inside, load_scene, read_log, resolve_scene
 from geumul.scene.paths import parse_path
+from geumul.scene.robot import RobotError, read_robot, to_urdf
 from geumul.server.activity import activity
 from geumul.server.agent_routes import AgentRoutes, signed_by
 from geumul.server.assets import AssetRoutes
@@ -854,6 +855,23 @@ async def start_app_server(
                 return json_reply(503, {"error": str(e)})
             except CantShow as e:
                 return json_reply(422, {"error": str(e)})
+        if (
+            target.name.lower().endswith(".xml")
+            and inside(proot, target)
+            and req.query.get("as") == "urdf"
+        ):
+            # a MuJoCo model, for the studio: the URDF of it (scene/mjcf.py), which urdf-loader draws
+            if not target.is_file():
+                return send(404)
+            try:
+                text = to_urdf(await asyncio.to_thread(read_robot, target))
+            except RobotError as e:
+                return json_reply(422, {"error": f"couldn't read it as a robot: {e}"})
+            return Reply(
+                200,
+                {"Content-Type": "application/xml; charset=utf-8", "Cache-Control": "no-cache"},
+                text.encode(),
+            )
         if os.path.splitext(target)[1].lower() not in PROJECT_FILE_TYPES or not inside(
             proot, target
         ):

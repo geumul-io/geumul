@@ -133,7 +133,7 @@ geumul changes shelf --since 10m              # who changed what, in words
 and rejects invalid edits with one line per problem. Keys with dots or spaces go
 in brackets: `materials["wire.red"].roughness=0.3`.
 
-An object can also be a robot, from a URDF, posed by its joints:
+An object can also be a robot, from a URDF or a MuJoCo model (MJCF, a `.xml`), posed by its joints:
 
 ```jsonc
 "arm": {
@@ -142,10 +142,11 @@ An object can also be a robot, from a URDF, posed by its joints:
 }
 ```
 
-`geumul inspect arm.urdf` lists its joints, their limits and where its end links
-are; `geumul inspect <scene>` gives them for the pose. A value past a joint's
-limit is an error, like any other. Link meshes (STL, OBJ, DAE, glTF) are found
-from the URDF's folder or through `package://`, inside the project only.
+`geumul inspect arm.urdf` (or `ur5e.xml`) lists its joints, their limits and
+where its end links are; `geumul inspect <scene>` gives them for the pose. A
+value past a joint's limit is an error, like any other. Link meshes (STL, OBJ,
+DAE, glTF) are found from the model's folder, through `package://` or
+`<compiler meshdir>`, inside the project only.
 
 Open a scene in the studio at `/studio/<project>/<scene>` and it stays live. The
 server watches the scene file and every asset it references: any save (from
@@ -185,7 +186,7 @@ geumul render arm --turntable 8 --swing 35 --gif
 geumul render arm --camera studio         # from where the studio's camera is pointed right now
 geumul inspect arm                        # the scene as text: warnings, objects, sizes, materials, lights
 geumul inspect robot-arm.glb              # a model, the same way
-geumul inspect arm.urdf                   # a robot: joints, limits, end links at rest
+geumul inspect arm.urdf                   # a robot (URDF or MuJoCo .xml): joints, limits, end links at rest
 ```
 
 Renders are produced by the studio's own scene code in a headless Chromium that

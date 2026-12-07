@@ -56,6 +56,8 @@ class Joint:
     upper: float | None = None
     #: The joint this one follows, and how: value = multiplier × theirs + offset.
     mimic: tuple[str, float, float] | None = None
+    #: Made by geumul, not written in the file: MJCF's body with no joint, fixed to its parent. Not listed.
+    implied: bool = False
 
     @property
     def angular(self) -> bool:
@@ -77,11 +79,13 @@ class Visual:
     link: str
     xyz: list[float]
     rpy: list[float]
-    #: box, cylinder, sphere or mesh
+    #: box, cylinder, sphere or mesh; from MJCF also capsule and ellipsoid
     kind: str
-    #: box: size; cylinder: radius, length; sphere: radius; mesh: scale
+    #: box: size; cylinder, capsule: radius, length; sphere: radius; ellipsoid: radii; mesh: scale
     dims: list[float]
     filename: str = ""
+    #: Its color, red green blue alpha 0-1, when the file gives one (MJCF)
+    rgba: list[float] | None = None
 
 
 @dataclass
@@ -95,6 +99,8 @@ class Robot:
     meshes: list[str]
     visuals: list[Visual] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    #: The file it came from: URDF, or MJCF (MuJoCo; scene/mjcf.py)
+    kind: str = "URDF"
 
     @property
     def movable(self) -> list[Joint]:
@@ -142,7 +148,7 @@ def parse_urdf(text: str | bytes) -> Robot:
         line, col = e.position
         raise RobotError(f"line {line}, column {col + 1}: isn't well-formed XML") from None
     if root.tag != "robot":
-        raise RobotError(f"the top element is <{root.tag}>, not <robot>")
+        raise RobotError(f"the top element is <{root.tag}>, not <robot> (URDF)")
     links = [str(link.get("name")) for link in root.findall("link") if link.get("name")]
     if not links:
         raise RobotError("it has no links")
@@ -260,7 +266,13 @@ def read_robot(file: Path | str) -> Robot:
         robot = hit[2]
     else:
         try:
-            robot = parse_urdf(Path(key).read_bytes())
+            data = Path(key).read_bytes()
+            if key.lower().endswith(".xml"):
+                from geumul.scene.mjcf import parse_mjcf
+
+                robot = parse_mjcf(data)
+            else:
+                robot = parse_urdf(data)
         except RobotError as e:
             robot = str(e)
         _cache[key] = (st.st_mtime, st.st_size, robot)
@@ -299,7 +311,7 @@ def mesh_path(root: Path, urdf: Path, filename: str) -> Path | str:
             d = d.parent
         return f'{filename}: no package "{pkg}" in the project holds {rest}'
     if "://" in filename or os.path.isabs(filename):
-        return f"{filename}: geumul reads meshes inside the project, written from the .urdf's folder or as package://"
+        return f"{filename}: geumul reads meshes inside the project, written from the model's folder or as package://"
     full = Path(os.path.abspath(urdf.parent / filename))
     if not inside(root, full):
         return f"{filename}: it's outside the project"
@@ -342,9 +354,9 @@ def shown(j: Joint, v: float, units: str = "m") -> str:
 
 
 def limits(j: Joint, units: str = "m") -> str:
-    """The joint's range: "-90° to 90°", or "any angle"."""
+    """The joint's range: "-90° to 90°", or "any angle" ("any length" for a slide with none)."""
     if j.lower is None or j.upper is None:
-        return "any angle"
+        return "any angle" if j.angular else "any length"
     if j.angular:
         return f"{_deg(j.lower)[:-1]}° to {_deg(j.upper)}"
     unit = units if is_length_unit(units) else "m"
@@ -355,7 +367,7 @@ def joint_value(robot: Robot, file: str, name: str, raw: Any, units: str) -> flo
     """A scene's value for one joint, in the robot's own units (radians or metres),
     or a message saying what is wrong with it."""
     j = robot.joints.get(name)
-    if j is None:
+    if j is None or j.implied:
         names = ", ".join(x.name for x in robot.movable) or "none that move"
         return f'no joint "{name}" in {file}; it has {names}'
     if j.type == "fixed":
@@ -532,6 +544,13 @@ def posed(rf: RobotFile, values: dict[str, float], base: Mat4 = Z_UP) -> Posed:
             r, half = v.dims[0], v.dims[1] / 2
             expand_by_corners(box, [-r, -r, -half], [r, r, half], m)
             tris += 120  # three.js CylinderGeometry(1, 1, 1, 30), as urdf-loader makes it
+        elif v.kind == "capsule":
+            r, half = v.dims[0], v.dims[1] / 2 + v.dims[0]
+            expand_by_corners(box, [-r, -r, -half], [r, r, half], m)
+            tris += 120 + 2 * 1740  # a cylinder and a sphere at each end, as to_urdf draws it
+        elif v.kind == "ellipsoid":
+            expand_by_corners(box, [-d for d in v.dims], list(v.dims), m)
+            tris += 1740
         elif v.kind == "sphere":
             r = v.dims[0]
             expand_by_corners(box, [-r, -r, -r], [r, r, r], m)
@@ -560,3 +579,101 @@ def robot_values(rf: RobotFile, joints: dict[str, Any], units: str) -> dict[str,
         if not isinstance(v, str):
             out[name] = v
     return out
+
+
+# ---- a robot as URDF, for the page ----
+
+#: A mesh the page makes itself rather than fetches: a unit sphere, scaled into an ellipsoid.
+SPHERE_MESH = "geumul:sphere"
+#: The name of an MJCF geom's color: the page lays it over every mesh, as MuJoCo does (an OBJ's own MTL isn't its look there).
+MJCF_COLOR = "geumul:mjcf"
+
+
+def to_urdf(robot: Robot) -> str:
+    """The robot as a URDF, as urdf-loader reads it: how the studio draws an MJCF
+    model. Links, joints and visuals as they are; a capsule as a cylinder with a
+    sphere at each end, an ellipsoid as a scaled sphere (SPHERE_MESH). A ball or
+    free joint is fixed, at rest. Mesh files are named as the model writes them,
+    for the page to look up among the URLs the server gives it."""
+    from geumul.scene.mjcf import rotate
+
+    def n(x: float) -> str:
+        return repr(float(x))
+
+    def vec(v: list[float]) -> str:
+        return " ".join(n(x) for x in v)
+
+    def esc(s: str) -> str:
+        return s.replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")
+
+    def origin(xyz: list[float], rpy: list[float]) -> str:
+        return f'<origin xyz="{vec(xyz)}" rpy="{vec(rpy)}"/>'
+
+    by_link: dict[str, list[Visual]] = {}
+    for v in robot.visuals:
+        by_link.setdefault(v.link, []).append(v)
+    out = [f'<robot name="{esc(robot.name or "robot")}">']
+    for link in robot.links:
+        out.append(f'  <link name="{esc(link)}">')
+        for v in by_link.get(link, []):
+            color = (
+                f'<material name="{MJCF_COLOR}"><color rgba="{vec(v.rgba)}"/></material>'
+                if v.rgba
+                else ""
+            )
+            shapes: list[tuple[list[float], list[float], str]] = []
+            if v.kind == "box":
+                shapes.append((v.xyz, v.rpy, f'<box size="{vec(v.dims)}"/>'))
+            elif v.kind == "sphere":
+                shapes.append((v.xyz, v.rpy, f'<sphere radius="{n(v.dims[0])}"/>'))
+            elif v.kind == "cylinder":
+                shapes.append(
+                    (v.xyz, v.rpy, f'<cylinder radius="{n(v.dims[0])}" length="{n(v.dims[1])}"/>')
+                )
+            elif v.kind == "capsule":
+                r, half = v.dims[0], v.dims[1] / 2
+                shapes.append(
+                    (v.xyz, v.rpy, f'<cylinder radius="{n(r)}" length="{n(v.dims[1])}"/>')
+                )
+                # the ends, along the capsule's own z
+                q = _quat_rpy(v.rpy)
+                for end in (half, -half):
+                    off = rotate(q, [0, 0, end])
+                    shapes.append(
+                        ([v.xyz[i] + off[i] for i in range(3)], v.rpy, f'<sphere radius="{n(r)}"/>')
+                    )
+            elif v.kind == "ellipsoid":
+                shapes.append(
+                    (v.xyz, v.rpy, f'<mesh filename="{SPHERE_MESH}" scale="{vec(v.dims)}"/>')
+                )
+            elif v.kind == "mesh":
+                shapes.append(
+                    (v.xyz, v.rpy, f'<mesh filename="{esc(v.filename)}" scale="{vec(v.dims)}"/>')
+                )
+            for xyz, rpy, geometry in shapes:
+                out.append(
+                    f"    <visual>{origin(xyz, rpy)}<geometry>{geometry}</geometry>{color}</visual>"
+                )
+        out.append("  </link>")
+    for j in robot.joints.values():
+        kind = j.type if j.type in (*MOVING, "fixed") else "fixed"
+        parts = [
+            f'  <joint name="{esc(j.name)}" type="{kind}">',
+            f'<parent link="{esc(j.parent)}"/><child link="{esc(j.child)}"/>',
+            origin(j.xyz, j.rpy),
+        ]
+        if kind != "fixed":
+            parts.append(f'<axis xyz="{vec(j.axis)}"/>')
+        if kind in ("revolute", "prismatic"):
+            # a slide with no range: urdf-loader needs one, so it's one it never reaches
+            lo, hi = (
+                (j.lower, j.upper) if j.lower is not None and j.upper is not None else (-1e6, 1e6)
+            )
+            parts.append(f'<limit lower="{n(lo)}" upper="{n(hi)}" effort="0" velocity="0"/>')
+        if j.mimic:
+            parts.append(
+                f'<mimic joint="{esc(j.mimic[0])}" multiplier="{n(j.mimic[1])}" offset="{n(j.mimic[2])}"/>'
+            )
+        out.append("".join(parts) + "</joint>")
+    out.append("</robot>")
+    return "\n".join(out) + "\n"

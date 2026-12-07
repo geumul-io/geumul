@@ -27,8 +27,8 @@ from geumul.scene.gltf import read_gltf
 
 #: Every model format geumul shows: in the viewer, its thumbnail, `render` and `inspect`.
 MODEL = re.compile(r"\.(glb|gltf|stl|obj|fbx|usd|usda|usdc|usdz)$", re.I)
-#: A robot: its links and joints read by scene/robot.py, drawn by urdf-loader. Not an asset kind of its own yet.
-ROBOT = re.compile(r"\.urdf$", re.I)
+#: A robot, URDF or MuJoCo's MJCF: its links and joints read by scene/robot.py and scene/mjcf.py, drawn by urdf-loader. Not an asset kind of its own yet.
+ROBOT = re.compile(r"\.(urdf|xml)$", re.I)
 #: Read as glTF.
 GLTF = re.compile(r"\.(glb|gltf)$", re.I)
 #: Read by three.js's STLLoader and OBJLoader in the browser, and by scene/meshes.py here.

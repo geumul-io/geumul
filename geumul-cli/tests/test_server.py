@@ -438,3 +438,30 @@ def test_a_visitor_leaving_doesnt_stop_a_scenes_picture(
         assert drawn == ["demo"]
 
     run(t)
+
+
+def test_a_mujoco_model_is_served_as_urdf_and_nothing_else(served: dict[str, Any]) -> None:
+    root, base = served["root"], f"api/projects/{served['slug']}/files"
+    (root / "robots").mkdir()
+    (root / "robots" / "arm.xml").write_text(
+        "<mujoco model='arm'><worldbody><body name='b'><joint name='j' range='-45 45'/>"
+        "<geom type='box' size='0.1 0.1 0.1'/></body></worldbody></mujoco>"
+    )
+    (root / "robots" / "notes.xml").write_text("<notes>not a robot</notes>")
+
+    async def t(server: AppServer, s: aiohttp.ClientSession) -> None:
+        r = await s.get(f"{server.url}{base}/robots/arm.xml?v=1&as=urdf")
+        assert r.status == 200
+        assert r.headers["Content-Type"] == "application/xml; charset=utf-8"
+        text = await r.text()
+        assert text.startswith('<robot name="arm">') and '<joint name="j" type="revolute">' in text
+        # the XML itself isn't served, and other XML is said to be no robot
+        r = await s.get(f"{server.url}{base}/robots/arm.xml")
+        assert r.status == 403
+        r = await s.get(f"{server.url}{base}/robots/notes.xml?as=urdf")
+        assert r.status == 422
+        assert "<notes>, not <mujoco>" in (await r.json())["error"]
+        r = await s.get(f"{server.url}{base}/robots/gone.xml?as=urdf")
+        assert r.status == 404
+
+    run(t)
