@@ -11,13 +11,17 @@
 // What's sent carries the view (the asset, its version, the camera) as a chip
 // that can be removed, and a picture when the camera is on.
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link } from "react-router";
-import { ArrowLeft, Camera, ChevronDown, Crosshair, ExternalLink, Hash, Loader2, MessageSquare, Plus, Search, Send, X } from "lucide-react";
+import { ArrowLeft, Camera, ChevronDown, ChevronUp, Crosshair, ExternalLink, Hash, Loader2, MessageSquare, Plus, Search, Send, X } from "lucide-react";
+import { assetPage } from "@/components/asset-preview";
 import { CandidateList, type Candidate } from "@/components/composer-hints";
 import { RoomAvatar } from "@/components/ui/room-avatar";
 import { Tooltip } from "@/components/ui/tooltip";
 import { TOKEN_IN_TEXT } from "@/lib/context-line";
+import { linkIndex, linkPieces, type LinkIndex } from "@/lib/message-links";
+import { studioPath } from "@/lib/paths";
+import { usePlaces } from "@/lib/places";
 import { postToMycelium, useMyceliumRooms, type PostContext } from "@/lib/mycelium";
 import { useProjects } from "@/lib/projects";
 import { readScreenContext, type ScreenContext } from "@/lib/room-context";
@@ -65,26 +69,75 @@ function age(iso: string): string {
 
 const INLINE = new RegExp(`(${TOKEN_IN_TEXT.source})|(@[a-z0-9_-]+)|\`([^\`]+)\`|\\*\\*([^*]+)\\*\\*`, "gi");
 
-/** A message's text: mentions, geumul links (opening here), `code` and **bold**; the rest as written. */
+/** The room's project, for the paths and file names in its messages. */
+const Links = createContext<LinkIndex | null>(null);
+
+const LINK = "text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent";
+
+/** Text with the paths and file names that name something here as links: models to their page, scenes to the studio. */
+function Linked({ text }: { text: string }) {
+  const index = useContext(Links);
+  return linkPieces(text, index).map((p, i) => (typeof p === "string" ? p : <Link key={i} to={p.to} className={LINK}>{p.text}</Link>));
+}
+
+/** A message's text: mentions, geumul links (opening here), `code` and **bold**, and the project's files named in it; the rest as written. */
 function Text({ text }: { text: string }) {
   const out: ReactNode[] = [];
   let last = 0;
   for (const m of text.matchAll(INLINE)) {
-    if (m.index > last) out.push(text.slice(last, m.index));
-    const [whole, link, , mention, code, bold] = m;
+    if (m.index > last) out.push(<Linked key={`t${last}`} text={text.slice(last, m.index)} />);
+    const [whole, link, mention, code, bold] = m;
     const key = m.index;
     if (link) out.push(<Link key={key} to={`/a/${encodeURIComponent(link.slice("geumul:".length))}`} className="rounded border border-border bg-surface px-1 font-mono text-[12px] text-accent hover:underline">{link}</Link>);
     else if (mention) out.push(<span key={key} className="font-medium text-accent">{mention}</span>);
-    else if (code) out.push(<code key={key} className="rounded border border-border bg-surface px-1 font-mono text-[12px] text-accent">{code}</code>);
-    else if (bold) out.push(<strong key={key} className="font-semibold">{bold}</strong>);
+    else if (code) out.push(<code key={key} className="rounded border border-border bg-surface px-1 font-mono text-[12px] text-accent"><Linked text={code} /></code>);
+    else if (bold) out.push(<strong key={key} className="font-semibold"><Linked text={bold} /></strong>);
     else out.push(whole);
     last = m.index + whole.length;
   }
-  if (last < text.length) out.push(text.slice(last));
+  if (last < text.length) out.push(<Linked key={`t${last}`} text={text.slice(last)} />);
   return <div className="text-label leading-relaxed break-words whitespace-pre-wrap text-text">{out}</div>;
 }
 
-function MessageRow({ m }: { m: ThreadMessage }) {
+/** How tall a message gets before it folds behind "Show more": about eight lines, as in Mycelium (its message-body.tsx). */
+const FOLD_PX = 168;
+/** The fold fades the last lines out, into whatever the panel sits on. */
+const FOLD_MASK = "linear-gradient(to bottom, black calc(100% - 3.5rem), transparent)";
+
+/** A message's text, folded when it runs long; `open` starts it unfolded (a thread's latest message). */
+function Folding({ text, open = false }: { text: string; open?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [overflows, setOverflows] = useState(false);
+  const [expanded, setExpanded] = useState(open);
+  // measured at its full height (scrollHeight ignores the fold), again when the panel's width rewraps it
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => setOverflows(el.scrollHeight > FOLD_PX + 24);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const seen = new ResizeObserver(measure);
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, [text]);
+  const folded = overflows && !expanded;
+  return (
+    <>
+      <div ref={ref} className="relative overflow-hidden" style={folded ? { maxHeight: FOLD_PX, maskImage: FOLD_MASK, WebkitMaskImage: FOLD_MASK } : undefined}>
+        <Text text={text} />
+        {/* the faded lines belong to Show more: a click there unfolds, rather than opening a half-hidden link */}
+        {folded && <div aria-hidden onClick={() => setExpanded(true)} className="absolute inset-x-0 bottom-0 h-14 cursor-pointer" />}
+      </div>
+      {overflows && (
+        <button type="button" onClick={() => setExpanded((v) => !v)} className="mt-1 inline-flex items-center gap-0.5 text-micro font-medium text-muted-foreground transition-colors hover:text-text">
+          {expanded ? <>Show less <ChevronUp className="size-3" /></> : <>Show more <ChevronDown className="size-3" /></>}
+        </button>
+      )}
+    </>
+  );
+}
+
+function MessageRow({ m, latest = false }: { m: ThreadMessage; latest?: boolean }) {
   return (
     <li className="flex gap-3 px-4 py-1.5">
       <RoomAvatar name={m.from} className="size-8 flex-none rounded-full text-[10px]" />
@@ -94,10 +147,25 @@ function MessageRow({ m }: { m: ThreadMessage }) {
           {m.kind === "agent" && <span className="rounded bg-muted px-1.5 text-[11px] text-muted-foreground">agent</span>}
           <span className="text-micro text-faint">{when(m.at)}</span>
         </div>
-        <Text text={m.text} />
+        <Folding text={m.text} open={latest} />
       </div>
     </li>
   );
+}
+
+/** The project's assets and scenes, to look up what messages name. */
+function useLinkIndex(project: string | undefined): LinkIndex | null {
+  const { places, assets } = usePlaces();
+  const place = project ? places.find((p) => p.place === project) : undefined;
+  const own = useMemo(() => assets.filter((a) => a.place === project), [assets, project]);
+  const scenes = place?.project.scenes;
+  return useMemo(() => {
+    if (!project) return null;
+    return linkIndex(
+      own.map((a) => ({ path: a.path, to: assetPage(a) })),
+      (scenes ?? []).map((name) => ({ name, to: studioPath(project, name) })),
+    );
+  }, [project, own, scenes]);
 }
 
 // ── the panel ───────────────────────────────────────────────────────────────
@@ -105,6 +173,8 @@ function MessageRow({ m }: { m: ThreadMessage }) {
 export interface ThreadPanelProps {
   /** The project's room. Key the panel by `subject`: a new subject starts from its own latest thread. */
   room: string;
+  /** The project open (its slug): the files its messages name link to its assets and scenes. */
+  project?: string;
   /** What's open, without its version: "geumul:furniture-studio/7k2p9qxm" or "…/scene/showroom". */
   subject: string;
   /** A version's number from its hash, for "Made v3". */
@@ -114,7 +184,8 @@ export interface ThreadPanelProps {
   onClose: () => void;
 }
 
-export function ThreadPanel({ room, subject, versionOf, versions = "", onClose }: ThreadPanelProps) {
+export function ThreadPanel({ room, project, subject, versionOf, versions = "", onClose }: ThreadPanelProps) {
+  const links = useLinkIndex(project);
   const { workedOn, again: workedAgain } = useWorkedOn(subject, versions);
   const [page, setPage] = useState<Page>({ at: "thread", thread: null });
 
@@ -123,37 +194,39 @@ export function ThreadPanel({ room, subject, versionOf, versions = "", onClose }
   const open: Open | null = page.at === "thread" ? (page.thread ?? (workedOn ? (latest ? fromWorked(latest) : channel) : null)) : null;
 
   return (
-    <section aria-label="Threads" className="flex h-full min-h-0 flex-col bg-bg">
-      {page.at === "find" ? (
-        <FindThread room={room} back={() => setPage({ at: "thread", thread: null })} onOpen={(t) => setPage({ at: "thread", thread: t, from: "find" })} onClose={onClose} />
-      ) : page.at === "new" ? (
-        <NewTaskForm room={room} back={() => setPage({ at: "thread", thread: null })} onMade={(t) => { workedAgain(); setPage({ at: "thread", thread: t }); }} onClose={onClose} />
-      ) : (
-        <>
-          <header className="flex h-10 flex-none items-center gap-2 border-b border-border px-3">
-            {page.from === "find" ? (
-              <button type="button" onClick={() => setPage({ at: "find" })} className="flex items-center gap-1 text-micro text-muted-foreground hover:text-text">
-                <ArrowLeft className="size-3.5" />Find thread
-              </button>
-            ) : (
-              <>
-                <MessageSquare className="size-4 text-muted-foreground" />
-                <span className="text-label text-text">Threads</span>
-              </>
+    <Links.Provider value={links}>
+      <section aria-label="Threads" className="flex h-full min-h-0 flex-col bg-bg">
+        {page.at === "find" ? (
+          <FindThread room={room} back={() => setPage({ at: "thread", thread: null })} onOpen={(t) => setPage({ at: "thread", thread: t, from: "find" })} onClose={onClose} />
+        ) : page.at === "new" ? (
+          <NewTaskForm room={room} back={() => setPage({ at: "thread", thread: null })} onMade={(t) => { workedAgain(); setPage({ at: "thread", thread: t }); }} onClose={onClose} />
+        ) : (
+          <>
+            <header className="flex h-10 flex-none items-center gap-2 border-b border-border px-3">
+              {page.from === "find" ? (
+                <button type="button" onClick={() => setPage({ at: "find" })} className="flex items-center gap-1 text-micro text-muted-foreground hover:text-text">
+                  <ArrowLeft className="size-3.5" />Find thread
+                </button>
+              ) : (
+                <>
+                  <MessageSquare className="size-4 text-muted-foreground" />
+                  <span className="text-label text-text">Threads</span>
+                </>
+              )}
+              <span className="ml-auto flex items-center gap-1">
+                <Tooltip content="Find thread"><button type="button" aria-label="Find thread" onClick={() => setPage({ at: "find" })} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-hairline hover:text-text"><Search className="size-4" /></button></Tooltip>
+                <Tooltip content="New task"><button type="button" aria-label="New task" onClick={() => setPage({ at: "new" })} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-hairline hover:text-text"><Plus className="size-4" /></button></Tooltip>
+                <Tooltip content="Close"><button type="button" aria-label="Close" onClick={onClose} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-hairline hover:text-text"><X className="size-4" /></button></Tooltip>
+              </span>
+            </header>
+            {page.from !== "find" && workedOn && workedOn.length > 0 && (
+              <WorkedOnList list={workedOn} open={open} versionOf={versionOf} onOpen={(t) => setPage({ at: "thread", thread: t })} />
             )}
-            <span className="ml-auto flex items-center gap-1">
-              <Tooltip content="Find thread"><button type="button" aria-label="Find thread" onClick={() => setPage({ at: "find" })} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-hairline hover:text-text"><Search className="size-4" /></button></Tooltip>
-              <Tooltip content="New task"><button type="button" aria-label="New task" onClick={() => setPage({ at: "new" })} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-hairline hover:text-text"><Plus className="size-4" /></button></Tooltip>
-              <Tooltip content="Close"><button type="button" aria-label="Close" onClick={onClose} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-hairline hover:text-text"><X className="size-4" /></button></Tooltip>
-            </span>
-          </header>
-          {page.from !== "find" && workedOn && workedOn.length > 0 && (
-            <WorkedOnList list={workedOn} open={open} versionOf={versionOf} onOpen={(t) => setPage({ at: "thread", thread: t })} />
-          )}
-          {open ? <ThreadView key={`${open.room}|${open.thread_id}`} thread={open} onPosted={workedAgain} onFind={() => setPage({ at: "find" })} /> : <Loading />}
-        </>
-      )}
-    </section>
+            {open ? <ThreadView key={`${open.room}|${open.thread_id}`} thread={open} onPosted={workedAgain} onFind={() => setPage({ at: "find" })} /> : <Loading />}
+          </>
+        )}
+      </section>
+    </Links.Provider>
   );
 }
 
@@ -290,7 +363,7 @@ function ThreadView({ thread, onPosted, onFind }: { thread: Open; onPosted: () =
         <li className="flex-1" aria-hidden />
         {messages === undefined ? <li><Loading /></li>
           : messages.length === 0 ? <li className="px-4 text-micro text-faint">{error ? "Mycelium didn't answer." : "No messages yet"}</li>
-          : messages.map((m) => <MessageRow key={m.id} m={m} />)}
+          : messages.map((m, i) => <MessageRow key={m.id} m={m} latest={i === messages.length - 1} />)}
       </ol>
       <Composer
         to={thread}
