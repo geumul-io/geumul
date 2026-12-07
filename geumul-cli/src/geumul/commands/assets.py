@@ -67,7 +67,7 @@ def _who(root: Path) -> str:
 
 #: The server's note on the last write (a private server, say), said after the timing line.
 _NOTES: list[str] = []
-PORT_OPTION = typer.Option(None, "--port", hidden=True, help="The geumul server's port.")
+PORT_OPTION = typer.Option(None, "--port", hidden=True, help="The Geumul server's port.")
 META_OPTION = typer.Option(
     None, "--meta", help="Metadata, as key=value (again for more). key= takes a key off."
 )
@@ -137,8 +137,8 @@ def _write(
                     _NOTES.append(chosen.note)
                 return answer
             if status in (400, 422):
-                raise UsageError(answer.get("error") or f"the geumul server refused it ({status})")
-            raise GeumulError(f"the geumul server answered {status}: {answer.get('error') or ''}")
+                raise UsageError(answer.get("error") or f"the Geumul server refused it ({status})")
+            raise GeumulError(f"the Geumul server answered {status}: {answer.get('error') or ''}")
     result, _ids = perform(_store(root, merge_note), op, body, by)
     return result
 
@@ -656,7 +656,7 @@ def meta(
 
 
 def _facts(stats: dict[str, Any] | None) -> dict[str, Any]:
-    """What geumul reads from a model's file itself, beside the metadata people and agents set."""
+    """What Geumul reads from a model's file itself, beside the metadata people and agents set."""
     if not stats:
         return {}
     out: dict[str, Any] = {}

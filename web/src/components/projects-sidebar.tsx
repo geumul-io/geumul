@@ -751,7 +751,7 @@ function ProjectContextMenu({
         </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem icon={Trash2} destructive onClick={() => onForget(place)}>
-          Remove from geumul
+          Remove from Geumul
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>

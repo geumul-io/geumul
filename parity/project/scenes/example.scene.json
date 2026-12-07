@@ -29,5 +29,17 @@
 
   "environment": { "hdri": "studio", "intensity": 0.6 },
   "look": { "toneMapping": "pbr-neutral", "exposure": 0 },
-  "camera": { "view": "iso", "fit": 0.8, "fov": 30, "size": [1600, 1200] }
+  "camera": { "view": "iso", "fit": 0.8, "fov": 30, "size": [1600, 1200] },
+
+  "shots": {
+    "lift": {
+      "duration": 4,
+      "tracks": {
+        "objects.ball.at": [{ "t": 0, "value": [-6, 15, 2] }, { "t": 2, "value": [-6, 30, 2] }, { "t": 4, "value": [-6, 15, 2] }],
+        "objects.ring.rotate": [{ "t": 0, "value": [0, 35, 0] }, { "t": 4, "value": [0, 125, 0] }],
+        "camera.at": [{ "t": 0, "value": [70, 50, 70] }, { "t": 4, "value": [40, 30, 45] }],
+        "camera.target": [{ "t": 0, "value": [0, 12, 0] }]
+      }
+    }
+  }
 }

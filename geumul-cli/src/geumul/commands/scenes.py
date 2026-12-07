@@ -319,7 +319,7 @@ def set(  # noqa: A001 - the command's name
     ctx: typer.Context,
     args: list[str] | None = typer.Argument(None, help="The scene, then path=value edits."),
     thread: str | None = THREAD_OPTION,
-    port: str | None = typer.Option(None, "--port", hidden=True, help="The geumul server's port."),
+    port: str | None = typer.Option(None, "--port", hidden=True, help="The Geumul server's port."),
     project: Path | None = None,
 ) -> None:
     """Change values in a scene file without touching its comments or layout."""
@@ -441,7 +441,7 @@ def _set_through_server(
         )
     if status != 200:
         why = answer.get("error") or "; ".join(answer.get("errors") or [])
-        raise GeumulError(f"the geumul server answered {status}: {why}")
+        raise GeumulError(f"the Geumul server answered {status}: {why}")
     return chosen.note, answer
 
 

@@ -213,10 +213,10 @@ class _Checker:
                 self.error(["units"], "must be one of mm, cm, m, km, in, ft")
         up = _get(raw, "up")
         if up is not MISSING and up != "+y":
-            self.error(["up"], 'must be "+y", glTF\'s convention; geumul converts imports to it')
+            self.error(["up"], 'must be "+y", glTF\'s convention; Geumul converts imports to it')
         for key in js_keys(raw):
             if key not in TOP_LEVEL:
-                self.warn([key], "isn't a scene field; geumul ignores it")
+                self.warn([key], "isn't a scene field; Geumul ignores it")
 
         materials = self._record(raw, "materials", self._material)
         objects = self._record(raw, "objects", self._object)

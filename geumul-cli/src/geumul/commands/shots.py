@@ -151,7 +151,7 @@ def _camera_from(where: str, name: str, port: str | None) -> tuple[dict[str, Any
         raise UsageError(f"no geumul app runs on port {p}, so there's no studio camera; open {name} in the studio, or give a value")  # fmt: skip
     status, body = get(p, f"/api/projects/{encode_uri_component(_slug())}/scenes/{encode_uri_component(name)}/camera")  # fmt: skip
     if status != 200:
-        raise UsageError(body.get("error") or f"the geumul server answered {status}")
+        raise UsageError(body.get("error") or f"the Geumul server answered {status}")
     return body["camera"], "the studio's camera"
 
 
@@ -183,7 +183,7 @@ def shot(
         None, "--from", help="key's value from studio (its camera now), or from a message's ↳ line."
     ),
     thread: str | None = THREAD_OPTION,
-    port: str | None = typer.Option(None, "--port", hidden=True, help="The geumul server's port."),
+    port: str | None = typer.Option(None, "--port", hidden=True, help="The Geumul server's port."),
     project: Path | None = None,
 ) -> None:
     """List, add and remove a scene's shots, and key their tracks.

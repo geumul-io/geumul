@@ -18,8 +18,11 @@ import {
   heldBinding,
   isOverridden,
   KEYMAP,
+  keymapFor,
+  keysOf,
   matchBinding,
   paletteBindings,
+  setCameraStyle,
   setKeyOverrides,
   type Binding,
 } from "@/lib/keymap";
@@ -28,11 +31,15 @@ function chord(init: Partial<KeyboardEvent> & { key: string }): KeyboardEvent {
   return { code: "", ...init } as KeyboardEvent;
 }
 
-afterEach(() => setKeyOverrides({}));
+afterEach(() => {
+  setKeyOverrides({});
+  setCameraStyle("gaming");
+});
 
 describe("keymap", () => {
-  it("declares no conflicting bindings, the planned ones included", () => {
+  it("declares no conflicting bindings, the planned ones included, in either camera style", () => {
     expect(findConflicts()).toEqual([]);
+    expect(findConflicts(keymapFor("3d"))).toEqual([]);
   });
 
   it("catches a duplicate chord, a reused id, and a held key against a pressed one", () => {
@@ -54,11 +61,14 @@ describe("keymap", () => {
     expect(findConflicts(held)).toHaveLength(1);
   });
 
-  it("holds the approved set: WASD move level, Q/E go down and up, T R Y are the studio's tools", () => {
+  it("holds the approved set: WASD move level, Gaming's Q/E turn and Space/C rise, T R Y are the studio's tools", () => {
     expect(heldBinding("w", ["global", "viewer"])?.id).toBe("camera.move");
     expect(heldBinding("d", ["global", "studio"])?.id).toBe("camera.move");
-    expect(heldBinding("e", ["global", "viewer"])?.id).toBe("camera.rise");
-    expect(heldBinding("q", ["global", "studio"])?.id).toBe("camera.rise");
+    expect(keysOf("camera.turn")).toEqual(["q", "e"]);
+    expect(keysOf("camera.rise")).toEqual(["c", "Space"]);
+    expect(heldBinding("Space", ["global", "viewer"])?.id).toBe("camera.rise");
+    expect(matchBinding("k", ["global", "viewer"])?.id).toBe("anim.play");
+    expect(matchBinding("v", ["global", "viewer"])?.id).toBe("version.compare");
     expect(heldBinding("PageUp", ["global", "studio"])).toBeUndefined();
     expect(heldBinding("Shift", ["global", "viewer"])?.id).toBe("camera.faster");
     expect(matchBinding("f", ["global", "viewer"])?.id).toBe("camera.frame");
@@ -66,10 +76,23 @@ describe("keymap", () => {
     expect(matchBinding("shift+3", ["global", "viewer"])?.id).toBe("camera.viewOpposite");
     expect(matchBinding("5", ["global", "studio"])?.id).toBe("camera.ortho");
     expect(matchBinding("0", ["global", "studio"])?.id).toBe("camera.scene");
-    expect(matchBinding("Space", ["global", "viewer"])?.id).toBe("anim.play");
+    expect(matchBinding("Space", ["global", "library"])?.id).toBe("library.quicklook");
     expect(chordFor("tool.move")).toBe("t");
     expect(chordFor("tool.rotate")).toBe("r");
     expect(chordFor("tool.scale")).toBe("y");
+  });
+
+  it("3D: Q/E go down and up, the mouse turns, Space plays; a changed key outlasts the switch", () => {
+    setKeyOverrides({ "camera.frame": ["n"] });
+    setCameraStyle("3d");
+    expect(keysOf("camera.rise")).toEqual(["q", "e"]);
+    expect(keysOf("camera.turn")).toEqual([]);
+    expect(heldBinding("q", ["global", "studio"])?.id).toBe("camera.rise");
+    expect(matchBinding("Space", ["global", "viewer"])?.id).toBe("anim.play");
+    expect(matchBinding("k", ["global", "viewer"])).toBeUndefined();
+    expect(matchBinding("n", ["global", "viewer"])?.id).toBe("camera.frame");
+    setCameraStyle("gaming");
+    expect(heldBinding("q", ["global", "studio"])?.id).toBe("camera.turn");
   });
 
   it("lists double-click focus beside F, as a mouse gesture no key can fire or take", () => {

@@ -445,7 +445,7 @@ def test_this_machines_own_geumul_isnt_a_remote(
 
     async def t(server: AppServer, s: aiohttp.ClientSession, url: str) -> None:
         code, _, err = await asyncio.to_thread(geumul, "remote", "add", "julia", url)
-        assert code == 2 and "this machine's own geumul" in err
+        assert code == 2 and "this machine's own Geumul" in err
 
     run(t)
 

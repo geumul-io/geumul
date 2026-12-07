@@ -199,6 +199,12 @@
               "name": "push-in",
               "duration": 8
             }
+          ],
+          "example": [
+            {
+              "name": "lift",
+              "duration": 4
+            }
           ]
         },
         "room": null
