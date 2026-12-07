@@ -12,8 +12,8 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
-import { Move3d, Rotate3d, Scaling } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { MessageSquare, Move3d, Rotate3d, Scaling } from "lucide-react";
+import { useStoredState } from "@/lib/stored-state";
 import type { Tool } from "@/studio/handles";
 import type { Camera, Scene } from "@/scene/types.ts";
 import type { Pose } from "@/scene/feed.ts";
@@ -30,6 +30,7 @@ import { useHeldKeys, useKeyAction } from "@/components/keymap-provider";
 import { CameraRig, OPPOSITE_ANGLES, VIEW_ANGLES } from "@/viewer/camera-rig";
 import { backdropProps, useBackdrop } from "@/viewer/backdrop";
 import { setXray } from "@/viewer/xray";
+import { Rail, RailButton, Section, useRailAction } from "@/viewer/viewer-rail";
 
 const NO_HIDDEN: ReadonlySet<string> = new Set();
 
@@ -294,6 +295,25 @@ export function Viewport({ data, files = {}, pose = null, selected, onSelect, lo
     });
     resize.observe(el);
 
+    // A drag turns the view about what's under the pointer, or the selection over empty space; a press on a handle is the handle's.
+    const rayAt = (e: { clientX: number; clientY: number }) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(ndc, camera);
+      return ray;
+    };
+    rig.orbitAbout(renderer.domElement, (e) => {
+      if (transform.dragging || transform.axis) return null;
+      const under = view.pointAt(rayAt(e));
+      if (under) return under;
+      const key = selectedRef.current;
+      const picked = key && key !== "camera" ? view.objectFor(key) : undefined;
+      if (!picked?.visible) return null;
+      const box = new THREE.Box3().setFromObject(picked);
+      return box.isEmpty() ? null : box.getCenter(new THREE.Vector3());
+    });
+
     // A click (not a drag) picks what's under it; a click on nothing clears.
     let down: { x: number; y: number } | null = null;
     const onDown = (e: PointerEvent) => {
@@ -303,21 +323,13 @@ export function Viewport({ data, files = {}, pose = null, selected, onSelect, lo
     const onUp = (e: PointerEvent) => {
       if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > CLICK_SLOP) return;
       down = null;
-      const rect = renderer.domElement.getBoundingClientRect();
-      const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
-      const ray = new THREE.Raycaster();
-      ray.setFromCamera(ndc, camera);
-      onSelectRef.current?.(view.pick(ray));
+      onSelectRef.current?.(view.pick(rayAt(e)));
     };
     renderer.domElement.addEventListener("pointerdown", onDown);
     renderer.domElement.addEventListener("pointerup", onUp);
     // A double-click on an object selects it and glides to frame it, orbiting about it (keymap `camera.focus`).
     const onDoubleClick = (e: MouseEvent) => {
-      const rect = renderer.domElement.getBoundingClientRect();
-      const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
-      const ray = new THREE.Raycaster();
-      ray.setFromCamera(ndc, camera);
-      const key = view.pick(ray);
+      const key = view.pick(rayAt(e));
       const object = key ? view.objectFor(key) : undefined;
       const s = stage.current;
       if (!key || !object || !s) return;
@@ -439,29 +451,41 @@ export function Viewport({ data, files = {}, pose = null, selected, onSelect, lo
     <div {...backdropProps(backdrop)} className={`relative size-full overflow-hidden bg-viewport-bg ${backdropProps(backdrop).className}`}>
       <div ref={host} className="absolute inset-0" data-viewport="host" />
       <AxisTriad ref={triad} className="pointer-events-none absolute bottom-2 left-2" />
-      {handled && <ToolBar tool={tool} onTool={setTool} />}
+      <Rail label="Studio" rig={() => stage.current?.rig} frame="Frame the selection" sceneCamera look={{ xray, backdrop }}>
+        {handled && <Handles tool={tool} />}
+        <Threads />
+      </Rail>
       {loads && <SceneLoading {...loads} onRetry={() => { const v = stage.current?.view; if (!v) return; v.retry(); setLoads(v.progress()); }} />}
     </div>
   );
 }
 
-const TOOLS: { tool: Tool; label: string; key: string; Icon: typeof Move3d }[] = [
-  { tool: "move", label: "Move", key: "T", Icon: Move3d },
-  { tool: "rotate", label: "Rotate", key: "R", Icon: Rotate3d },
-  { tool: "scale", label: "Scale", key: "Y", Icon: Scaling },
+const TOOLS: { tool: Tool; label: string; action: string; Icon: typeof Move3d }[] = [
+  { tool: "move", label: "Move", action: "tool.move", Icon: Move3d },
+  { tool: "rotate", label: "Rotate", action: "tool.rotate", Icon: Rotate3d },
+  { tool: "scale", label: "Scale", action: "tool.scale", Icon: Scaling },
 ];
 
 /** Which handles the selected object has: move, rotate or scale (T, R, Y). */
-function ToolBar({ tool, onTool }: { tool: Tool; onTool: (t: Tool) => void }) {
+function Handles({ tool }: { tool: Tool }) {
+  const act = useRailAction();
   return (
-    <div role="toolbar" aria-label="Handles" className="absolute top-2 left-2 flex gap-px rounded-md border border-hairline bg-surface/90 p-0.5">
-      {TOOLS.map(({ tool: t, label, key, Icon }) => (
-        <button key={t} type="button" aria-pressed={tool === t} aria-label={label} title={`${label} (${key})`} onClick={() => onTool(t)}
-          className={cn("rounded p-1 transition-colors", tool === t ? "bg-accent-soft text-accent" : "text-muted-foreground hover:bg-hairline hover:text-text")}>
-          <Icon className="size-3.5" />
-        </button>
+    <Section>
+      {TOOLS.map(({ tool: t, label, action, Icon }) => (
+        <RailButton key={t} icon={Icon} label={label} action={action} pressed={tool === t} onClick={act(action)} />
       ))}
-    </div>
+    </Section>
+  );
+}
+
+/** The scene's threads (⌘/), hidden at first in the studio: here, they're a button away. */
+function Threads() {
+  const act = useRailAction();
+  const [shown] = useStoredState("geumul:threads-open-studio", false);
+  return (
+    <Section>
+      <RailButton icon={MessageSquare} label={shown ? "Hide threads" : "Show threads"} action="rooms.window" corner={false} pressed={shown} onClick={act("rooms.window")} />
+    </Section>
   );
 }
 
@@ -529,7 +553,6 @@ function useStudioCameraKeys(
   };
   useKeyAction("camera.move", () => {}, { enabled });
   useKeyAction("camera.rise", () => {}, { enabled });
-  useKeyAction("camera.turn", () => {}, { enabled });
   useKeyAction("camera.faster", () => {}, { enabled });
   useKeyAction("camera.walk", () => stage.current && stage.current.rig.toggleWalk(stage.current.canvas), { enabled });
   useKeyAction("camera.frame", () => {

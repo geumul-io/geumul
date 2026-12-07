@@ -427,6 +427,48 @@ describe("other pages", () => {
     localStorage.removeItem("geumul:scenes-layout");
   });
 
+  it("the Scenes page searches scene names and the models in them, kept in the URL (dev:mock's furniture studio)", async () => {
+    const { router } = renderApp("/p/furniture-studio/scenes", { mock: true });
+    const main = screen.getByRole("main");
+    const search = await within(main).findByRole("searchbox", { name: "Search scenes" }, { timeout: 5000 });
+    await within(main).findByRole("link", { name: /^chair-hero/ }, { timeout: 5000 });
+    // / goes to it
+    await userEvent.keyboard("/");
+    expect(search).toHaveFocus();
+    // the vase is only in the showroom
+    await userEvent.type(search, "vase", { skipClick: true });
+    await waitFor(() => expect(within(main).queryByRole("link", { name: /^chair-hero/ })).toBeNull());
+    expect(within(main).getByRole("link", { name: /^showroom/ })).toBeInTheDocument();
+    expect(within(main).getByText("1 of 2 scenes")).toBeInTheDocument();
+    expect(router.state.location.search).toBe("?q=vase");
+    await userEvent.clear(search);
+    await userEvent.type(search, "zebra", { skipClick: true });
+    expect(await within(main).findByText("No scenes match")).toBeInTheDocument();
+    await userEvent.click(within(main).getByRole("button", { name: "Clear the search" }));
+    expect(await within(main).findByRole("link", { name: /^chair-hero/ })).toBeInTheDocument();
+    expect(router.state.location.search).toBe("");
+  }, 15_000);
+
+  it("a project's Home searches its changes by name, who and note, kept in the URL (dev:mock's furniture studio)", async () => {
+    const { router } = renderApp("/p/furniture-studio?q=showroom", { mock: true });
+    await screen.findByRole("region", { name: "Today" }, { timeout: 5000 });
+    const search = screen.getByRole("searchbox", { name: "Search changes" });
+    expect(search).toHaveValue("showroom");
+    const cards = await waitFor(() => {
+      const found = screen.getAllByRole("article").map((a) => a.textContent ?? "");
+      expect(found.length).toBeGreaterThan(0);
+      return found;
+    });
+    expect(cards.every((t) => t.includes("showroom"))).toBe(true);
+    await userEvent.clear(search);
+    await userEvent.type(search, "one wide rail", { skipClick: true });
+    await waitFor(() => expect(screen.getAllByRole("article").every((a) => /chair\.glb/.test(a.textContent ?? ""))).toBe(true));
+    expect(router.state.location.search).toBe("?q=one+wide+rail");
+    await userEvent.clear(search);
+    await userEvent.type(search, "zebra", { skipClick: true });
+    expect(await screen.findByText("No changes match")).toBeInTheDocument();
+  }, 15_000);
+
   it("a project's Home is every change as a feed of cards by day; a version opens its page comparing it with the one before, Space the quick look (dev:mock's furniture studio)", async () => {
     const { router } = renderApp("/p/furniture-studio", { mock: true });
     // the rail fetches every project's assets too: on a loaded runner that's more than findBy's 1s

@@ -145,10 +145,19 @@ export class SceneView {
 
   /** What's under a ray: the key of the nearest scene object or light hit. */
   pick(raycaster: THREE.Raycaster): SelectKey | undefined {
+    return this.hit(raycaster)?.key;
+  }
+
+  /** Where a ray meets the nearest scene object or light: what a mouse drag turns the view about. */
+  pointAt(raycaster: THREE.Raycaster): THREE.Vector3 | undefined {
+    return this.hit(raycaster)?.point;
+  }
+
+  private hit(raycaster: THREE.Raycaster): { key: SelectKey; point: THREE.Vector3 } | undefined {
     for (const hit of raycaster.intersectObject(this.root, true)) {
       let o: THREE.Object3D | null = hit.object;
       while (o && !o.userData.select) o = o.parent;
-      if (o && o.visible) return o.userData.select as SelectKey;
+      if (o && o.visible) return { key: o.userData.select as SelectKey, point: hit.point };
     }
     return undefined;
   }

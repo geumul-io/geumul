@@ -1,10 +1,17 @@
-// The model viewer's toolbar: a rail down the left edge of the model (Julia's
-// pick of three sketches). Every button runs the keymap's own action, so it
-// does exactly what its key does, and shows that key. The views, the look and
-// the animation open to the side. It folds down to one round button; folded,
-// it stays mounted, so a playing clip and the keys go on working.
+// The 3D toolbar: a rail down the left edge of the model or the scene (Julia's
+// pick of three sketches, #61). Every button runs the keymap's own action, so
+// it does exactly what its key does, and shows that key. The views, the look
+// and the animation open to the side. It folds down to one round button;
+// folded, it stays mounted, so a playing clip and the keys go on working.
+//
+// `Rail` is what the viewer and the studio share: the camera, the views and
+// the look. Each adds its own sections: the viewer's measure, inspect and
+// animation (`ViewerRail`), the studio's handles and threads.
 
 import {
+  ArrowDownToLine,
+  ArrowUpToLine,
+  Clapperboard,
   ChevronUp,
   ChevronsLeft,
   ChevronsRight,
@@ -25,15 +32,16 @@ import {
   Video,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useKeyAction, useRunAction } from "@/components/keymap-provider";
 import { KbdChord } from "@/components/ui/kbd";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { BACKDROPS, type Backdrop } from "@/viewer/backdrop";
+import type { CameraRig } from "@/viewer/camera-rig";
 import type { ModelView, ViewStyle } from "@/viewer/model-view";
 
-export interface RailProps {
+export interface ViewerRailProps {
   view: () => ModelView | null;
   style: ViewStyle;
   styles: readonly { id: ViewStyle; label: string }[];
@@ -60,21 +68,63 @@ const SPEEDS = [0.25, 0.5, 1, 2];
 const shell = "border border-border bg-bg/90 shadow-md backdrop-blur";
 const on = "bg-accent-soft text-accent";
 
-export function ViewerRail(props: RailProps) {
-  const [open, setOpen] = useState(true);
-  const [shown, setShown] = useState<"views" | "look" | "clip">();
+export interface RailProps {
+  /** The toolbar's name: "Viewer", "Studio". */
+  label: string;
+  rig: () => CameraRig | null | undefined;
+  /** What F frames: "Frame the model", "Frame the selection". */
+  frame: string;
+  /** The studio's: 0 looks through the scene's own camera. */
+  sceneCamera?: boolean;
+  look: {
+    /** The viewer's shadings (Z), and its grid (G); the studio has neither. */
+    styles?: readonly { id: ViewStyle; label: string }[];
+    style?: ViewStyle;
+    setStyle?: (s: ViewStyle) => void;
+    grid?: () => boolean;
+    xray: boolean;
+    backdrop: Backdrop;
+  };
+  /** The page's own sections, after the camera, the views and the look. */
+  children?: ReactNode;
+}
+
+type FlyoutName = "views" | "look" | "clip";
+/** One flyout open at a time, the page's own included. */
+const Flyouts = createContext<{ shown?: FlyoutName; setShown: (f?: FlyoutName) => void; redraw: () => void }>({ setShown: () => {}, redraw: () => {} });
+
+/** Open and close a flyout of the rail's, closing whichever else was open. */
+function useFlyout(name: FlyoutName) {
+  const { shown, setShown } = useContext(Flyouts);
+  return { open: shown === name, setOpen: (o: boolean) => setShown(o ? name : undefined) };
+}
+
+/** Runs a keymap action from a button, then draws the rail again (the grid and the lens live in the 3D view, not in React). */
+export function useRailAction() {
   const run = useRunAction();
-  // The grid and the lens live in the model view, not in React: draw again after a click to show them.
-  const [, redraw] = useState(0);
+  const { redraw } = useContext(Flyouts);
+  return (id: string, chord?: string) => () => {
+    run(id, chord);
+    redraw();
+  };
+}
+
+export function Rail({ label, rig, frame, sceneCamera, look, children }: RailProps) {
+  const [open, setOpen] = useState(true);
+  const [shown, setShown] = useState<FlyoutName>();
+  const run = useRunAction();
+  const [, setDrawn] = useState(0);
+  const redraw = () => setDrawn((n) => n + 1);
   const act = (id: string, chord?: string) => () => {
     run(id, chord);
-    redraw((n) => n + 1);
+    redraw();
   };
-  const m = props.view();
-  const flyout = (name: NonNullable<typeof shown>) => ({ open: shown === name, setOpen: (o: boolean) => setShown(o ? name : undefined) });
+  const views = flyoutOf(shown, setShown, "views");
+  const looks = flyoutOf(shown, setShown, "look");
+  const r = rig();
 
   return (
-    <>
+    <Flyouts.Provider value={{ shown, setShown, redraw }}>
       {!open && (
         <Tooltip content="Show the toolbar" side="right">
           <button type="button" aria-label="Show the toolbar" onClick={() => setOpen(true)}
@@ -83,61 +133,89 @@ export function ViewerRail(props: RailProps) {
           </button>
         </Tooltip>
       )}
-      <div role="toolbar" aria-label="Viewer" aria-orientation="vertical" hidden={!open}
-        className={cn("absolute top-3 left-3 flex flex-col items-center gap-0.5 rounded-xl p-1", shell, !open && "hidden")}>
+      <div role="toolbar" aria-label={label} aria-orientation="vertical" hidden={!open}
+        className={cn("absolute top-3 left-3 z-10 flex flex-col items-center gap-0.5 rounded-xl p-1", shell, !open && "hidden")}>
         <button type="button" aria-label="Hide the toolbar" onClick={() => { setOpen(false); setShown(undefined); }}
           className="flex h-5 w-8 items-center justify-center text-faint hover:text-text">
           <ChevronUp className="size-3.5" />
         </button>
 
         <Section>
-          <RailButton icon={Focus} label="Frame the model" action="camera.frame" onClick={act("camera.frame")} />
+          <RailButton icon={Focus} label={frame} action="camera.frame" onClick={act("camera.frame")} />
           <RailButton icon={Maximize} label="Frame everything" action="camera.frameAll" onClick={act("camera.frameAll")} />
+          {sceneCamera && <RailButton icon={Clapperboard} label="Look through the scene's camera" action="camera.scene" onClick={act("camera.scene")} />}
           <RailButton icon={Footprints} label="Walk" action="camera.walk" onClick={act("camera.walk")} />
+          <RailButton icon={ArrowUpToLine} label="Up" chord="e" hint="Hold" onHold={(down) => r?.press("camera.rise", "e", down)} />
+          <RailButton icon={ArrowDownToLine} label="Down" chord="q" hint="Hold" onHold={(down) => r?.press("camera.rise", "q", down)} />
         </Section>
 
         <Section>
-          <Flyout {...flyout("views")} button={(toggle, isOpen) => (
+          <Flyout {...views} button={(toggle, isOpen) => (
             <RailButton icon={Video} label="Views" chord="1" keyHint="1–5" pressed={isOpen} expanded={isOpen} onClick={toggle} />
           )}>
             <div className="grid grid-cols-5 gap-1 p-1">
               {VIEWS.map((v) => (
                 <ViewButton key={v.chord} glyph={v.glyph} label={v.label} chord={v.chord} onClick={act("camera.view", v.chord)} />
               ))}
-              <ViewButton glyph="▱" label="Flat" action="camera.ortho" pressed={!!m?.rig.ortho} onClick={act("camera.ortho")} />
+              <ViewButton glyph="▱" label="Flat" action="camera.ortho" pressed={!!r?.ortho} onClick={act("camera.ortho")} />
             </div>
           </Flyout>
-          <Flyout {...flyout("look")} button={(toggle, isOpen) => (
-            <RailButton icon={Eye} label="Look" action="look.style" pressed={isOpen || props.style !== "shaded" || props.xray} expanded={isOpen} onClick={toggle} />
+          <Flyout {...looks} button={(toggle, isOpen) => (
+            <RailButton icon={Eye} label="Look" action={look.styles ? "look.style" : undefined} pressed={isOpen || (look.style !== undefined && look.style !== "shaded") || look.xray} expanded={isOpen} onClick={toggle} />
           )}>
             <div className="flex w-56 flex-col py-1">
-              <MenuHeading action="look.style">Shading</MenuHeading>
-              {props.styles.map((s) => (
-                <MenuItem key={s.id} checked={props.style === s.id} onClick={() => props.setStyle(s.id)}>{s.label}</MenuItem>
-              ))}
-              <MenuRule />
-              <MenuItem icon={ScanEye} checked={props.xray} action="look.xray" onClick={act("look.xray")}>X-ray</MenuItem>
-              <MenuItem icon={Grid3x3} checked={!!m?.gridShown} action="look.grid" onClick={act("look.grid")}>Grid</MenuItem>
+              {look.styles && look.setStyle && (
+                <>
+                  <MenuHeading action="look.style">Shading</MenuHeading>
+                  {look.styles.map((s) => (
+                    <MenuItem key={s.id} checked={look.style === s.id} onClick={() => look.setStyle!(s.id)}>{s.label}</MenuItem>
+                  ))}
+                  <MenuRule />
+                </>
+              )}
+              <MenuItem icon={ScanEye} checked={look.xray} action="look.xray" onClick={act("look.xray")}>X-ray</MenuItem>
+              {look.grid && <MenuItem icon={Grid3x3} checked={look.grid()} action="look.grid" onClick={act("look.grid")}>Grid</MenuItem>}
               <MenuRule />
               <MenuHeading action="look.background" icon={Contrast}>Background</MenuHeading>
               {BACKDROPS.map((b) => (
-                <MenuItem key={b} checked={props.backdrop === b} onClick={() => {
+                <MenuItem key={b} checked={look.backdrop === b} onClick={() => {
                   // B steps through them in order: step until it's this one
-                  for (let i = 0; i < BACKDROPS.length && BACKDROPS[(BACKDROPS.indexOf(props.backdrop) + i) % BACKDROPS.length] !== b; i++) run("look.background");
+                  for (let i = 0; i < BACKDROPS.length && BACKDROPS[(BACKDROPS.indexOf(look.backdrop) + i) % BACKDROPS.length] !== b; i++) run("look.background");
                 }}>{BACKDROP_LABEL[b]}</MenuItem>
               ))}
             </div>
           </Flyout>
         </Section>
 
-        <Section>
-          <RailButton icon={Ruler} label="Measure" action="tool.measure" pressed={props.measuring} disabled={!props.canMeasure} onClick={act("tool.measure")} />
-          <RailButton icon={Info} label="Inspect" action="panel.inspect" onClick={act("panel.inspect")} />
-        </Section>
-
-        {props.clips?.length ? <ClipSection clips={props.clips} first={props.firstClip} view={props.view} flyout={flyout("clip")} /> : null}
+        {children}
       </div>
-    </>
+    </Flyouts.Provider>
+  );
+}
+
+const flyoutOf = (shown: FlyoutName | undefined, setShown: (f?: FlyoutName) => void, name: FlyoutName) => ({
+  open: shown === name,
+  setOpen: (o: boolean) => setShown(o ? name : undefined),
+});
+
+/** The model viewer's rail: the shared one, with measure and inspect, and the animation when the model has any. */
+export function ViewerRail(props: ViewerRailProps) {
+  return (
+    <Rail label="Viewer" rig={() => props.view()?.rig} frame="Frame the model"
+      look={{ styles: props.styles, style: props.style, setStyle: props.setStyle, grid: () => !!props.view()?.gridShown, xray: props.xray, backdrop: props.backdrop }}>
+      <ViewerTools {...props} />
+      {props.clips?.length ? <ClipSection clips={props.clips} first={props.firstClip} view={props.view} /> : null}
+    </Rail>
+  );
+}
+
+function ViewerTools({ measuring, canMeasure }: ViewerRailProps) {
+  const act = useRailAction();
+  return (
+    <Section>
+      <RailButton icon={Ruler} label="Measure" action="tool.measure" pressed={measuring} disabled={!canMeasure} onClick={act("tool.measure")} />
+      <RailButton icon={Info} label="Inspect" action="panel.inspect" onClick={act("panel.inspect")} />
+    </Section>
   );
 }
 
@@ -145,8 +223,9 @@ export function ViewerRail(props: RailProps) {
 
 const secs = (s: number) => `${s.toFixed(2)} s`;
 
-function ClipSection({ clips, first, view, flyout }: { clips: { name: string; duration: number }[]; first?: string; view: () => ModelView | null; flyout: { open: boolean; setOpen: (o: boolean) => void } }) {
+function ClipSection({ clips, first, view }: { clips: { name: string; duration: number }[]; first?: string; view: () => ModelView | null }) {
   const run = useRunAction();
+  const flyout = useFlyout("clip");
   const [clip, setClip] = useState(clips.find((c) => c.name === first)?.name ?? clips[0].name);
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState(1);
@@ -251,7 +330,7 @@ function ClipSection({ clips, first, view, flyout }: { clips: { name: string; du
 
 // ---------- parts ----------
 
-function Section({ children }: { children: ReactNode }) {
+export function Section({ children }: { children: ReactNode }) {
   return <div className="flex flex-col items-center gap-0.5 border-t border-border pt-1">{children}</div>;
 }
 
@@ -261,16 +340,57 @@ function Key({ action, chord, keyHint, className }: { action?: string; chord?: s
   return <KbdChord size="xs" action={chord ? undefined : action} chord={chord} className={className} />;
 }
 
-function RailButton({ icon: I, label, action, chord, keyHint, pressed, expanded, disabled, onClick }: {
-  icon: LucideIcon; label: string; action?: string; chord?: string; keyHint?: string; pressed?: boolean; expanded?: boolean; disabled?: boolean; onClick: () => void;
+/**
+ * A button of the rail's, with its key in the corner and in the tooltip. `onHold` makes it one to hold down, as its key
+ * is (Up, Down): it hears the press and the let-go, from the pointer or from Space and Enter.
+ */
+export function RailButton({ icon: I, label, action, chord, keyHint, hint, corner = true, pressed, expanded, disabled, onClick, onHold }: {
+  icon: LucideIcon; label: string; action?: string; chord?: string; keyHint?: string; hint?: string;
+  /** The key in the corner too; a chord with a modifier (Ctrl+/) is too wide for it, and stays in the tooltip. */
+  corner?: boolean;
+  pressed?: boolean; expanded?: boolean; disabled?: boolean;
+  onClick?: () => void; onHold?: (down: boolean) => void;
 }) {
   const hasKey = !!(action || chord || keyHint);
+  const holding = useRef(false);
+  const hold = (down: boolean) => {
+    if (!onHold || holding.current === down) return;
+    holding.current = down;
+    onHold(down);
+  };
+  // let go if it goes away held
+  const latest = useRef(onHold);
+  useEffect(() => {
+    latest.current = onHold;
+  });
+  useEffect(() => () => {
+    if (holding.current) latest.current?.(false);
+  }, []);
+  const holdProps = onHold && {
+    onPointerDown: (e: ReactPointerEvent<HTMLButtonElement>) => {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      hold(true);
+    },
+    onPointerUp: () => hold(false),
+    onPointerCancel: () => hold(false),
+    onLostPointerCapture: () => hold(false),
+    onBlur: () => hold(false),
+    onKeyDown: (e: ReactKeyboardEvent) => {
+      if (e.key === " " || e.key === "Enter") {
+        e.preventDefault();
+        hold(true);
+      }
+    },
+    onKeyUp: (e: ReactKeyboardEvent) => {
+      if (e.key === " " || e.key === "Enter") hold(false);
+    },
+  };
   return (
-    <Tooltip content={<span className="flex items-center gap-2">{label}{hasKey && <Key action={action} chord={chord} keyHint={keyHint} className={keyHint ? "font-mono text-micro text-muted-foreground" : undefined} />}</span>} side="right">
-      <button type="button" aria-label={label} aria-pressed={expanded === undefined ? pressed : undefined} aria-expanded={expanded} disabled={disabled} onClick={onClick}
+    <Tooltip content={<span className="flex items-center gap-2">{label}{hint && <span className="text-muted-foreground">{hint}</span>}{hasKey && <Key action={action} chord={chord} keyHint={keyHint} className={keyHint ? "font-mono text-micro text-muted-foreground" : undefined} />}</span>} side="right">
+      <button type="button" aria-label={label} aria-pressed={expanded === undefined ? pressed : undefined} aria-expanded={expanded} disabled={disabled} onClick={onClick} {...holdProps}
         className={cn("relative flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-surface hover:text-text disabled:opacity-40", pressed && on)}>
         <I className="size-4" />
-        {hasKey && !keyHint && <Key action={action} chord={chord} className="absolute right-0 bottom-0 h-3 min-w-3 border-0 bg-transparent px-0.5 text-[8px] text-faint" />}
+        {hasKey && !keyHint && corner && <Key action={action} chord={chord} className="absolute right-0 bottom-0 h-3 min-w-3 border-0 bg-transparent px-0.5 text-[8px] text-faint" />}
       </button>
     </Tooltip>
   );
