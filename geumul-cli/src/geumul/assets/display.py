@@ -107,6 +107,49 @@ def display_glb(root: Path, h: str, src: Path, ext: str) -> Path:
     return out
 
 
+#: Each file's hash, by its path and stat, so a scene's pushes don't read its textures again.
+_hashes: dict[str, tuple[tuple[int, int], str]] = {}
+
+
+def _hash(path: str) -> str:
+    from geumul.assets.objects import hash_file
+
+    st = os.stat(path)
+    stat = (st.st_mtime_ns, st.st_size)
+    known = _hashes.get(path)
+    if known and known[0] == stat:
+        return known[1]
+    h = hash_file(Path(path))[0]
+    _hashes[path] = (stat, h)
+    return h
+
+
+def usd_key(file: Path) -> tuple[str, list[Path]] | None:
+    """What a USD file's USDZ is kept by: the hashes of every file it uses (its layers, the
+    layers they reference, their textures), and those files. None when usd-core can't read it."""
+    import hashlib
+    import importlib
+
+    try:
+        Sdf: Any = importlib.import_module("pxr.Sdf")
+        UsdUtils: Any = importlib.import_module("pxr.UsdUtils")
+    except ImportError:
+        return None
+    try:
+        layers, assets, _unresolved = UsdUtils.ComputeAllDependencies(Sdf.AssetPath(str(file)))
+    except Exception:  # noqa: BLE001 - a file usd-core can't parse
+        return None
+    if not layers:
+        return None
+    key = hashlib.sha256()
+    used = []
+    for path in sorted({lay.realPath for lay in layers} | set(assets)):
+        if path and os.path.isfile(path):
+            key.update(_hash(path).encode())
+            used.append(Path(path))
+    return key.hexdigest(), used
+
+
 def usd_display_version(root: Path, src: Path, ext: str) -> Path:
     """usd_display for a version's bytes, which are kept without their extension."""
     with tempfile.TemporaryDirectory(prefix="geumul-display-") as tmp:
@@ -123,10 +166,7 @@ def usd_display(root: Path, file: Path) -> Path:
     usd-core into one layer, so its references and sublayers are in it, packaged with its
     textures. Kept by the hashes of every file it uses, so changing a file it references
     makes a new one. Raises CantShow when usd-core can't read it."""
-    import hashlib
     import importlib
-
-    from geumul.assets.objects import hash_file
 
     try:
         # Any, as usd.py takes them: pxr's stubs don't list what its modules hold
@@ -135,14 +175,10 @@ def usd_display(root: Path, file: Path) -> Path:
         UsdUtils: Any = importlib.import_module("pxr.UsdUtils")
     except ImportError:
         raise CantShow("showing USD needs usd-core: `pip install geumul[usd]`") from None
-    layers, assets, unresolved = UsdUtils.ComputeAllDependencies(Sdf.AssetPath(str(file)))
-    if not layers:
+    found = usd_key(file)
+    if found is None:
         raise CantShow(f"USD can't read {file.name}")
-    key = hashlib.sha256()
-    for path in sorted({lay.realPath for lay in layers} | set(assets)):
-        if path and os.path.isfile(path):
-            key.update(hash_file(Path(path))[0].encode())
-    out = display_dir(root) / f"{key.hexdigest()}.usdz"
+    out = display_dir(root) / f"{found[0]}.usdz"
     if out.exists():
         return out
     stage = Usd.Stage.Open(str(file))

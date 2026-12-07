@@ -435,13 +435,28 @@ def _mtime_ms(file: Path) -> float:
         return 0
 
 
+def is_usd_source(ref: str) -> bool:
+    from geumul.scene.validate import USD_KINDS
+
+    return ref.lower().endswith(USD_KINDS)
+
+
 def file_entry(root: Path, ref: str, file: Path) -> dict[str, Any]:
     """A file a scene names, resolved, with its mtime in ms (0 if missing). A
     robot's also has its meshes (each as written, and where it is), and its
-    mtime is its newest file's, so a changed mesh reloads it too."""
+    mtime is its newest file's, so a changed mesh reloads it too. A USD's has the files
+    it uses (``uses``) and their hash (``stamp``), so a changed reference reloads it."""
     from geumul.scene.robot import RobotError, is_robot, robot_file
 
     entry: dict[str, Any] = {"ref": ref, "file": file, "mtime": _mtime_ms(file)}
+    if is_usd_source(ref) and file.is_file():
+        # what its USDZ is kept by: a change to a file it references or a texture is a change to it
+        from geumul.assets.display import usd_key
+
+        found = usd_key(file)
+        if found:
+            entry["stamp"] = found[0][:16]
+            entry["uses"] = [p for p in found[1] if p != file.resolve()]
     if is_robot(ref) and file.is_file():
         try:
             meshes = robot_file(root, file).meshes
@@ -458,9 +473,9 @@ def pushed_file(slug: str, root: Path, f: dict[str, Any]) -> dict[str, Any]:
     from geumul.server.hub import file_url
 
     url = file_url(slug, os.path.relpath(f["file"], root))
-    # a USD model is shown through the GLB the files route makes of it in Blender
+    # a USD model is shown through the USDZ the files route flattens it into, named by what it uses
     if str(f["file"]).lower().endswith(USD_KINDS):
-        url += "?as=usdz"
+        url += "?as=usdz" + (f"&k={f['stamp']}" if f.get("stamp") else "")
     out: dict[str, Any] = {
         "url": url,
         "mtime": f["mtime"],
