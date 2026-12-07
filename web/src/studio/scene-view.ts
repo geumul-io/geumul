@@ -11,6 +11,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import type { Light, Material, Primitive, Scene, SceneObject } from "@/scene/types.ts";
 import { DEFAULT_MATERIAL } from "@/scene/validate.ts";
 import { formatOf, loadModel, type ModelFormat, type ParsedModel } from "@/viewer/load-model.ts";
+import type { Pose } from "@/scene/feed.ts";
 
 /** The folder of a project file's URL ("/api/projects/p/files/models/"), for what an OBJ names beside it; undefined for another route. */
 function folderOf(url: string | undefined): string | undefined {
@@ -32,6 +33,8 @@ interface Node {
   saved?: boolean;
   /** What the geometry was made from; rebuilt only when this changes. */
   shape?: string;
+  /** An object's own place in the file, for when a feed's pose lets go of it. */
+  own?: Pick<SceneObject, "at" | "rotate">;
 }
 
 export class SceneView {
@@ -229,6 +232,30 @@ export class SceneView {
     return t;
   }
 
+  // ---- a feed's pose (scene/feed.ts) ----
+
+  private pose: Pose | null = null;
+
+  /** Lays a feed's pose over the objects it names, without changing the scene; null gives each its own place back. */
+  setPose(pose: Pose | null) {
+    this.pose = pose;
+    for (const [key, node] of this.nodes) if (key.startsWith("objects.")) this.place(node, key.slice("objects.".length));
+    this.shadowsStale = true;
+    this.onChange();
+  }
+
+  /** An object where the pose puts it, else where its file does. */
+  private place(node: Node, name: string) {
+    const own = node.own;
+    if (!own) return;
+    const p = this.pose?.[name];
+    const o = node.object;
+    if (p?.at) o.position.copy(p.at);
+    else o.position.set(...own.at);
+    if (p?.rot) o.quaternion.copy(p.rot);
+    else o.rotation.set(own.rotate[0] * DEG, own.rotate[1] * DEG, own.rotate[2] * DEG, "XYZ");
+  }
+
   // ---- objects ----
 
   private applyObject(key: SelectKey, name: string, def: SceneObject, data: Scene, files: FileUrls) {
@@ -242,8 +269,8 @@ export class SceneView {
       this.nodes.set(key, node);
     }
     const group = node.object as THREE.Group;
-    group.position.set(...def.at);
-    group.rotation.set(def.rotate[0] * DEG, def.rotate[1] * DEG, def.rotate[2] * DEG, "XYZ");
+    node.own = { at: def.at, rotate: def.rotate };
+    this.place(node, name);
     group.scale.set(...def.scale);
     node.saved = def.visible;
     group.visible = def.visible && !this.lookHidden.has(name);

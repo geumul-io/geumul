@@ -17,6 +17,7 @@ import type { ComposeJob, Framed, GifJob, RenderPage, StripJob, StripResult, Stu
 import { fitPoints, placeCamera, viewDirection, worldPoints } from "@/studio/framing";
 import { FloorGrid } from "@/studio/grid";
 import { SceneView } from "@/studio/scene-view";
+import { poseAt, tracks } from "@/scene/feed.ts";
 import { readViewportColors, type Rgba } from "@/studio/viewport-colors";
 
 const SANS = '"IBM Plex Sans Variable", sans-serif';
@@ -42,6 +43,7 @@ async function load(job: ViewJob): Promise<SceneView> {
     viewKey = job.key;
   }
   view.apply(job.data, job.files);
+  view.setPose(job.pose ? poseAt(tracks(job.pose.frames, job.units), job.pose.t) : null);
   const until = performance.now() + LOAD_TIMEOUT_MS;
   while (view.pending > 0 && performance.now() < until) await new Promise((r) => setTimeout(r, 10));
   if (view.pending > 0) view.notes.push(`still loading after ${LOAD_TIMEOUT_MS / 1000}s`);

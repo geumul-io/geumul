@@ -1,6 +1,8 @@
 // The local server's API, as the page reads it. The shapes match
 // geumul-cli's home.py and server/app.py.
 
+import type { FeedFrame } from "@/scene/feed.ts";
+
 export interface Project {
   slug: string;
   name: string;
@@ -95,4 +97,41 @@ export async function setSceneValues(project: string, scene: string, edits: { pa
     // keep the status line
   }
   throw new Error(reason);
+}
+
+/** A feed's recorded run, as `geumul runs` lists it (geumul-cli's scene/feeds.py). */
+export interface RunSummary {
+  run: string;
+  started: string | null;
+  by: string | null;
+  frames: number;
+  /** The first and last t, in the feed's seconds. */
+  t: [number, number] | null;
+  /** Still coming in. */
+  recording?: boolean;
+}
+
+const runsUrl = (project: string, scene: string) => `/api/projects/${encodeURIComponent(project)}/scenes/${encodeURIComponent(scene)}/runs`;
+
+/** A scene's runs, newest first: GET …/scenes/:scene/runs. */
+export async function fetchRuns(project: string, scene: string): Promise<RunSummary[]> {
+  const res = await fetch(runsUrl(project, scene));
+  if (!res.ok) return [];
+  return ((await res.json()) as { runs?: RunSummary[] }).runs ?? [];
+}
+
+/** A run's frames, from its JSONL: GET …/runs/:run. */
+export async function fetchRun(project: string, scene: string, run: string): Promise<FeedFrame[]> {
+  const res = await fetch(`${runsUrl(project, scene)}/${encodeURIComponent(run)}`);
+  if (!res.ok) throw new Error(`couldn't read run ${run} (${res.status})`);
+  const frames: FeedFrame[] = [];
+  for (const line of (await res.text()).split("\n")) {
+    if (!line.trim()) continue;
+    try {
+      frames.push(JSON.parse(line) as FeedFrame);
+    } catch {
+      // a last line cut short
+    }
+  }
+  return frames;
 }

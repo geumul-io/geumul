@@ -3,6 +3,7 @@
 // agent's PNG and Julia's viewport come from the same code. The server's side
 // is geumul-cli's render/engine.py.
 
+import type { FeedFrame } from "./feed.ts";
 import type { Scene } from "./types.ts";
 
 export type Theme = "light" | "dark";
@@ -47,6 +48,8 @@ export interface ViewJob {
   units: string;
   /** The picture's format: PNG unless asked (thumbnails are WebP). The result's `png` field holds it either way. */
   format?: "png" | "webp";
+  /** A moment of a feed's run (`render --at`): the frames around `t`, posed with feed.ts's poseAt as the studio does. */
+  pose?: { frames: FeedFrame[]; t: number };
 }
 
 export interface Framed {

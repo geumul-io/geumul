@@ -13,6 +13,7 @@ port instead. The first render pays for the browser to start ("cold")."""
 
 from __future__ import annotations
 
+import math
 import os
 import re
 import time
@@ -28,6 +29,7 @@ from geumul.commands.scenes import ScenesProblems
 from geumul.exceptions import GeumulError, UsageError
 from geumul.output import OK, note, out, out_json, timing, warn
 from geumul.render.jobs import parse_view
+from geumul.scene.feeds import RUN_ID
 from geumul.server.client import call, choose_server, port_from
 
 RENDER_USAGE = """geumul render <scene|model> [options]
@@ -41,6 +43,7 @@ RENDER_USAGE = """geumul render <scene|model> [options]
   --sheet [light+dark|light|dark]   front, right, top and iso on one image
   --variant <name>         render one variant;  --variants [A,C]  a lineup of them
   --turntable [24] [--swing 35] [--gif]
+  --at 12.5 [--run <id>]   a scene at that time in a run (the newest, unless --run says)
   --clean                  no grid, triad, scale bar or caption
   --unique                 a timestamp in the file name, so nothing is overwritten
   --json"""
@@ -181,6 +184,19 @@ def render_options(flags: dict[str, Any], views_given: list[str]) -> dict[str, A
         if v is not None:
             opts[k] = v
     opts["camera"] = camera
+    if flags.get("at") is not None:
+        at = _js_number(flags["at"])
+        if not math.isfinite(at):
+            raise UsageError(f'--at must be a time in seconds, such as 12.5, not "{flags["at"]}"')
+        opts["at"] = int(at) if at.is_integer() else at
+    if flags.get("run") is not None:
+        if flags.get("at") is None:
+            raise UsageError("--run needs --at: the time in the run to render")
+        if not RUN_ID.match(flags["run"]):
+            raise UsageError(
+                f'--run takes a run id such as 2026-12-07T04-31-05Z, not "{flags["run"]}"'
+            )
+        opts["run"] = flags["run"]
     if fit is not None:
         opts["fit"] = fit
     if size is not None:
@@ -249,6 +265,12 @@ def render(
         None, "--swing", help="With --turntable: swing this many degrees either side."
     ),
     gif: bool = typer.Option(False, "--gif", help="With --turntable: one GIF."),
+    at: str | None = typer.Option(
+        None, "--at", help="Render a scene at this time in a run, in seconds."
+    ),
+    run: str | None = typer.Option(
+        None, "--run", help="With --at: the run (`geumul runs <scene>`); the newest by default."
+    ),
     clean: bool = typer.Option(False, "--clean", help="No grid, triad, scale bar or caption."),
     unique: bool = typer.Option(
         False, "--unique", help="A timestamp in the file name, so nothing is overwritten."
@@ -265,6 +287,7 @@ def render(
     flags: dict[str, Any] = {
         "fit": fit, "camera": camera, "size": size, "background": background, "theme": theme,
         "variant": variant, "swing": swing, "gif": gif, "clean": clean, "unique": unique,
+        "at": at, "run": run,
     }  # fmt: skip
     for flag, on in (("--sheet", sheet), ("--variants", variants), ("--turntable", turntable)):
         if not on:

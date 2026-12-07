@@ -35,7 +35,7 @@ from geumul.server.base import encode_uri_component
 
 #: The commands a remote runs. Everything else (install, config, update, the
 #: project list…) is the person's own business, and stays on their machine.
-REMOTE_COMMANDS = ("set", "new", "add", "render", "changes", "assets", "versions")
+REMOTE_COMMANDS = ("set", "new", "add", "render", "changes", "assets", "versions", "feed", "runs")
 ENV = "GEUMUL_REMOTE"
 
 #: A remote's name: what the agent calls whose geumul it is.
