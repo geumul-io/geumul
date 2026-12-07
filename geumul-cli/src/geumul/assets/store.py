@@ -97,6 +97,13 @@ def check_thread(thread: dict[str, str] | None) -> dict[str, str] | None:
     }
 
 
+#: What to do when git stopped merging the log: every line from both sides belongs in it.
+MERGING = (
+    ".geumul/assets.jsonl is in the middle of a git merge. geumul reads both sides' versions. "
+    "To finish: take both sides (delete only the <<<<<<<, ======= and >>>>>>> lines), then commit it."
+)
+
+
 def _ext(p: str) -> str:
     return posixpath.splitext(p)[1][1:].lower()
 

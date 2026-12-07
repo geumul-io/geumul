@@ -25,7 +25,7 @@ from geumul import cli_options, remote
 from geumul.assets.derived import is_model, model_stats
 from geumul.assets.ops import perform
 from geumul.assets.ref import parse_ref, token_of
-from geumul.assets.store import AssetStore
+from geumul.assets.store import MERGING, AssetStore
 from geumul.caller import writes_as
 from geumul.cli_options import emits_json, in_project
 from geumul.config import GeumulConfig
@@ -73,7 +73,7 @@ META_OPTION = typer.Option(
 THREAD_OPTION = typer.Option(
     None,
     "--thread",
-    help="The Mycelium task this version is for, by its board key (work/…), or channel. GEUMUL_THREAD sets it too.",
+    help="The Mycelium task this is for, by its board key (work/…), or channel. GEUMUL_THREAD sets it too.",
 )
 
 
@@ -90,7 +90,7 @@ def _meta(pairs: list[str] | None) -> dict[str, str | None] | None:
     return out
 
 
-def _thread(task: str | None) -> dict[str, str] | None:
+def thread_arg(task: str | None) -> dict[str, str] | None:
     """The thread a version is made in: the room is Mycelium's (MYCELIUM_ROOM_ID), the task is given."""
     task = task or os.environ.get("GEUMUL_THREAD") or None
     if not task:
@@ -101,6 +101,14 @@ def _thread(task: str | None) -> dict[str, str] | None:
             "--thread needs a room: set MYCELIUM_ROOM_ID, as Mycelium does for its agents"
         )
     return {"room": room, **({} if task == "channel" else {"task": task})}
+
+
+def _store(root: Path) -> AssetStore:
+    """The project's assets, saying so when git stopped merging their log."""
+    store = AssetStore(root)
+    if store.log.merging:
+        warn(MERGING)
+    return store
 
 
 def _write(op: str, body: dict[str, Any], root: Path, port: str | None = None) -> Any:
@@ -128,7 +136,7 @@ def _write(op: str, body: dict[str, Any], root: Path, port: str | None = None) -
             if status in (400, 422):
                 raise UsageError(answer.get("error") or f"the geumul server refused it ({status})")
             raise GeumulError(f"the geumul server answered {status}: {answer.get('error') or ''}")
-    result, _ids = perform(AssetStore(root), op, body, by)
+    result, _ids = perform(_store(root), op, body, by)
     return result
 
 
@@ -209,7 +217,7 @@ def add(
     Prints one line per file.
     """
     started = time.perf_counter()
-    change, made_in = _meta(meta), _thread(thread)
+    change, made_in = _meta(meta), thread_arg(thread)
     if not files:
         raise UsageError("add needs files, folders or globs, such as `geumul add models/`")
     found, skipped = expand_files(files, Path.cwd(), all_files=all_files)
@@ -313,7 +321,7 @@ def assets(
         )
     else:
         assert project is not None
-        rows = AssetStore(project).listing(
+        rows = _store(project).listing(
             query=query[0] if query else None,
             tags=tag or [],
             format=format,
@@ -369,7 +377,7 @@ def versions(
         a_path = a_json["path"]
     else:
         assert project is not None
-        a, rows = AssetStore(project).versions(_asset_arg(asset[0] if asset else None, "versions"))
+        a, rows = _store(project).versions(_asset_arg(asset[0] if asset else None, "versions"))
         a_json, a_path = a.as_json(), a.path
     if ctx.obj.get("json"):
         out_json({"asset": a_json, "versions": rows})
@@ -416,7 +424,7 @@ def ref(
         raise UsageError("ref takes one asset: its path, id or link")
     asset = args
     assert project is not None
-    store = AssetStore(project)
+    store = _store(project)
     a = store.resolve(_asset_arg(asset[0], "ref"))
     named = parse_ref(asset[0])
     row = None
@@ -496,7 +504,7 @@ def restore(
         "note": note,
         "force": force,
     }
-    if made_in := _thread(thread):
+    if made_in := thread_arg(thread):
         body["thread"] = made_in
     result = _write("restore", body, project, port=port)
     out_json(result) if ctx.obj.get("json") else out(
@@ -538,7 +546,7 @@ def meta(
         changed = list(result["changed"])
         now: dict[str, Any] = result["meta"]
     else:
-        store = AssetStore(project)
+        store = _store(project)
         a = store.resolve(asset)
         facts = _facts(
             model_stats(store.root, a.head["hash"], a.path) if is_model(a.path) else None
@@ -572,8 +580,10 @@ def _facts(stats: dict[str, Any] | None) -> dict[str, Any]:
         if isinstance(stats.get(k), int):
             out[k] = stats[k]
     size = stats.get("size")
-    if isinstance(size, list) and len(size) == 3:
-        out["size"] = " × ".join(f"{x:g}" for x in size) + " m"
+    if isinstance(size, list) and len(size) == 3 and all(isinstance(x, int | float) for x in size):
+        # the bounding box, in meters (glTF's unit): its real size
+        w, h, d = (f"{round(x, 3):g}" for x in size)
+        out["dimensions"] = f"{w} m wide, {h} m tall, {d} m deep"
     clips = stats.get("clips") or []
     if clips:
         out["clips"] = ", ".join(str(c.get("name")) for c in clips)

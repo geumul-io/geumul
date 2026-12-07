@@ -65,7 +65,7 @@ a new version starts with its parent's, so set them once:
 
 ```bash
 geumul add tag.glb --meta license=CC-BY-4.0 --meta source=https://… --meta tool=image-to-3d
-geumul meta tag.glb                           # its keys, then what geumul reads from the file (triangles, size, clips)
+geumul meta tag.glb                           # its keys, then what geumul reads from the file (dimensions in meters, triangles, clips)
 geumul meta tag.glb style="low poly" prompt=  # set on the newest version; key= takes a key off
 ```
 
@@ -75,9 +75,14 @@ from), `author`, `style`, and for how a version was made, `tool`, `inputs`
 
 **The thread.** When you make a version while working on a Mycelium task,
 pass the task's key from your wake, so the asset remembers where it was worked
-on: `geumul add tag.glb --thread work/make-cisco-asset-tag` (or set
+on: `geumul add tag.glb --thread work/make-cisco-asset-tag`, and the same for a
+scene, `geumul set office lights.key.intensity=4 --thread work/office` (or set
 `GEUMUL_THREAD`; `--thread channel` for the room's channel). The room comes
 from `MYCELIUM_ROOM_ID`.
+
+If git stops a merge on `.geumul/assets.jsonl`, take both sides: delete only
+the `<<<<<<<`, `=======` and `>>>>>>>` lines, then commit. Every line from both
+sides belongs in the log.
 
 ## Naming an asset in a message
 

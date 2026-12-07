@@ -30,7 +30,7 @@ from geumul.server.base import encode_uri_component
 
 IMAGE = re.compile(r"\.(png|jpe?g|webp|gif|avif)$", re.I)
 OPS = {"add", "version", "tag", "untag", "rename", "move", "remove"}
-SCENE_KEYS = ("at", "who", "path", "from", "to")
+SCENE_KEYS = ("at", "who", "path", "from", "to", "thread")
 
 
 def _limit(text: str | None) -> int:

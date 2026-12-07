@@ -199,6 +199,8 @@ class AssetLog:
         self._hashes: set[str] = set()
         #: Lines that didn't parse or didn't fit, since the last full fold.
         self.skipped = 0
+        #: Whether the log has git's conflict lines in it: a merge that stopped on it.
+        self.merging = False
         #: How many full folds.
         self.folds = 0
         #: How many appends this log has made.
@@ -235,6 +237,7 @@ class AssetLog:
         self._offset = 0
         self._tail = b""
         self.skipped = 0
+        self.merging = False
         if ino != -1:
             self.folds += 1
 
@@ -284,6 +287,10 @@ class AssetLog:
 
     def _apply(self, line: bytes, offset: int, length: int) -> None:
         if not line:
+            return
+        if line.startswith((b"<<<<<<<", b"=======", b">>>>>>>")):
+            # Both sides' lines between these are read as they are: only the merge is unfinished.
+            self.merging = True
             return
         try:
             e = parse_line(line)

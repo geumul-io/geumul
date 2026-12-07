@@ -2960,6 +2960,9 @@
           "at": {
             "type": "string",
             "description": "ISO 8601."
+          },
+          "thread": {
+            "$ref": "#/components/schemas/VersionThread"
           }
         },
         "required": [
@@ -3101,6 +3104,9 @@
               ],
               "additionalProperties": false
             }
+          },
+          "thread": {
+            "$ref": "#/components/schemas/VersionThread"
           }
         },
         "required": [
@@ -3984,6 +3990,9 @@
           },
           "to": {
             "description": "Any JSON value."
+          },
+          "thread": {
+            "$ref": "#/components/schemas/VersionThread"
           }
         },
         "required": [
@@ -5122,7 +5131,7 @@
           "room"
         ],
         "additionalProperties": false,
-        "description": "The thread a version was made in."
+        "description": "The thread a version or a scene change was made in."
       },
       "MetaBody": {
         "type": "object",

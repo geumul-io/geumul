@@ -18,6 +18,8 @@ export interface LogEntry extends Change {
   who: Who;
   /** ISO 8601. */
   at: string;
+  /** The Mycelium thread the change was made in, when the agent said (`geumul set --thread`). */
+  thread?: { room: string; task?: string };
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);

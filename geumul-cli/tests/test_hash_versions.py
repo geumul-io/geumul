@@ -304,3 +304,70 @@ def test_outside_git_the_working_file_is_all_there_is(plain: Path) -> None:
     _, rows = s.versions(a["id"])
     assert [r["present"] for r in rows] == [False, True]
     assert missing_note(plain, "tag.glb", 1) == "tag.glb v1 isn't on this machine"
+
+
+def test_the_facts_say_its_real_size(home: Path, project: Path, geumul: Any) -> None:
+    chair = Path(__file__).parents[2] / "parity" / "project" / "models" / "chair.glb"
+    (project / "chair.glb").write_bytes(chair.read_bytes())
+    geumul("add", "chair.glb")
+    code, out, _ = geumul("--json", "meta", "chair.glb")
+    assert code == 0
+    assert json.loads(out)["facts"]["dimensions"] == "0.48 m wide, 0.505 m tall, 0.48 m deep"
+
+
+def test_a_scene_change_says_the_thread_it_was_made_in(
+    home: Path, project: Path, geumul: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from test_server import SCENE
+
+    monkeypatch.setenv("MYCELIUM_ROOM_ID", "embodied-general")
+    (project / "scenes").mkdir()
+    (project / "scenes" / "demo.scene.json").write_text(SCENE)
+    code, _, err = geumul("set", "demo", "lights.key.intensity=6", "--thread", "work/office")
+    assert code == 0, err
+    log = (project / ".geumul/studio/demo.log.jsonl").read_text().splitlines()
+    assert json.loads(log[-1])["thread"] == {"room": "embodied-general", "task": "work/office"}
+    code, out, _ = geumul("--json", "changes", "demo")
+    assert json.loads(out)["changes"][-1]["thread"] == {
+        "room": "embodied-general",
+        "task": "work/office",
+    }
+
+
+@needs_git
+def test_a_merge_that_stops_on_the_log_says_what_to_do(
+    repo: Path, geumul: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(repo)
+    s = AssetStore(repo)
+    a = write(s, "tag.glb", b"glTF v1")
+    commit(repo, "v1")
+    git(repo, "checkout", "-q", "-b", "julia")
+    write(AssetStore(repo), "tag.glb", b"glTF julia's v2")
+    commit(repo, "julia's v2")
+    git(repo, "checkout", "-q", "main")
+    write(AssetStore(repo), "tag.glb", b"glTF design's v2!")
+    commit(repo, "design's v2")
+    merged = subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "merge", "-q", "julia"],
+                            cwd=repo, capture_output=True, text=True)  # fmt: skip
+    assert merged.returncode != 0
+    assert ".geumul/assets.jsonl" in git(repo, "diff", "--name-only", "--diff-filter=U")
+
+    # Both sides' versions read, and the person is told how to finish.
+    code, out, err = geumul("--json", "versions", "tag.glb")
+    assert code == 0
+    assert [v["by"] for v in json.loads(out)["versions"]] == ["julia", "julia", "julia"]
+    assert len(json.loads(out)["versions"]) == 3
+    assert "in the middle of a git merge" in err and "take both sides" in err
+
+    # Taking both sides is all it takes.
+    log = log_path(repo)
+    log.write_text(
+        "".join(
+            x
+            for x in log.read_text().splitlines(keepends=True)
+            if not x.startswith(("<<<<<<<", "=======", ">>>>>>>"))
+        )
+    )
+    code, out, err = geumul("--json", "versions", a["id"])
+    assert len(json.loads(out)["versions"]) == 3 and "merge" not in err

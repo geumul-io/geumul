@@ -225,17 +225,27 @@ class WriteResult:
 
 
 def write_scene(
-    root: Path, ref: SceneRef, edits: list[Edit], who: str, now: datetime | None = None
+    root: Path,
+    ref: SceneRef,
+    edits: list[Edit],
+    who: str,
+    now: datetime | None = None,
+    thread: dict[str, str] | None = None,
 ) -> WriteResult:
     """Writes edits into a scene file and logs them, holding the project's scenes
     lock, so another process writing the same file waits its turn. Refuses any
     edit that would leave the file with an error; the write is atomic."""
     with locked(scenes_lock(Path(root))):
-        return _write_locked(Path(root), ref, edits, who, now or datetime.now(UTC))
+        return _write_locked(Path(root), ref, edits, who, now or datetime.now(UTC), thread)
 
 
 def _write_locked(
-    root: Path, ref: SceneRef, edits: list[Edit], who: str, now: datetime
+    root: Path,
+    ref: SceneRef,
+    edits: list[Edit],
+    who: str,
+    now: datetime,
+    thread: dict[str, str] | None = None,
 ) -> WriteResult:
     from geumul.scene.validate import read_scene
 
@@ -268,7 +278,9 @@ def _write_locked(
         except BaseException:
             tmp.unlink(missing_ok=True)
             raise
-        append_log(root, ref, [{**c, "who": who, "at": iso(now)} for c in changes])
+        # the thread the change was made in, as a version says it (assets/log.py)
+        made_in = {"thread": thread} if thread else {}
+        append_log(root, ref, [{**c, "who": who, "at": iso(now), **made_in} for c in changes])
     return WriteResult(text, after.raw, changes, warnings)
 
 
