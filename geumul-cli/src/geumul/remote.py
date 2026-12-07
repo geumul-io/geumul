@@ -179,12 +179,12 @@ class Client:
             status, body = self.json("GET", "/api/hello")
             if status != 200 or body.get("name") != "geumul":
                 raise GeumulError(
-                    f"{self.remote.url} isn't a geumul that takes remote commands (it answered {status}); "
+                    f"{self.remote.url} isn't a Geumul that takes remote commands (it answered {status}); "
                     "is theirs as new as this one?"
                 )
             if body.get("home") == home_id():
                 raise UsageError(
-                    f"{self.remote.url} is this machine's own geumul, not {self.remote.name}'s; "
+                    f"{self.remote.url} is this machine's own Geumul, not {self.remote.name}'s; "
                     "their link puts theirs at another port (ssh -R <port>:127.0.0.1:5180)"
                 )
             self._hello = body

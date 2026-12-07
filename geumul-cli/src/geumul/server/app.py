@@ -622,7 +622,7 @@ async def start_app_server(
             return r0
         if route == "POST /api/render":
             if not local_ok(req):
-                return json_reply(403, {"error": "renders are asked for by the geumul CLI only"})
+                return json_reply(403, {"error": "renders are asked for by the Geumul CLI only"})
             if not is_json(req):
                 return json_reply(415, {"error": "send JSON"})
             return await render_route(req)

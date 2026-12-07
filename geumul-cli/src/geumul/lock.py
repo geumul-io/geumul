@@ -99,7 +99,7 @@ def _acquire(file: Path, wait_s: float) -> None:
             continue
         if time.monotonic() >= until:
             raise LockedError(
-                f"{file} is held by process {holder(file) or '?'}; another geumul is writing"
+                f"{file} is held by process {holder(file) or '?'}; another Geumul is writing"
             )
         time.sleep(STEP_S)
 
