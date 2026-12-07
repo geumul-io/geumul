@@ -2648,8 +2648,7 @@
     "/api/projects/{slug}/assets/{id}/worked-on": {
       "get": {
         "operationId": "workedOnAsset",
-        "x-geumul-status": "spec only: build (a) records the thread each version was made in",
-        "description": "The threads an asset's versions were made in, newest first: the thread panel's \"Worked on in\".",
+        "description": "The threads an asset's versions were made in, newest first: the thread panel's \"Worked on in\". From the `thread` each version records (geumul add --thread, or GEUMUL_THREAD); versions that recorded none aren't counted. Each task's title and status come from the room's task list (mycelium memory ls work/); a room or task Mycelium no longer has is left out. Its versions are content hashes.",
         "parameters": [
           {
             "name": "slug",
@@ -2692,6 +2691,26 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "From another site.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No Mycelium here: [mycelium] enabled = false, no mycelium command, or no hub it can reach.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -2699,8 +2718,7 @@
     "/api/projects/{slug}/scenes/{scene}/worked-on": {
       "get": {
         "operationId": "workedOnScene",
-        "x-geumul-status": "spec only: build (a) records the thread each version was made in",
-        "description": "The threads a scene's versions were made in, newest first: the thread panel's \"Worked on in\".",
+        "description": "The threads a scene's changes were made in, newest first: the thread panel's \"Worked on in\". From the `thread` each line of its change log records (geumul set --thread); changes made in the studio by a person have none. Its versions are change numbers (\"3\": the third line of the change log), not hashes: a scene's change has no content hash.",
         "parameters": [
           {
             "name": "slug",
@@ -2736,6 +2754,26 @@
           },
           "404": {
             "description": "No such project, or no such scene in it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "From another site.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No Mycelium here: [mycelium] enabled = false, no mycelium command, or no hub it can reach.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5335,7 +5373,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Content hashes of the versions made there, newest first."
+            "description": "What was made there, newest first: an asset's version hashes; a scene's change numbers."
           },
           "last_at": {
             "type": "string",
