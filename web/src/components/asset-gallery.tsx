@@ -324,7 +324,7 @@ export function AssetCard({
       <span className="pointer-events-none absolute top-1.5 right-1.5 flex gap-1">
         {a.disk && a.disk !== "ok" && (
           <span
-            title={a.disk === "changed" ? "The file differs from its newest version: geumul add records it" : "The file isn't on disk"}
+            title={a.disk === "changed" ? "Changed since the newest version" : "The file isn't on disk"}
             className={cn("rounded px-1 text-[10.5px] shadow-sm", a.disk === "changed" ? "bg-yellow/15 text-yellow" : "bg-red/15 text-red")}
           >
             {a.disk === "changed" ? "changed on disk" : "missing"}
@@ -384,12 +384,12 @@ export function AssetCard({
           </span>
         </span>
         {onOpen ? (
-          <button type="button" onClick={() => onOpen("versions")} title="Its versions" className="truncate text-left text-micro text-accent hover:underline">
+          <button type="button" onClick={() => onOpen("versions")} title="Versions" className="truncate text-left text-micro text-accent hover:underline">
             {versionsLabel(a)}
             {!inProject && <span className="text-faint"> · {a.project}</span>}
           </button>
         ) : (
-          <Link to={a.to} title={`Open it in the viewer (${a.project})`} className="truncate text-left text-micro text-accent hover:underline">
+          <Link to={a.to} title={`Open (${a.project})`} className="truncate text-left text-micro text-accent hover:underline">
             {versionsLabel(a)}
             {!inProject && <span className="text-faint"> · {a.project}</span>}
           </Link>

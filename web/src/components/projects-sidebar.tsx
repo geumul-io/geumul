@@ -280,7 +280,7 @@ export function ProjectsSidebar({ collapsed = false, onCollapsedChange }: Props)
             <PanelLeftOpen className="size-3.5" />
           </button>
         </Tooltip>
-        <Tooltip content="Library: every project's assets" side="right">
+        <Tooltip content="Library" side="right">
           <Link
             to="/library"
             aria-label="Library"
@@ -762,7 +762,7 @@ function ProjectContextMenu({
         </ContextMenuSub>
         <ContextMenuSeparator />
         <ContextMenuItem icon={Copy} onClick={() => void navigator.clipboard?.writeText(place.project.path)}>
-          Copy its folder&apos;s path
+          Copy path
         </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem icon={Trash2} destructive onClick={() => onForget(place)}>

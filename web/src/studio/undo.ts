@@ -42,10 +42,6 @@ function editFor(path: Path, slot: Slot): WriteEdit {
   return slot.has ? { path: formatPath(path), value: slot.value } : { path: formatPath(path), remove: true };
 }
 
-function shown(slot: Slot): string {
-  return slot.has ? JSON.stringify(slot.value) : "nothing";
-}
-
 /**
  * Going back (or forward again) over `step`, against the file as it is now:
  * the edit that does it, or why not.
@@ -55,7 +51,7 @@ export function replay(step: Step, raw: unknown, direction: "undo" | "redo"): { 
   const now = slotAt(raw, step.path);
   if (!sameSlot(now, expect)) {
     const what = direction === "undo" ? "Can't undo" : "Can't redo";
-    return { refused: `${what} ${formatPath(step.path)}: it was changed since (it's ${shown(now)} now, not ${shown(expect)}). Skipped that step.` };
+    return { refused: `${what} ${formatPath(step.path)}. It changed since.` };
   }
   return { edit: editFor(step.path, to) };
 }

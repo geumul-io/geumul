@@ -6,7 +6,7 @@
 // the overrides from localStorage.
 
 import { useEffect, useState } from "react";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { KeymapProvider, OVERRIDES_KEY, useHeldKeys, useKeyAction, useKeyReveal, useKeyScope } from "@/components/keymap-provider";
@@ -131,8 +131,8 @@ describe("<KeymapProvider />", () => {
     render(<KeymapProvider><Viewer on={() => {}} /><Fly /></KeymapProvider>);
     await user.keyboard("?");
     const sheet = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
-    expect(sheet).toHaveTextContent("Frame the selection, or the model");
-    expect(sheet).toHaveTextContent("Move where you look: forward, left, back, right");
+    expect(sheet).toHaveTextContent("Frame selection");
+    expect(within(sheet).getByText("Move")).toBeInTheDocument();
     expect(sheet).not.toHaveTextContent("Move tool");
     expect(sheet).not.toHaveTextContent("Next asset");
     // a viewer key nothing here answers

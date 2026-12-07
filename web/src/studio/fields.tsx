@@ -255,7 +255,7 @@ function NumberInput({
       ref={input}
       type="number"
       aria-label={label ?? formatPath(path)}
-      title="Drag to change: Shift for big steps, Alt for small, Esc to put it back"
+      title="Drag to change"
       className={cn(inputClass, "cursor-ew-resize focus:cursor-text", scrub.scrubbing && "border-accent")}
       value={text}
       step={step}

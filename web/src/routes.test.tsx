@@ -238,7 +238,7 @@ describe("the studio", () => {
     server.push(scenePush("shelf", "logo", LOGO.replace('"10cm"', '"40cm"'), { version: 3, changed: ["objects.cube.at.1"] }));
     await waitFor(() => expect(screen.getByRole("spinbutton", { name: "objects.cube.at.1" })).toHaveValue(40));
     await userEvent.keyboard("{Control>}z{/Control}");
-    expect(await screen.findByRole("status")).toHaveTextContent(`Can't undo objects.cube.at.1: it was changed since (it's "40cm" now, not "25cm").`);
+    expect(await screen.findByRole("status")).toHaveTextContent("Can't undo objects.cube.at.1. It changed since.");
     expect(server.writes).toHaveLength(3);
     // In a field that types, ⌘Z is the field's: a new edit there isn't undone by it.
     const x = screen.getByRole("spinbutton", { name: "objects.cube.at.0" });
@@ -302,7 +302,7 @@ describe("the studio", () => {
     // jsdom has no WebGL, which is the case this covers.
     vi.spyOn(console, "error").mockImplementation(() => {});
     studio();
-    expect(await screen.findByText(/can't show 3D here/)).toBeInTheDocument();
+    expect(await screen.findByText(/can't show 3D/)).toBeInTheDocument();
   });
 
   it("ignores the old mode keys: Edit is the only mode", async () => {
@@ -346,7 +346,6 @@ describe("other pages", () => {
   it("says plainly when a link isn't here", async () => {
     renderApp(`/a/${encodeURIComponent("elsewhere/00000003@v2")}`, { projects: [project("shelf")] });
     expect(await screen.findByText("Nothing here is geumul:elsewhere/00000003@v2")).toBeInTheDocument();
-    expect(screen.getByText(/someone else's computer/)).toBeInTheDocument();
     renderApp("/a/chair", { projects: [project("shelf")] });
     expect(await screen.findByText("That isn't a geumul link.")).toBeInTheDocument();
   });
@@ -685,7 +684,7 @@ describe("the command palette", () => {
     await userEvent.keyboard("{Escape}");
     expect(within(rail).queryByRole("menuitemcheckbox", { name: "Wireframe" })).toBeNull();
     // and it folds to one button
-    await userEvent.click(within(rail).getByRole("button", { name: "Fold the toolbar" }));
+    await userEvent.click(within(rail).getByRole("button", { name: "Hide the toolbar" }));
     expect(screen.queryByRole("toolbar", { name: "Viewer" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Show the toolbar" }));
     expect(screen.getByRole("toolbar", { name: "Viewer" })).toBeInTheDocument();
