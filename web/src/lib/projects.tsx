@@ -4,13 +4,15 @@
 // while the page is open adds it, and it shows up here with no reload.
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { exampleProject, fetchProjects, forgetProject, pickProject, type Project } from "@/lib/api";
+import { exampleProject, fetchProjects, forgetProject, pickProject, setProjectRoom, type Project } from "@/lib/api";
 import { useLive } from "@/lib/live";
 
 interface ProjectsState {
   /** null until the first answer. */
   projects: Project[] | null;
   forget: (slug: string) => Promise<void>;
+  /** Sets the project's Mycelium room. Throws with the server's reason. */
+  setRoom: (slug: string, room: string) => Promise<void>;
   /** Shows the folder picker; the project added, or null when it was cancelled. Throws an AddProjectError. */
   pick: () => Promise<Project | null>;
   /** Adds geumul's example project. Throws an AddProjectError. */
@@ -22,6 +24,7 @@ interface ProjectsState {
 const ProjectsContext = createContext<ProjectsState>({
   projects: null,
   forget: async () => {},
+  setRoom: async () => {},
   pick: async () => null,
   example: () => Promise.reject(new Error("no projects provider")),
   adding: null,
@@ -67,6 +70,11 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
     [load],
   );
 
+  const setRoom = useCallback(async (slug: string, room: string) => {
+    const p = await setProjectRoom(slug, room);
+    setProjects((list) => list?.map((x) => (x.slug === slug ? p : x)) ?? list);
+  }, []);
+
   const [adding, setAdding] = useState<"pick" | "example" | null>(null);
   const pick = useCallback(async () => {
     setAdding("pick");
@@ -90,7 +98,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
     }
   }, [load]);
 
-  return <ProjectsContext.Provider value={{ projects, forget, pick, example, adding }}>{children}</ProjectsContext.Provider>;
+  return <ProjectsContext.Provider value={{ projects, forget, setRoom, pick, example, adding }}>{children}</ProjectsContext.Provider>;
 }
 
 export function useProjects(): ProjectsState {

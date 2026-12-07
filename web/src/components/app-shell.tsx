@@ -14,7 +14,7 @@ import { Outlet, useLocation } from "react-router";
 import { MessageSquare, PanelLeft, Search } from "lucide-react";
 import { useDefaultLayout } from "react-resizable-panels";
 import { ProjectsSidebar } from "@/components/projects-sidebar";
-import { ThreadPanel } from "@/components/thread-panel";
+import { RoomAsk, ThreadPanel } from "@/components/thread-panel";
 import { PaletteSources } from "@/components/palette-sources";
 import { Kbd } from "@/components/ui/kbd";
 import type { PaletteCommand } from "@/lib/commands";
@@ -211,9 +211,10 @@ function Frame() {
  * fold them to sheets.
  */
 function useThreadPanel(): {
-  /** A page with something to talk about, in a project with a room. */
+  /** A page with something to talk about, in a project. */
   here: boolean;
-  shown: { room: string; subject: string; versionOf?: (hash: string) => number | undefined } | null;
+  /** room is null until the project has one: the panel asks which. */
+  shown: { project: string; room: string | null; subject: string; versionOf?: (hash: string) => number | undefined } | null;
   toggle: () => void;
   close: () => void;
 } {
@@ -226,8 +227,9 @@ function useThreadPanel(): {
   const { projects } = useProjects();
   const ctx = readScreenContext();
   const ref = ctx ? parseRef(ctx.token) : null;
-  const room = ref?.project ? (projects?.find((p) => p.slug === ref.project)?.room ?? null) : null;
-  const subject = ref && room ? refOf(ref.project, ref.asset ? { asset: ref.asset } : { scene: ref.scene! }) : null;
+  const project = ref?.project ? projects?.find((p) => p.slug === ref.project && !p.missing) : undefined;
+  const room = project?.room ?? null;
+  const subject = ref && project ? refOf(ref.project, ref.asset ? { asset: ref.asset } : { scene: ref.scene! }) : null;
   const versions = ctx?.versions;
   const versionOf = useMemo(() => (versions ? (hash: string) => versions.find((x) => x.hash === hash)?.v : undefined), [versions]);
   const here = !!subject;
@@ -238,13 +240,13 @@ function useThreadPanel(): {
     [here, open, toggle],
   );
   usePaletteCommands(commands);
-  return { here, shown: here && open ? { room: room!, subject: subject!, versionOf } : null, toggle, close: () => setOpen(false) };
+  return { here, shown: here && open ? { project: project!.slug, room, subject: subject!, versionOf } : null, toggle, close: () => setOpen(false) };
 }
 
 const DOCK = { default: 400, min: 300, max: 640 };
 
 /** The panel at the window's right edge, as wide as it was left; drag its left edge. */
-function ThreadsDock({ onClose, ...panel }: { room: string; subject: string; versionOf?: (hash: string) => number | undefined; onClose: () => void }) {
+function ThreadsDock({ onClose, project, room, ...panel }: { project: string; room: string | null; subject: string; versionOf?: (hash: string) => number | undefined; onClose: () => void }) {
   const [width, setWidth] = useStoredState("geumul:threads-width", DOCK.default);
   const drag = useRef<{ x: number; w: number } | null>(null);
   const down = (e: ReactPointerEvent) => {
@@ -260,7 +262,7 @@ function ThreadsDock({ onClose, ...panel }: { room: string; subject: string; ver
       <div role="separator" aria-orientation="vertical" aria-label="Resize threads" onPointerDown={down} onPointerMove={move} onPointerUp={() => (drag.current = null)}
         onDoubleClick={() => setWidth(DOCK.default)} className="absolute inset-y-0 -left-1 z-10 w-2 cursor-ew-resize" />
       <div className="min-w-0 flex-1">
-        <ThreadPanel key={panel.subject} {...panel} onClose={onClose} />
+        {room ? <ThreadPanel key={panel.subject} room={room} {...panel} onClose={onClose} /> : <RoomAsk project={project} onClose={onClose} />}
       </div>
     </aside>
   );

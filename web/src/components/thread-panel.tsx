@@ -19,6 +19,7 @@ import { RoomAvatar } from "@/components/ui/room-avatar";
 import { Tooltip } from "@/components/ui/tooltip";
 import { TOKEN_IN_TEXT } from "@/lib/context-line";
 import { postToMycelium, useMyceliumRooms, type PostContext } from "@/lib/mycelium";
+import { useProjects } from "@/lib/projects";
 import { readScreenContext, type ScreenContext } from "@/lib/room-context";
 import { newTask, sameThread, useRoomThreads, useThreadMessages, useWorkedOn, type TaskStatus, type ThreadMessage, type ThreadSummary, type WorkedOn } from "@/lib/threads";
 import { cn } from "@/lib/utils";
@@ -150,6 +151,63 @@ export function ThreadPanel({ room, subject, versionOf, onClose }: ThreadPanelPr
           {open ? <ThreadView key={`${open.room}|${open.thread_id}`} thread={open} onPosted={workedAgain} onFind={() => setPage({ at: "find" })} /> : <Loading />}
         </>
       )}
+    </section>
+  );
+}
+
+/**
+ * A project with no room yet: which one is it? Asked once; the answer is the
+ * project's setting (mycelium.room in its .geumul/config.toml), so nobody is
+ * asked again.
+ */
+export function RoomAsk({ project, onClose }: { project: string; onClose: () => void }) {
+  const { rooms, error } = useMyceliumRooms();
+  const { setRoom } = useProjects();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string>();
+  const choose = async (room: string) => {
+    setBusy(room);
+    setFailed(undefined);
+    try {
+      await setRoom(project, room);
+    } catch (e) {
+      setFailed((e as Error).message);
+      setBusy(null);
+    }
+  };
+  return (
+    <section aria-label="Threads" className="flex h-full min-h-0 flex-col bg-bg">
+      <header className="flex h-10 flex-none items-center gap-2 border-b border-border px-3">
+        <MessageSquare className="size-4 text-muted-foreground" />
+        <span className="text-label text-text">Threads</span>
+        <span className="ml-auto flex items-center gap-1">
+          <Tooltip content="Close"><button type="button" aria-label="Close" onClick={onClose} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-hairline hover:text-text"><X className="size-4" /></button></Tooltip>
+        </span>
+      </header>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+        <h2 id="room-ask" className="text-label font-medium text-text">Which room is this project's?</h2>
+        {rooms === undefined ? (
+          <Loading />
+        ) : rooms === null ? (
+          <p className="mt-2 text-label text-muted-foreground">{error ?? "No Mycelium here"}</p>
+        ) : rooms.length === 0 ? (
+          <p className="mt-2 text-label text-muted-foreground">No rooms yet</p>
+        ) : (
+          <ul aria-labelledby="room-ask" className="mt-3 flex flex-col gap-0.5">
+            {rooms.map((r) => (
+              <li key={r.room}>
+                <button type="button" disabled={busy !== null} onClick={() => void choose(r.room)}
+                  className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-hairline disabled:opacity-60">
+                  <RoomAvatar name={r.room} className="size-7 flex-none rounded-md text-[10px]" />
+                  <span className="min-w-0 flex-1 truncate text-label text-text">{r.room}</span>
+                  {busy === r.room ? <Loader2 className="size-3.5 animate-spin text-faint" /> : <span className="text-micro text-faint">{when(r.last_activity)}</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {failed && <p role="alert" className="mt-3 text-micro text-red">{failed}</p>}
+      </div>
     </section>
   );
 }
