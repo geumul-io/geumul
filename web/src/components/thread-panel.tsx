@@ -24,9 +24,11 @@ import { forPeople, TOKEN_IN_TEXT } from "@/lib/context-line";
 import { linkIndex, linkPieces, type LinkIndex } from "@/lib/message-links";
 import { studioPath } from "@/lib/paths";
 import { usePlaces } from "@/lib/places";
-import { postToMycelium, useMyceliumRooms, type PostContext } from "@/lib/mycelium";
+import { useMyceliumMe, useMyceliumRooms, type PostContext } from "@/lib/mycelium";
 import { useProjects } from "@/lib/projects";
 import { readScreenContext, type ScreenContext } from "@/lib/room-context";
+import { forget, retryPending, sendPending, usePendingMessages, type Landed, type PendingMessage } from "@/lib/pending-messages";
+import { Skeleton } from "@/components/ui/skeleton";
 import { newTask, sameThread, useRoomThreads, useThreadMessages, useWorkedOn, type TaskStatus, type ThreadMessage, type ThreadSummary, type WorkedOn } from "@/lib/threads";
 import { cn } from "@/lib/utils";
 
@@ -155,6 +157,81 @@ function MessageRow({ m, latest = false }: { m: ThreadMessage; latest?: boolean 
   );
 }
 
+/**
+ * Your messages the thread hasn't shown back yet, drawn the way a message is,
+ * under everything read so far: faded while sending, and, when Mycelium
+ * refused one, why, with its text kept and a way to send it again. (From
+ * Mycelium's pending-message-rows.tsx; geumul's row, and "You", since the page
+ * asks the server who it posts as, and says You until it knows.)
+ */
+function PendingRows({ pending }: { pending: readonly PendingMessage[] }) {
+  // the name the post goes out as, so the row doesn't change when the thread has it
+  const name = useMyceliumMe() ?? "You";
+  return (
+    <>
+      {pending.map((entry, i) => {
+        const grouped = i > 0;
+        const failed = entry.state === "failed";
+        return (
+          <li key={entry.id} data-testid="pending-message" data-state={entry.state} className={cn("flex gap-3 px-4", grouped ? "py-0.5" : "py-1.5")}>
+            <div className="w-8 flex-none">{!grouped && <RoomAvatar name={name} className="size-8 rounded-full text-[10px]" />}</div>
+            <div className="min-w-0 flex-1">
+              {!grouped && <span className="text-label font-semibold text-text">{name}</span>}
+              <div className={cn(entry.state === "sending" && "opacity-60", failed && "opacity-70")}>
+                <Folding text={entry.body.text} open />
+              </div>
+              {entry.state === "sending" && <p className="text-micro text-faint">Sending…</p>}
+              {failed && (
+                <p role="alert" className="flex flex-wrap items-center gap-x-2 text-micro text-red">
+                  <span className="min-w-0">Couldn&apos;t send{entry.error ? `: ${entry.error}` : "."}</span>
+                  <button type="button" onClick={() => void retryPending(entry.id)} className="font-medium underline-offset-2 hover:underline">
+                    Try again
+                  </button>
+                  <button type="button" onClick={() => forget(entry.id)} className="text-muted-foreground underline-offset-2 hover:underline">
+                    Discard
+                  </button>
+                </p>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </>
+  );
+}
+
+/** A thread loading for the first time: message rows, pulsing (Mycelium's room view). */
+function MessagesLoading() {
+  return (
+    <li aria-label="Loading messages" className="flex flex-col gap-5 px-4 py-2">
+      {["w-3/5", "w-2/5", "w-1/2"].map((w) => (
+        <div key={w} className="flex gap-3">
+          <Skeleton className="size-8 flex-none rounded-full" />
+          <div className="min-w-0 flex-1 pt-0.5">
+            <Skeleton className="h-3 w-24" />
+            <Skeleton className={`mt-2 h-3 ${w}`} />
+          </div>
+        </div>
+      ))}
+    </li>
+  );
+}
+
+/** The thread list loading for the first time: rows, pulsing. */
+function ThreadsLoading() {
+  return (
+    <div aria-label="Loading threads" className="flex flex-col gap-2.5 px-3 py-1.5">
+      {["w-3/5", "w-2/5", "w-1/2"].map((w) => (
+        <div key={w} className="flex items-center gap-2">
+          <Skeleton className="h-3 w-10" />
+          <Skeleton className={`h-3 ${w}`} />
+          <Skeleton className="ml-auto h-3 w-6" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** The project's assets and scenes, to look up what messages name. */
 function useLinkIndex(project: string | undefined): LinkIndex | null {
   const { places, assets } = usePlaces();
@@ -222,7 +299,7 @@ export function ThreadPanel({ room, project, subject, versionOf, versions = "", 
                 <Tooltip content="Close"><button type="button" aria-label="Close" onClick={onClose} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-hairline hover:text-text"><X className="size-4" /></button></Tooltip>
               </span>
             </header>
-            {open ? <ThreadView key={`${open.room}|${open.thread_id}`} thread={open} onPosted={workedAgain} onSwitch={() => setSwitching(true)} /> : <Loading />}
+            {open ? <ThreadView thread={open} onPosted={workedAgain} onSwitch={() => setSwitching(true)} /> : <ol className="flex min-h-0 flex-1 flex-col justify-end py-2"><MessagesLoading /></ol>}
           </>
         )}
       </section>
@@ -262,7 +339,7 @@ export function RoomAsk({ project, onClose }: { project: string; onClose: () => 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         <h2 id="room-ask" className="text-label font-medium text-text">Which room is this project's?</h2>
         {rooms === undefined ? (
-          <Loading />
+          <div className="-mx-3 mt-2"><ThreadsLoading /></div>
         ) : rooms === null ? (
           <p className="mt-2 text-label text-muted-foreground">{error ?? "Mycelium isn't running"}</p>
         ) : rooms.length === 0 ? (
@@ -289,9 +366,6 @@ export function RoomAsk({ project, onClose }: { project: string; onClose: () => 
 
 const fromWorked = (w: WorkedOn): Open => ({ room: w.room, thread_id: w.thread_id, kind: w.kind, title: w.title, status: w.status });
 
-function Loading() {
-  return <div className="grid flex-1 place-items-center text-faint"><Loader2 className="size-4 animate-spin" /></div>;
-}
 
 function Heading({ children, right }: { children: ReactNode; right?: ReactNode }) {
   return (
@@ -311,14 +385,29 @@ function made(hashes: string[], versionOf?: (hash: string) => number | undefined
 
 /** One thread, read in place, and the box that sends into it. */
 function ThreadView({ thread, onPosted, onSwitch }: { thread: Open; onPosted: () => void; onSwitch: () => void }) {
-  const { messages, error, older, again } = useThreadMessages(thread);
+  const { messages, stale, error, older, again } = useThreadMessages(thread);
+  const landed = useMemo<Landed[]>(() => (stale || !messages ? [] : messages.map((m) => ({ id: m.id, kind: m.kind, text: m.text, at: m.at }))), [messages, stale]);
+  const pending = usePendingMessages(thread.room, thread.thread_id, landed);
+  // once Mycelium has one (sent now, or on Try again), the thread and where the asset was worked on are asked again
+  const sent = pending.filter((e) => e.state === "sent").map((e) => e.id).join(" ");
+  useEffect(() => {
+    if (!sent) return;
+    again();
+    onPosted();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- asked once per message sent
+  }, [sent]);
   const scroller = useRef<HTMLOListElement>(null);
   const pinned = useRef(true);
+  // another thread opens at its newest message
+  const key = `${thread.room}|${thread.thread_id}`;
+  useLayoutEffect(() => {
+    pinned.current = true;
+  }, [key]);
   // stay at the newest message unless the reader has scrolled up
   useLayoutEffect(() => {
     const el = scroller.current;
     if (el && pinned.current) el.scrollTop = el.scrollHeight;
-  }, [messages]);
+  }, [messages, pending.length]);
   return (
     <>
       <ol ref={scroller} onScroll={(e) => { const el = e.currentTarget; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}
@@ -327,17 +416,17 @@ function ThreadView({ thread, onPosted, onSwitch }: { thread: Open; onPosted: ()
           <li className="px-4 pb-1"><button type="button" onClick={older} className="text-micro text-accent hover:underline">Older messages</button></li>
         )}
         <li className="flex-1" aria-hidden />
-        {messages === undefined ? <li><Loading /></li>
-          : messages.length === 0 ? <li className="px-4 text-micro text-faint">{error ? "Mycelium didn't answer." : "No messages yet"}</li>
+        {messages === undefined ? <MessagesLoading />
+          : messages.length === 0 && !pending.length ? <li className="px-4 text-micro text-faint">{error ? "Mycelium didn't answer." : "No messages yet"}</li>
           : messages.map((m, i) => <MessageRow key={m.id} m={m} latest={i === messages.length - 1} />)}
+        {!stale && <PendingRows pending={pending} />}
       </ol>
       <Composer
+        key={key}
         to={thread}
         onSwitch={onSwitch}
         onSent={() => {
           pinned.current = true;
-          again();
-          onPosted();
         }}
       />
     </>
@@ -401,27 +490,19 @@ function Composer({ to, onSwitch, onSent }: { to: Open; onSwitch: () => void; on
     input.current.setSelectionRange(at, at);
   }, [text]);
   const [picture, setPicture] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
   const { view, attached, setAttached, read } = useView();
 
-  const send = async () => {
+  // The message is drawn in the thread at once and the box is free again; the thread
+  // asks once the post has answered, and a refused one says why under its row.
+  const send = () => {
     const body = text.trim();
     const context = read();
-    if (!body || busy || !context) return;
-    setBusy(true);
-    setProblem(undefined);
-    try {
-      const snapshot = picture && attached ? (readScreenContext()?.snapshot?.() ?? undefined) : undefined;
-      await postToMycelium({ room: to.room, ...(to.thread_id ? { thread: to.thread_id } : {}), text: body, context, ...(snapshot ? { snapshot } : {}) });
-      setText("");
-      setCaret(0);
-      onSent();
-    } catch (e) {
-      setProblem((e as Error).message || "Mycelium didn't take the message.");
-    } finally {
-      setBusy(false);
-    }
+    if (!body || !context) return;
+    const snapshot = picture && attached ? (readScreenContext()?.snapshot?.() ?? undefined) : undefined;
+    setText("");
+    setCaret(0);
+    void sendPending({ room: to.room, ...(to.thread_id ? { thread: to.thread_id } : {}), text: body, context, ...(snapshot ? { snapshot } : {}) });
+    onSent();
   };
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (candidates.length) {
@@ -443,7 +524,7 @@ function Composer({ to, onSwitch, onSent }: { to: Open; onSwitch: () => void; on
     }
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      void send();
+      send();
     }
   };
   const name = to.kind === "channel" ? `#${to.title}` : to.title;
@@ -483,12 +564,11 @@ function Composer({ to, onSwitch, onSent }: { to: Open; onSwitch: () => void; on
               <button type="button" aria-label={picture ? "No picture" : "Add a picture"} aria-pressed={picture} onClick={() => setPicture((p) => !p)} className={cn("hover:text-text", picture && "text-accent")}><Camera className="size-4" /></button>
             </Tooltip>
           )}
-          <button type="button" aria-label="Send" onClick={() => void send()} disabled={!text.trim() || busy} className={cn("ml-auto", text.trim() ? "text-accent" : "text-faint")}>
-            {busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+          <button type="button" aria-label="Send" onClick={send} disabled={!text.trim()} className={cn("ml-auto", text.trim() ? "text-accent" : "text-faint")}>
+            <Send className="size-4" />
           </button>
         </div>
       </div>
-      {problem && <p role="alert" className="mt-1.5 px-1 text-micro text-red">{problem}</p>}
     </div>
   );
 }
@@ -570,7 +650,7 @@ function SwitcherList({ room, open, workedOn, versionOf, onOpen, onNew }: {
           </>
         )}
         <Heading>{mine.length ? `Other threads in ${room}` : `Threads in ${room}`}</Heading>
-        {threads === undefined ? <Loading />
+        {threads === undefined ? <ThreadsLoading />
           : error && !threads.length ? <p className="px-3 py-1 text-micro text-faint">Mycelium didn&apos;t answer.</p>
           : others.length === 0 ? <p className="px-3 py-1 text-micro text-faint">{q ? "No threads match" : "No other threads yet"}</p>
           : others.map((t) => {

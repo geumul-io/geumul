@@ -437,6 +437,7 @@ export async function handleMock(req: Request): Promise<Response | null> {
 
 async function myceliumRoute(req: Request, method: string, rest: string[], q: URLSearchParams, state: MyceliumState): Promise<Response> {
   if (rest.join("/") === "rooms" && method === "GET") return json(rooms(state));
+  if (rest.join("/") === "me" && method === "GET") return json({ handle: PERSON });
   // a room's threads, and one thread a page at a time
   if (rest[0] === "rooms" && rest[2] === "threads" && method === "GET" && (rest.length === 3 || (rest.length === 5 && rest[4] === "messages"))) {
     const room = decodeURIComponent(rest[1]);

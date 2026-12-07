@@ -114,16 +114,44 @@ export function useRoomThreads(room: string | null, q: string, status: "all" | "
   return { threads: shown?.threads, error: shown?.error, more };
 }
 
-/** One thread's messages, oldest first; `older` loads the page before; `again` asks now (after a post). */
+interface Read {
+  key: string;
+  messages: ThreadMessage[];
+  next: string | null;
+  error?: string;
+}
+
+/** Each thread's last read, for this page's life: a thread opened again shows at once, then asks. */
+const reads = new Map<string, Read>();
+
+/** Forget every thread's last read. For tests. */
+export function resetThreadReads(): void {
+  reads.clear();
+}
+
+/**
+ * One thread's messages, oldest first; `older` loads the page before; `again` asks now (after a post).
+ * Switching threads, the one before stays (`stale`) until the new one's messages arrive, as Mycelium's
+ * keepPreviousData does; a thread read before shows from its last read at once.
+ */
 export function useThreadMessages(t: { room: string; thread_id: string | null } | null): {
   messages?: ThreadMessage[];
+  /** The messages shown are another thread's, until this one's arrive. */
+  stale: boolean;
   error?: string;
   older: (() => void) | null;
   again: () => void;
 } {
   const key = t ? threadKey(t) : "";
   const [n, setN] = useState(0);
-  const [got, setGot] = useState<{ key: string; messages: ThreadMessage[]; next: string | null; error?: string }>();
+  const [got, setGotRaw] = useState<Read>();
+  const setGot = useCallback((f: (g: Read | undefined) => Read | undefined) => {
+    setGotRaw((g) => {
+      const next = f(g);
+      if (next && !next.error) reads.set(next.key, next);
+      return next;
+    });
+  }, []);
   const url = useCallback(
     (before?: string) =>
       t ? `/api/mycelium/rooms/${encodeURIComponent(t.room)}/threads/${encodeURIComponent(t.thread_id ?? CHANNEL)}/messages${before ? `?before=${encodeURIComponent(before)}` : ""}` : "",
@@ -134,25 +162,30 @@ export function useThreadMessages(t: { room: string; thread_id: string | null } 
     if (!t) return;
     try {
       const page = await getJson<ThreadPage>(url(), signal);
-      setGot((g) => {
+      setGot((was) => {
+        const g = was?.key === key ? was : reads.get(key);
         if (g?.key !== key) return { key, messages: page.messages, next: page.next };
         // keep the older pages already loaded, and take the newest page as it is now
         const first = page.messages[0]?.at ?? "";
         return { key, messages: [...g.messages.filter((m) => m.at < first), ...page.messages], next: g.messages.length > page.messages.length ? g.next : page.next };
       });
     } catch (e) {
-      if (!signal.aborted) setGot((g) => ({ key, messages: g?.key === key ? g.messages : [], next: null, error: (e as Error).message }));
+      if (!signal.aborted) setGot((g) => ({ key, messages: (g?.key === key ? g : reads.get(key))?.messages ?? [], next: null, error: (e as Error).message }));
     }
   }, [key, n]);
-  const cur = got?.key === key ? got : undefined;
+  const cur = got?.key === key ? got : reads.get(key);
   const older = cur?.next
     ? () => {
         void getJson<ThreadPage>(url(cur.next!)).then((page) =>
-          setGot((g) => (g?.key === key ? { key, messages: [...page.messages, ...g.messages], next: page.next } : g)),
+          setGot((was) => {
+            const g = was?.key === key ? was : reads.get(key);
+            return g ? { key, messages: [...page.messages, ...g.messages], next: page.next } : was;
+          }),
         );
       }
     : null;
-  return { messages: cur?.messages, error: cur?.error, older, again: useCallback(() => setN((x) => x + 1), []) };
+  const shown = cur ?? got;
+  return { messages: shown?.messages, stale: !cur && shown !== undefined, error: cur?.error, older, again: useCallback(() => setN((x) => x + 1), []) };
 }
 
 /** The threads an asset or scene was worked on in, newest first; undefined while it asks. A change in `stamp` (its versions) asks again. */

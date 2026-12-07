@@ -101,6 +101,7 @@ function routes(p: Params, writes: boolean): Route[] {
     { path: "/api/projects/{slug}/assets/{id}/worked-on", method: "get", url: `/api/projects/${s}/assets/a_00000000/worked-on`, status: 404 },
     { path: "/api/projects/{slug}/scenes/{scene}/worked-on", method: "get", url: `/api/projects/${s}/scenes/no-such-scene/worked-on`, status: 404 },
     { path: "/api/mycelium/rooms", method: "get", url: "/api/mycelium/rooms" },
+    { path: "/api/mycelium/me", method: "get", url: "/api/mycelium/me" },
     { path: "/api/mycelium/threads", method: "get", url: `/api/mycelium/threads?ref=${token}` },
     { path: "/api/mycelium/threads", method: "get", url: `/api/mycelium/threads?ref=${encodeURIComponent(`geumul:scene/${p.scene}`)}` },
     { path: "/api/mycelium/threads", method: "get", url: "/api/mycelium/threads", status: 400 },
@@ -388,6 +389,7 @@ describe(EXTERNAL ? `the server at ${EXTERNAL} against the spec` : "the server a
     if (!EXTERNAL) {
       expect(checked.filter((c) => c.includes("/api/mycelium/"))).toEqual([
         "GET /api/mycelium/rooms → 200",
+        "GET /api/mycelium/me → 200",
         `GET /api/mycelium/threads?ref=geumul:${params.id.slice(2)} → 200`,
         `GET /api/mycelium/threads?ref=geumul%3Ascene%2F${params.scene} → 200`,
         "GET /api/mycelium/threads → 400",
