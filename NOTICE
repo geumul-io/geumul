@@ -135,6 +135,18 @@ commit 93221371832170920781a47403ca10b991c03564 (2026-12-07). They are:
   web/src/lib/pending-messages.test.ts       (geumul's entries; sending and Try again)
   web/src/components/ui/skeleton.tsx         (as it is)
 
+A message's markdown is from mycelium-frontend/src/, under the same license
+and the same rule, taken at the same commit. They are:
+
+  web/src/components/markdown-content.tsx    (geumul links and the project's files in
+                                              place of memory links, skills and thread
+                                              ids; every image a link; no inline mode)
+  web/src/components/markdown-table.tsx      (as it is)
+  web/src/lib/typeset.ts                     (as it is)
+  web/src/lib/mentions.ts                    (the sigils and the handle's pattern only)
+
+with its styles (.markdown-body) in web/src/styles/geumul.css.
+
 The pending rows in web/src/components/thread-panel.tsx follow Mycelium's
 components/pending-message-rows.tsx, and its loading rows the room view's
 (components/event-stream.tsx), in geumul's message row.

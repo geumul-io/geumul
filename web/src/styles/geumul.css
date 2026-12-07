@@ -43,3 +43,154 @@ html body {
 .bg-viewport-bg {
   background-color: var(--viewport-bg);
 }
+
+/* From mycelium-frontend/src/app/globals.css: a message's markdown (components/markdown-content.tsx),
+ * as Mycelium draws it; --text2 and --muted are --muted-foreground, as Mycelium defines them. */
+/* ── markdown body ── */
+/* A body renders inside panes that shrink (the thread split, the rail): every
+ * ancestor is min-w-0, so the box compacts. Without this the text does not —
+ * a long unbreakable inline atom (a `code` span, a URL, a long path) keeps its
+ * intrinsic width and spills past the right edge rather than wrapping. Break on
+ * overflow so prose reflows; `pre` keeps its own `overflow-x` scroll below. */
+.markdown-body { color: inherit; overflow-wrap: break-word; }
+.markdown-body > *:first-child { margin-top: 0; }
+.markdown-body > *:last-child { margin-bottom: 0; }
+.markdown-body p { margin: 0.5em 0; line-height: 1.55; color: var(--muted-foreground); }
+.markdown-body strong { color: var(--text); font-weight: 600; }
+.markdown-body em { font-style: italic; color: var(--text); }
+.markdown-body ul, .markdown-body ol { margin: 0.5em 0; padding-left: 1.5em; }
+.markdown-body ul { list-style: disc; }
+.markdown-body ol { list-style: decimal; }
+.markdown-body li { margin: 0.15em 0; line-height: 1.55; color: var(--muted-foreground); }
+.markdown-body li::marker { color: var(--muted-foreground); }
+/* Headings are document structure, so they descend in size and hold primary
+ * contrast the whole way down. Sized in em rather than the UI scale: that scale
+ * tops out at 16px for chrome, and a body renders at whatever size its surface
+ * sets, so the ramp has to be relative to it.
+ *
+ * The ramp is deliberately shallow. The same body renders inside a chat message,
+ * where a heading is a line of someone's post rather than a document title — so
+ * weight, spacing and one contrast step do most of the separating, and size only
+ * tips the top of the scale. At the 14px these surfaces set, h1 lands at ~17px:
+ * about the app's largest UI size, not a document title above it. */
+.markdown-body h1, .markdown-body h2, .markdown-body h3,
+.markdown-body h4, .markdown-body h5, .markdown-body h6 {
+  margin: 1.2em 0 0.45em; color: var(--text); font-weight: 700; line-height: 1.35;
+  font-family: 'IBM Plex Sans', sans-serif;
+}
+.markdown-body h1 { font-size: 1.2em; }
+.markdown-body h2 { font-size: 1.1em; }
+.markdown-body h3 { font-size: 1.05em; }
+.markdown-body h4 { font-size: 1em; }
+/* Past h4 there is no size left to spend; weight and one contrast step carry it. */
+.markdown-body h5 { font-size: 1em; font-weight: 600; color: var(--muted-foreground); }
+.markdown-body h6 { font-size: 0.95em; font-weight: 600; color: var(--muted-foreground); }
+/* A heading directly under a heading opens no section of its own to separate. */
+.markdown-body :is(h1, h2, h3, h4, h5, h6) + :is(h1, h2, h3, h4, h5, h6) {
+  margin-top: 0.6em;
+}
+.markdown-body code {
+  font-family: 'Geist Mono', 'SF Mono', Menlo, monospace;
+  font-size: 0.9em;
+  padding: 1px 5px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--accent);
+}
+.markdown-body pre {
+  margin: 0.5em 0;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow-x: auto;
+  font-family: 'Geist Mono', 'SF Mono', Menlo, monospace;
+  font-size: var(--text-micro);
+  line-height: 1.5;
+}
+.markdown-body pre code {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--text);
+}
+.markdown-body blockquote {
+  margin: 0.5em 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--border2);
+  color: var(--muted-foreground);
+  font-style: italic;
+}
+/* A table sits in a rounded frame that scrolls sideways in a narrow pane.
+ * Headers are sentence case in the body font, a shade quieter than the cells,
+ * on a faint band; rows are split by a hairline, with no vertical rules. The
+ * row under the pointer is lit, and Copy shows on hover (`markdown-table.tsx`). */
+.markdown-body .md-table {
+  position: relative;
+  max-width: 100%;
+  width: fit-content;
+  margin: 0.5em 0;
+  /* Room above the frame for Copy, so it never covers a header. */
+  padding-top: 22px;
+}
+.markdown-body .md-table-frame {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.markdown-body table {
+  border-collapse: collapse;
+  font-size: var(--text-label);
+  font-variant-numeric: tabular-nums;
+}
+.markdown-body th, .markdown-body td {
+  padding: 6px 12px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+}
+.markdown-body tr:last-child td { border-bottom: none; }
+.markdown-body th {
+  background: var(--hairline);
+  font-weight: 500;
+  color: var(--muted-foreground);
+  font-size: var(--text-micro);
+  white-space: nowrap;
+}
+.markdown-body td { color: var(--prose); }
+.markdown-body tbody tr:hover td { background: var(--hairline); }
+.markdown-body td code { font-size: 0.92em; }
+.markdown-body .md-table-copy {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--muted-foreground);
+  font-size: var(--text-micro);
+  opacity: 0;
+  transition: opacity 0.12s ease, color 0.12s ease;
+}
+.markdown-body .md-table:hover .md-table-copy,
+.markdown-body .md-table-copy:focus-visible { opacity: 1; }
+.markdown-body .md-table-copy:hover { color: var(--text); }
+.markdown-body hr { border: none; border-top: 1px solid var(--border); margin: 0.8em 0; }
+
+/* Conversation copy. A step under primary contrast, so the sender's name, bold
+ * and mentions have something to stand on, and a hair over regular weight:
+ * Plex at 400 goes thin on a dark ground with font smoothing on. Lines hold to
+ * a readable length however wide the pane is: an agent's message is often one
+ * long paragraph, and at full width it runs to 140 characters a line. Code
+ * blocks and tables keep the full width. */
+.markdown-body.contrast { font-weight: 430; }
+.markdown-body.contrast p,
+.markdown-body.contrast li { color: var(--prose); }
+.markdown-body.contrast :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6) { max-width: 68ch; }
+.markdown-body.contrast p:first-child { margin-top: 0.15em; }

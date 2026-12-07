@@ -42,7 +42,7 @@ describe("the thread panel", { timeout: 15_000 }, () => {
     expect(rows[0]).toHaveAttribute("aria-current", "true");
     // another thread it was worked on in
     await userEvent.click(rows[1]);
-    expect(await within(p).findByText(/the chair's felt and the stool's should match/)).toBeInTheDocument();
+    expect(await within(p).findByText(/the chair’s felt and the stool’s should match/)).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Filter threads" })).toBeNull();
   });
 
@@ -105,7 +105,7 @@ describe("the thread panel", { timeout: 15_000 }, () => {
     expect(within(p).queryByLabelText("Loading messages")).toBeNull();
     hold = false;
     act(() => held.splice(0).forEach((go) => go()));
-    expect(await within(p).findByText(/the chair's felt and the stool's should match/)).toBeInTheDocument();
+    expect(await within(p).findByText(/the chair’s felt and the stool’s should match/)).toBeInTheDocument();
     // back to the first: from its last read, before any answer
     hold = true;
     await open(/Chair: a back that reads at a glance/);
@@ -135,7 +135,7 @@ describe("the thread panel", { timeout: 15_000 }, () => {
       await userEvent.click(within(long).getByRole("button", { name: /Show more/ }));
       expect(within(long).getByRole("button", { name: /Show less/ })).toBeInTheDocument();
       // short ones don't fold
-      const short = within(p).getByText(/yes, that's it/).closest("li")!;
+      const short = within(p).getByText(/yes, that’s it/).closest("li")!;
       expect(within(short).queryByRole("button", { name: /Show more/ })).toBeNull();
       // the latest message starts open
       const box = within(p).getByRole("textbox", { name: "Message Chair: a back that reads at a glance" });
@@ -164,7 +164,9 @@ describe("the thread panel", { timeout: 15_000 }, () => {
     expect(box).toHaveValue("@coder ");
     await userEvent.type(box, "can the back rail go thinner?{Enter}", { skipClick: true });
     await waitFor(() => expect(box).toHaveValue(""));
-    expect(await within(p).findByText(/can the back rail go thinner\?/)).toBeInTheDocument();
+    // the message as the thread has it, once read
+    await waitFor(() => expect(within(p).queryByTestId("pending-message")).toBeNull());
+    expect(within(p).getByText(/can the back rail go thinner\?/)).toBeInTheDocument();
   });
 
   it("lists every thread in the room, newest first, filters them, and reads one in place", async () => {
@@ -179,7 +181,7 @@ describe("the thread panel", { timeout: 15_000 }, () => {
     await userEvent.type(filter, "felt");
     await waitFor(() => expect(within(list).queryByText("Desk lamp: a brass stem")).toBeNull());
     await userEvent.click(await within(list).findByRole("button", { name: /Felt colors across the kit/ }));
-    expect(await within(p).findByText(/the chair's felt and the stool's should match/)).toBeInTheDocument();
+    expect(await within(p).findByText(/the chair’s felt and the stool’s should match/)).toBeInTheDocument();
     expect(within(p).getByRole("textbox", { name: "Message Felt colors across the kit" })).toBeInTheDocument();
     // the box's "To" opens the same list, with New task at its foot
     await userEvent.click(within(p).getByRole("button", { name: /^Felt colors across the kit$/ }));

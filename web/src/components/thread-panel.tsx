@@ -13,15 +13,15 @@
 // that can be removed, and a picture when the camera is on.
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Link } from "react-router";
 import { ArrowLeft, Check, Camera, ChevronDown, ChevronUp, Crosshair, ExternalLink, Hash, Loader2, MessageSquare, Plus, Send, X } from "lucide-react";
 import { assetPage } from "@/components/asset-preview";
+import { MarkdownContent } from "@/components/markdown-content";
 import { CandidateList, type Candidate } from "@/components/composer-hints";
 import { RoomAvatar } from "@/components/ui/room-avatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip } from "@/components/ui/tooltip";
-import { forPeople, TOKEN_IN_TEXT } from "@/lib/context-line";
-import { linkIndex, linkPieces, type LinkIndex } from "@/lib/message-links";
+import { forPeople } from "@/lib/context-line";
+import { linkIndex, type LinkIndex } from "@/lib/message-links";
 import { studioPath } from "@/lib/paths";
 import { usePlaces } from "@/lib/places";
 import { useMyceliumMe, useMyceliumRooms, type PostContext } from "@/lib/mycelium";
@@ -71,36 +71,13 @@ function age(iso: string): string {
   return m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`;
 }
 
-const INLINE = new RegExp(`(${TOKEN_IN_TEXT.source})|(@[a-z0-9_-]+)|\`([^\`]+)\`|\\*\\*([^*]+)\\*\\*`, "gi");
-
 /** The room's project, for the paths and file names in its messages. */
 const Links = createContext<LinkIndex | null>(null);
 
-const LINK = "text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent";
-
-/** Text with the paths and file names that name something here as links: models to their page, scenes to the studio. */
-function Linked({ text }: { text: string }) {
-  const index = useContext(Links);
-  return linkPieces(text, index).map((p, i) => (typeof p === "string" ? p : <Link key={i} to={p.to} className={LINK}>{p.text}</Link>));
-}
-
-/** A message's text: mentions, geumul links (opening here), `code` and **bold**, and the project's files named in it; the rest as written. */
+/** A message's text, as Mycelium draws it (its markdown, mentions and their colors), with geumul's links. */
 function Text({ text }: { text: string }) {
-  const out: ReactNode[] = [];
-  let last = 0;
-  for (const m of text.matchAll(INLINE)) {
-    if (m.index > last) out.push(<Linked key={`t${last}`} text={text.slice(last, m.index)} />);
-    const [whole, link, mention, code, bold] = m;
-    const key = m.index;
-    if (link) out.push(<Link key={key} to={`/a/${encodeURIComponent(link.slice("geumul:".length))}`} className="rounded border border-border bg-surface px-1 font-mono text-[12px] text-accent hover:underline">{link}</Link>);
-    else if (mention) out.push(<span key={key} className="font-medium text-accent">{mention}</span>);
-    else if (code) out.push(<code key={key} className="rounded border border-border bg-surface px-1 font-mono text-[12px] text-accent"><Linked text={code} /></code>);
-    else if (bold) out.push(<strong key={key} className="font-semibold"><Linked text={bold} /></strong>);
-    else out.push(whole);
-    last = m.index + whole.length;
-  }
-  if (last < text.length) out.push(<Linked key={`t${last}`} text={text.slice(last)} />);
-  return <div className="text-label leading-relaxed break-words whitespace-pre-wrap text-text">{out}</div>;
+  const files = useContext(Links);
+  return <MarkdownContent className="contrast text-label leading-relaxed" files={files}>{text}</MarkdownContent>;
 }
 
 /** How tall a message gets before it folds behind "Show more": about eight lines, as in Mycelium (its message-body.tsx). */
