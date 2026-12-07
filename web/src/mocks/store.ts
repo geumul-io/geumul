@@ -74,7 +74,7 @@ export class MockError extends Error {
 const MODEL = /\.(glb|gltf)$/i;
 const IMAGE = /\.(png|jpe?g|webp|gif|avif)$/i;
 /** geumul-cli's assets/derived.py: bumped when thumbnails are drawn differently. */
-const THUMB_REV = 4;
+const THUMB_REV = 5;
 
 /** A stand-in for the server's lighting fingerprint (assets/lighting.py): 12 hex characters that change with the setup. */
 export function lightingPrint(setup: Record<string, unknown>): string {
