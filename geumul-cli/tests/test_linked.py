@@ -176,6 +176,10 @@ def test_render_takes_the_lines_view_clip_and_change() -> None:
     }
     with pytest.raises(UsageError, match="so does --view"):
         _linked_target(line, {}, ["front"])
+    # a scene's shot: the line's time is the shot's
+    shot = read_context_line("↳ geumul:shop/scene/x · shot push-in at 2.5 s")
+    assert shot
+    assert _line_options(shot) == {"shot": "push-in", "at": 2.5}
     torn = read_context_line("↳ geumul:shop/scene/x · view from 1,?,3 to 0,0,0 at 45°")
     assert torn
     with pytest.raises(UsageError, match="isn't whole"):
