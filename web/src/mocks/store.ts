@@ -355,6 +355,9 @@ export function perform(p: MockProject, op: string, b: Record<string, unknown>, 
     }
     case "gc":
       return { result: { removed: [], bytes: 0, parts: 0 }, ids: [] };
+    case "sync":
+      // the mock's files never change outside it: nothing to pick up
+      return { result: { merged: false, changed: [], missing: [], dryRun: b.dryRun === true }, ids: [] };
     default:
       throw new MockError(404, `no asset operation "${op}"`);
   }

@@ -189,6 +189,7 @@ geumul assets chair --format glb           # id, version, path, size, clips, tag
 geumul assets walk --animated              # models with animation clips; query matches clip names too
 geumul versions models/chair.glb           # v1, v2, … who, when, the note, the thread it was made in
 geumul meta models/chair.glb license=MIT   # metadata; a new version starts with its parent's
+geumul sync                                # after a git pull: changed files become versions
 geumul ref models/chair.glb --version      # geumul:shelf/7k2p9qxm@3fa9c1d2, a link that survives renames
 geumul restore models/chair.glb v1         # v1's bytes back, recorded as a new version
 geumul tag models/chair.glb hero           # add a tag (`geumul untag` removes it)
@@ -221,7 +222,9 @@ geumul gc                                  # delete stored bytes that no version
   `mov`, `webm`). Build scripts and notes alongside them are skipped with a
   count on stderr; `--all` includes them. A file named directly is always added.
 - **Changes outside geumul.** Files edited on disk show as *changed on disk*
-  until `geumul add` records a new version. Nothing is versioned implicitly.
+  until `geumul add` records a new version. Nothing is versioned implicitly:
+  after a `git pull`, `geumul sync` records every changed file at once, naming
+  the commit it came from.
 - **One writer.** The running geumul server serializes writes to the log and
   object store; when no server is running, the CLI writes locally under
   `.geumul/assets.lock` (and `.geumul/scenes.lock` for `geumul set`).
@@ -230,6 +233,8 @@ geumul gc                                  # delete stored bytes that no version
   from the working file, and older ones from git's history when they were ever
   committed. `geumul versions` says when a version's bytes can't be found (a
   version never committed, or a repository that stores models in Git LFS).
+  Versions added on two branches can make git stop a merge on
+  `.geumul/assets.jsonl`; `geumul sync` takes both sides.
 
 ### Agent skill
 

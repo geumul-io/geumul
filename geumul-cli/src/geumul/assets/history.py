@@ -107,3 +107,23 @@ def missing_note(root: Path, path: str, v: int | None = None) -> str:
             "geumul can't bring old versions back from its history yet"
         )
     return f"{which} isn't on this machine or in the repository's history"
+
+
+def commit_of(root: Path, rel: str) -> dict[str, str] | None:
+    """The commit a working file came from: ``{commit, author}`` of the last
+    commit that touched ``rel``, when the file is exactly as that commit left it
+    (as git would store it, so a Git LFS file compares by its pointer). None when
+    it was changed since, by hand, or git can't say."""
+    prefix = _git(root, "rev-parse", "--show-prefix")
+    if prefix is None:
+        return None
+    path = prefix.strip() + rel
+    committed = _git(root, "rev-parse", "--verify", "--quiet", f"HEAD:{path}")
+    working = _git(root, "hash-object", "--", rel)
+    if not committed or not working or committed.strip() != working.strip():
+        return None
+    last = _git(root, "log", "-1", "--format=%H%x00%an", "--", rel)
+    if not last or "\0" not in last:
+        return None
+    sha, author = last.strip().split("\0", 1)
+    return {"commit": sha, "author": author} if sha else None

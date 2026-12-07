@@ -132,6 +132,7 @@ for _name in (
     "ref",
     "restore",
     "meta",
+    "sync",
     "tag",
     "untag",
     "mv",

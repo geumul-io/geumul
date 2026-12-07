@@ -2971,6 +2971,105 @@
           }
         }
       }
+    },
+    "/api/projects/{slug}/assets/sync": {
+      "post": {
+        "operationId": "sync",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is missing something.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the geumul app or CLI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The store can't do it as asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another writer holds the lock.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Makes a new version of every asset whose file changed outside geumul, and takes both sides of a merge that stopped on the log."
+      }
     }
   },
   "components": {
@@ -3423,6 +3522,9 @@
           },
           "thread": {
             "$ref": "#/components/schemas/VersionThread"
+          },
+          "git": {
+            "$ref": "#/components/schemas/VersionGit"
           }
         },
         "required": [
@@ -3767,6 +3869,9 @@
           },
           "meta": {
             "$ref": "#/components/schemas/Meta"
+          },
+          "git": {
+            "$ref": "#/components/schemas/VersionGit"
           }
         },
         "required": [
@@ -5501,6 +5606,120 @@
         },
         "required": [
           "room"
+        ],
+        "additionalProperties": false
+      },
+      "VersionGit": {
+        "type": "object",
+        "properties": {
+          "commit": {
+            "type": "string",
+            "description": "The commit's full sha."
+          },
+          "author": {
+            "type": "string",
+            "description": "The commit's author, as git names them."
+          }
+        },
+        "required": [
+          "commit",
+          "author"
+        ],
+        "additionalProperties": false,
+        "description": "The commit a version was picked up from by `geumul sync`."
+      },
+      "SyncBody": {
+        "type": "object",
+        "properties": {
+          "dryRun": {
+            "type": "boolean",
+            "description": "Say what would change, and change nothing."
+          },
+          "by": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SyncResult": {
+        "type": "object",
+        "properties": {
+          "merged": {
+            "type": "boolean",
+            "description": "Whether git had stopped a merge on the log; sync took both sides (unless dryRun)."
+          },
+          "changed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "v": {
+                  "type": "integer"
+                },
+                "hash": {
+                  "type": "string"
+                },
+                "size": {
+                  "type": "integer"
+                },
+                "git": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/VersionGit"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "path",
+                "v",
+                "hash",
+                "size",
+                "git"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Assets whose file changed: each a new version."
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "path"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Assets whose file isn't on disk. Sync removes nothing."
+          },
+          "dryRun": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "merged",
+          "changed",
+          "missing",
+          "dryRun"
         ],
         "additionalProperties": false
       }
