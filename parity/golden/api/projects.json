@@ -649,10 +649,12 @@
             "at": "<time>"
           },
           "chair": {
-            "at": "<time>"
+            "at": "<time>",
+            "who": "agent:tester"
           },
           "demo": {
-            "at": "<time>"
+            "at": "<time>",
+            "who": "agent:tester"
           },
           "dolly": {
             "at": "<time>",

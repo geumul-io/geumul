@@ -240,12 +240,31 @@ def log_file(root: Path, ref: SceneRef) -> Path:
 
 
 def append_log(root: Path, ref: SceneRef, entries: list[dict[str, Any]]) -> None:
+    """Appends one save's lines: each gets the save's version number, ``v`` (scene/versions.py)."""
     if not entries:
         return
+    from geumul.scene.versions import next_v
+
+    v = next_v(read_lines(root, ref))
+    entries = [{**e, "v": v} for e in entries]
     file = log_file(root, ref)
     file.parent.mkdir(parents=True, exist_ok=True)
     with open(file, "ab") as f:
         f.write("".join(stringify(e) + "\n" for e in entries).encode("utf-8"))
+
+
+def log_made(
+    root: Path,
+    file: Path,
+    who: str,
+    thread: dict[str, str] | None = None,
+    now: datetime | None = None,
+) -> None:
+    """Logs a new scene's v1: who made it, when, and in which thread (scene/versions.py)."""
+    root = Path(root)
+    ref = SceneRef(_base_name(file), file, _rel(root, file))
+    line: dict[str, Any] = {"op": "create", "who": who, "at": iso(now or datetime.now(UTC))}
+    append_log(root, ref, [{**line, **({"thread": thread} if thread else {})}])
 
 
 def _json_line(line: str) -> Any:
@@ -258,6 +277,15 @@ def _json_line(line: str) -> Any:
 
 
 def read_log(root: Path, ref: SceneRef) -> list[dict[str, Any]]:
+    """The scene's changes, one line per value a save changed, oldest first. "Change N"
+    counts these. A version's own line (``op``: the scene being made) isn't one."""
+    from geumul.scene.versions import is_change
+
+    return [e for e in read_lines(root, ref) if is_change(e)]
+
+
+def read_lines(root: Path, ref: SceneRef) -> list[dict[str, Any]]:
+    """Every line of the scene's log, its versions' own lines too (scene/versions.py)."""
     try:
         text = log_file(root, ref).read_bytes().decode("utf-8", "replace")
     except OSError:
@@ -396,16 +424,26 @@ def write_scene(
     thread: dict[str, str] | None = None,
     move: str | None = None,
     convert: bool = True,
+    said: dict[str, str] | None = None,
 ) -> WriteResult:
     """Writes edits into a scene file and logs them, holding the project's scenes
     lock, so another process writing the same file waits its turn. Refuses any
     edit that would leave the file with an error; the write is atomic. ``move``
     is the id of the move (geumul mv) the edits are part of, kept on each entry.
     A JSON scene's first change makes it USD, unless ``convert`` is off: `geumul mv`'s
-    path fix-ups, which its own undo has to be able to put back."""
+    path fix-ups, which its own undo has to be able to put back. ``said`` is the
+    version's own words, on each of its lines: ``note``, ``restored`` (scene/versions.py)."""
     with locked(scenes_lock(Path(root))):
         return _write_locked(
-            Path(root), ref, edits, who, now or datetime.now(UTC), thread, move, convert
+            Path(root),
+            ref,
+            edits,
+            who,
+            now or datetime.now(UTC),
+            thread=thread,
+            move=move,
+            convert=convert,
+            said=said,
         )
 
 
@@ -418,6 +456,7 @@ def _write_locked(
     thread: dict[str, str] | None = None,
     move: str | None = None,
     convert: bool = True,
+    said: dict[str, str] | None = None,
 ) -> WriteResult:
     from geumul.scene.robot import robots_in
     from geumul.scene.validate import read_scene
@@ -465,11 +504,15 @@ def _write_locked(
             }.values()
         )
         usd.write_scene_raw(ref.file, before_raw, after.raw, parts, project=root)
-        made_in = {**({"thread": thread} if thread else {}), **({"move": move} if move else {})}
+        made_in = {
+            **({"thread": thread} if thread else {}),
+            **({"move": move} if move else {}),
+            **(said or {}),
+        }
         append_log(root, ref, [{**c, "who": who, "at": iso(now), **made_in} for c in changes])
     elif convert and changes and (moved := _to_usd(root, ref, after.raw)):
         # A JSON scene's first change makes it USD (0.1.4): the change goes in the new file.
-        made_in = {"thread": thread} if thread else {}
+        made_in = {**({"thread": thread} if thread else {}), **(said or {})}
         append_log(root, moved[0], [{**c, "who": who, "at": iso(now), **made_in} for c in changes])
         return WriteResult("", after.raw, changes, warnings, moved[0], moved[1])
     elif text != before:
@@ -481,7 +524,11 @@ def _write_locked(
             tmp.unlink(missing_ok=True)
             raise
         # the thread the change was made in, as a version says it (assets/log.py)
-        made_in = {**({"thread": thread} if thread else {}), **({"move": move} if move else {})}
+        made_in = {
+            **({"thread": thread} if thread else {}),
+            **({"move": move} if move else {}),
+            **(said or {}),
+        }
         append_log(root, ref, [{**c, "who": who, "at": iso(now), **made_in} for c in changes])
     return WriteResult(text, after.raw, changes, warnings, ref)
 

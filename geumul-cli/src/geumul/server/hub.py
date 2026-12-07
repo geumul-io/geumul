@@ -136,12 +136,13 @@ class SceneHub:
         edits: list[Edit],
         who: str,
         thread: dict[str, str] | None = None,
+        said: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         """Writes edits through the scene writer, as ``who`` (in ``thread``, when
-        given), and pushes the result at once."""
+        given; ``said``: the version's note, or what it restored), and pushes the result at once."""
         entry = self._open(slug, name)
         try:
-            result = write_scene(entry.root, entry.ref, edits, who, thread=thread)
+            result = write_scene(entry.root, entry.ref, edits, who, thread=thread, said=said)
             if result.ref is not None:
                 entry.ref = result.ref  # a JSON scene's first change made it USD
             self._reload(entry, log=False)

@@ -38,6 +38,7 @@ from geumul.scene.files import (
     SceneError,
     SceneRef,
     inside,
+    log_made,
     parse_time_ms,
     problem_line,
     read_log,
@@ -45,6 +46,7 @@ from geumul.scene.files import (
     write_scene,
 )
 from geumul.scene.validate import SOURCE_FILE
+from geumul.scene.versions import said_of
 from geumul.server.base import encode_uri_component
 from geumul.server.client import call, choose_server, port_from, write_locally
 
@@ -135,11 +137,23 @@ def template(
 
 
 def create_scene(
-    project: Path, name: str, model: str | None = None, given: str | None = None
+    project: Path,
+    name: str,
+    model: str | None = None,
+    given: str | None = None,
+    who: str | None = None,
+    thread: dict[str, str] | None = None,
 ) -> Path:
     """Starts scenes/<name>.scene.usda and its base layer in ``project``, from ``model`` (an absolute
-    .glb or .gltf path inside the project, said as ``given``) or a cube. Raises
-    UsageError, in words the CLI and the agent routes both say."""
+    .glb or .gltf path inside the project, said as ``given``) or a cube, and logs it as the scene's
+    v1, made by ``who`` (in ``thread``). Raises UsageError, in words the CLI and the agent routes
+    both say."""
+    made = _create_scene(project, name, model, given)
+    log_made(project, made, who or signed(), thread)
+    return made
+
+
+def _create_scene(project: Path, name: str, model: str | None, given: str | None) -> Path:
     if not NAME.fullmatch(name):
         raise UsageError(f'"{name}" isn\'t a scene name; use letters, digits, - and _')
     file = project / "scenes" / f"{name}{SCENE_SUFFIX}"
@@ -197,9 +211,10 @@ def new(
     from_: str | None = typer.Option(
         None, "--from", help="Start from a .glb, .gltf or .urdf in the project."
     ),
+    thread: str | None = THREAD_OPTION,
     project: Path | None = None,
 ) -> None:
-    """Start a scene in scenes/<name>.scene.usda."""
+    """Start a scene in scenes/<name>.scene.usda: its v1."""
     started = time.perf_counter()
     args = args or []
     if not args:
@@ -214,6 +229,7 @@ def new(
             None
             if from_ is None
             else remote.upload_path(os.path.abspath(from_), project or Path.cwd()),
+            thread_arg(thread),
         )
         if ctx.obj.get("json"):
             out_json({"path": c.where(made["path"]), "name": name})
@@ -222,7 +238,13 @@ def new(
         timing("new", started, made["path"], remote.ACTIVE.name)
         raise typer.Exit(OK)
     assert project is not None
-    file = create_scene(project, name, None if from_ is None else os.path.abspath(from_), from_)
+    file = create_scene(
+        project,
+        name,
+        None if from_ is None else os.path.abspath(from_),
+        from_,
+        thread=thread_arg(thread),
+    )
     if ctx.obj.get("json"):
         out_json({"path": str(file), "name": name})
     else:
@@ -311,6 +333,7 @@ def open_(
         raise UsageError(f"{os.path.relpath(target, project)} already exists")
     try:
         notes = usd_foreign.open_usd(file, project, target)
+        log_made(project, target, signed())
     except ValueError as e:
         raise UsageError(str(e)) from None
     for n in notes:
@@ -328,11 +351,19 @@ def open_(
 def set(  # noqa: A001 - the command's name
     ctx: typer.Context,
     args: list[str] | None = typer.Argument(None, help="The scene, then path=value edits."),
+    note: str | None = typer.Option(
+        None,
+        "--note",
+        help='A note for the version this makes, such as "before the lighting pass".',
+    ),
     thread: str | None = THREAD_OPTION,
     port: str | None = typer.Option(None, "--port", hidden=True, help="The Geumul server's port."),
     project: Path | None = None,
 ) -> None:
-    """Change values in a scene file without touching its comments or layout."""
+    """Change values in a scene file without touching its comments or layout.
+
+    Each set is one version of the scene (`geumul versions <scene>` lists them).
+    """
     started = time.perf_counter()
     made_in = thread_arg(thread)
     args = args or []
@@ -347,7 +378,9 @@ def set(  # noqa: A001 - the command's name
             edits.append(parse_assignment(a))
         except ValueError as e:
             raise UsageError(str(e)) from None
-    write_edits(ctx, project, name, edits, port, made_in, started, "set")
+    write_edits(
+        ctx, project, name, edits, port, made_in, started, "set", version=said_of({"note": note})
+    )
 
 
 def write_edits(
@@ -360,14 +393,16 @@ def write_edits(
     started: float,
     command: str,
     said: str | None = None,
+    version: dict[str, str] | None = None,
 ) -> None:
     """Writes edits to a scene as ``set`` does: on the remote, through the
     geumul server here, or into the file under the lock. Prints the file (with
     --json, its changes and warnings) and the timing line; ``said`` names what
-    was done, in place of the changes."""
+    was done, in place of the changes; ``version`` is the version's own words (its note,
+    or what it restored: scene/versions.py)."""
     if remote.ACTIVE and name:
         c = remote.client()
-        answer = c.set(name, [_wire(e) for e in edits])
+        answer = c.set(name, [_wire(e) for e in edits], version)
         changes, warnings = answer.get("changes", []), answer.get("warnings", [])
         converted = answer.get("note")
         shown = c.where(
@@ -385,7 +420,7 @@ def write_edits(
         raise typer.Exit(OK)
     assert project is not None
     ref = _scene_arg(project, name, command)
-    said_note, answer = _set_through_server(project, ref, edits, port, made_in)
+    said_note, answer = _set_through_server(project, ref, edits, port, made_in, version)
     converted = None
     if answer is not None:
         changes, warnings = answer.get("changes", []), answer.get("warnings", [])
@@ -394,7 +429,7 @@ def write_edits(
             ref = replace(ref, file=project / answer["file"], rel=answer["file"])
     else:
         try:
-            result = write_scene(project, ref, edits, signed(), thread=made_in)
+            result = write_scene(project, ref, edits, signed(), thread=made_in, said=version)
         except SceneError as e:
             raise ScenesProblems([problem_line(ref, p) for p in e.problems]) from None
         except LockedError:
@@ -433,6 +468,7 @@ def _set_through_server(
     edits: list[Edit],
     port: str | None,
     thread: dict[str, str] | None = None,
+    said: dict[str, str] | None = None,
 ) -> tuple[str | None, dict[str, Any] | None]:
     """Sends the edits to the geumul server, the scenes' one writer: (its note,
     its answer), or (None, None) to write here instead, under the lock."""
@@ -453,6 +489,7 @@ def _set_through_server(
         {
             "edits": [_wire(e) for e in edits],
             **({"thread": thread} if thread else {}),
+            **(said or {}),
         },
     )
     if status == 422:
