@@ -290,6 +290,51 @@ class Relay:
             )
         return tasks
 
+    async def worked_on(self, made: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """ "Worked on in": the threads things were made in, newest first. ``made`` is one row per
+        version (or scene change): ``{"id", "at", "thread"}``, ``thread`` as the version line
+        records it (``{"room", "task"?}``; no task is the room's channel; none, nobody said).
+        Each task key is looked up in the room's task list for its thread, title and status; a
+        room or task Mycelium no longer has is left out. No Mycelium at all is a 503. ``made`` is
+        in log order, oldest first: of two made in the same millisecond, the later line is newer."""
+        groups: dict[tuple[str, str | None], list[tuple[int, dict[str, Any]]]] = {}
+        for i, m in enumerate(made):
+            t = m.get("thread")
+            if not isinstance(t, dict) or not isinstance(t.get("room"), str) or not t["room"]:
+                continue
+            task = t.get("task") if isinstance(t.get("task"), str) and t.get("task") else None
+            groups.setdefault((t["room"], task), []).append((i, m))
+        out: list[tuple[tuple[str, int], dict[str, Any]]] = []
+        for (room, key), made_there in groups.items():
+            try:
+                await self._has_room(room)
+            except RelayError as e:
+                if e.status == 404:
+                    continue
+                raise
+            newest = sorted(made_there, key=lambda x: (_iso(x[1].get("at")), x[0]), reverse=True)
+            ms = [m for _, m in newest]
+            row: dict[str, Any] = {
+                "room": room,
+                "thread_id": None,
+                "kind": "channel",
+                "title": room,
+            }
+            if key is not None:
+                task = next((x for x in await self._room_tasks(room) if x["key"] == key), None)
+                if not task or not task["thread"]:
+                    continue
+                row = {
+                    "room": room,
+                    "thread_id": task["thread"],
+                    "kind": "task",
+                    "title": task["title"],
+                    "status": task["status"],
+                }
+            last = (_iso(ms[0].get("at")), newest[0][0])
+            out.append((last, {**row, "versions": [str(m["id"]) for m in ms], "last_at": last[0]}))
+        return [r for _, r in sorted(out, key=lambda x: x[0], reverse=True)]
+
     async def _room_latest(self, room: str) -> dict[str | None, dict[str, Any]]:
         """What was said last in each thread (None: the channel), from `room search`'s newest
         pages: a few calls for the whole room, kept (see _kept). A thread quiet for longer than
