@@ -31,7 +31,7 @@ def inspect(
     ),
     project: Path | None = None,
 ) -> None:
-    """A scene or a model as text: sizes, triangles, materials, lights, warnings."""
+    """Describe a scene or model in text."""
     started = time.perf_counter()
     args = args or []
     if not args:

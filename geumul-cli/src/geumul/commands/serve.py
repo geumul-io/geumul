@@ -37,7 +37,7 @@ def app(
     ] = None,
     background: Annotated[bool, typer.Option("--background", hidden=True)] = False,
 ) -> None:
-    """Start the geumul server (the studio, its API and live socket) and run until stopped."""
+    """Start the geumul app."""
     t0 = time.perf_counter()
     json_out = bool((ctx.obj or {}).get("json"))
     if args:
