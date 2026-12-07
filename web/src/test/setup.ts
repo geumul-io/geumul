@@ -1,5 +1,8 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach } from "vitest";
+import { resetPending } from "@/lib/pending-messages";
+import { resetThreadReads } from "@/lib/threads";
+import { resetMyceliumMe } from "@/lib/mycelium";
 
 // jsdom has neither. The panels and the studio measure themselves with
 // ResizeObserver; the theme and the layout ask matchMedia.
@@ -32,3 +35,10 @@ if (!Element.prototype.getAnimations) Element.prototype.getAnimations = () => []
 // The library remembers where it was left per history entry, and a test's
 // first entry is always "default": each test starts from a fresh tab.
 afterEach(() => sessionStorage.clear());
+
+// Messages being sent, and each thread's last read, last as long as the page: each test is a fresh page.
+afterEach(() => {
+  resetPending();
+  resetThreadReads();
+  resetMyceliumMe();
+});

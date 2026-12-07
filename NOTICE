@@ -126,6 +126,19 @@ licence and the same rule, taken at commit
   web/src/components/keymap-provider.test.tsx (geumul's actions)
   web/src/components/keymap-cheatsheet.tsx   (geumul's Dialog; W A S D drawn whole)
 
+Sending in the thread panel, and its loading rows, are from
+mycelium-frontend/src/, under the same license and the same rule, taken at
+commit 93221371832170920781a47403ca10b991c03564 (2026-12-07). They are:
+
+  web/src/lib/pending-messages.ts            (a send is geumul's post, kept whole for
+                                              Try again; no sender; matched above the ↳ line)
+  web/src/lib/pending-messages.test.ts       (geumul's entries; sending and Try again)
+  web/src/components/ui/skeleton.tsx         (as it is)
+
+The pending rows in web/src/components/thread-panel.tsx follow Mycelium's
+components/pending-message-rows.tsx, and its loading rows the room view's
+(components/event-stream.tsx), in geumul's message row.
+
 The desktop app (geumul-desktop/) is a cut-down copy of Mycelium's
 (mycelium-desktop/), under the same licence and the same rule, taken at
 commit 93221371832170920781a47403ca10b991c03564 (2026-12-06). They are:
