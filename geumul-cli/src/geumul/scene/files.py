@@ -84,8 +84,9 @@ def _base_name(file: Path | str) -> str:
     return os.path.basename(file)[: -len(_suffix(file))]
 
 
-def find_scenes(root: Path) -> list[SceneRef]:
-    """Every *.scene.json in the project, skipping hidden folders and dependencies."""
+def project_files(root: Path) -> list[tuple[Path, str]]:
+    """Every file in the project, as (absolute, from the top), skipping hidden folders and
+    dependencies: the files a scene could be, and a robot."""
     found: list[tuple[Path, str]] = []
 
     def walk(d: Path, depth: int) -> None:
@@ -100,10 +101,25 @@ def find_scenes(root: Path) -> list[SceneRef]:
             if e.is_dir(follow_symlinks=False):
                 if depth < MAX_DEPTH and e.name not in SKIP_DIRS:
                     walk(full, depth + 1)
-            elif e.is_file(follow_symlinks=False) and e.name.endswith(scene_suffixes()):
+            elif e.is_file(follow_symlinks=False):
                 found.append((full, _rel(root, full)))
 
     walk(Path(root), 0)
+    return found
+
+
+def find_scenes(root: Path) -> list[SceneRef]:
+    """Every *.scene.json in the project, skipping hidden folders and dependencies."""
+    return _named([(f, r) for f, r in project_files(root) if f.name.endswith(scene_suffixes())])
+
+
+def scene_names(root: Path, rels: list[str]) -> dict[str, str]:
+    """The name each scene would have, were the project's scenes at these paths (from the top):
+    a move that renames a scene, or another one, asks this first."""
+    return {r.rel: r.name for r in _named([(Path(root) / r, r) for r in rels])}
+
+
+def _named(found: list[tuple[Path, str]]) -> list[SceneRef]:
     # A scene converted to USD is read from its .scene.usda; the .scene.json beside it is left as it was.
     usd_files = {str(f)[: -len(_suffix(f))] for f, _ in found if is_usd(f)}
     found = [(f, r) for f, r in found if is_usd(f) or str(f)[: -len(SCENE_SUFFIX)] not in usd_files]
@@ -369,7 +385,7 @@ def _write_locked(
                 json.dumps(p): p for p in (usd.part_of(parse_path(c["path"])) for c in changes)
             }.values()
         )
-        usd.write_scene_raw(ref.file, before_raw, after.raw, parts)
+        usd.write_scene_raw(ref.file, before_raw, after.raw, parts, project=root)
         made_in = {"thread": thread} if thread else {}
         append_log(root, ref, [{**c, "who": who, "at": iso(now), **made_in} for c in changes])
     elif text != before:
@@ -452,13 +468,28 @@ def _mtime_ms(file: Path) -> float:
         return 0
 
 
+def is_usd_source(ref: str) -> bool:
+    from geumul.scene.validate import USD_KINDS
+
+    return ref.lower().endswith(USD_KINDS)
+
+
 def file_entry(root: Path, ref: str, file: Path) -> dict[str, Any]:
     """A file a scene names, resolved, with its mtime in ms (0 if missing). A
     robot's also has its meshes (each as written, and where it is), and its
-    mtime is its newest file's, so a changed mesh reloads it too."""
+    mtime is its newest file's, so a changed mesh reloads it too. A USD's has the files
+    it uses (``uses``) and their hash (``stamp``), so a changed reference reloads it."""
     from geumul.scene.robot import RobotError, is_robot, robot_file
 
     entry: dict[str, Any] = {"ref": ref, "file": file, "mtime": _mtime_ms(file)}
+    if is_usd_source(ref) and file.is_file():
+        # what its USDZ is kept by: a change to a file it references or a texture is a change to it
+        from geumul.assets.display import usd_key
+
+        found = usd_key(file)
+        if found:
+            entry["stamp"] = found[0][:16]
+            entry["uses"] = [p for p in found[1] if p != file.resolve()]
     if is_robot(ref) and file.is_file():
         try:
             meshes = robot_file(root, file).meshes
@@ -471,10 +502,15 @@ def file_entry(root: Path, ref: str, file: Path) -> dict[str, Any]:
 
 def pushed_file(slug: str, root: Path, f: dict[str, Any]) -> dict[str, Any]:
     """A scene's file as the page gets it: its URL and mtime, and a robot's mesh URLs."""
+    from geumul.scene.validate import USD_KINDS
     from geumul.server.hub import file_url
 
+    url = file_url(slug, os.path.relpath(f["file"], root))
+    # a USD model is shown through the USDZ the files route flattens it into, named by what it uses
+    if str(f["file"]).lower().endswith(USD_KINDS):
+        url += "?as=usdz" + (f"&k={f['stamp']}" if f.get("stamp") else "")
     out: dict[str, Any] = {
-        "url": file_url(slug, os.path.relpath(f["file"], root)),
+        "url": url,
         "mtime": f["mtime"],
     }
     if "meshes" in f:

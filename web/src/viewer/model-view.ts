@@ -12,7 +12,7 @@ import { readViewportColors, watchTheme } from "@/studio/viewport-colors";
 import { CameraRig } from "@/viewer/camera-rig";
 import { FrameStats } from "@/viewer/frame-stats";
 import { setXray } from "@/viewer/xray";
-import { parseModel, type ModelFormat, type ParsedModel } from "@/viewer/load-model";
+import { glbOf, parseModel, type ModelFormat, type ParsedModel } from "@/viewer/load-model";
 
 /** Where Home (and a first load) looks from: three-quarters above, as the turntables do. */
 const HOME_DIRECTION = new THREE.Vector3(0.9, 0.55, 1.2).normalize();
@@ -158,7 +158,7 @@ export class ModelView {
     await new Promise((r) => requestAnimationFrame(() => r(undefined)));
     let gltf: ParsedModel;
     try {
-      gltf = await parseModel(buf, format, { beside });
+      gltf = await parseModel(buf, format, { beside, fallback: format === "usd" ? glbOf(url) : undefined });
     } catch (e) {
       throw new LoadError(`it isn't a model three.js can read (${(e as Error).message})`);
     }

@@ -80,15 +80,19 @@ def home_id() -> str:
 
 
 def project_root(start: Path | str) -> Path | None:
-    """A project's top folder, for ``start`` in it: the git top level, else the
-    nearest folder with a ``.geumul/`` in it (one added from the app, which has no
-    git), else None. geumul's own folder (``~/.geumul``) doesn't make the home
-    folder a project. Like the TypeScript's path.resolve, symlinks are kept as
-    they are (on a Mac, /tmp stays /tmp, not /private/tmp), so both register the
-    same path."""
+    """A project's top folder, for ``start`` in it: the nearest folder with its own
+    project settings (``.geumul/config.toml``, a project in a repository's subfolder),
+    else the git top level, else the nearest folder with a ``.geumul/`` in it (one
+    added from the app, which has no git), else None. A ``.geumul/`` without settings
+    inside a repository is the repository's (thumbnails, renders), so it doesn't split
+    it. geumul's own folder (``~/.geumul``) doesn't make the home folder a project.
+    Like the TypeScript's path.resolve, symlinks are kept as they are (on a Mac, /tmp
+    stays /tmp, not /private/tmp), so both register the same path."""
     current = Path(os.path.abspath(start))
     marked: Path | None = None
     while True:
+        if _marks_project(current) and (current / ".geumul" / "config.toml").is_file():
+            return current
         if (current / ".git").exists():
             return current
         if marked is None and _marks_project(current):
@@ -123,7 +127,9 @@ class FolderRefused(ValueError):
 def add_folder(path: object) -> dict[str, Any]:
     """Adds the folder at ``path`` (absolute) to the project list, as the app's
     "Add a folder…" does: its project's top folder if it's in one, else the folder
-    itself, which gets a ``.geumul/`` so commands run in it find it too. Its entry
+    itself, which gets a ``.geumul/`` so commands run in it find it too. A folder
+    inside a repository that has its own ``.geumul/`` is a project of its own: it
+    gets a ``.geumul/config.toml``, the marker project_root looks for (#155). Its entry
     as GET /api/projects lists it; one already on the list is returned as it is.
     Refuses (FolderRefused) what isn't a folder, the home folder and the disk."""
     if not isinstance(path, str) or not path or not os.path.isabs(os.path.expanduser(path)):
@@ -137,10 +143,22 @@ def add_folder(path: object) -> dict[str, Any]:
     root = project_root(folder) or folder
     _refuse_too_wide(root)
     try:
+        if root != folder and _marks_project(folder):
+            # a project in a repository's subfolder (#155): its .geumul/ says so, and a
+            # config.toml makes it its own project rather than the repository's
+            (folder / ".geumul" / "config.toml").write_text(SUBFOLDER_CONFIG, encoding="utf-8")
+            root = folder
         (root / ".geumul").mkdir(exist_ok=True)
     except OSError as e:
         raise FolderRefused(f"Geumul can't write in that folder: {e.strerror or e}.") from None
     return project_item(_register(root))
+
+
+#: Written into a repository's subfolder that is a project of its own, when it's added.
+SUBFOLDER_CONFIG = (
+    "# This folder is a Geumul project of its own, inside its repository.\n"
+    "# Project settings go here (geumul config --project).\n"
+)
 
 
 EXAMPLE = "geumul-example"

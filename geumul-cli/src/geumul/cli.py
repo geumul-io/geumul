@@ -146,6 +146,7 @@ for _name in ("new", "set", "changes"):
 app.command(name="shot")(shots.shot)
 # The USD spike (0.1.4): shown with GEUMUL_USD=1.
 app.command(name="convert", hidden=os.environ.get("GEUMUL_USD", "") in ("", "0"))(scenes.convert)
+app.command(name="open", hidden=os.environ.get("GEUMUL_USD", "") in ("", "0"))(scenes.open_)
 app.add_typer(project_command.app, name="project")
 app.add_typer(remote_command.app, name="remote")
 app.add_typer(toolkit_command.app, name="toolkit")

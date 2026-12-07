@@ -55,9 +55,11 @@ VIEWS = ("front", "back", "left", "right", "top", "iso")
 PRIMITIVES = ("box", "sphere", "cylinder", "cone", "torus", "plane")
 #: An object's source: a model, or a robot (scene/robot.py).
 ROBOT_KINDS = (".urdf", ".xml")
-SOURCE_KINDS = (".glb", ".gltf", *ROBOT_KINDS)
+#: A USD file: shown in the studio as the USDZ usd-core flattens it into (assets/display.py).
+USD_KINDS = (".usd", ".usda", ".usdc", ".usdz")
+SOURCE_KINDS = (".glb", ".gltf", *USD_KINDS, *ROBOT_KINDS)
 #: A file a scene's object can take as its source (SOURCE_KINDS).
-SOURCE_FILE = re.compile(r"\.(glb|gltf|urdf|xml)$", re.I)
+SOURCE_FILE = re.compile(r"\.(glb|gltf|usd|usda|usdc|usdz|urdf|xml)$", re.I)
 TOP_LEVEL = frozenset({"geumul", "units", "up", "objects", "materials", "lights", "environment", "look", "camera", "shots", "variants", "checks", "$schema"})  # fmt: skip
 
 #: What a shot's track can key: the whole field, by its owner. Not what changes

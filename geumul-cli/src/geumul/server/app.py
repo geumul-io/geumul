@@ -19,6 +19,7 @@ to hear about scene and asset changes.
                                               as the agent from the CLI; the server is the one writer
   GET  /api/projects/:slug/files/<path>       a GLB, STL, OBJ, texture, HDRI or video from the project
                                               (an FBX or USD with ?as=glb: a GLB made of it in Blender)
+                                              (a USD with ?as=usdz: flattened into one USDZ by usd-core)
   …/assets, …/objects, …/thumbs               see assets.py
   GET  /api/theme                             ~/.mycelium/theme.json, or 204
   GET  /api/projects/:slug/activity           the project's record, newest first (see activity.py)
@@ -72,9 +73,10 @@ from geumul.assets.derived import (
     thumb_path,
     write_derived,
 )
-from geumul.assets.display import CantShow, display_file
+from geumul.assets.display import CantShow, display_file, usd_display, usd_display_version, usd_here
 from geumul.assets.lighting import file_lighting
 from geumul.assets.log import thread_of
+from geumul.assets.objects import object_path
 from geumul.assets.ops import BadOp, perform
 from geumul.assets.store import AssetError
 from geumul.checkouts import RevealRefused, other_checkouts, reveal, reveal_target
@@ -117,6 +119,7 @@ from geumul.scene.files import (
 )
 from geumul.scene.paths import parse_path
 from geumul.scene.robot import RobotError, read_robot, to_urdf
+from geumul.scene.validate import USD_KINDS
 from geumul.server.activity import activity
 from geumul.server.agent_routes import AgentRoutes, signed_by
 from geumul.server.assets import AssetRoutes
@@ -156,6 +159,8 @@ POST_LIMIT = MAX_SNAPSHOT * 4 // 3 + 64 * 1024
 PROJECT_FILE_TYPES = {
     ".glb",
     ".gltf",
+    # a USD file flattened for the browser (?as=usdz)
+    ".usdz",
     ".stl",
     ".obj",
     ".mtl",
@@ -374,7 +379,17 @@ async def start_app_server(
                 encode_uri_component(p) + "/" for p in folder.split("/") if p
             )
         elif rel and CONVERTED.search(rel):
-            shown = await assets.display(store, h, rel)
+            if rel.lower().endswith(USD_KINDS) and usd_here():
+                # flattened into one USDZ by usd-core, which the page reads with three's USDLoader
+                shown = await asyncio.to_thread(
+                    usd_display_version,
+                    store.root,
+                    object_path(store.root, h),
+                    os.path.splitext(rel)[1],
+                )
+                ext = "usdz"
+            else:
+                shown = await assets.display(store, h, rel)
             url = f"{base}/files/" + "/".join(
                 encode_uri_component(p) for p in Path(os.path.relpath(shown, store.root)).parts
             )
@@ -1024,6 +1039,18 @@ async def start_app_server(
             return send(403)
         proot = Path(project["path"])
         target = Path(os.path.normpath(os.path.join(proot, *segments)))
+        if (
+            target.name.lower().endswith(USD_KINDS)
+            and inside(proot, target)
+            and req.query.get("as") == "usdz"
+        ):
+            # a USD file, flattened into one USDZ for three.js's USDLoader (assets/display.py)
+            if not target.is_file():
+                return send(404)
+            try:
+                target = await asyncio.to_thread(usd_display, proot, target)
+            except CantShow as e:
+                return json_reply(422, {"error": str(e)})
         if CONVERTED.search(target.name) and inside(proot, target) and req.query.get("as") == "glb":
             # an FBX or USD that no version holds yet, opened in the viewer: its GLB, by its bytes
             if not target.is_file():
