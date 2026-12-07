@@ -10,6 +10,8 @@ export interface Project {
   addedAt: string;
   missing: boolean;
   scenes: string[];
+  /** Each scene's file, by the scene's name, from the project's folder. Optional: an older server leaves it out. */
+  sceneFiles?: Record<string, string>;
   /** Each scene's shots, by the scene's name: only scenes that have any. */
   shots: Record<string, { name: string; duration: number }[]>;
   /** Its Mycelium room: mycelium.room in its own .geumul/config.toml. Null: none yet, so the thread panel asks. */
@@ -25,6 +27,31 @@ export async function setProjectRoom(slug: string, room: string | null): Promise
   });
   if (!res.ok) throw new Error((await res.text().catch(() => "")) || `room: ${res.status}`);
   return (await res.json()) as Project;
+}
+
+/** Another checkout of a project's repository, off the project list, with scenes in it. */
+export interface Checkout {
+  /** Absolute. */
+  path: string;
+  /** Its scenes' files, from its folder. */
+  scenes: string[];
+}
+
+/** The project's repository's other checkouts that hold scenes: GET /api/projects/:slug/checkouts. */
+export async function fetchCheckouts(slug: string): Promise<Checkout[]> {
+  const res = await fetch(`/api/projects/${encodeURIComponent(slug)}/checkouts`);
+  if (!res.ok) throw new Error(`checkouts: ${res.status}`);
+  return ((await res.json()) as { checkouts: Checkout[] }).checkouts;
+}
+
+/** Shows a project's file in the file manager, on the machine the server runs on: POST /api/reveal. */
+export async function revealFile(path: string): Promise<void> {
+  const res = await fetch("/api/reveal", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ path }),
+  });
+  if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? `reveal: ${res.status}`);
 }
 
 export async function fetchProjects(): Promise<Project[]> {

@@ -10,6 +10,8 @@ to hear about scene and asset changes.
   POST /api/stop                              stops a server `geumul render` started in the background
   GET  /api/projects                          { projects }
   POST /api/projects/:slug/forget             takes a project off the list
+  GET  /api/projects/:slug/checkouts          { checkouts }: the repository's other checkouts, off the list, with scenes
+  POST /api/reveal                            { path }: shows a project's file in the file manager (the app's page only)
   GET  /api/projects/:slug/scenes/:scene      the scene as the page gets it (ScenePush)
   GET  /api/projects/:slug/scenes/:scene/thumb  { src, size }: the scene's picture, drawn once per state of
                                                its file and the files it names, and its size in metres
@@ -77,6 +79,8 @@ from geumul.assets.log import thread_of
 from geumul.assets.objects import object_path
 from geumul.assets.ops import BadOp, perform
 from geumul.assets.store import AssetError
+from geumul.checkouts import RevealRefused, other_checkouts, reveal, reveal_target
+from geumul.checkouts import forget_cache as forget_checkouts
 from geumul.config import ConfigError, drop_value, project_config_path, set_value
 from geumul.exceptions import GeumulError
 from geumul.home import (
@@ -183,6 +187,7 @@ STRIP_PX = 192
 STRIP_FRAMES = 24
 
 _FORGET = re.compile(r"^/api/projects/([^/]+)/forget$")
+_CHECKOUTS = re.compile(r"^/api/projects/([^/]+)/checkouts$")
 _ROOM = re.compile(r"^/api/projects/([^/]+)/room$")
 _WORKED_ON = re.compile(r"^/api/projects/([^/]+)/(assets|scenes)/([^/]+)/worked-on$")
 _SCENE = re.compile(r"^/api/projects/([^/]+)/scenes/([^/]+)(/set|/thumb)?$")
@@ -475,6 +480,8 @@ async def start_app_server(
         bare = route != "POST /api/projects" and not req.content_length and not req.body_exists
         if not bare and not is_json(req):
             return json_reply(415, {"error": "send JSON"})
+        # A checkout the page offered to add is about to be on the list.
+        forget_checkouts()
         try:
             body = json_parse(await read_body(req) or "{}")
         except ValueError:
@@ -626,6 +633,33 @@ async def start_app_server(
                 if forget_project(slug)
                 else json_reply(404, {"error": "no such project"})
             )
+        if (m := _CHECKOUTS.match(pathname)) and req.method == "GET":
+            try:
+                slug = decode_uri_component(m.group(1))
+            except URIError:
+                return send(400)
+            known = next((p for p in read_registry() if p["slug"] == slug), None)
+            if not known:
+                return json_reply(404, {"error": f'no project "{slug}"'})
+            root = Path(known["path"])
+            found = await asyncio.to_thread(other_checkouts, root) if root.is_dir() else []
+            return json_reply(200, {"checkouts": found})
+        if route == "POST /api/reveal":
+            if not origin_ok(req):
+                return json_reply(403, {"error": "the geumul app's page shows files, nothing else"})
+            if not is_json(req):
+                return json_reply(415, {"error": "send JSON"})
+            try:
+                body = json_parse(await read_body(req) or "{}")
+            except ValueError:
+                return json_reply(400, {"error": "the body isn't JSON"})
+            try:
+                target = reveal_target(body.get("path") if isinstance(body, dict) else None)
+            except RevealRefused as e:
+                return json_reply(404, {"error": str(e)})
+            if not reveal(target):
+                return json_reply(501, {"error": "this computer has no file manager to show it in"})
+            return json_reply(200, {"ok": True})
         if (m := _WORKED_ON.match(pathname)) and req.method == "GET":
             return await worked_on_route(req, m)
         if (m := _ROOM.match(pathname)) and req.method == "POST":
@@ -719,9 +753,11 @@ async def start_app_server(
                 return json_reply(400, {"error": str(e)})
             except ValueError:
                 return json_reply(400, {"error": "the body isn't JSON"})
+            # the page's address, for the app's link to where the message was sent from
+            app = req.headers.get("origin") if origin_ok(req) else None
             if route == "POST /api/mycelium/tasks":
-                return json_reply(200, await relay.new_task(body))
-            return json_reply(200, await relay.post(body))
+                return json_reply(200, await relay.new_task(body, app))
+            return json_reply(200, await relay.post(body, app))
         except RelayError as e:
             return json_reply(e.status, {"error": str(e)})
 

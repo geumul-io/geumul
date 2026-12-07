@@ -130,7 +130,7 @@ scene as `sceneAt` has it at the playhead, through the shot's camera.
   would hide. A field the shot doesn't key is edited as always.
 - **Keys** move by dragging, snapped to frames, and go with Delete; the last
   key of a track takes the track with it. **Length** is the shot's `duration`.
-- A message sent with a shot open says `shot push-in at 2.5 s` in its ↳ line.
+- A message sent with a shot open says `shot: push-in at 2.5 s` in its context block.
 
 ## Rendering a shot
 
@@ -138,7 +138,7 @@ scene as `sceneAt` has it at the playhead, through the shot's camera.
 geumul render arm --shot push-in              # a tile at each key's time, one sheet: .geumul/renders/arm.push-in.keys.png
 geumul render arm --shot push-in --at 2.5     # one frame, from the shot's camera
 geumul render arm --shot push-in --video      # the shot as an MP4 (--gif for a GIF)
-geumul render "↳ geumul:shop/scene/arm · shot push-in at 2.5 s"   # the frame a message names
+geumul render 28853885                        # the frame a message names (its id, or its context block)
 ```
 
 A frame is the scene as the shot has it then, seen from the shot's camera

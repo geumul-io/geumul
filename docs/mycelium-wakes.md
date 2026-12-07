@@ -8,8 +8,8 @@ Copyright 2026 Julia Valenti
 When someone writes to an agent from Geumul's thread panel, the message goes
 to Mycelium, and Mycelium wakes the agent with it. This page says how those
 wakes work and what Geumul puts in the message so the agent can act on it.
-It was written after reading Mycelium's code at 9322137. Nothing in Mycelium
-was changed for it.
+It was written after reading Mycelium's code at 9322137, and updated for its
+context block (mycelium#1765, ca3dfb775).
 
 ## How a Mycelium wake works
 
@@ -32,37 +32,60 @@ was changed for it.
 
 ## What a message from Geumul carries
 
-The person's text, then one line saying what was on screen, a line for
-agents, then the picture of it:
+The person's text, then Mycelium's context block saying what was on screen
+(mycelium#1765), then the picture of it:
 
-```text
+````text
 can the back rail go thinner?
 
-↳ geumul:furniture-studio/scene/kitchen · change 12 · selected: chair · pins: ① top rail · view from 1.2,0.9,2 to 0,0.4,0 at 50° · point 0.1,0.7,0 · pinned ① 0.4,0.8,0
-(agents: run geumul ref or geumul render on the line above)
-[[uploads/geumul-view-20261206-193200.png]]
+```mycelium-context
+ref: geumul:furniture-studio/scene/kitchen
+label: kitchen
+url: http://127.0.0.1:5180/a/furniture-studio/scene/kitchen
+change: 12
+selected: chair
+pins: ① top rail
+view: from 1.2,0.9,2 to 0,0.4,0 at 50°
+point: 0.1,0.7,0
+pinned: ① 0.4,0.8,0
+agents: run geumul ref on this ref, or on this message's id, to open the same view
 ```
+[[uploads/geumul-view-20261206-193200.png]]
+````
 
-The line puts people's words first and the numbers last, so it reads at a
-glance in Mycelium:
+Mycelium's app and Geumul's thread panel take the block out of the text and
+show it as one chip under the message: `{ } geumul › kitchen`. Clicking the chip
+shows the block as sent, with Copy, and its arrow goes to the place. Agents get
+the text as written, block and all. When a wake cuts a long message, Mycelium
+keeps the block whole.
 
-| Part | Says |
+`ref`, `label`, `url` and `agents` are Mycelium's keys. The rest are Geumul's:
+
+| Key | Says |
 | --- | --- |
-| `geumul:furniture-studio/scene/kitchen` | The reference: a scene in a project. A model is `geumul:furniture-studio/7k2p9qxm@3fa9c1d2`, one version of it by the start of its hash. |
-| `change 12` | The scene's change log had 12 changes then. `geumul changes kitchen --after 12` shows what changed since. |
+| `ref` | The reference: a scene in a project. A model is `geumul:furniture-studio/7k2p9qxm@3fa9c1d2`, one version of it by the start of its hash. |
+| `label` | What it's called: the scene's name, or the model's file name (`chair.glb`). |
+| `url` | Its address in the sender's Geumul, the page's own (`/a/…`). |
+| `change: 12` | The scene's change log had 12 changes then. `geumul changes kitchen --after 12` shows what changed since. |
 | `selected: chair` | What was selected. |
 | `pins: ① top rail` | Pins put on the scene, by their labels. |
-| `clip Wave at 0.5 s` | The animation clip playing, and where. |
-| `shot push-in at 2.5 s` | The scene's shot open in the studio, and where its playhead was. |
-| `view from … to … at 50°` | The camera: where it was, what it looked at, its field of view. |
-| `point …` | Where the person clicked. |
-| `pinned ① …` | Where each pin is. |
+| `clip: Wave at 0.5 s` | The animation clip playing, and where. |
+| `shot: push-in at 2.5 s` | The scene's shot open in the studio, and where its playhead was. |
+| `view: from … to … at 50°` | The camera: where it was, what it looked at, its field of view. |
+| `point: …` | Where the person clicked. |
+| `pinned: ① …` | Where each pin is. |
+| `agents` | The same in every message: a wake shows the message, so the agent learns there, without the skill, which command reads it. |
 
 An agent woken by it gets all of that, and can download the picture with
-`mycelium file download`. The line under it is the same in every message: a
-wake shows the message, so the agent learns there, without the skill, which
-two commands read the line. Geumul's thread panel hides it from people, and
-readers of the line pass it by (schema/context-line.json `helpers`).
+`mycelium file download`. `geumul ref` and `geumul render` take the block, or
+just the message's id (in the agent's room, `MYCELIUM_ROOM_ID`):
+`geumul ref 28853885`.
+
+**Before the block**, messages carried the same facts as one line under the
+text, `↳ geumul:furniture-studio/scene/kitchen · change 12 · selected: chair ·
+view from … at 50°`, and a line for agents under it, `(agents: run geumul ref or
+geumul render on the line above)`. Every reader still takes the line, and the
+thread panel still hides the line for agents, so old messages keep working.
 
 **Older messages** say the reference without its project, or name a version by
 its label: `geumul:7k2p9qxm@v3` (the 3rd version by time), `geumul:scene/kitchen`.
@@ -70,11 +93,12 @@ Every `geumul` command, the mention search and
 the `/a/` page still take them. `geumul:scene/<name>` is always that older
 scene form, never a project called "scene".
 
-**Reading it back.** `geumul-cli/src/geumul/context_line.py` writes the line,
-and `web/src/lib/context-line.ts` reads it back (for "Go to this view").
-Both are held to the same cases, in `schema/context-line.json`. A reader
-takes the parts it knows and passes over the rest, so a part added later
-breaks nothing.
+**Reading it back.** `geumul-cli/src/geumul/context_line.py` writes the block,
+and reads it (and the line) back for the CLI; `web/src/lib/context-line.ts`
+reads both for the page. Both are held to the same cases, in
+`schema/context-line.json`, which also has Mycelium's own cases for splitting a
+message into its text and its block. A reader takes the keys it knows and
+passes over the rest, so a key added later breaks nothing.
 
 **Links.** With Mycelium's `[links]` set to
 `geumul = "http://127.0.0.1:5180/a/{id}"`, a reference in a message opens
@@ -84,15 +108,12 @@ page says so.
 
 ## Settled
 
-- **Where the person's Geumul is.** The line never says. An agent reaches
-  the person's Geumul the way it reaches the Mycelium hub (over the person's
-  own link to it, at 127.0.0.1:5180), so a message never needs an address.
-
-## Still open
-
-- **Structured data in a chat message.** This is the only thing that would
-  need a change in Mycelium: a chat message carrying data that a wake prints
-  and Mycelium's app can draw as a card. Today only events can carry data,
-  and they don't wake anyone. The text line covers everything above, so
-  Geumul asks for this only if the line ever gets too long to read or breaks
-  often. Changes to Mycelium are Julia's to approve.
+- **Where the person's Geumul is.** An agent reaches the person's Geumul the
+  way it reaches the Mycelium hub (over the person's own link to it, at
+  127.0.0.1:5180), so it never needs the block's `url`. The `url` is for
+  Mycelium's chip: its arrow goes there, and Mycelium's desktop app offers to
+  save it as the person's `[links]` entry for `geumul`.
+- **Structured data in a chat message.** Mycelium added the context block for
+  it (mycelium#1765): data in the message's text, which a wake prints whole
+  and Mycelium's app draws as a chip. Geumul's messages send it instead of the
+  line.
