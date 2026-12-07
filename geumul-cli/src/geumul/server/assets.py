@@ -44,6 +44,7 @@ from geumul.assets.derived import (
     strip_path,
     thumb_path,
 )
+from geumul.assets.history import missing_note
 from geumul.assets.log import Asset, log_path
 from geumul.assets.objects import HASH, has_object, object_path
 from geumul.assets.ops import BadOp, perform
@@ -348,9 +349,7 @@ class AssetRoutes:
             if not ver:
                 return json_reply(404, {"error": f"{asset['path']} has no v{b.group(2)}"})
             if not ver["present"]:
-                return json_reply(
-                    404, {"error": f"{asset['path']} v{ver['v']}: bytes not on this machine"}
-                )
+                return json_reply(404, {"error": missing_note(store.root, asset["path"], ver["v"])})
             name = posixpath.basename(asset["path"])
             return await send_file(req, object_path(store.root, ver["hash"]), {
                 "Content-Type": TYPES.get(os.path.splitext(name)[1].lower(), "application/octet-stream"),

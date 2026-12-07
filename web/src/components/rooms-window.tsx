@@ -70,8 +70,8 @@ function store(key: string, value: string): void {
   }
 }
 
-/** The token without its version: every version's mentions count. */
-const baseToken = (token: string) => token.replace(/@v\d+$/, "");
+/** A link without its version: every version's messages are about the asset. */
+const baseToken = (token: string) => token.replace(/@(?:v\d+|[0-9a-f]{8,64})$/, "");
 
 const KIND_ICON = { channel: Hash, task: ListTodo, board: SquareKanban } as const;
 

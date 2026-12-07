@@ -1,0 +1,306 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Julia Valenti
+
+"""The data in .geumul (Julia, 0728f06d; geumul/direction-decisions): a version
+is its hash, v1/v2/v3 are labels counted by time and never written; metadata a
+new version starts with; the thread each version was made in; links that name
+a version by its hash; and a clone of the repository that gets its models' bytes
+back from the working files and git's history."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from geumul.assets.history import missing_note
+from geumul.assets.log import log_path
+from geumul.assets.objects import has_object, objects_dir
+from geumul.assets.ref import parse_ref, token_of
+from geumul.assets.store import AssetError, AssetStore
+
+
+def write(store: AssetStore, rel: str, data: bytes, **kw: Any) -> dict[str, Any]:
+    store.abs(rel).parent.mkdir(parents=True, exist_ok=True)
+    store.abs(rel).write_bytes(data)
+    return store.add([str(store.abs(rel))], by=kw.pop("by", "julia"), **kw)[0]
+
+
+def lines(root: Path) -> list[dict[str, Any]]:
+    return [json.loads(x) for x in log_path(root).read_text().splitlines()]
+
+
+@pytest.fixture
+def plain(tmp_path: Path) -> Path:
+    p = tmp_path / "plain"
+    (p / ".geumul").mkdir(parents=True)
+    return p
+
+
+# ── a version is its hash ────────────────────────────────────────────────────
+
+
+def test_no_version_number_is_written(plain: Path) -> None:
+    s = AssetStore(plain)
+    a = write(s, "tag.glb", b"glTF 1")
+    b = write(s, "tag.glb", b"glTF 2")
+    assert (a["v"], b["v"]) == (1, 2)  # labels, worked out
+    assert all("v" not in line for line in lines(plain))
+
+
+def test_labels_are_counted_by_time_whatever_order_the_lines_are_in(plain: Path) -> None:
+    # As two branches merged by hand leave it: a version made earlier, written after.
+    s = AssetStore(plain)
+    a = write(s, "tag.glb", b"glTF 1")
+    write(s, "tag.glb", b"glTF julia's")
+    log = log_path(plain)
+    first, mine = log.read_text().splitlines(keepends=True)
+    theirs = json.loads(mine) | {"hash": "d" * 64, "at": "2000-01-01T00:00:00.000Z", "by": "design"}
+    log.write_text(first + mine + json.dumps(theirs) + "\n")
+
+    s = AssetStore(plain)
+    rows = s.log.versions(a["id"])
+    # design's clock says it came first of all, so it is v1, though it is the last line
+    assert [r["by"] for r in rows] == ["design", "julia", "julia"]
+    assert [r["v"] for r in rows] == [1, 2, 3]
+    head = s.log.get(a["id"])
+    assert head and head.versions == 3 and head.head["by"] == "julia" and head.head["v"] == 3
+
+
+def test_lines_written_with_a_number_read_the_same(plain: Path) -> None:
+    log = log_path(plain)
+    aid = "a_7k2p9qxm"
+    old = [
+        {"at": "2026-12-01T00:00:00.000Z", "by": "x", "hash": "a" * 64, "id": aid, "op": "add", "path": "c.glb", "size": 1, "v": 1},
+        {"at": "2026-12-02T00:00:00.000Z", "by": "x", "hash": "b" * 64, "id": aid, "op": "version", "size": 1, "v": 2},
+        {"at": "2026-12-03T00:00:00.000Z", "by": "x", "from": "v1", "hash": "a" * 64, "id": aid, "op": "version", "size": 1, "v": 3},
+    ]  # fmt: skip
+    log.write_text("".join(json.dumps(x) + "\n" for x in old))
+    rows = AssetStore(plain).log.versions(aid)
+    assert [(r["v"], r["hash"][0], r.get("from")) for r in rows] == [
+        (1, "a", None),
+        (2, "b", None),
+        (3, "a", "v1"),
+    ]
+
+
+def test_a_restore_names_the_hash_it_came_from(plain: Path) -> None:
+    s = AssetStore(plain)
+    a = write(s, "tag.glb", b"glTF 1")
+    write(s, "tag.glb", b"glTF 2")
+    out = s.restore(a["id"], "v1", by="julia")
+    assert out["v"] == 3
+    assert lines(plain)[-1]["from"] == a["hash"]
+    assert s.log.versions(a["id"])[-1]["from"] == "v1"
+
+
+# ── links ────────────────────────────────────────────────────────────────────
+
+
+def test_a_link_names_a_version_by_its_hash(plain: Path) -> None:
+    s = AssetStore(plain)
+    a = write(s, "tag.glb", b"glTF 1")
+    two = write(s, "tag.glb", b"glTF 2")
+    link = token_of(a["id"], "eai-playground", two["hash"])
+    assert link == f"geumul:eai-playground/{a['id'][2:]}@{two['hash'][:8]}"
+    named = parse_ref(link)
+    assert named and named.sha == two["hash"][:8] and named.v is None
+    asset = s.resolve(link)
+    assert s.pick(asset, named.sha or "")["v"] == 2
+    assert s.pick(asset, "v1")["hash"] == a["hash"] and s.pick(asset, "1")["hash"] == a["hash"]
+    with pytest.raises(AssetError, match="has no version 00000000"):
+        s.pick(asset, "00000000")
+    with pytest.raises(AssetError, match="isn't a version"):
+        s.pick(asset, "newest")
+    # restore takes a link that names a version, and an older one with its label
+    assert s.restore(f"geumul:{a['id'][2:]}@{a['hash'][:12]}", None, by="julia")["v"] == 3
+    assert s.restore(f"geumul:{a['id'][2:]}@v2", None, by="julia", force=True)["v"] == 4
+
+
+def test_the_ref_command_writes_a_hash_link(home: Path, project: Path, geumul: Any) -> None:
+    (project / "tag.glb").write_bytes(b"glTF 1")
+    geumul("add", "tag.glb")
+    (project / "tag.glb").write_bytes(b"glTF 2")
+    geumul("add", "tag.glb")
+    code, out, _ = geumul("--json", "ref", "tag.glb", "--version", "v1")
+    assert code == 0
+    got = json.loads(out)
+    store = AssetStore(project)
+    first = store.log.versions(got["id"])[0]["hash"]
+    assert got["token"] == f"geumul:proj/{got['id'][2:]}@{first[:8]}" and got["v"] == 1
+    # an older link, by its label, gives the hash link
+    code, out, _ = geumul("--json", "ref", f"geumul:proj/{got['id'][2:]}@v2")
+    assert json.loads(out)["token"].endswith("@" + store.log.versions(got["id"])[1]["hash"][:8])
+
+
+# ── metadata ─────────────────────────────────────────────────────────────────
+
+
+def test_a_new_version_starts_with_its_parents_metadata(plain: Path) -> None:
+    s = AssetStore(plain)
+    a = write(s, "tag.glb", b"glTF 1", meta={"license": "CC-BY-4.0", "source": "spec sheet"})
+    write(s, "tag.glb", b"glTF 2", meta={"tool": "image-to-3d"})
+    s.meta(a["id"], {"style": "low poly", "source": None}, by="agent:design")
+    write(s, "tag.glb", b"glTF 3", meta={"tool": "blender"})
+
+    rows = s.log.versions(a["id"])
+    assert rows[0]["meta"] == {"license": "CC-BY-4.0", "source": "spec sheet"}
+    # v2 has v1's, its own, and what was set while it was the newest
+    assert rows[1]["meta"] == {"license": "CC-BY-4.0", "style": "low poly", "tool": "image-to-3d"}
+    assert rows[2]["meta"] == {"license": "CC-BY-4.0", "style": "low poly", "tool": "blender"}
+    asset = s.log.get(a["id"])
+    assert asset and asset.meta == rows[2]["meta"] and asset.as_json()["meta"] == rows[2]["meta"]
+
+
+def test_metadata_for_a_file_that_hasnt_changed_goes_on_the_newest_version(plain: Path) -> None:
+    s = AssetStore(plain)
+    a = write(s, "tag.glb", b"glTF 1")
+    again = write(s, "tag.glb", b"glTF 1", meta={"author": "Cisco"})
+    assert again["result"] == "same"
+    assert s.log.versions(a["id"])[0]["meta"] == {"author": "Cisco"}
+    assert lines(plain)[-1]["op"] == "meta"
+
+
+def test_setting_what_is_already_set_writes_nothing(plain: Path) -> None:
+    s = AssetStore(plain)
+    a = write(s, "tag.glb", b"glTF 1", meta={"license": "MIT"})
+    n = len(lines(plain))
+    assert s.meta(a["id"], {"license": "MIT"}, by="x")["changed"] == []
+    assert len(lines(plain)) == n
+
+
+def test_keys_are_checked(plain: Path) -> None:
+    s = AssetStore(plain)
+    a = write(s, "tag.glb", b"glTF 1")
+    for bad in ("License", "a key", "", "1st"):
+        with pytest.raises(AssetError, match="can't be a key"):
+            s.meta(a["id"], {bad: "x"}, by="x")
+    with pytest.raises(AssetError, match="up to 4000"):
+        s.meta(a["id"], {"prompt": "x" * 4001}, by="x")
+
+
+def test_the_meta_command(home: Path, project: Path, geumul: Any) -> None:
+    (project / "tag.glb").write_bytes(b"glTF 1")
+    geumul("add", "tag.glb", "--meta", "license=CC-BY-4.0")
+    code, out, err = geumul("meta", "tag.glb", "source=https://example.com/tag", "license=")
+    assert code == 0 and out == "source: https://example.com/tag\n"
+    assert "set license, source" in err
+    code, out, _ = geumul("--json", "meta", "tag.glb")
+    assert json.loads(out)["meta"] == {"source": "https://example.com/tag"}
+    code, _, err = geumul("meta", "tag.glb", "license")
+    assert code != 0 and "isn't key=value" in err
+
+
+# ── the thread a version was made in ─────────────────────────────────────────
+
+
+def test_a_version_says_the_thread_it_was_made_in(
+    home: Path, project: Path, geumul: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MYCELIUM_ROOM_ID", "embodied-general")
+    (project / "tag.glb").write_bytes(b"glTF 1")
+    assert geumul("add", "tag.glb", "--thread", "work/make-cisco-asset-tag")[0] == 0
+    (project / "tag.glb").write_bytes(b"glTF 2")
+    monkeypatch.setenv("GEUMUL_THREAD", "channel")
+    assert geumul("add", "tag.glb")[0] == 0
+    (project / "tag.glb").write_bytes(b"glTF 3")
+    monkeypatch.delenv("GEUMUL_THREAD")
+    assert geumul("add", "tag.glb")[0] == 0
+
+    code, out, _ = geumul("--json", "versions", "tag.glb")
+    rows = json.loads(out)["versions"]
+    assert [r.get("thread") for r in rows] == [
+        {"room": "embodied-general", "task": "work/make-cisco-asset-tag"},
+        {"room": "embodied-general"},
+        None,
+    ]
+
+
+def test_a_thread_needs_its_room(
+    home: Path, project: Path, geumul: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("MYCELIUM_ROOM_ID", raising=False)
+    (project / "tag.glb").write_bytes(b"glTF 1")
+    code, _, err = geumul("add", "tag.glb", "--thread", "work/x")
+    assert code != 0 and "MYCELIUM_ROOM_ID" in err
+
+
+# ── a clone of the repository ────────────────────────────────────────────────
+
+needs_git = pytest.mark.skipif(not shutil.which("git"), reason="needs git")
+
+
+def git(cwd: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false",
+         "-c", "init.defaultBranch=main", *args],
+        cwd=cwd, check=True, capture_output=True, text=True,
+    ).stdout  # fmt: skip
+
+
+@pytest.fixture
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    r = tmp_path / "eai-playground"
+    r.mkdir()
+    git(r, "init", "-q")
+    return r
+
+
+def commit(r: Path, msg: str) -> None:
+    git(r, "add", "-A")
+    git(r, "commit", "-q", "-m", msg)
+
+
+@needs_git
+def test_a_clone_gets_its_models_back_from_the_files_and_git(repo: Path, tmp_path: Path) -> None:
+    s = AssetStore(repo)
+    a = write(s, "public/models/tag.glb", b"glTF v1")
+    commit(repo, "v1")
+    write(s, "public/models/tag.glb", b"glTF v2, never committed")
+    write(s, "public/models/tag.glb", b"glTF v3")
+    s.move(
+        a["id"], str(repo / "public" / "tag.glb"), by="julia"
+    )  # git's history is under both paths
+    commit(repo, "v3")
+    assert not any("objects/" in f for f in git(repo, "ls-files").split())
+
+    clone = tmp_path / "clone"
+    git(tmp_path, "clone", "-q", str(repo), str(clone))
+    c = AssetStore(clone)
+    assert not objects_dir(clone).exists()
+
+    # The newest comes from the working file as soon as the list is read.
+    row = c.listing()[0]
+    assert row["disk"] == "ok" and has_object(clone, row["head"]["hash"])
+
+    _, rows = c.versions(a["id"])
+    assert [r["present"] for r in rows] == [True, False, True]
+
+    assert c.restore(a["id"], "v1", by="julia")["v"] == 4
+    assert (clone / "public" / "tag.glb").read_bytes() == b"glTF v1"
+    with pytest.raises(
+        AssetError, match=r"public/tag.glb v2 isn't on this machine or in the repository's history"
+    ):
+        c.restore(a["id"], "v2", by="julia", force=True)
+
+
+@needs_git
+def test_git_lfs_is_named_with_the_asset_and_version(repo: Path) -> None:
+    (repo / ".gitattributes").write_text("*.glb filter=lfs diff=lfs merge=lfs -text\n")
+    note = missing_note(repo, "models/tag.glb", 2)
+    assert note.startswith("models/tag.glb v2 isn't on this machine") and "Git LFS" in note
+
+
+def test_outside_git_the_working_file_is_all_there_is(plain: Path) -> None:
+    s = AssetStore(plain)
+    a = write(s, "tag.glb", b"glTF v1")
+    write(s, "tag.glb", b"glTF v2")
+    shutil.rmtree(objects_dir(plain))
+    _, rows = s.versions(a["id"])
+    assert [r["present"] for r in rows] == [False, True]
+    assert missing_note(plain, "tag.glb", 1) == "tag.glb v1 isn't on this machine"

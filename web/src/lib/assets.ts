@@ -26,7 +26,14 @@ export interface ApiStats {
   textures: number;
 }
 
+/** The thread a version was made in: a Mycelium room, and a task in it (none for the room's channel). */
+export interface ApiThread {
+  room: string;
+  task?: string;
+}
+
 export interface ApiVersion {
+  /** Its label: its place among the asset's versions, by time. A version is its hash. */
   v: number;
   hash: string;
   size: number;
@@ -34,9 +41,10 @@ export interface ApiVersion {
   at: string;
   /** A person's name, or "agent:<handle>". */
   by: string;
-  /** Restored from this hash. */
+  /** "disk", or the label of the version a restore came from ("v3"). */
   from?: string;
   note?: string;
+  thread?: ApiThread;
 }
 
 export interface ApiAsset {
@@ -52,6 +60,8 @@ export interface ApiAsset {
   createdAt: string;
   updatedAt: string;
   updatedBy: string;
+  /** Its metadata now: the newest version's. */
+  meta: Record<string, string>;
   disk: "ok" | "changed" | "missing";
   stats: ApiStats | null;
   /** The head version's bytes. */
@@ -63,6 +73,8 @@ export interface ApiAsset {
 }
 
 export interface ApiVersionRow extends ApiVersion {
+  /** Its metadata: its parent's, and what it and changes made while it was the newest set. */
+  meta: Record<string, string>;
   /** Whether this machine has the bytes. */
   present: boolean;
   url: string | null;

@@ -177,11 +177,15 @@ export function activity(p: MockProject, q: URLSearchParams) {
   type Event = Record<string, unknown> & { at: string };
   const all: Event[] = [];
   if (kinds.has("asset")) {
-    for (const e of p.events) {
-      if (who && e.by !== who && e.by !== `agent:${who}`) continue;
-      const f = folded.get(e.id);
+    for (const line of p.events) {
+      // metadata changes aren't in the feed, as on the server
+      if (line.op === "meta") continue;
+      if (who && line.by !== who && line.by !== `agent:${who}`) continue;
+      const f = folded.get(line.id);
       if (!f) continue;
-      const hash = e.op === "add" || e.op === "version" ? e.hash : undefined;
+      const hash = line.op === "add" || line.op === "version" ? line.hash : undefined;
+      // a version's label, by time (the line's own number, if it has one, isn't read)
+      const e = hash ? { ...line, v: f.versions.find((x) => x.at === line.at && x.hash === hash)?.v } : line;
       const present = !!hash && p.samples.has(hash) && !p.absent.has(hash);
       const path = f.asset.path;
       const thumb = !present

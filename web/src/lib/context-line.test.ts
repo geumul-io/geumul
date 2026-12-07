@@ -23,15 +23,17 @@ describe("the context line, read back", () => {
 
 describe("references", () => {
   it("reads either form, and the older scene form is never a project called scene", () => {
-    expect(parseRef("geumul:shelf/7k2p9qxm@v3")).toEqual({ project: "shelf", asset: "a_7k2p9qxm", scene: null, v: 3 });
-    expect(parseRef("geumul:7k2p9qxm")).toEqual({ project: null, asset: "a_7k2p9qxm", scene: null, v: null });
-    expect(parseRef("geumul:scene/7k2p9qxm")).toEqual({ project: null, asset: null, scene: "7k2p9qxm", v: null });
-    expect(parseRef("geumul:scene/scene/desk")).toEqual({ project: "scene", asset: null, scene: "desk", v: null });
+    expect(parseRef("geumul:shelf/7k2p9qxm@v3")).toEqual({ project: "shelf", asset: "a_7k2p9qxm", scene: null, v: 3, sha: null });
+    expect(parseRef("geumul:7k2p9qxm")).toEqual({ project: null, asset: "a_7k2p9qxm", scene: null, v: null, sha: null });
+    expect(parseRef("geumul:scene/7k2p9qxm")).toEqual({ project: null, asset: null, scene: "7k2p9qxm", v: null, sha: null });
+    expect(parseRef("geumul:scene/scene/desk")).toEqual({ project: "scene", asset: null, scene: "desk", v: null, sha: null });
     for (const bad of ["geumul:", "geumul:shelf/chair", "geumul:Shelf/7k2p9qxm", "geumul:shelf/scene/", "chair"]) expect(parseRef(bad)).toBeNull();
   });
 
   it("writes them, and knows two forms of one thing are the same thing", () => {
-    expect(refOf("shelf", { asset: "a_7k2p9qxm" }, 3)).toBe("geumul:shelf/7k2p9qxm@v3");
+    expect(refOf("shelf", { asset: "a_7k2p9qxm" }, "3fa9c1d2".padEnd(64, "0"))).toBe("geumul:shelf/7k2p9qxm@3fa9c1d2");
+    expect(parseRef("geumul:shelf/7k2p9qxm@3fa9c1d2")).toEqual({ project: "shelf", asset: "a_7k2p9qxm", scene: null, v: null, sha: "3fa9c1d2" });
+    expect(sameThing("geumul:shelf/7k2p9qxm@3fa9c1d2")).toBe("geumul:7k2p9qxm");
     expect(refOf("shelf", { scene: "desk" })).toBe("geumul:shelf/scene/desk");
     expect(sameThing("geumul:shelf/7k2p9qxm@v3")).toBe(sameThing("geumul:7k2p9qxm"));
     expect(sameThing("geumul:shelf/scene/desk")).toBe("geumul:scene/desk");

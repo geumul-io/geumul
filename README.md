@@ -187,8 +187,9 @@ in plain files — no database required:
 geumul add models/ 'textures/*.png' --tag chair --note "first pass"   # asset files only; --all for every file
 geumul assets chair --format glb           # id, version, path, size, clips, tags, "changed on disk"
 geumul assets walk --animated              # models with animation clips; query matches clip names too
-geumul versions models/chair.glb           # v1, v2, … who, when, and the note
-geumul ref models/chair.glb --version      # geumul:shelf/7k2p9qxm@v2, a link that survives renames
+geumul versions models/chair.glb           # v1, v2, … who, when, the note, its metadata, its thread
+geumul meta models/chair.glb license=MIT   # metadata; a new version starts with its parent's
+geumul ref models/chair.glb --version      # geumul:shelf/7k2p9qxm@3fa9c1d2, a link that survives renames
 geumul restore models/chair.glb v1         # v1's bytes back, recorded as a new version
 geumul tag models/chair.glb hero           # add a tag (`geumul untag` removes it)
 geumul mv models/chair.glb models/old/     # move a file; its versions move too
@@ -198,11 +199,19 @@ geumul gc                                  # delete stored bytes that no version
 ```
 
 - **The log.** `.geumul/assets.jsonl` is an append-only event log (`add`,
-  `version`, `tag`, `untag`, `rename`, `move`, `remove`). Each entry records who
+  `version`, `meta`, `tag`, `untag`, `rename`, `move`, `remove`). A version is
+  its bytes' SHA-256; v1, v2, v3 are labels counted by time, never written, so
+  versions made on two branches never claim the same number. Each entry records who
   made it: `agent:<name>` from `GEUMUL_AGENT` (or `MYCELIUM_AGENT_HANDLE`),
   otherwise `[user] name` from settings. Every asset gets a stable opaque id
   (`a_7k2p9qxm`), so renaming or moving a file preserves its history. Commands
-  accept a path, id, or link (`geumul:shelf/7k2p9qxm@v3`, or the older `geumul:7k2p9qxm`).
+  accept a path, id, or link (`geumul:shelf/7k2p9qxm@3fa9c1d2`, or the older
+  `geumul:7k2p9qxm` and `geumul:7k2p9qxm@v3`).
+- **Metadata.** Keys and values on each version (`license`, `source`,
+  `author`, `style`, `tool`, `inputs`, `prompt`, or any other), set with
+  `geumul meta` or `geumul add --meta key=value`. A new version starts with its
+  parent's. `geumul add --thread <task>` records the Mycelium task a version was
+  made in.
 - **The bytes.** Each version is stored once by SHA-256 in `.geumul/objects/`
   and fsynced before the log line is written, so a crash never leaves a dangling
   reference (`geumul gc` cleans up unreferenced objects).
@@ -217,8 +226,10 @@ geumul gc                                  # delete stored bytes that no version
   object store; when no server is running, the CLI writes locally under
   `.geumul/assets.lock` (and `.geumul/scenes.lock` for `geumul set`).
 - **Git.** `.geumul/.gitignore` leaves stored bytes, thumbnails, and caches out
-  of git. A fresh clone has the version log, and `geumul versions` notes when
-  an older version's bytes are not on the local machine.
+  of git. A fresh clone has the version log: the newest version's bytes come
+  from the working file, and older ones from git's history when they were ever
+  committed. `geumul versions` says when a version's bytes can't be found (a
+  version never committed, or a repository that stores models in Git LFS).
 
 ### Agent skill
 

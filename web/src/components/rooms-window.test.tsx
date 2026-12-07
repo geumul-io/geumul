@@ -39,7 +39,7 @@ describe("the rooms window", () => {
     expect(await within(win).findByRole("link", { name: /Showroom scene: which chair\?/ })).toHaveAttribute("href", "http://localhost:3000/rooms/geumul/board/b_showroom");
     expect(within(win).queryByRole("link", { name: /Chair: a back/ })).toBeNull();
     // the chip says what it's about
-    expect(within(win).getByRole("list", { name: "What it's about" })).toHaveTextContent(`chair.glb v3 ${chair()}@v3`);
+    expect(within(win).getByRole("list", { name: "What it's about" })).toHaveTextContent(new RegExp(`chair\\.glb v3 ${chair()}@[0-9a-f]{8}`));
     // Escape closes it; Ctrl+/ again opens it
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("region", { name: "Rooms" })).toBeNull();

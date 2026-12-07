@@ -125,7 +125,19 @@ app.command(name="install")(install.install)
 app.command(name="uninstall")(install.uninstall)
 app.command(name="update")(update.update)
 app.add_typer(config.app, name="config")
-for _name in ("add", "assets", "versions", "ref", "restore", "tag", "untag", "mv", "rm", "gc"):
+for _name in (
+    "add",
+    "assets",
+    "versions",
+    "ref",
+    "restore",
+    "meta",
+    "tag",
+    "untag",
+    "mv",
+    "rm",
+    "gc",
+):
     app.command(name=_name)(getattr(assets, _name))
 app.command(name="inspect")(inspect.inspect)
 app.command(name="app")(serve.app)

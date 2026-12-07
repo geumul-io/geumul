@@ -255,9 +255,23 @@ class Client:
             raise self.fail(status, body)
         return body
 
-    def upload(self, file: str, rel: str, note: str | None, tags: list[str]) -> dict[str, Any]:
+    def upload(
+        self,
+        file: str,
+        rel: str,
+        note: str | None,
+        tags: list[str],
+        meta: dict[str, str | None] | None = None,
+        thread: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
         q = urlencode(
-            [("path", rel), *([("note", note)] if note else []), *(("tag", t) for t in tags)]
+            [
+                ("path", rel),
+                *([("note", note)] if note else []),
+                *(("tag", t) for t in tags),
+                *(("meta", f"{k}={v or ''}") for k, v in (meta or {}).items()),
+                *(thread or {}).items(),
+            ]
         )
         size = os.path.getsize(file)
         with open(file, "rb") as f:

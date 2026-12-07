@@ -156,7 +156,7 @@ export function bytes(n: number): string {
   return n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
 
-/** The token that names an asset in its project (at a version): "geumul:furniture-studio/7k2p9qxm@v3". */
-export function tokenOf(a: Pick<Asset, "id" | "slug">, v?: number): string {
-  return refOf(a.slug, { asset: a.id }, v);
+/** The link that names an asset in its project (one version of it, by its hash): "geumul:furniture-studio/7k2p9qxm@3fa9c1d2". */
+export function tokenOf(a: Pick<Asset, "id" | "slug">, sha?: string): string {
+  return refOf(a.slug, { asset: a.id }, sha);
 }

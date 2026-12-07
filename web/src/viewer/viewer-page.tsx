@@ -149,21 +149,22 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
 
   const frameModel = useCallback(() => leader.current?.frame(), []);
   useViewerKeys({ leader, model: !image, setV, count, compare, startCompare, endCompare: () => setCompare(undefined), setMeasuring, setTab, setStyle, setXray: setXrayOn, cycleBackdrop });
+  // the link to the version showing: by its hash, as links name a version
+  const shown = tokenOf(asset, versions.find((x) => x.v === v)?.hash);
   // what the rooms window's message is about: this asset at this version, as the camera and clip are when it asks
   const screen = useCallback((): ScreenContext => {
     const view = leader.current;
     const clipName = view?.clipName;
     return {
-      token: `${tokenOf(asset)}@v${v}`,
+      token: shown,
       label: `${asset.name} v${v}`,
       ...(view && !image ? { camera: view.cameraState() } : {}),
       ...(view && clipName ? { clip: { name: clipName, time: Math.round(view.clipTime * 100) / 100 } } : {}),
       ...(view && !image ? { snapshot: () => view.snapshot() } : {}),
     };
-  }, [asset, v, image]);
+  }, [asset, v, image, shown]);
   useProvideScreenContext(screen);
   // ⌘K, while this asset is open: its versions, and what the toolbar does
-  const token = tokenOf(asset);
   const commands = useMemo<PaletteCommand[]>(() => {
     const here = "This asset";
     const list: PaletteCommand[] = [...versions].reverse().map((x) => ({
@@ -182,14 +183,14 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
       ...(compare ? [] : [{ id: "viewer:measure", title: measuring ? "Stop measuring" : "Measure", group: here, keywords: ["ruler", "distance"], run: () => setMeasuring((m) => !m) }]),
     ];
     return [...list, ...model, {
-      id: "viewer:copy-token", title: `Copy ${token}@v${v}`, group: here, hint: "Link to this version, for Mycelium", keywords: ["link", "share", "reference"],
+      id: "viewer:copy-token", title: `Copy ${shown}`, group: here, hint: "Link to this version, for Mycelium", keywords: ["link", "share", "reference"],
       run: () => {
-        void navigator.clipboard?.writeText(`${token}@v${v}`);
-        setNote(`Copied ${token}@v${v}`);
+        void navigator.clipboard?.writeText(shown);
+        setNote(`Copied ${shown}`);
         window.setTimeout(() => setNote(undefined), 2400);
       },
     }];
-  }, [versions, asset, v, count, compare, image, measuring, token, frameModel]);
+  }, [versions, asset, v, count, compare, image, measuring, shown, frameModel]);
   usePaletteCommands(commands);
 
   return (

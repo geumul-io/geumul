@@ -1089,6 +1089,104 @@
         }
       }
     },
+    "/api/projects/{slug}/assets/meta": {
+      "post": {
+        "operationId": "meta",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MetaBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is missing something.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the geumul app or CLI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project or asset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The store can't do it as asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another writer holds the lock.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{slug}/assets/tag": {
       "post": {
         "operationId": "tag",
@@ -2757,7 +2855,8 @@
         "type": "object",
         "properties": {
           "v": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Its label: its place among the asset's versions, by time. Never stored: a version is its hash."
           },
           "hash": {
             "type": "string",
@@ -2778,10 +2877,13 @@
           },
           "from": {
             "type": "string",
-            "description": "disk, or v3 for a restore."
+            "description": "disk, or the label of the version a restore came from (v3)."
           },
           "note": {
             "type": "string"
+          },
+          "thread": {
+            "$ref": "#/components/schemas/Thread"
           }
         },
         "required": [
@@ -2894,7 +2996,7 @@
           },
           "versions": {
             "type": "integer",
-            "description": "How many it has had: v of the newest."
+            "description": "How many it has had: the newest's label."
           },
           "tags": {
             "type": "array",
@@ -2915,6 +3017,10 @@
           },
           "updatedBy": {
             "type": "string"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta",
+            "description": "Its metadata now: the newest version's."
           }
         },
         "required": [
@@ -2926,7 +3032,8 @@
           "removed",
           "createdAt",
           "updatedAt",
-          "updatedBy"
+          "updatedBy",
+          "meta"
         ],
         "additionalProperties": false,
         "description": "An asset as the log folds it."
@@ -3016,6 +3123,10 @@
                 "type": "null"
               }
             ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta",
+            "description": "Its metadata now: the newest version's."
           }
         },
         "required": [
@@ -3034,7 +3145,8 @@
           "stats",
           "url",
           "thumb",
-          "strip"
+          "strip",
+          "meta"
         ],
         "additionalProperties": false
       },
@@ -3063,7 +3175,8 @@
         "type": "object",
         "properties": {
           "v": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Its label: its place among the asset's versions, by time. Never stored: a version is its hash."
           },
           "hash": {
             "type": "string",
@@ -3080,7 +3193,8 @@
             "type": "string"
           },
           "from": {
-            "type": "string"
+            "type": "string",
+            "description": "disk, or the label of the version a restore came from (v3)."
           },
           "note": {
             "type": "string"
@@ -3108,6 +3222,12 @@
                 "type": "null"
               }
             ]
+          },
+          "thread": {
+            "$ref": "#/components/schemas/Thread"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
           }
         },
         "required": [
@@ -3118,7 +3238,8 @@
           "by",
           "present",
           "url",
-          "stats"
+          "stats",
+          "meta"
         ],
         "additionalProperties": false
       },
@@ -3164,6 +3285,13 @@
           "by": {
             "type": "string",
             "description": "agent:<handle> or a person; taken from the CLI only."
+          },
+          "meta": {
+            "$ref": "#/components/schemas/MetaChange",
+            "description": "Set on each new version; on the newest, for a file that hasn't changed."
+          },
+          "thread": {
+            "$ref": "#/components/schemas/Thread"
           }
         },
         "required": [
@@ -3237,11 +3365,11 @@
         "properties": {
           "asset": {
             "type": "string",
-            "description": "An id, a token or a path."
+            "description": "An id, a link or a path."
           },
           "v": {
             "type": "string",
-            "description": "v3, or 3; a token may name it instead."
+            "description": "v3, 3, or the start of a hash; a link may name it instead."
           },
           "note": {
             "type": "string"
@@ -3251,6 +3379,9 @@
           },
           "by": {
             "type": "string"
+          },
+          "thread": {
+            "$ref": "#/components/schemas/Thread"
           }
         },
         "required": [
@@ -3473,7 +3604,8 @@
             "description": "The path before a rename or move."
           },
           "v": {
-            "type": "integer"
+            "type": "integer",
+            "description": "The version's label, for an add or a version."
           },
           "hash": {
             "type": "string",
@@ -3501,6 +3633,12 @@
                 "type": "null"
               }
             ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/MetaChange"
+          },
+          "thread": {
+            "$ref": "#/components/schemas/Thread"
           }
         },
         "required": [
@@ -4354,6 +4492,99 @@
           "paths",
           "size",
           "what"
+        ],
+        "additionalProperties": false
+      },
+      "Meta": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "Keys and values: license, source, author, style, tool, inputs, prompt, or any other. A new version starts with its parent's."
+      },
+      "MetaChange": {
+        "type": "object",
+        "additionalProperties": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "description": "Keys to set; null takes a key off."
+      },
+      "Thread": {
+        "type": "object",
+        "properties": {
+          "room": {
+            "type": "string",
+            "description": "The Mycelium room."
+          },
+          "task": {
+            "type": "string",
+            "description": "The task's board key (work/…); none for the room's channel."
+          }
+        },
+        "required": [
+          "room"
+        ],
+        "additionalProperties": false,
+        "description": "The thread a version was made in."
+      },
+      "MetaBody": {
+        "type": "object",
+        "properties": {
+          "asset": {
+            "type": "string",
+            "description": "An id, a link or a path."
+          },
+          "set": {
+            "$ref": "#/components/schemas/MetaChange"
+          },
+          "by": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset",
+          "set"
+        ],
+        "additionalProperties": false
+      },
+      "MetaResult": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^a_[0-9a-hjkmnp-tv-z]{8}$"
+          },
+          "path": {
+            "type": "string"
+          },
+          "v": {
+            "type": "integer",
+            "description": "The newest version's label: the one the keys were set on."
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          },
+          "changed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The keys this changed."
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "v",
+          "meta",
+          "changed"
         ],
         "additionalProperties": false
       }
