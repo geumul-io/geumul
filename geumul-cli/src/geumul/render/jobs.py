@@ -354,6 +354,10 @@ async def render(
     """Makes the pictures ``opts`` asks for: { paths, cold, startMs, size, what, warnings }."""
     base = _load(target)
     pose, at_words, at_warnings = _pose_at(target, opts)
+    if isinstance(opts.get("seen"), int) and target.kind == "scene":
+        base, then, said = _as_at_change(base, target, opts["seen"])
+        at_words = at_words or then
+        at_warnings = [*at_warnings, *said]
     out_dir = target.root / ".geumul" / "renders"
     out_dir.mkdir(parents=True, exist_ok=True)
     stamp = ""
@@ -371,6 +375,12 @@ async def render(
         return file
 
     camera = opts.get("camera", "scene")
+    look = opts.get("look")
+    if look:
+        # the view a message's line names (`render "<line>"`): drawn as a studio camera is
+        studio_camera, camera = look, "studio"
+        if target.kind == "model":
+            _stand_as_the_viewer_does(base, target)
     if camera == "studio" and not studio_camera:
         raise RenderInputError(
             f"the studio doesn't have {base.name} open, so there's no camera to render from; "
@@ -400,14 +410,16 @@ async def render(
             "clean": bool(opts.get("clean")),
             "background": opts.get("background", "theme"),
             "caption": f"{scene.file}  ·  {at_words}" if at_words else scene.file,
-            "viewName": view_label(view) if is_view else "studio camera",
+            "viewName": view_label(view) if is_view else cam_words,
             "units": base.data["units"],
             "pose": pose,
+            "clip": opts.get("clip"),
             **extra,
         }
         return _drop_none(j)
 
     notes: list[str] = []
+    cam_words = "the message's view" if look else "studio camera"
 
     def note(r: dict[str, Any]) -> None:
         for n in r.get("notes") or []:
@@ -507,9 +519,9 @@ async def render(
                 job(scene, studio_camera if v == "studio" else v, opts.get("theme", "dark"))
             )
             note(r)
-            label = "studio" if v == "studio" else file_label(v)
+            label = ("view" if look else "studio") if v == "studio" else file_label(v)
             paths.append(write(f"{out(f'{name}.{label}')}.png", r["png"]))
-        return paths, ", ".join("studio camera" if v == "studio" else view_label(v) for v in shown)
+        return paths, ", ".join(cam_words if v == "studio" else view_label(v) for v in shown)
 
     (paths, what), cold, start_ms = await engine.run(work)
     return {
@@ -520,6 +532,84 @@ async def render(
         "what": f"{what} · {at_words}" if at_words else what,
         "warnings": [*scene.warnings, *at_warnings, *(f"the render page {n}" for n in notes)],
     }
+
+
+def _as_at_change(base: Loaded, target: Target, seen: int) -> tuple[Loaded, str, list[str]]:
+    """The scene as it was at change ``seen`` (what a message's line saw), rebuilt from
+    its log; as it is now, and said so, when the file changed in ways the log doesn't
+    have. The caption's words, and what to say."""
+    from geumul.linked import scene_at
+    from geumul.scene.files import read_log, scene_files
+    from geumul.scene.robot import robots_in
+
+    assert target.ref is not None
+    scene_file = target.ref.file
+    log = read_log(target.root, target.ref)
+    if len(log) <= seen:
+        return base, "", []
+    now = len(log)
+    raw = scene_at(base.raw, log, seen)
+    read = (
+        check_scene(
+            raw,
+            lambda f: (
+                (file := resolve_ref(target.root, scene_file, f)) is not None and file.exists()
+            ),
+            robots_in(target.root, scene_file),
+        )
+        if raw is not None
+        else None
+    )
+    if read is None or read.scene is None:
+        later = now - seen
+        return (
+            base,
+            "",
+            [
+                f"{base.name} has had {later} {'change' if later == 1 else 'changes'} since the message "
+                f"(it saw change {seen}), and its file was changed outside them, so this is the scene now"
+            ],
+        )
+    files = []
+    for r in scene_files(raw):
+        file = resolve_ref(target.root, scene_file, r)
+        if file is not None:
+            files.append(file_entry(target.root, r, file))
+    then = replace(
+        base,
+        data=read.scene,
+        raw=raw,
+        files=_file_map(target.root, target.slug, files),
+        key=f"{base.key}@{seen}",
+    )
+    return (
+        then,
+        f"as at change {seen}",
+        [f"{base.name} as at change {seen}, as the message saw it; it's at {now} now"],
+    )
+
+
+def _stand_as_the_viewer_does(base: Loaded, target: Target) -> None:
+    """Moves a model as the viewer moves it, centered on the grid with its lowest point on it
+    (web/src/viewer/model-view.ts), so a camera from the viewer sees what it saw."""
+    from geumul.assets.derived import MESH
+    from geumul.scene.gltf import read_gltf
+    from geumul.scene.meshes import read_mesh
+
+    file = target.shown or target.file
+    assert file is not None
+    try:
+        g = read_mesh(file, file.suffix) if MESH.search(file.name) else read_gltf(file)
+    except Exception:  # noqa: BLE001 - drawn where it is, then
+        return
+    lo, hi = g["min"], g["max"]
+    if not all(math.isfinite(x) for x in (*lo, *hi)):
+        return
+    base.data["objects"]["model"]["position"] = [
+        -(lo[0] + hi[0]) / 2,
+        -lo[1],
+        -(lo[2] + hi[2]) / 2,
+    ]
 
 
 def _pose_at(

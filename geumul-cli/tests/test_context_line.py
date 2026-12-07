@@ -120,3 +120,10 @@ def test_no_project_is_called_scene(home: Path) -> None:
     assert parse_token(token_of("a_7k2p9qxm", entry["slug"])) == Ref(
         "scene-2", "a_7k2p9qxm", None, None
     )
+
+
+@pytest.mark.parametrize("case", [c for c in CASES if "read" in c], ids=lambda c: c["name"])
+def test_reads_each_case_as_the_page_does(case: dict[str, Any]) -> None:
+    from geumul.context_line import read_context_line
+
+    assert read_context_line(case["line"]) == case["read"]

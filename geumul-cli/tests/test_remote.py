@@ -495,3 +495,52 @@ def test_app_never_opens_another_machines_geumul_as_its_own(
     code, out, err = geumul("app", "--port", port)
     assert code == 2 and out == ""
     assert "another machine's geumul" in err and "already running" not in err
+
+
+def test_an_agent_reads_a_link_to_their_geumul(
+    theirs: str,
+    projects: dict[str, Path],
+    geumul: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A wake's link, read and rendered over the link to their geumul (the wake helpers)."""
+    root = projects["root"]
+    (root / "models").mkdir()
+    (root / "models" / "lamp.glb").write_bytes(GLB)
+    monkeypatch.chdir(root)
+    assert geumul("add", "models/lamp.glb", "--note", "first")[0] == 0
+    (root / "models" / "lamp.glb").write_bytes(GLB + b" ")
+    assert geumul("add", "models/lamp.glb")[0] == 0
+    _, v1, _ = geumul("ref", "models/lamp.glb", "--version", "1")
+    here = tmp_path / "agent"
+    here.mkdir()
+    monkeypatch.chdir(here)
+    assert (
+        geumul("remote", "add", "julia", theirs)[0] == 0
+    )  # two projects there: the link says which
+
+    code, out, err = geumul(
+        "--remote", "julia", "ref", f"↳ {v1.strip()} · view from 1,1,1 to 0,0,0 at 45°"
+    )
+    assert code == 0, err
+    rows = out.splitlines()
+    assert rows[0] == v1.strip()
+    assert rows[1].startswith("model    models/lamp.glb in proj (a_")
+    assert rows[2].startswith("version  v1 of 2 by ") and rows[2].endswith('"first"')
+    assert rows[3].startswith("newest   v2 by ")
+    code, out, err = geumul(
+        "--remote", "julia", "ref", "↳ geumul:other/scene/secret · change 0", "--json"
+    )
+    assert code == 0, err
+    got = json.loads(out)
+    assert (got["path"], got["changes"], got["objects"]) == (
+        "scenes/secret.scene.json",
+        0,
+        ["cube"],
+    )
+    # their server finds what the link names (the picture itself needs their browser)
+    code, _, err = geumul(
+        "--remote", "julia", "render", "↳ geumul:proj/scene/hall · view from 1,1,1 to 0,0,0 at 45°"
+    )
+    assert code != 0 and 'no scene "hall" in this project' in err

@@ -267,7 +267,7 @@ function ThreadsDock({ onClose, project, room, ...panel }: { project: string; ro
       <div role="separator" aria-orientation="vertical" aria-label="Resize threads" onPointerDown={down} onPointerMove={move} onPointerUp={() => (drag.current = null)}
         onDoubleClick={() => setWidth(DOCK.default)} className="absolute inset-y-0 -left-1 z-10 w-2 cursor-ew-resize" />
       <div className="min-w-0 flex-1">
-        {room ? <ThreadPanel key={panel.subject} room={room} {...panel} onClose={onClose} /> : <RoomAsk project={project} onClose={onClose} />}
+        {room ? <ThreadPanel key={panel.subject} room={room} project={project} {...panel} onClose={onClose} /> : <RoomAsk project={project} onClose={onClose} />}
       </div>
     </aside>
   );

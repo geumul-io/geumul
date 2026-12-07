@@ -184,6 +184,9 @@ geumul render arm --view front --view 30,20 --clean --background transparent --s
 geumul render arm --variants              # every variant side by side, then one PNG each
 geumul render arm --turntable 8 --swing 35 --gif
 geumul render arm --camera studio         # from where the studio's camera is pointed right now
+geumul render "↳ geumul:shop/7k2p9qxm@3fa9c1d2 · view from 1.2,0.9,2 to 0,0.4,0 at 45°"
+                                          # what a message's sender saw: that version, from that camera
+geumul ref "↳ geumul:shop/7k2p9qxm@3fa9c1d2 · …"   # what a message's link names: the asset, its version and who made it
 geumul inspect arm                        # the scene as text: warnings, objects, sizes, materials, lights
 geumul inspect robot-arm.glb              # a model, the same way
 geumul inspect arm.urdf                   # a robot (URDF or MuJoCo .xml): joints, limits, end links at rest
