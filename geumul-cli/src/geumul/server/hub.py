@@ -128,11 +128,19 @@ class SceneHub:
 
         return off
 
-    def write(self, slug: str, name: str, edits: list[Edit], who: str) -> dict[str, Any]:
-        """Writes edits through the scene writer, as ``who``, and pushes the result at once."""
+    def write(
+        self,
+        slug: str,
+        name: str,
+        edits: list[Edit],
+        who: str,
+        thread: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
+        """Writes edits through the scene writer, as ``who`` (in ``thread``, when
+        given), and pushes the result at once."""
         entry = self._open(slug, name)
         try:
-            result = write_scene(entry.root, entry.ref, edits, who)
+            result = write_scene(entry.root, entry.ref, edits, who, thread=thread)
             self._reload(entry, log=False)
             assert entry.push is not None
             self._emit(entry, entry.push)

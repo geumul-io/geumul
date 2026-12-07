@@ -16,7 +16,7 @@ import { handleMock, mockSocket, resetMock } from "@/mocks";
 import { routes } from "@/routes";
 
 export function project(slug: string, extra: Partial<Project> = {}): Project {
-  return { slug, name: slug, path: `/work/${slug}`, addedAt: "2026-12-05T00:00:00Z", missing: false, scenes: [], ...extra };
+  return { slug, name: slug, path: `/work/${slug}`, addedAt: "2026-12-05T00:00:00Z", missing: false, scenes: [], room: null, ...extra };
 }
 
 /** A scene as the server would push it, read from the file's text. */
@@ -141,7 +141,7 @@ export function renderApp(
       const owner = hist && (assets[decodeURIComponent(hist[1])] ?? []).find((x) => x.id === decodeURIComponent(hist[2]));
       if (hist && owner) {
         const versions = Array.from({ length: owner.head.v }, (_, i) => ({
-          ...owner.head, v: i + 1, hash: `${i + 1}`.padStart(64, "0"), note: i + 1 === owner.head.v ? owner.head.note : undefined,
+          ...owner.head, v: i + 1, hash: `${i + 1}`.padEnd(64, "0"), note: i + 1 === owner.head.v ? owner.head.note : undefined,
           present: true, url: `/api/projects/${hist[1]}/assets/${owner.id}/v/${i + 1}`,
         }));
         return new Response(JSON.stringify({ asset: owner, versions }), { headers: { "content-type": "application/json" } });

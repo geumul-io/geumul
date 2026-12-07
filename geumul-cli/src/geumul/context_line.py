@@ -7,11 +7,12 @@ cases both readers are held to are schema/context-line.json.
 
 A reference names a model or a scene in a project:
 
-  geumul:furniture-studio/7k2p9qxm@v3     a model, at a version
-  geumul:furniture-studio/scene/kitchen   a scene
+  geumul:furniture-studio/7k2p9qxm@3fa9c1d2   a model, one version of it (its hash)
+  geumul:furniture-studio/scene/kitchen       a scene
 
 and, as messages before the project was named say it, ``geumul:7k2p9qxm@v3``
-and ``geumul:scene/kitchen``. ``geumul:scene/<x>`` is always that older scene
+and ``geumul:scene/kitchen``. ``@v3``, in older messages, is the 3rd version by
+time. ``geumul:scene/<x>`` is always that older scene
 form, never a project called "scene".
 
 The line is the reference, then parts joined by " · ", people's words first
@@ -32,13 +33,13 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from geumul.assets.ref import BODY, SLUG
+from geumul.assets.ref import BODY, PIN, SLUG
 
 SCENE = r"[A-Za-z0-9][A-Za-z0-9_-]*"
 TOKEN = re.compile(
     rf"geumul:(?:scene/(?P<old_scene>{SCENE})"
     rf"|(?:(?P<project>{SLUG})/)?(?:(?P<asset>{BODY})|scene/(?P<scene>{SCENE})))"
-    r"(?:@v(?P<v>\d+))?"
+    rf"(?:@(?:v(?P<v>\d+)|(?P<sha>[0-9a-f]{{{PIN},64}})))?"
 )
 SEP = " · "
 LEAD = "↳ "
@@ -52,6 +53,8 @@ class Ref:
     asset: str | None  # "a_7k2p9qxm"
     scene: str | None
     v: int | None
+    #: The start of the version's hash: how a link names a version now.
+    sha: str | None = None
 
     @property
     def base(self) -> str:
@@ -74,15 +77,23 @@ def parse_token(text: str) -> Ref | None:
         f"a_{m['asset']}" if m["asset"] else None,
         scene,
         int(m["v"]) if m["v"] else None,
+        m["sha"],
     )
 
 
 def token(
-    project: str | None, *, asset: str | None = None, scene: str | None = None, v: int | None = None
+    project: str | None,
+    *,
+    asset: str | None = None,
+    scene: str | None = None,
+    v: int | None = None,
+    sha: str | None = None,
 ) -> str:
-    """``geumul:<project>/<id>`` or ``geumul:<project>/scene/<name>``; without a project, the older forms."""
+    """``geumul:<project>/<id>`` or ``geumul:<project>/scene/<name>``; without a project, the older forms.
+    A version by its hash (``sha``), or by its label (``v``) as older links named it."""
     what = asset[2:] if asset else f"scene/{scene}"
-    return f"geumul:{project + '/' if project else ''}{what}" + ("" if v is None else f"@v{v}")
+    at = f"@{sha[:PIN]}" if sha else ("" if v is None else f"@v{v}")
+    return f"geumul:{project + '/' if project else ''}{what}{at}"
 
 
 def _num(v: Any) -> str:

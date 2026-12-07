@@ -8,8 +8,19 @@ export interface Project {
   addedAt: string;
   missing: boolean;
   scenes: string[];
-  /** Its Mycelium room (one room per project); null or absent when it has none. */
-  room?: string | null;
+  /** Its Mycelium room: mycelium.room in its own .geumul/config.toml. Null: none yet, so the thread panel asks. */
+  room: string | null;
+}
+
+/** Sets the project's Mycelium room (null unsets it): POST /api/projects/:slug/room. */
+export async function setProjectRoom(slug: string, room: string | null): Promise<Project> {
+  const res = await fetch(`/api/projects/${encodeURIComponent(slug)}/room`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ room }),
+  });
+  if (!res.ok) throw new Error((await res.text().catch(() => "")) || `room: ${res.status}`);
+  return (await res.json()) as Project;
 }
 
 export async function fetchProjects(): Promise<Project[]> {
@@ -60,13 +71,6 @@ export async function exampleProject(): Promise<Project> {
 }
 
 /** Takes a project off the list. Its folder is not touched. */
-/** Sets the project's Mycelium room (`mycelium.room` in its .geumul/config.toml); the project as it is now. */
-export async function setProjectRoom(slug: string, room: string): Promise<Project> {
-  const res = await fetch(`/api/projects/${encodeURIComponent(slug)}/room`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ room }) });
-  if (!res.ok) throw new Error((await res.text().catch(() => "")) || `room for ${slug}: ${res.status}`);
-  return (await res.json()) as Project;
-}
-
 export async function forgetProject(slug: string): Promise<void> {
   const res = await fetch(`/api/projects/${encodeURIComponent(slug)}/forget`, { method: "POST" });
   if (!res.ok) throw new Error(`forget ${slug}: ${res.status}`);

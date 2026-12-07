@@ -20,6 +20,7 @@
         "createdAt": "<time>",
         "updatedAt": "<time>",
         "updatedBy": "agent:tester",
+        "meta": {},
         "name": "swatch.png",
         "format": "png",
         "disk": "ok",

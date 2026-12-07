@@ -2,6 +2,6 @@
   "exit": 2,
   "stdout": null,
   "stderr": [
-    "[geumul] error: restore needs an asset and a version, such as `geumul restore models/chair.glb v3` or `geumul restore geumul:<7>@v3`"
+    "[geumul] error: restore needs an asset and a version, such as `geumul restore models/chair.glb v3` or `geumul restore geumul:<7>@3fa9c1d2`"
   ]
 }

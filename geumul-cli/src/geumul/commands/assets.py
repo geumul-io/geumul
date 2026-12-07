@@ -22,9 +22,10 @@ from typing import Any, NoReturn
 import typer
 
 from geumul import cli_options, remote
+from geumul.assets.derived import is_model, model_stats
 from geumul.assets.ops import perform
 from geumul.assets.ref import parse_ref, token_of
-from geumul.assets.store import AssetStore
+from geumul.assets.store import MERGING, AssetStore
 from geumul.caller import writes_as
 from geumul.cli_options import emits_json, in_project
 from geumul.config import GeumulConfig
@@ -66,6 +67,48 @@ def _who(root: Path) -> str:
 #: The server's note on the last write (a private server, say), said after the timing line.
 _NOTES: list[str] = []
 PORT_OPTION = typer.Option(None, "--port", hidden=True, help="The geumul server's port.")
+META_OPTION = typer.Option(
+    None, "--meta", help="Metadata, as key=value (again for more). key= takes a key off."
+)
+THREAD_OPTION = typer.Option(
+    None,
+    "--thread",
+    help="The Mycelium task this is for, by its board key (work/…), or channel. GEUMUL_THREAD sets it too.",
+)
+
+
+def _meta(pairs: list[str] | None) -> dict[str, str | None] | None:
+    """--meta key=value pairs, as a change; key= takes the key off."""
+    if not pairs:
+        return None
+    out: dict[str, str | None] = {}
+    for pair in pairs:
+        k, eq, v = pair.partition("=")
+        if not eq or not k:
+            raise UsageError(f'"{pair}" isn\'t key=value, such as license=CC-BY-4.0')
+        out[k.strip()] = v if v != "" else None
+    return out
+
+
+def thread_arg(task: str | None) -> dict[str, str] | None:
+    """The thread a version is made in: the room is Mycelium's (MYCELIUM_ROOM_ID), the task is given."""
+    task = task or os.environ.get("GEUMUL_THREAD") or None
+    if not task:
+        return None
+    room = os.environ.get("MYCELIUM_ROOM_ID")
+    if not room:
+        raise UsageError(
+            "--thread needs a room: set MYCELIUM_ROOM_ID, as Mycelium does for its agents"
+        )
+    return {"room": room, **({} if task == "channel" else {"task": task})}
+
+
+def _store(root: Path) -> AssetStore:
+    """The project's assets, saying so when git stopped merging their log."""
+    store = AssetStore(root)
+    if store.log.merging:
+        warn(MERGING)
+    return store
 
 
 def _write(op: str, body: dict[str, Any], root: Path, port: str | None = None) -> Any:
@@ -93,7 +136,7 @@ def _write(op: str, body: dict[str, Any], root: Path, port: str | None = None) -
             if status in (400, 422):
                 raise UsageError(answer.get("error") or f"the geumul server refused it ({status})")
             raise GeumulError(f"the geumul server answered {status}: {answer.get('error') or ''}")
-    result, _ids = perform(AssetStore(root), op, body, by)
+    result, _ids = perform(_store(root), op, body, by)
     return result
 
 
@@ -164,14 +207,17 @@ def add(
     all_files: bool = typer.Option(
         False, "--all", help="From folders and globs, every file, not only asset files."
     ),
+    meta: list[str] | None = META_OPTION,
+    thread: str | None = THREAD_OPTION,
     port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
-    """Add files as assets, or as new versions.
+    """Add files as assets, or as new versions. A new version starts with its parent's metadata.
 
     Prints one line per file.
     """
     started = time.perf_counter()
+    change, made_in = _meta(meta), thread_arg(thread)
     if not files:
         raise UsageError("add needs files, folders or globs, such as `geumul add models/`")
     found, skipped = expand_files(files, Path.cwd(), all_files=all_files)
@@ -189,13 +235,18 @@ def add(
         assets = [
             a
             for f in found
-            for a in c.upload(f, remote.upload_path(f, here), note, tag or [])["assets"]
+            for a in c.upload(f, remote.upload_path(f, here), note, tag or [], change, made_in)[
+                "assets"
+            ]
         ]
     else:
         assert project is not None
-        result = _write(
-            "add", {"files": found, "note": note, "tags": tag or []}, project, port=port
-        )
+        body: dict[str, Any] = {"files": found, "note": note, "tags": tag or []}
+        if change:
+            body["meta"] = change
+        if made_in:
+            body["thread"] = made_in
+        result = _write("add", body, project, port=port)
         assets = result["assets"]
     if ctx.obj.get("json"):
         out_json({"assets": assets})
@@ -270,7 +321,7 @@ def assets(
         )
     else:
         assert project is not None
-        rows = AssetStore(project).listing(
+        rows = _store(project).listing(
             query=query[0] if query else None,
             tags=tag or [],
             format=format,
@@ -298,9 +349,11 @@ def _version_line(v: dict[str, Any]) -> str:
     came = f"  restored from {v['from']}" if v.get("from") and v["from"] != "disk" else ""
     said = f'  "{v["note"]}"' if v.get("note") else ""
     away = "" if v["present"] else "  bytes not on this machine"
-    return (
-        f"v{v['v']}  {when}  {v['by']}  {size_text(v['size'])}  {v['hash'][:12]}{came}{said}{away}"
+    t = v.get("thread")
+    made_in = (
+        f"  in {t['room']}/{t['task']}" if t and t.get("task") else f"  in {t['room']}" if t else ""
     )
+    return f"v{v['v']}  {when}  {v['by']}  {size_text(v['size'])}  {v['hash'][:12]}{came}{said}{made_in}{away}"
 
 
 @in_project(folder=True)
@@ -324,7 +377,7 @@ def versions(
         a_path = a_json["path"]
     else:
         assert project is not None
-        a, rows = AssetStore(project).versions(_asset_arg(asset[0] if asset else None, "versions"))
+        a, rows = _store(project).versions(_asset_arg(asset[0] if asset else None, "versions"))
         a_json, a_path = a.as_json(), a.path
     if ctx.obj.get("json"):
         out_json({"asset": a_json, "versions": rows})
@@ -348,7 +401,9 @@ def ref(
     ctx: typer.Context,
     asset: list[str] | None = typer.Argument(None, help="The asset."),
     version: bool = typer.Option(
-        False, "--version", help="Name a version: the newest, or the one given (3 or v3)."
+        False,
+        "--version",
+        help="Name a version: the newest, or the one given (v3, or the start of its hash).",
     ),
     url: bool = typer.Option(
         False, "--url", help="A link to the version, from [server] public_url."
@@ -358,10 +413,10 @@ def ref(
 ) -> None:
     """Print the link to an asset, for a Mycelium message.
 
-    Such as geumul:shelf/7k2p9qxm, or geumul:shelf/7k2p9qxm@v3 with --version.
+    Such as geumul:shelf/7k2p9qxm, or geumul:shelf/7k2p9qxm@3fa9c1d2 with --version.
     """
     started = time.perf_counter()
-    given = cli_options.optional_value("--version", r"v?\d+") if version else None
+    given = cli_options.optional_value("--version", r"v?\d+|[0-9a-f]{8,64}") if version else None
     args = list(asset or [])
     if given is not None and given in args:
         args.remove(given)
@@ -369,16 +424,15 @@ def ref(
         raise UsageError("ref takes one asset: its path, id or link")
     asset = args
     assert project is not None
-    a, rows = AssetStore(project).versions(_asset_arg(asset[0], "ref"))
-    token = parse_ref(asset[0])
-    if not version:
-        v = token[1] if token else None
-    elif given is None:
-        v = a.head["v"]
-    else:
-        v = int(re.sub(r"^v", "", given))
-    if v is not None and not any(x["v"] == v for x in rows):
-        raise UsageError(f"{a.path} has no v{v} (it has v1–v{a.versions})")
+    store = _store(project)
+    a = store.resolve(_asset_arg(asset[0], "ref"))
+    named = parse_ref(asset[0])
+    row = None
+    if version:
+        row = store.pick(a, given) if given is not None else a.head
+    elif named and (named.v is not None or named.sha):
+        row = store.pick(a, f"v{named.v}" if named.v is not None else str(named.sha))
+    v = row["v"] if row else None
     link = None
     entry = register_project(project)
     if url:
@@ -389,7 +443,7 @@ def ref(
         base = GeumulConfig.load(project).value("server.public_url")
         link = f"{base}/api/projects/{_uri(entry['slug'])}/assets/{a.id}/v/{v if v is not None else a.head['v']}"
     answer: dict[str, Any] = {
-        "token": token_of(a.id, v, entry["slug"] if entry else None),
+        "token": token_of(a.id, entry["slug"] if entry else None, row["hash"] if row else None),
         "id": a.id,
         "path": a.path,
     }
@@ -417,12 +471,14 @@ def _uri(s: str) -> str:
 def restore(
     ctx: typer.Context,
     args: list[str] | None = typer.Argument(
-        None, help="The asset, then the version (v3), unless its link names one."
+        None,
+        help="The asset, then the version (v3, or the start of its hash), unless its link names one.",
     ),
     note: str | None = typer.Option(None, "--note", help="A note for the new version."),
     force: bool = typer.Option(
         False, "--force", help="Restore even if the file changed since its newest version."
     ),
+    thread: str | None = THREAD_OPTION,
     port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
@@ -431,32 +487,108 @@ def restore(
     args = args or []
     asset = args[0] if args else None
     v = args[1] if len(args) > 1 else None
-    token = parse_ref(asset) if asset else None
-    token_v = token[1] if token else None
+    named = parse_ref(asset) if asset else None
+    names = named is not None and (named.v is not None or named.sha is not None)
     if (
         len(args) > 2
-        or (v is None and token_v is None)
-        or (v is not None and not re.fullmatch(r"v?\d+", v))
+        or (v is None and not names)
+        or (v is not None and not re.fullmatch(r"v?\d+|[0-9a-f]{8,64}", v))
     ):
         raise UsageError(
-            "restore needs an asset and a version, such as `geumul restore models/chair.glb v3` or `geumul restore geumul:7k2p9qxm@v3`"
+            "restore needs an asset and a version, such as `geumul restore models/chair.glb v3` or `geumul restore geumul:7k2p9qxm@3fa9c1d2`"
         )
     assert project is not None
-    result = _write(
-        "restore",
-        {"asset": _asset_arg(asset, "restore"), "v": v, "note": note, "force": force},
-        project,
-        port=port,
-    )
+    body: dict[str, Any] = {
+        "asset": _asset_arg(asset, "restore"),
+        "v": v,
+        "note": note,
+        "force": force,
+    }
+    if made_in := thread_arg(thread):
+        body["thread"] = made_in
+    result = _write("restore", body, project, port=port)
     out_json(result) if ctx.obj.get("json") else out(
         str(project.joinpath(*result["path"].split("/")))
     )
-    timing(
-        "restore",
-        started,
-        f"{result['path']} v{re.sub(r'^v', '', v if v is not None else str(token_v))} → v{result['v']}",
+    which = (
+        v
+        if v is not None
+        else (f"v{named.v}" if named and named.v is not None else named and named.sha)
     )
+    timing("restore", started, f"{result['path']} {which} → v{result['v']}")
     _done()
+
+
+@in_project(folder=True)
+@emits_json()
+def meta(
+    ctx: typer.Context,
+    args: list[str] | None = typer.Argument(
+        None, help="The asset, then key=value to set (key= takes a key off)."
+    ),
+    port: str | None = PORT_OPTION,
+    project: Path | None = None,
+) -> None:
+    """Show or set an asset's metadata: license, source, author, style, how it was made. New versions start with it."""
+    started = time.perf_counter()
+    args = args or []
+    if not args:
+        raise UsageError(
+            "meta needs an asset, such as `geumul meta models/chair.glb license=CC-BY-4.0`"
+        )
+    assert project is not None
+    asset = _asset_arg(args[0], "meta")
+    change = _meta(args[1:])
+    changed: list[str] | None = None
+    facts: dict[str, Any] = {}
+    if change:
+        result: dict[str, Any] = _write("meta", {"asset": asset, "set": change}, project, port=port)
+        changed = list(result["changed"])
+        now: dict[str, Any] = result["meta"]
+    else:
+        store = _store(project)
+        a = store.resolve(asset)
+        facts = _facts(
+            model_stats(store.root, a.head["hash"], a.path) if is_model(a.path) else None
+        )
+        now = dict(a.meta)
+        result = {
+            "id": a.id,
+            "path": a.path,
+            "v": a.head["v"],
+            "meta": a.meta,
+            "facts": facts,
+        }
+    if ctx.obj.get("json"):
+        out_json(result)
+    else:
+        for k, v in now.items():
+            out(f"{k}: {v}")
+        for k, v in facts.items():
+            out(f"{k}: {v}  (from the file)")
+    said = [] if changed is None else ["set " + ", ".join(changed) if changed else "no change"]
+    timing("meta", started, str(result["path"]), f"v{result['v']}", *said)
+    _done()
+
+
+def _facts(stats: dict[str, Any] | None) -> dict[str, Any]:
+    """What geumul reads from a model's file itself, beside the metadata people and agents set."""
+    if not stats:
+        return {}
+    out: dict[str, Any] = {}
+    if isinstance(stats.get("triangles"), int):
+        out["triangles"] = stats["triangles"]
+    size = stats.get("size")
+    if isinstance(size, list) and len(size) == 3 and all(isinstance(x, int | float) for x in size):
+        # the bounding box in meters (glTF's unit), x × y × z: its real size
+        out["dimensions"] = " × ".join(f"{round(x, 3):g}" for x in size) + " m"
+    for k in ("vertices", "materials", "textures"):
+        if isinstance(stats.get(k), int):
+            out[k] = stats[k]
+    clips = stats.get("clips") or []
+    if clips:
+        out["clips"] = ", ".join(str(c.get("name")) for c in clips)
+    return out
 
 
 def _tag(

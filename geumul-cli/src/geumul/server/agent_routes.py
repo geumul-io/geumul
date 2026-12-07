@@ -243,10 +243,16 @@ class AgentRoutes:
             raise
         note = (q.get("note") or [None])[0]
         tags = q.get("tag") or []
+        # meta=key=value (again for more; key= takes it off), and the thread: room=, task=
+        meta = {k: v or None for k, _, v in (m.partition("=") for m in q.get("meta") or [])}
+        room, task = (q.get("room") or [None])[0], (q.get("task") or [None])[0]
+        body: dict[str, Any] = {"files": [str(target)], "note": note, "tags": tags}
+        if meta:
+            body["meta"] = meta
+        if room:
+            body["thread"] = {"room": room, **({"task": task} if task else {})}
         try:
-            result, ids = perform(
-                store, "add", {"files": [str(target)], "note": note, "tags": tags}, by
-            )
+            result, ids = perform(store, "add", body, by)
         except (BadOp, AssetError) as e:
             return json_reply(422, {"error": str(e)})
         except LockedError as e:

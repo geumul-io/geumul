@@ -1,7 +1,8 @@
 // /a/<reference>: where a geumul reference in a Mycelium message opens. Its
-// [links] setting turns geumul:furniture-studio/7k2p9qxm@v3 into
-// http://127.0.0.1:5180/a/furniture-studio%2F7k2p9qxm%40v3, and this page sends
-// it on: a model to the viewer, at its version; a scene to the studio. A
+// [links] setting turns geumul:furniture-studio/7k2p9qxm@3fa9c1d2 into
+// http://127.0.0.1:5180/a/furniture-studio%2F7k2p9qxm%403fa9c1d2, and this page
+// sends it on: a model to the viewer, at the version with those bytes (or at
+// its label, @v3, from an older link); a scene to the studio. A
 // reference from before the project was named is looked for in every project.
 
 import { Compass, Loader2 } from "lucide-react";
@@ -26,7 +27,11 @@ export async function placeOf(ref: Ref, projects: Project[]): Promise<string | n
   }
   for (const p of where) {
     const r = await fetch(`/api/projects/${q(p.slug)}/assets/${q(ref.asset!)}/versions`);
-    if (r.ok) return `/view/${q(p.slug)}?asset=${q(ref.asset!)}${ref.v ? `&v=${ref.v}` : ""}`;
+    if (!r.ok) continue;
+    // a version is its hash: which label it has here (the first with those bytes)
+    const v = ref.sha ? ((await r.json()) as { versions: { v: number; hash: string }[] }).versions.find((x) => x.hash.startsWith(ref.sha!))?.v : ref.v;
+    if (ref.sha && !v) return null;
+    return `/view/${q(p.slug)}?asset=${q(ref.asset!)}${v ? `&v=${v}` : ""}`;
   }
   return null;
 }

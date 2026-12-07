@@ -177,11 +177,15 @@ export function activity(p: MockProject, q: URLSearchParams) {
   type Event = Record<string, unknown> & { at: string };
   const all: Event[] = [];
   if (kinds.has("asset")) {
-    for (const e of p.events) {
-      if (who && e.by !== who && e.by !== `agent:${who}`) continue;
-      const f = folded.get(e.id);
+    for (const line of p.events) {
+      // metadata changes aren't in the feed, as on the server
+      if (line.op === "meta") continue;
+      if (who && line.by !== who && line.by !== `agent:${who}`) continue;
+      const f = folded.get(line.id);
       if (!f) continue;
-      const hash = e.op === "add" || e.op === "version" ? e.hash : undefined;
+      const hash = line.op === "add" || line.op === "version" ? line.hash : undefined;
+      // a version's label, by time (the line's own number, if it has one, isn't read)
+      const e = hash ? { ...line, v: f.versions.find((x) => x.at === line.at && x.hash === hash)?.v } : line;
       const present = !!hash && p.samples.has(hash) && !p.absent.has(hash);
       const path = f.asset.path;
       const thumb = !present
@@ -270,14 +274,13 @@ export async function handleMock(req: Request): Promise<Response | null> {
     world.projects.delete(slug);
     return json({ ok: true });
   }
-  // the project's Mycelium room: mycelium.room in its .geumul/config.toml (spec only)
+  // the project's Mycelium room, as the thread panel's "which room?" saves it
   if (what === "room" && tail.length === 0 && method === "POST") {
-    if (!p) return notFound("no such project");
     const b = await body(req);
     if (b instanceof Response) return b;
-    if (typeof b.room !== "string" || !b.room) return json({ error: "room is required" }, 400);
-    if (!mockState().mycelium.rooms.has(b.room)) return notFound(`no room "${b.room}"`);
-    p.project.room = b.room;
+    if (!("room" in b) || (b.room !== null && (typeof b.room !== "string" || !b.room.trim()))) return json({ error: "send { room }: a room's name, or null for none" }, 400);
+    if (!p || p.project.missing) return notFound("no such project");
+    p.project = { ...p.project, room: b.room === null ? null : (b.room as string).trim() };
     return json(p.project);
   }
   if (!["scenes", "files", "assets", "objects", "thumbs", "activity"].includes(what)) return null;

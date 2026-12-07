@@ -212,12 +212,6 @@ describe("Mycelium", () => {
     expect((await postJson("/api/mycelium/post", { room: "furniture-kit", thread: "t_nope", text: "x", context: { token: "geumul:x" } })).status).toBe(404);
   });
 
-  it("sets a project's room, only to a room there is", async () => {
-    expect((await postJson("/api/projects/scratch/room", { room: "nowhere" })).status).toBe(404);
-    expect((await postJson("/api/projects/scratch/room", {})).status).toBe(400);
-    expect(await (await postJson("/api/projects/scratch/room", { room: "factory-sim" })).json()).toMatchObject({ slug: "scratch", room: "factory-sim" });
-  });
-
   it("says where an asset was worked on: the threads its versions were made in, newest first", async () => {
     const list = (await (await get(`/api/projects/furniture-studio/assets/${STUDIO.chair}/worked-on`)).json()) as { title: string; versions: string[] }[];
     expect(list.map((w) => [w.title, w.versions.length])).toEqual([

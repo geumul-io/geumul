@@ -30,7 +30,7 @@ from geumul.server.base import encode_uri_component
 
 IMAGE = re.compile(r"\.(png|jpe?g|webp|gif|avif)$", re.I)
 OPS = {"add", "version", "tag", "untag", "rename", "move", "remove"}
-SCENE_KEYS = ("at", "who", "path", "from", "to")
+SCENE_KEYS = ("at", "who", "path", "from", "to", "thread")
 
 
 def _limit(text: str | None) -> int:
@@ -52,6 +52,14 @@ def _asset_events(store: AssetStore, slug: str, who: str | None) -> list[dict[st
         lines = store.log.file.read_bytes().split(b"\n")
     except OSError:
         return []
+    # Versions are labelled by time (log.py): each line's label, by its asset, time and hash.
+    labels: dict[str, dict[tuple[Any, str], int]] = {}
+
+    def label(aid: str, at: Any, h: Any) -> int | None:
+        if aid not in labels:
+            labels[aid] = {(r["at"], r["hash"]): r["v"] for r in store.log.versions(aid)}
+        return labels[aid].get((at, h))
+
     for raw in lines:
         if not raw.strip():
             continue
@@ -69,6 +77,8 @@ def _asset_events(store: AssetStore, slug: str, who: str | None) -> list[dict[st
         if not asset:
             continue
         h = e.get("hash") if e["op"] in ("add", "version") else None
+        if isinstance(h, str):
+            e = {**e, "v": label(e["id"], e["at"], h)}
         present = isinstance(h, str) and has_object(store.root, h)
         path = asset.path
         thumb = None

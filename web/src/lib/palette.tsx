@@ -120,9 +120,9 @@ export function usePalette(): { open: () => void } {
  * The first geumul: token in some text (a whole pasted message will do), or a
  * bare id: "geumul:7k2p9qxm@v3" → { body: "7k2p9qxm", v: 3 }.
  */
-export function findToken(text: string): { body: string; v?: number } | null {
-  // with its project (geumul:shelf/7k2p9qxm) or without, as older messages say it
-  const m = /(?:geumul:(?:[a-z0-9-]+\/)?|\ba_)([a-z0-9][a-z0-9-]*?)(?:@v(\d+))?(?=$|[^a-z0-9-/])/i.exec(text.trim());
+export function findToken(text: string): { body: string; v?: number; sha?: string } | null {
+  // with its project (geumul:shelf/7k2p9qxm) or without, as older messages say it; a version by its hash, or by its label (@v3) in older links
+  const m = /(?:geumul:(?:[a-z0-9-]+\/)?|\ba_)([a-z0-9][a-z0-9-]*?)(?:@(?:v(\d+)|([0-9a-f]{8,64})))?(?=$|[^a-z0-9-/])/i.exec(text.trim());
   if (!m) return null;
-  return { body: m[1].toLowerCase(), ...(m[2] ? { v: Number(m[2]) } : {}) };
+  return { body: m[1].toLowerCase(), ...(m[2] ? { v: Number(m[2]) } : {}), ...(m[3] ? { sha: m[3].toLowerCase() } : {}) };
 }

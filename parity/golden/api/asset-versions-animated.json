@@ -20,7 +20,8 @@
       "removed": false,
       "createdAt": "<time>",
       "updatedAt": "<time>",
-      "updatedBy": "agent:tester"
+      "updatedBy": "agent:tester",
+      "meta": {}
     },
     "versions": [
       {
@@ -29,6 +30,7 @@
         "size": 93288,
         "at": "<time>",
         "by": "agent:tester",
+        "meta": {},
         "present": true,
         "url": "/api/projects/parity-project/assets/a_<4>/v/1",
         "stats": {

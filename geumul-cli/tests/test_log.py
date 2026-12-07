@@ -60,10 +60,10 @@ def test_the_fold(tmp_path: Path) -> None:
         "id": A, "path": "chair.glb",
         "head": {"v": 2, "hash": H2, "size": 12, "at": "2026-12-06T00:00:00.000Z", "by": "julia", "from": "disk"},
         "versions": 2, "tags": ["b", "hero"], "removed": False,
-        "createdAt": "2026-12-06T00:00:00.000Z", "updatedAt": "2026-12-06T00:00:00.000Z", "updatedBy": "julia",
+        "createdAt": "2026-12-06T00:00:00.000Z", "updatedAt": "2026-12-06T00:00:00.000Z", "updatedBy": "julia", "meta": {},
     }  # fmt: skip
     assert [v["v"] for v in log.versions(A)] == [1, 2]
-    assert list(log.versions(A)[0]) == ["v", "hash", "size", "at", "by", "note"]
+    assert list(log.versions(A)[0]) == ["v", "hash", "size", "at", "by", "note", "meta"]
     assert log.referenced() == {H1, H2}
     assert log.at_path("chair.glb") is a
 
@@ -99,13 +99,13 @@ def test_bad_lines_are_skipped_as_json_parse_would(tmp_path: Path) -> None:
         + '["a list"]\n'
         + json.dumps(ev(op="tag", id="a_zzzzzzzz", tag="x")) + "\n"  # never added
         + json.dumps(ev(op="add", id="a_ILLEGAL1", path="c", hash=H1, v=1)) + "\n"
-        + json.dumps(ev(op="add", id=B, path="b.glb", hash=H2, v=True)) + "\n"  # v isn't a number
+        + json.dumps(ev(op="add", id=B, path="b.glb", hash=H2, v=True)) + "\n"  # v isn't read: a version is its hash
         + good
     )  # fmt: skip
     log = AssetLog(tmp_path)
     log.refresh()
-    assert [a.id for a in log.all()] == [A]
-    assert log.skipped == 6
+    assert [a.id for a in log.all()] == [B, A]
+    assert log.skipped == 5
 
 
 def test_a_different_file_is_folded_afresh(tmp_path: Path) -> None:
@@ -124,12 +124,12 @@ def test_a_different_file_is_folded_afresh(tmp_path: Path) -> None:
 
 def test_ids_and_tokens() -> None:
     ids = {new_id() for _ in range(200)}
-    assert all(len(i) == 10 and parse_ref(i) == (i, None) for i in ids)
-    assert parse_ref(" geumul:7k2p9qxm@v3 ") == (A, 3)
-    assert parse_ref("a_7k2p9qxm\n") == (A, None)
+    assert all(len(i) == 10 and parse_ref(i) == (i, None, None) for i in ids)
+    assert parse_ref(" geumul:7k2p9qxm@v3 ") == (A, 3, None)
+    assert parse_ref("a_7k2p9qxm\n") == (A, None, None)
     assert (
         parse_ref("a_7k2p9qxmx") is None
         and parse_ref("models/a.glb") is None
         and parse_ref("geumul:7k2p9qxm@v٣") is None
     )
-    assert token_of(A) == "geumul:7k2p9qxm" and token_of(A, 2) == "geumul:7k2p9qxm@v2"
+    assert token_of(A) == "geumul:7k2p9qxm" and token_of(A, sha=H1) == f"geumul:7k2p9qxm@{H1[:8]}"

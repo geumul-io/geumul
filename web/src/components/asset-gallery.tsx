@@ -144,7 +144,7 @@ export function AssetGallery({ assets, places, where, loading, empty }: Props) {
     }
   };
   const copyTokens = () => {
-    void navigator.clipboard?.writeText(chosen.map((a) => tokenOf(a, a.head.v)).join("\n"));
+    void navigator.clipboard?.writeText(chosen.map((a) => tokenOf(a, a.head.hash)).join("\n"));
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1600);
   };

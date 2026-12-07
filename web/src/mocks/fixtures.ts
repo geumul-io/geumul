@@ -47,7 +47,7 @@ class Story {
   constructor(slug: string, opts: { name?: string; addedMinutesAgo: number; seed: number; missing?: boolean }) {
     this.r = rng(opts.seed);
     this.p = {
-      project: { slug, name: opts.name ?? slug, path: `${HOME}/${slug}`, addedAt: iso(opts.addedMinutesAgo), missing: opts.missing ?? false, scenes: [] },
+      project: { slug, name: opts.name ?? slug, path: `${HOME}/${slug}`, addedAt: iso(opts.addedMinutesAgo), missing: opts.missing ?? false, scenes: [], room: null },
       events: [],
       scenes: new Map(),
       samples: new Map(),

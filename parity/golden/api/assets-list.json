@@ -22,6 +22,7 @@
         "createdAt": "<time>",
         "updatedAt": "<time>",
         "updatedBy": "agent:tester",
+        "meta": {},
         "name": "geumul-logo.glb",
         "format": "glb",
         "disk": "ok",
@@ -57,6 +58,7 @@
         "createdAt": "<time>",
         "updatedAt": "<time>",
         "updatedBy": "agent:tester",
+        "meta": {},
         "name": "ball.glb",
         "format": "glb",
         "disk": "ok",
@@ -116,6 +118,7 @@
         "createdAt": "<time>",
         "updatedAt": "<time>",
         "updatedBy": "agent:tester",
+        "meta": {},
         "name": "chair.glb",
         "format": "glb",
         "disk": "ok",
@@ -151,6 +154,7 @@
         "createdAt": "<time>",
         "updatedAt": "<time>",
         "updatedBy": "agent:tester",
+        "meta": {},
         "name": "robot-arm.glb",
         "format": "glb",
         "disk": "ok",
@@ -192,6 +196,6 @@
         "thumb": "/api/projects/parity-project/thumbs/2b4903da0c5e6f069507d6032bc564c0a09a62ce0bc10288c060f44865faf5dd.webp?r=3"
       }
     ],
-    "offset": 2550
+    "offset": 2564
   }
 }

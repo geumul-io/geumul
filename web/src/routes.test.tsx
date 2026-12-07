@@ -12,10 +12,10 @@ afterEach(() => {
 /** The title bar, once the page (a lazy one, for the studio) has drawn it. */
 function apiAsset(id: string, path: string, o: { at?: string; versions?: number; by?: string; note?: string; thumb?: string | null; disk?: ApiAsset["disk"]; strip?: ApiAsset["strip"]; tags?: string[]; clips?: ApiAsset["stats"] extends infer S ? S extends { clips: infer C } ? C : never : never } = {}): ApiAsset {
   const v = o.versions ?? 1;
-  const head = { v, hash: id.padEnd(64, "0"), size: 40960, at: o.at ?? "2026-12-06T09:00:00Z", by: o.by ?? "julia", note: o.note };
+  const head = { v, hash: id.slice(2).replace(/[^0-9a-f]/g, "f").padEnd(64, "0"), size: 40960, at: o.at ?? "2026-12-06T09:00:00Z", by: o.by ?? "julia", note: o.note };
   return {
     id, path, name: path.split("/").pop()!, format: path.split(".").pop()!, head, versions: v, tags: o.tags ?? [], removed: false,
-    createdAt: head.at, updatedAt: head.at, updatedBy: head.by, disk: o.disk ?? "ok",
+    createdAt: head.at, updatedAt: head.at, updatedBy: head.by, meta: {}, disk: o.disk ?? "ok",
     stats: { clips: o.clips ?? [], triangles: 1200, vertices: 800, size: [1, 1, 1], materials: 1, textures: 0 },
     url: `/api/projects/shelf/assets/${id}/v/${v}`, thumb: o.thumb === undefined ? `/api/projects/shelf/thumbs/${head.hash}.webp` : o.thumb,
     strip: o.strip ?? null,
@@ -333,6 +333,9 @@ describe("other pages", () => {
     let { router } = renderApp(`/a/${encodeURIComponent("shelf/00000003@v2")}`, { projects, assets: shelfAssets });
     await waitFor(() => expect(router.state.location.pathname).toBe("/view/shelf"));
     expect(router.state.location.search).toBe("?asset=a_00000003&v=2");
+    // a version by its hash, as links name it now: the viewer at that version's label
+    ({ router } = renderApp(`/a/${encodeURIComponent("shelf/00000003@20000000")}`, { projects, assets: shelfAssets }));
+    await waitFor(() => expect(router.state.location.search).toBe("?asset=a_00000003&v=2"));
     // from before the project was named: looked for in every project
     ({ router } = renderApp(`/a/00000003`, { projects, assets: shelfAssets }));
     await waitFor(() => expect(router.state.location.search).toBe("?asset=a_00000003"));
@@ -346,6 +349,9 @@ describe("other pages", () => {
   it("says plainly when a link isn't here", async () => {
     renderApp(`/a/${encodeURIComponent("elsewhere/00000003@v2")}`, { projects: [project("shelf")] });
     expect(await screen.findByText("Nothing here is geumul:elsewhere/00000003@v2")).toBeInTheDocument();
+    // bytes no version here has
+    renderApp(`/a/${encodeURIComponent("shelf/00000003@99999999")}`, { projects: [project("shelf")], assets: { shelf: [apiAsset("a_00000003", "models/desk.glb", { versions: 3 })] } });
+    expect(await screen.findByText("Nothing here is geumul:shelf/00000003@99999999")).toBeInTheDocument();
     renderApp("/a/chair", { projects: [project("shelf")] });
     expect(await screen.findByText("That isn't a geumul link.")).toBeInTheDocument();
   });
@@ -495,7 +501,7 @@ describe("other pages", () => {
     const bar = screen.getByRole("toolbar", { name: "Selected assets" });
     expect(within(bar).getByText("2 selected")).toBeInTheDocument();
     await userEvent.click(within(bar).getByRole("button", { name: /Copy links/ }));
-    expect(writeText).toHaveBeenCalledWith("geumul:shelf/00000001@v3\ngeumul:shelf/00000002@v1");
+    expect(writeText).toHaveBeenCalledWith("geumul:shelf/00000001@00000001\ngeumul:shelf/00000002@00000002");
   });
 
   it("a project's Library is its assets only, and where says so", async () => {
@@ -695,7 +701,7 @@ describe("the command palette", () => {
     expect(await screen.findByRole("img", { name: "v2" })).toBeInTheDocument();
     await userEvent.keyboard("{Control>}k{/Control}");
     const dialog = await palette();
-    expect(within(dialog).getByText("Copy geumul:shelf/00000009@v2")).toBeInTheDocument();
+    expect(within(dialog).getByText("Copy geumul:shelf/00000009@20000000")).toBeInTheDocument();
     await userEvent.keyboard("version v1");
     await userEvent.click(within(dialog).getByText("v1"));
     expect(await screen.findByRole("img", { name: "v1" })).toBeInTheDocument();

@@ -48,7 +48,7 @@ Files in the project can be saved with every version, in plain files under
 ```bash
 geumul add models/ 'textures/*.png' --tag chair --note "first pass"
 geumul assets chair --format glb --animated   # id, version, path, size, clips, tags, "changed on disk"
-geumul versions models/chair.glb              # v1, v2, … who, when, the note
+geumul versions models/chair.glb              # v1, v2, … who, when, the note, the thread it was made in
 geumul restore models/chair.glb v1            # v1's bytes back, recorded as a new version
 geumul tag models/chair.glb hero              # and untag; the history stays through mv and rm
 ```
@@ -56,16 +56,46 @@ geumul tag models/chair.glb hero              # and untag; the history stays thr
 A file changed on disk shows as *changed on disk* until `geumul add` records
 it. Nothing is versioned by itself.
 
+A version is its bytes' hash. v1, v2, v3 are labels counted by time, so they
+can change when versions made on two branches are merged: name a version in a
+message by its link (below), not its label.
+
+**Metadata.** Each asset has keys and values for you to fill in and correct, and
+a new version starts with its parent's, so set them once:
+
+```bash
+geumul add tag.glb --meta license=CC-BY-4.0 --meta source=https://… --meta tool=image-to-3d
+geumul meta tag.glb                           # its keys, then what geumul reads from the file (dimensions in meters, triangles, clips)
+geumul meta tag.glb style="low poly" prompt=  # set on the newest version; key= takes a key off
+```
+
+Use these keys where they fit: `license`, `source` (a URL or where it came
+from), `author`, `style`, and for how a version was made, `tool`, `inputs`
+(the files it was made from) and `prompt`. Any other lowercase key works too.
+
+**The thread.** When you make a version while working on a Mycelium task,
+pass the task's key from your wake, so the asset remembers where it was worked
+on: `geumul add tag.glb --thread work/make-cisco-asset-tag`, and the same for a
+scene, `geumul set office lights.key.intensity=4 --thread work/office` (or set
+`GEUMUL_THREAD`; `--thread channel` for the room's channel). The room comes
+from `MYCELIUM_ROOM_ID`.
+
+If git stops a merge on `.geumul/assets.jsonl`, take both sides: delete only
+the `<<<<<<<`, `=======` and `>>>>>>>` lines, then commit. Every line from both
+sides belongs in the log.
+
 ## Naming an asset in a message
 
 Every asset has an opaque id, `a_7k2p9qxm`. Its **link** names it in its
-project, `geumul:shelf/7k2p9qxm`, or `geumul:shelf/7k2p9qxm@v3` for one version;
+project, `geumul:shelf/7k2p9qxm`, or `geumul:shelf/7k2p9qxm@3fa9c1d2` for one version
+(the start of its hash; older messages say `@v3`, the 3rd by time);
 a scene's is `geumul:shelf/scene/desk`. Older messages say `geumul:7k2p9qxm`,
 without the project. Put the link in a message or note (including Mycelium)
 when you mean that asset, so the link survives renames:
 
 ```bash
-geumul ref models/chair.glb --version         # geumul:shelf/7k2p9qxm@v2
+geumul ref models/chair.glb --version         # geumul:shelf/7k2p9qxm@3fa9c1d2, the newest
+geumul ref models/chair.glb --version v1      # v1's link
 ```
 
 Any command that names an asset takes its path, its id or its link, in either form.
