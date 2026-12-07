@@ -15,11 +15,12 @@ from typing import Any
 import pytest
 
 from geumul.assets.ref import parse_ref, token_of
-from geumul.context_line import Ref, context_line, parse_token, pin_mark
+from geumul.context_line import HELPERS, Ref, context_in, context_line, parse_token, pin_mark
 
-CASES = json.loads(
+SCHEMA = json.loads(
     (Path(__file__).parents[2] / "schema" / "context-line.json").read_text(encoding="utf-8")
-)["cases"]
+)
+CASES = SCHEMA["cases"]
 
 
 @pytest.mark.parametrize("case", [c for c in CASES if "context" in c], ids=lambda c: c["name"])
@@ -127,3 +128,12 @@ def test_reads_each_case_as_the_page_does(case: dict[str, Any]) -> None:
     from geumul.context_line import read_context_line
 
     assert read_context_line(case["line"]) == case["read"]
+
+
+def test_the_line_for_agents_is_the_schemas() -> None:
+    assert SCHEMA["helpers"] == HELPERS
+
+
+@pytest.mark.parametrize("case", SCHEMA["messages"], ids=lambda c: c["name"])
+def test_reads_a_whole_message_and_passes_the_line_for_agents_by(case: dict[str, Any]) -> None:
+    assert context_in(case["text"]) == case["read"]

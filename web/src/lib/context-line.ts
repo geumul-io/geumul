@@ -103,6 +103,20 @@ export function readContextLine(line: string): ContextRead | null {
   return out;
 }
 
+/**
+ * The line under the ↳ line, the same in every message, for the agents a message wakes
+ * (context_line.py HELPERS; schema/context-line.json "helpers"). Readers pass it by.
+ */
+export const HELPERS = "(agents: run geumul ref or geumul render on the line above)";
+
+/** A message's text as people read it: without the line for agents. */
+export function forPeople(text: string): string {
+  return text
+    .split("\n")
+    .filter((l) => l.trim() !== HELPERS)
+    .join("\n");
+}
+
 /** The context line in a message's text, read; null when it has none. */
 export function contextOf(text: string): ContextRead | null {
   const line = text.split("\n").find((l) => l.startsWith("↳ geumul:"));

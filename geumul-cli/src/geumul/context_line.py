@@ -24,6 +24,10 @@ and the numbers last:
 (one line). A reader takes the parts it knows and passes over the rest, so a
 line from a newer geumul still reads. It never says where the person's geumul
 is: agents reach it the way they reach the hub (lead, a8ab9dfb).
+
+Under it goes HELPERS, the same in every message: an agent woken by the
+message sees it there and learns the two commands that read the line. Readers
+pass it by, and the thread panel hides it from people.
 """
 
 from __future__ import annotations
@@ -43,6 +47,8 @@ TOKEN = re.compile(
 )
 SEP = " · "
 LEAD = "↳ "
+#: The line under the ↳ line, for agents (schema/context-line.json "helpers").
+HELPERS = "(agents: run geumul ref or geumul render on the line above)"
 
 
 @dataclass(frozen=True)

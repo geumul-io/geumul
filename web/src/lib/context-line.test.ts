@@ -1,16 +1,30 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { contextOf, parseRef, readContextLine, refOf, sameThing } from "./context-line";
+import { contextOf, forPeople, HELPERS, parseRef, readContextLine, refOf, sameThing } from "./context-line";
 
 // The cases the server's writer is held to too (geumul-cli/tests/test_context_line.py).
-const { cases } = JSON.parse(readFileSync(path.join(__dirname, "../../../schema/context-line.json"), "utf8")) as {
+const { cases, helpers, messages } = JSON.parse(readFileSync(path.join(__dirname, "../../../schema/context-line.json"), "utf8")) as {
   cases: { name: string; line: string; read: unknown }[];
+  helpers: string;
+  messages: { name: string; text: string; read: unknown }[];
 };
 
 describe("the context line, read back", () => {
   it.each(cases.map((c) => [c.name, c] as const))("%s", (_, c) => {
     expect(readContextLine(c.line)).toEqual(c.read);
+  });
+
+  it.each(messages.map((c) => [c.name, c] as const))("%s", (_, c) => {
+    expect(contextOf(c.text)).toEqual(c.read);
+  });
+
+  it("knows the line for agents, as the server writes it, and leaves it out of what people read", () => {
+    expect(HELPERS).toBe(helpers);
+    const text = messages[0].text;
+    expect(forPeople(text)).toBe(text.replace(`${helpers}\n`, ""));
+    expect(forPeople(text)).toContain("↳ geumul:shelf/7k2p9qxm@3fa9c1d2");
+    expect(forPeople("no line here")).toBe("no line here");
   });
 
   it("finds the line in a message's text, and isn't fooled by text that only looks like one", () => {

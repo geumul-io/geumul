@@ -3,8 +3,11 @@
     "The line a message from the geumul app carries under the person's text: what was on screen.",
     "geumul-cli/src/geumul/context_line.py writes it (each case's context and change give its line);",
     "web/src/lib/context-line.ts reads it back (each case's line gives its read). docs/mycelium-wakes.md says why.",
-    "A reader takes the parts it knows and puts the rest in `other`, so a part added later breaks no reader."
+    "A reader takes the parts it knows and puts the rest in `other`, so a part added later breaks no reader.",
+    "Under the line goes `helpers`, the same in every message, for the agents a message wakes. Both readers pass it by",
+    "(each of `messages`, a whole message's text, reads as its `read`), and the thread panel hides it."
   ],
+  "helpers": "(agents: run geumul ref or geumul render on the line above)",
   "cases": [
     {
       "name": "a scene, with what was selected, pinned and seen",
@@ -78,6 +81,18 @@
         "selection": ["lamp"],
         "other": ["lit by lamp"]
       }
+    }
+  ],
+  "messages": [
+    {
+      "name": "a message as the app sends it: the text, the line, the helpers' line and a picture",
+      "text": "can the back rail go thinner?\n\n↳ geumul:shelf/7k2p9qxm@3fa9c1d2 · selected: rail\n(agents: run geumul ref or geumul render on the line above)\n[[uploads/geumul-view-1.png]]",
+      "read": { "ref": { "project": "shelf", "asset": "a_7k2p9qxm", "scene": null, "v": null, "sha": "3fa9c1d2" }, "selection": ["rail"], "other": [] }
+    },
+    {
+      "name": "a message from before the helpers' line",
+      "text": "too dark on the left?\n\n↳ geumul:shelf/scene/desk · change 3",
+      "read": { "ref": { "project": "shelf", "asset": null, "scene": "desk", "v": null, "sha": null }, "change": 3, "other": [] }
     }
   ]
 }
