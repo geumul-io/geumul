@@ -192,6 +192,26 @@ describe("the studio", () => {
     expect(document.title).toBe("logo · geumul");
   });
 
+  it("says when a version of one of the scene's models lands, and Select picks its object", async () => {
+    const text = LOGO.replace('"cube": {', '"desk": { "source": "../models/desk.glb" },\n    "cube": {');
+    const files = { "../models/desk.glb": { url: "/api/projects/shelf/files/models/desk.glb", mtime: 1 } };
+    const assets = { shelf: [apiAsset("a_00000003", "models/desk.glb", { versions: 2 })] };
+    const { server } = renderApp("/studio/shelf/logo", { projects: [project("shelf", { scenes: ["logo"] })], assets, scenes: { "shelf/logo": scenePush("shelf", "logo", text, { files }) } });
+    const outliner = within(await screen.findByRole("navigation", { name: "Scene contents" }));
+    await waitFor(() => expect(outliner.getByRole("button", { name: /^desk/ })).toBeInTheDocument());
+    // nothing until a version lands
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(screen.queryByRole("button", { name: "Select" })).not.toBeInTheDocument();
+
+    const head = { ...assets.shelf[0].head, v: 3, hash: "c".repeat(64), by: "agent:design", at: "2026-12-07T09:00:00Z" };
+    assets.shelf = [{ ...assets.shelf[0], head, versions: 3 }];
+    act(() => server.push({ type: "assets", project: "shelf", ids: ["a_00000003"] }));
+    const notice = await screen.findByText("desk.glb v3 by @design");
+    await userEvent.click(within(notice.parentElement!).getByRole("button", { name: "Select" }));
+    expect(outliner.getByRole("button", { name: /^desk/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByText("desk.glb v3 by @design")).not.toBeInTheDocument();
+  });
+
   it("edits the selected object's values, keeping the file's units", async () => {
     const { server } = studio();
     await userEvent.click(await screen.findByRole("button", { name: /^cube/ }));
@@ -344,6 +364,37 @@ describe("other pages", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/studio/shelf/desk"));
     ({ router } = renderApp(`/a/${encodeURIComponent("scene/desk")}`, { projects }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/studio/shelf/desk"));
+  });
+
+  it("offers a version that lands while the asset is open, and shows it on Show", async () => {
+    const assets = { shelf: [apiAsset("a_00000003", "models/desk.glb", { versions: 2 })] };
+    const { server } = renderApp("/view/shelf?asset=a_00000003", { projects: [project("shelf")], assets });
+    await waitFor(() => expect(banner().getByRole("button", { name: /^v2/ })).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Show" })).not.toBeInTheDocument();
+
+    // @design adds v3: the view stays on v2 and says so
+    const head = { ...assets.shelf[0].head, v: 3, hash: "c".repeat(64), by: "agent:design" };
+    assets.shelf = [{ ...assets.shelf[0], head, versions: 3 }];
+    act(() => server.push({ type: "assets", project: "shelf", ids: ["a_00000003"] }));
+    const notice = await screen.findByText("v3 by @design");
+    expect(banner().getByRole("button", { name: /^v2/ })).toBeInTheDocument();
+
+    await userEvent.click(within(notice.parentElement!).getByRole("button", { name: "Show" }));
+    await waitFor(() => expect(banner().getByRole("button", { name: /^v3/ })).toBeInTheDocument());
+    expect(screen.queryByText("v3 by @design")).not.toBeInTheDocument();
+  });
+
+  it("closes the new-version notice without changing the version", async () => {
+    const assets = { shelf: [apiAsset("a_00000003", "models/desk.glb", { versions: 2 })] };
+    const { server } = renderApp("/view/shelf?asset=a_00000003", { projects: [project("shelf")], assets });
+    await waitFor(() => expect(banner().getByRole("button", { name: /^v2/ })).toBeInTheDocument());
+    assets.shelf = [{ ...assets.shelf[0], head: { ...assets.shelf[0].head, v: 3, hash: "c".repeat(64) }, versions: 3 }];
+    act(() => server.push({ type: "assets", project: "shelf", ids: ["a_00000003"] }));
+    // the person's own version, from a pull
+    const notice = await screen.findByText("v3 by you");
+    await userEvent.click(within(notice.parentElement!).getByRole("button", { name: "Close" }));
+    expect(screen.queryByText("v3 by you")).not.toBeInTheDocument();
+    expect(banner().getByRole("button", { name: /^v2/ })).toBeInTheDocument();
   });
 
   it("says plainly when a link isn't here", async () => {
