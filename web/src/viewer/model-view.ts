@@ -138,14 +138,14 @@ export class ModelView {
    * Loads a model, saying how far along it is: `onProgress` as its bytes arrive, then `onPreparing` while three.js
    * reads them. `format` says how to read them (glTF when not given). Throws a LoadError whose message says why, in words.
    */
-  async load(url: string, { onProgress, onPreparing, signal, bytes, format = "gltf" }: { onProgress?: (p: Progress) => void; onPreparing?: () => void; signal?: AbortSignal; bytes?: number; format?: ModelFormat } = {}): Promise<ModelStats> {
+  async load(url: string, { onProgress, onPreparing, signal, bytes, format = "gltf", beside }: { onProgress?: (p: Progress) => void; onPreparing?: () => void; signal?: AbortSignal; bytes?: number; format?: ModelFormat; /** An OBJ's folder in the files route, for its MTL files. */ beside?: string } = {}): Promise<ModelStats> {
     const buf = await fetchWithProgress(url, (p) => onProgress?.(p), { signal, size: bytes });
     onPreparing?.();
     // a frame for "Preparing" to show before the parse holds the thread
     await new Promise((r) => requestAnimationFrame(() => r(undefined)));
     let gltf: ParsedModel;
     try {
-      gltf = await parseModel(buf, format);
+      gltf = await parseModel(buf, format, { beside });
     } catch (e) {
       throw new LoadError(`it isn't a model three.js can read (${(e as Error).message})`);
     }

@@ -54,6 +54,7 @@ from geumul.assets.ops import BadOp, perform
 from geumul.assets.ref import BODY
 from geumul.assets.store import AssetError, AssetStore
 from geumul.config import GeumulConfig
+from geumul.exceptions import UsageError
 from geumul.home import read_registry
 from geumul.lock import LockedError
 from geumul.server.base import URIError, decode_uri_component, encode_uri_component
@@ -245,7 +246,13 @@ class AssetRoutes:
         except ValueError:
             return json_reply(400, {"error": "the body isn't JSON"})
         try:
-            result, ids = perform(store, op, b, self._who(req, b.get("by"), store.root))
+            if op == "export":
+                # Blender takes seconds to minutes: off the loop, after the quick part on it
+                from geumul.toolkit import export
+
+                result, ids = await asyncio.to_thread(export.write, export.plan(store, b)), []
+            else:
+                result, ids = perform(store, op, b, self._who(req, b.get("by"), store.root))
         except BadOp as e:
             return json_reply(
                 404 if str(e).startswith("no asset operation") else 400, {"error": str(e)}
@@ -254,6 +261,8 @@ class AssetRoutes:
             return json_reply(422, {"error": str(e)})
         except LockedError as e:
             return json_reply(409, {"error": str(e)})
+        except UsageError as e:  # an export that can't be made as asked (no Blender, say)
+            return json_reply(422, {"error": str(e)})
         except Exception as e:  # noqa: BLE001 - the route answers, whatever broke
             return json_reply(500, {"error": str(e)})
         if ids:

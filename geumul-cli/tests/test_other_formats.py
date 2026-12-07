@@ -393,3 +393,84 @@ def test_a_real_blender_shows_a_usdz_and_an_fbx(
     data = json.loads(out)
     assert data["triangles"] == 12
     assert [round(n, 3) for n in data["size"]] == [2, 2, 2]
+
+
+# ── an OBJ's MTL files (lead's follow-up to #108) ───────────────────────────
+
+SIGN = """mtllib ../outside.mtl
+mtllib /etc/abs.mtl
+mtllib mats\\sign.mtl
+v 0 0 0
+v 1 0 0
+v 1 1 0
+v 0 1 0
+o board
+usemtl board
+f 1 2 3 4
+o pane
+usemtl glass
+f 1 2 3
+o plain
+usemtl bad
+f 2 3 4
+"""
+
+MTL = """# as an exporter writes it, with a Windows path and map options
+newmtl board
+Kd 1 1 1
+Ns 10
+map_Kd -s 1 1 1 -bm 0.5 textures\\wood grain.png
+
+newmtl glass
+Kd 0.9 0.1 0.1
+Tr 0.25
+"""
+
+
+def test_an_objs_mtl_inside_the_project_gives_its_materials_their_looks(
+    project: Path, geumul: Any
+) -> None:
+    (project / "models" / "mats").mkdir(parents=True)
+    (project / "models" / "sign.obj").write_text(SIGN)
+    (project / "models" / "mats" / "sign.mtl").write_text(MTL)
+    # outside the project: never read, so "bad" stays plain
+    (project.parent / "outside.mtl").write_text("newmtl bad\nKd 0 1 0\n")
+    (project / "outside.mtl").write_text(
+        "newmtl bad\nKd 0 1 0\n"
+    )  # ../ from models/ is the top: inside
+    g = read_mesh(project / "models" / "sign.obj", root=project)
+    mats = {m["name"]: m for m in g["materials"]}
+    assert mats["board"]["texture"] == "textures/wood grain.png"
+    assert (mats["board"]["baseColor"], mats["board"]["roughness"]) == ("#ffffff", 0.408)
+    assert (mats["glass"]["baseColor"], mats["glass"]["alpha"]) == ("#e61a1a", 0.75)
+    assert mats["glass"]["alphaMode"] == "BLEND"
+    assert mats["bad"]["baseColor"] == "#00ff00"
+    # one folder further down, ../outside.mtl leaves the project and isn't read
+    (project / "models" / "deep").mkdir()
+    (project / "models" / "deep" / "sign.obj").write_text(SIGN.replace("../", "../../../"))
+    g = read_mesh(project / "models" / "deep" / "sign.obj", root=project)
+    assert {m["name"]: m["baseColor"] for m in g["materials"]}["bad"] == "#ffffff"
+    # without a project (a version's bytes), only the names
+    g = read_mesh(project / "models" / "sign.obj")
+    assert [m.get("texture") for m in g["materials"]] == [None, None, None]
+    code, out, err = geumul("inspect", "models/sign.obj")
+    assert code == 0, err
+    assert "texture textures/wood grain.png" in out
+
+
+def test_the_page_reads_an_objs_mtl_and_textures_from_the_project(served: dict[str, Any]) -> None:
+    base = f"api/projects/{served['slug']}/files"
+    (served["root"] / "models" / "sign.mtl").write_text(MTL)
+    (served["root"] / "models" / "wood.bmp").write_bytes(b"BM")
+
+    async def t(server: AppServer, s: aiohttp.ClientSession) -> None:
+        r = await s.get(f"{server.url}{base}/models/sign.mtl")
+        assert (r.status, await r.text()) == (200, MTL)
+        r = await s.get(f"{server.url}{base}/models/wood.bmp")
+        assert r.status == 200
+        r = await s.get(
+            aiohttp.client.URL(f"{server.url}{base}/models/%2e%2e/%2e%2e/x.mtl", encoded=True)
+        )
+        assert r.status in (403, 404)
+
+    run(t)

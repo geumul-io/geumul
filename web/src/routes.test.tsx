@@ -686,6 +686,50 @@ describe("other pages", () => {
     expect(screen.queryByText("Render a sheet")).toBeNull();
   });
 
+  it("a model's page exports it, renders its sheet and makes a scene from it, on the CLI's routes (dev:mock)", async () => {
+    const { router } = renderApp("/view/furniture-studio?file=models/chair.glb", { mock: true });
+    const actions = await screen.findByRole("button", { name: /^Export…/ }, { timeout: 5000 });
+
+    // Export…: the version on show, as USDZ by default; STL switches the up axis to Z
+    await userEvent.click(actions);
+    let dialog = await screen.findByRole("dialog", { name: "Export chair.glb v3" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "STL" }));
+    expect(within(dialog).getByRole("button", { name: "Z" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Export" }));
+    dialog = await screen.findByRole("dialog", { name: "Exported chair.glb v3" });
+    expect(within(dialog).getByText("models/chair.stl")).toBeInTheDocument();
+    expect(within(dialog).getByText(/^STL, Z up, 48 × 92 × 48 cm, /)).toBeInTheDocument();
+    // added as an asset: a link to its page
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add as an asset" }));
+    expect(await within(dialog).findByRole("link", { name: "Open v1" })).toHaveAttribute("href", expect.stringMatching(/^\/view\/furniture-studio\?asset=a_/));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+
+    // the same file again: refused, then written over when asked
+    await userEvent.click(screen.getByRole("button", { name: /^Export…/ }));
+    dialog = await screen.findByRole("dialog", { name: "Export chair.glb v3" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "STL" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Export" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("models/chair.stl is there already.");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Write over it" }));
+    await screen.findByRole("dialog", { name: "Exported chair.glb v3" });
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+
+    // Render a sheet: the picture, and where it is
+    await userEvent.click(screen.getByRole("button", { name: /^Render a sheet/ }));
+    dialog = await screen.findByRole("dialog", { name: "Sheet of chair.glb" });
+    expect(await within(dialog).findByRole("img", { name: /^chair\.glb from the front, right, top/ })).toHaveAttribute("src", expect.stringMatching(/^\/api\/projects\/furniture-studio\/files\/\.geumul\/renders\/chair\.sheet\.png\?v=/));
+    expect(within(dialog).getByRole("link", { name: "Download" })).toHaveAttribute("download", "chair.sheet.png");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    // Make a scene from it: named after the model, opened in the studio
+    await userEvent.click(screen.getByRole("button", { name: /^Make a scene from it/ }));
+    dialog = await screen.findByRole("dialog", { name: "Make a scene from chair.glb" });
+    expect(within(dialog).getByRole("textbox")).toHaveValue("chair");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Make scene" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/studio/furniture-studio/chair"));
+  }, 20_000);
+
   it("/library says how to add assets when a project has none", async () => {
     renderApp("/library", { projects: [project("shelf")] });
     expect(await screen.findByText("No assets yet")).toBeInTheDocument();

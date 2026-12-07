@@ -13,7 +13,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useParams, useSearchParams } from "react-router";
-import { Bot, Check, Clapperboard, Columns2, Download, Images, TriangleAlert, User, X } from "lucide-react";
+import { Bot, Check, Columns2, TriangleAlert, User, X } from "lucide-react";
 import { useDocumentTitle } from "@/components/brand";
 import { ShellSlot } from "@/components/shell-slots";
 import { Crumb } from "@/components/title-bar";
@@ -24,10 +24,11 @@ import type { PaletteCommand } from "@/lib/commands";
 import { usePaletteCommands } from "@/lib/palette";
 import { useHeldKeys, useKeyAction, useKeyScope } from "@/components/keymap-provider";
 import { ViewerRail } from "@/viewer/viewer-rail";
+import { Action, useModelActions } from "@/viewer/model-actions";
 import { OPPOSITE_ANGLES, VIEW_ANGLES } from "@/viewer/camera-rig";
 import { backdropProps, useBackdrop, type Backdrop } from "@/viewer/backdrop";
 import { ModelView, type Measure, type ModelStats, type ViewStyle } from "@/viewer/model-view";
-import { CONVERTED_FORMATS, shownSrc } from "@/lib/model-formats";
+import { CONVERTED_FORMATS, folderUrl, shownSrc } from "@/lib/model-formats";
 import { formatOf } from "@/viewer/load-model";
 import { LoadingCard, type LoadPhase } from "@/components/model-loading";
 import { LoadError } from "@/lib/fetch-progress";
@@ -151,10 +152,8 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
   const modelName = asset.path.split("/").pop() ?? asset.path;
   const other = compare ? versions.find((x) => x.v === compare) : undefined;
 
-  const act = (what: string) => {
-    setNote(what);
-    window.setTimeout(() => setNote(undefined), 3200);
-  };
+  // Render a sheet, Export… and Make a scene from it: the CLI's commands, each in its window
+  const actions = useModelActions(asset, v);
   const startCompare = () => {
     setMeasuring(false);
     setCompare(v > 1 ? v - 1 : count > 1 ? 2 : undefined);
@@ -210,6 +209,7 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
   return (
     <>
       {header?.({ v, version, count, showVersions: () => setTab("versions") })}
+      {actions.windows}
       {!embedded && <>
       <ShellSlot name="crumb">
         <Crumb>
@@ -246,12 +246,12 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
               </>
             ) : other ? (
               <>
-                <Stage key={`c${other.v}`} src={other.src} name={`${modelName} v${other.v}`} bytes={other.bytes} format={asset.format} style={style} xray={xray} backdrop={backdrop} label={<VersionLabel ver={other} />} follow={getLeader} />
+                <Stage key={`c${other.v}`} src={other.src} name={`${modelName} v${other.v}`} bytes={other.bytes} format={asset.format} beside={folderUrl(asset.slug, asset.path)} style={style} xray={xray} backdrop={backdrop} label={<VersionLabel ver={other} />} follow={getLeader} />
                 <div className="w-px bg-border" />
-                <Stage key={`m${v}`} src={version.src} name={`${modelName} v${version.v}`} bytes={version.bytes} format={asset.format} style={style} xray={xray} backdrop={backdrop} label={<VersionLabel ver={version} />} onView={setLeader} onStats={setStats} />
+                <Stage key={`m${v}`} src={version.src} name={`${modelName} v${version.v}`} bytes={version.bytes} format={asset.format} beside={folderUrl(asset.slug, asset.path)} style={style} xray={xray} backdrop={backdrop} label={<VersionLabel ver={version} />} onView={setLeader} onStats={setStats} />
               </>
             ) : (
-              <Stage key={`m${v}`} src={version.src} name={modelName} bytes={version.bytes} format={asset.format} style={style} xray={xray} backdrop={backdrop} measuring={measuring} onStats={setStats} onView={setLeader}
+              <Stage key={`m${v}`} src={version.src} name={modelName} bytes={version.bytes} format={asset.format} beside={folderUrl(asset.slug, asset.path)} style={style} xray={xray} backdrop={backdrop} measuring={measuring} onStats={setStats} onView={setLeader}
                 poster={v === asset.head.v ? asset.thumb ?? undefined : undefined} />
             )}
             {!image && (
@@ -292,10 +292,10 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
               )}
               <Section title="Actions">
                 <div className="flex flex-col gap-1 px-2 pb-3">
-                  {!image && <Action icon={<Images className="size-3.5" />} label="Render a sheet" hint="6 angles, light and dark" onClick={() => act(`Prototype: geumul render ${asset.path} --sheet, saved as a new file next to it.`)} />}
-                  {!image && <Action icon={<Download className="size-3.5" />} label="Export…" hint="GLB, USDZ, STL" onClick={() => act("Prototype: export this version to GLB, USDZ or STL, with a scale and up-axis.")} />}
+                  {!image && actions.sheet}
+                  {!image && asset.id.startsWith("a_") && actions.export}
                   <Action icon={<Columns2 className="size-3.5" />} label="Compare versions" hint={media === "video" ? "side by side, played together" : image ? "side by side" : "side by side, cameras linked"} onClick={() => { startCompare(); setTab("versions"); }} />
-                  {!image && <Action icon={<Clapperboard className="size-3.5" />} label="Make a scene from it" hint="lights, camera, shots" onClick={() => act(`Prototype: geumul new with ${asset.name} as its first object, opened in the studio.`)} />}
+                  {!image && actions.scene}
                 </div>
               </Section>
             </div>
@@ -308,7 +308,7 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
 }
 
 /** One canvas and its ModelView. `onView` receives the view; `follow` gives the view this one's camera moves with. */
-function Stage({ src, name, bytes, format = "glb", style, xray = false, backdrop = "theme", measuring = false, label, onStats, onView, follow, poster }: {
+function Stage({ src, name, bytes, format = "glb", beside, style, xray = false, backdrop = "theme", measuring = false, label, onStats, onView, follow, poster }: {
   /** Null when this machine doesn't have the version's bytes. */
   src: string | null;
   /** What the loading card calls it ("robot-spot.glb"), and its size in bytes when the server doesn't say. */
@@ -316,6 +316,8 @@ function Stage({ src, name, bytes, format = "glb", style, xray = false, backdrop
   bytes?: number;
   /** The asset's format ("stl"): how its bytes are read, and for an FBX or USD, that the server sends a GLB of them. */
   format?: string;
+  /** An OBJ's folder in the project's files, for its MTL files. */
+  beside?: string;
   style: ViewStyle; xray?: boolean; backdrop?: Backdrop; measuring?: boolean; label?: ReactNode; onStats?: (s: ModelStats) => void;
   onView?: (v: ModelView) => void; follow?: () => ModelView | null;
   /** A still to show until the model has loaded. */
@@ -354,6 +356,7 @@ function Stage({ src, name, bytes, format = "glb", style, xray = false, backdrop
       // an FBX or USD's GLB is made on the server, so its size isn't the version's
       bytes: CONVERTED_FORMATS.has(format) ? undefined : bytes,
       format: formatOf(format),
+      beside,
       onProgress: (progress) => setLoad({ phase: "fetching", progress }),
       onPreparing: () => setLoad({ phase: "preparing" }),
     }).then(
@@ -614,17 +617,6 @@ function Inspect({ stats }: { stats: ModelStats }) {
   );
 }
 
-function Action({ icon, label, hint, onClick }: { icon: ReactNode; label: string; hint: string; onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} className="flex items-center gap-2.5 rounded-md border border-border px-2.5 py-1.5 text-left hover:bg-hairline">
-      <span className="text-muted-foreground">{icon}</span>
-      <span className="flex-1">
-        <span className="block text-label">{label}</span>
-        <span className="block text-micro text-faint">{hint}</span>
-      </span>
-    </button>
-  );
-}
 
 /** The viewer's keys (lib/keymap.ts): the camera, the look, the versions, the panel. */
 function useViewerKeys({ leader, model, setV, count, compare, startCompare, endCompare, setMeasuring, setTab, setStyle, setXray, cycleBackdrop }: {

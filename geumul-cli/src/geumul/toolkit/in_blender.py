@@ -6,11 +6,14 @@
 geumul runs Blender as a separate process (Blender is GPL, and a crash there can't take geumul
 down), so this file imports nothing from geumul. The job is one JSON object:
 
-    {"op": "convert" | "clean" | "decimate", "in": <file>, "out": <.glb>, ...the op's settings}
+    {"op": "convert" | "clean" | "decimate" | "export", "in": <file>, "out": <file>, ...the op's settings}
 
     convert   in: FBX, OBJ, STL, PLY, USD, DAE (Blender 4.x only), Alembic or glTF
     clean     merge (a distance, or null for off), normals, loose, scale: true or false each
     decimate  ratio (0..1), or triangles (a target count, made a ratio here)
+    export    format: "glb" | "usdz" | "stl", scale (times every length), up: "y" | "z";
+              out is that format's file, not a .glb. The result adds size: [width, height,
+              depth] in meters, as the file holds it (height along its up axis)
 
 It prints one line, ``GEUMUL_RESULT {...}``: what was done, with the triangles and points
 before and after; or ``GEUMUL_ERROR <message>`` and exits 1. Operator names were checked
@@ -194,6 +197,88 @@ def save(path: str) -> None:
         raise Refused("Blender couldn't write the .glb")
 
 
+def known(op: Any, **settings: Any) -> dict[str, Any]:
+    """Only the settings this Blender's exporter has: 4.5 LTS and 5.x differ (USD's units
+    arrived in 4.4, for one)."""
+    have = {p.identifier for p in op.get_rna_type().properties}
+    return {k: v for k, v in settings.items() if k in have}
+
+
+def size() -> list[float]:
+    """Width, height, depth in meters: Blender's X, Z (up) and Y across every mesh."""
+    from mathutils import Vector  # ty: ignore[import-not-found]
+
+    lo, hi = [float("inf")] * 3, [float("-inf")] * 3
+    deps = bpy.context.evaluated_depsgraph_get()
+    for o in meshes():
+        e = o.evaluated_get(deps)
+        for corner in e.bound_box:
+            w = e.matrix_world @ Vector(corner)
+            for i in range(3):
+                lo[i], hi[i] = min(lo[i], w[i]), max(hi[i], w[i])
+    if lo[0] == float("inf"):
+        return [0.0, 0.0, 0.0]
+    x, y, z = (hi[i] - lo[i] for i in range(3))
+    return [round(x, 6), round(z, 6), round(y, 6)]
+
+
+def export(job: dict[str, Any]) -> dict[str, Any]:
+    """The model scaled, then written in its format with its up axis. glTF's own is Y up in
+    meters; Blender reads it Z up, so each exporter turns it to the up asked for."""
+    from mathutils import Matrix  # ty: ignore[import-not-found]
+
+    fmt, up, scale = job["format"], job.get("up", "y"), float(job.get("scale", 1))
+    if scale <= 0:
+        raise Refused("the scale is above 0")
+    if up not in ("y", "z"):
+        raise Refused(f"up is y or z, not {up}")
+    if abs(scale - 1) > 1e-12:
+        for o in bpy.context.scene.objects:
+            if o.parent is None:
+                o.matrix_world = Matrix.Scale(scale, 4) @ o.matrix_world
+        bpy.context.view_layer.update()
+    out = job["out"]
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    if fmt == "glb":
+        op = bpy.ops.export_scene.gltf
+        got = op(
+            filepath=out,
+            **known(op, export_format="GLB", export_apply=True, export_yup=up == "y"),
+        )
+    elif fmt == "stl":
+        op = bpy.ops.wm.stl_export
+        got = op(
+            filepath=out,
+            **known(
+                op,
+                ascii_format=False,
+                apply_modifiers=True,
+                global_scale=1.0,
+                use_scene_unit=False,
+                forward_axis="NEGATIVE_Z" if up == "y" else "Y",
+                up_axis="Y" if up == "y" else "Z",
+            ),
+        )
+    elif fmt == "usdz":
+        op = bpy.ops.wm.usd_export
+        got = op(
+            filepath=out,
+            **known(
+                op,
+                convert_orientation=up == "y",
+                export_global_forward_selection="NEGATIVE_Z",
+                export_global_up_selection="Y",
+                convert_scene_units="METERS",
+                meters_per_unit=1.0,
+            ),
+        )
+    else:
+        raise Refused(f"export writes glb, usdz or stl, not {fmt}")
+    if got != {"FINISHED"} or not os.path.isfile(out):
+        raise Refused(f"Blender couldn't write the .{fmt}")
+    return {"format": fmt, "scale": scale, "up": up, "size": size()}
+
+
 def main(argv: list[str]) -> int:
     try:
         job = json.loads(argv[argv.index("--") + 1])
@@ -207,10 +292,13 @@ def main(argv: list[str]) -> int:
             done = clean(job)
         elif op == "decimate":
             done = decimate(job)
+        elif op == "export":
+            done = export(job)
         else:
             raise Refused(f"no such op {op}")
         after = counts()
-        save(job["out"])
+        if op != "export":
+            save(job["out"])
         result = {
             "op": op,
             "done": done,

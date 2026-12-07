@@ -171,7 +171,7 @@ def _read_model(file: str, root: Path | None) -> tuple[dict[str, Any], str]:
     if MESH.search(file):
         from geumul.scene.meshes import read_mesh
 
-        g = read_mesh(file)
+        g = read_mesh(file, root=root or Path(file).parent)
         if file.lower().endswith(".stl"):
             return g, "STL · z-up, shown y-up · read as metres"
         return g, "OBJ · y-up · read as metres"

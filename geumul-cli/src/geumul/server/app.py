@@ -44,6 +44,7 @@ import contextlib
 import json
 import math
 import os
+import posixpath
 import re
 import time
 from collections.abc import Callable
@@ -136,6 +137,8 @@ PROJECT_FILE_TYPES = {
     ".gltf",
     ".stl",
     ".obj",
+    ".mtl",
+    ".bmp",
     ".bin",
     # a robot, and the Collada meshes its links may draw
     ".urdf",
@@ -322,9 +325,14 @@ async def start_app_server(
         """A model version's thumbnail or hover strip, rendered and kept by hash. An STL or OBJ is
         read as itself; an FBX or USD by the GLB Blender makes of it."""
         base = f"http://{HOST}:{bound['port']}/api/projects/{encode_uri_component(slug)}"
-        url, ext = f"{base}/objects/{h}", "glb"
+        url, ext, beside = f"{base}/objects/{h}", "glb", None
         if rel and MESH.search(rel):
             ext = os.path.splitext(rel)[1].lstrip(".").lower()
+            # an OBJ's MTL files and textures, from the folder it's in
+            folder = posixpath.dirname(rel)
+            beside = f"{base}/files/" + "".join(
+                encode_uri_component(p) + "/" for p in folder.split("/") if p
+            )
         elif rel and CONVERTED.search(rel):
             shown = await assets.display(store, h, rel)
             url = f"{base}/files/" + "/".join(
@@ -343,6 +351,7 @@ async def start_app_server(
                 hash=h,
                 url=url,
                 ext=ext,
+                beside=beside,
                 size=STRIP_PX,
                 clip=clip["name"],
                 frames=STRIP_FRAMES,
@@ -356,13 +365,16 @@ async def start_app_server(
                 hash=h,
                 url=url,
                 ext=ext,
+                beside=beside,
                 size=THUMB_PX,
                 clip=clip["name"],
                 frames=STRIP_FRAMES,
                 still=True,
             )
         else:
-            webp = await render_thumb(engine(), hash=h, url=url, ext=ext, size=THUMB_PX)
+            webp = await render_thumb(
+                engine(), hash=h, url=url, ext=ext, beside=beside, size=THUMB_PX
+            )
         write_derived(thumb_path(store.root, h), webp)
         return True
 
@@ -568,7 +580,9 @@ async def start_app_server(
             return await room_route(req, m.group(1))
         if pathname.startswith("/api/mycelium/"):
             return await mycelium_route(req, route, search)
-        if cli_ok(req) and (r0 := await agents.route(req, pathname, search)) is not None:
+        if (cli_ok(req) or (origin_ok(req) and agents.for_page(req, pathname))) and (
+            r0 := await agents.route(req, pathname, search)
+        ) is not None:
             return r0
         if route == "POST /api/render":
             if not local_ok(req):
