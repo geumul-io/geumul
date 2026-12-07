@@ -16,6 +16,7 @@ import { Move3d, Rotate3d, Scaling } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Tool } from "@/studio/handles";
 import type { Camera, Scene } from "@/scene/types.ts";
+import type { Pose } from "@/scene/feed.ts";
 import { fitPoints, placeCamera, viewAngles, viewDirection, worldPoints } from "@/studio/framing";
 import { FloorGrid, rgb } from "@/studio/grid";
 import { EmptyNote } from "@/components/empty-state";
@@ -38,6 +39,8 @@ const CLICK_SLOP = 4;
 export interface ViewportProps {
   data?: Scene;
   files?: FileUrls;
+  /** A feed's pose, laid over the scene's own places (scene/feed.ts); null or absent: the file's. */
+  pose?: Pose | null;
   selected?: SelectKey;
   onSelect?: (key: SelectKey | undefined) => void;
   /** Objects the outliner's eyes hide from this view, by name. */
@@ -80,7 +83,7 @@ interface Stage {
 const MODES = { move: "translate", rotate: "rotate", scale: "scale" } as const;
 const DEG = Math.PI / 180;
 
-export function Viewport({ data, files = {}, selected, onSelect, lookHidden, frameRequest = 0, onCamera, onTransform, onRobots }: ViewportProps) {
+export function Viewport({ data, files = {}, pose = null, selected, onSelect, lookHidden, frameRequest = 0, onCamera, onTransform, onRobots }: ViewportProps) {
   const host = useRef<HTMLDivElement>(null);
   const triad = useRef<AxisTriadHandle>(null);
   const stage = useRef<Stage | null>(null);
@@ -364,6 +367,11 @@ export function Viewport({ data, files = {}, selected, onSelect, lookHidden, fra
       if (s.framed && !s.view.pending) s.settled = true;
     }
   }, [data, files]);
+
+  // A feed's pose, over the scene (after it's applied, so a new object is posed too).
+  useEffect(() => {
+    stage.current?.view.setPose(pose);
+  }, [pose, data]);
 
   // A scene of GLBs has nothing to frame until they load: try again as they do.
   useEffect(() => {

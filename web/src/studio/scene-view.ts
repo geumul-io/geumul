@@ -11,6 +11,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import type { Light, Material, Primitive, Scene, SceneObject } from "@/scene/types.ts";
 import { DEFAULT_MATERIAL } from "@/scene/validate.ts";
 import { formatOf, loadModel, type ModelFormat, type ParsedModel } from "@/viewer/load-model.ts";
+import type { Pose } from "@/scene/feed.ts";
 import { isRobot } from "@/scene/robot.ts";
 import type { URDFRobot } from "urdf-loader";
 import { jointDefs, loadRobot, poseRobot } from "./robot.ts";
@@ -36,6 +37,8 @@ interface Node {
   saved?: boolean;
   /** What the geometry was made from; rebuilt only when this changes. */
   shape?: string;
+  /** An object's own place in the file, for when a feed's pose lets go of it. */
+  own?: Pick<SceneObject, "at" | "rotate">;
   /** A robot, once loaded, and the pose the file last gave it. */
   robot?: URDFRobot;
   pose?: { joints?: Record<string, number | string>; units: string };
@@ -236,6 +239,38 @@ export class SceneView {
     return t;
   }
 
+  // ---- a feed's pose (scene/feed.ts) ----
+
+  private pose: Pose | null = null;
+
+  /** Lays a feed's pose over the objects it names, without changing the scene; null gives each its own place back. */
+  setPose(pose: Pose | null) {
+    this.pose = pose;
+    for (const [key, node] of this.nodes) if (key.startsWith("objects.")) this.place(node, key.slice("objects.".length));
+    this.shadowsStale = true;
+    this.onChange();
+  }
+
+  /** An object where the pose puts it, else where its file does. */
+  private place(node: Node, name: string) {
+    const own = node.own;
+    if (!own) return;
+    const p = this.pose?.[name];
+    const o = node.object;
+    if (p?.at) o.position.copy(p.at);
+    else o.position.set(...own.at);
+    if (p?.rot) o.quaternion.copy(p.rot);
+    else o.rotation.set(own.rotate[0] * DEG, own.rotate[1] * DEG, own.rotate[2] * DEG, "XYZ");
+    this.poseJoints(node, name);
+  }
+
+  /** A robot's joints: the file's, with a feed's over them. */
+  private poseJoints(node: Node, name: string) {
+    if (!node.robot || !node.pose) return;
+    const fed = this.pose?.[name]?.joints;
+    poseRobot(node.robot, fed ? { ...node.pose.joints, ...fed } : node.pose.joints, node.pose.units);
+  }
+
   // ---- objects ----
 
   private applyObject(key: SelectKey, name: string, def: SceneObject, data: Scene, files: FileUrls) {
@@ -249,8 +284,8 @@ export class SceneView {
       this.nodes.set(key, node);
     }
     const group = node.object as THREE.Group;
-    group.position.set(...def.at);
-    group.rotation.set(def.rotate[0] * DEG, def.rotate[1] * DEG, def.rotate[2] * DEG, "XYZ");
+    node.own = { at: def.at, rotate: def.rotate };
+    this.place(node, name);
     group.scale.set(...def.scale);
     node.saved = def.visible;
     group.visible = def.visible && !this.lookHidden.has(name);
@@ -276,7 +311,7 @@ export class SceneView {
         if (shape && isRobot(def.source)) this.loadRobot(shape, file.meshes ?? {}, group, node, key, data);
         else if (shape) this.loadGlb(shape, formatOf(def.source), group, node, key, data, file?.beside ?? folderOf(file?.url));
       }
-      if (node.robot && node.pose) poseRobot(node.robot, node.pose.joints, node.pose.units);
+      this.poseJoints(node, name);
     }
     // Materials: the object's own, else a scene material named as the GLB's is, else the GLB's.
     group.traverse((o) => {
@@ -375,7 +410,7 @@ export class SceneView {
         if (load?.url === url) load.state = "done";
         for (const p of problems) this.notes.push(`${key.slice("objects.".length)}: couldn't load mesh ${p}`);
         node.robot = robot;
-        if (node.pose) poseRobot(robot, node.pose.joints, node.pose.units);
+        this.poseJoints(node, key.slice("objects.".length));
         group.add(object);
         const def = data.objects[key.slice("objects.".length)];
         const override = def?.material ? this.materials.get(def.material) : undefined;

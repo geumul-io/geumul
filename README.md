@@ -156,6 +156,22 @@ last good scene on screen with the error overlaid. Edits in the studio's
 properties panel write back to the same file, and every change is logged in
 `.geumul/studio/<scene>.log.jsonl` with who made it (the user or an agent).
 
+### Drive a scene from a running program
+
+A simulation can move a scene's objects without touching its file. It prints one
+JSON frame a line, with `t` in seconds, `at` in the scene's units and `rot` in
+degrees or as a quaternion `[x, y, z, w]`, all Y-up, and a robot's `joints` as
+the scene gives them:
+
+```bash
+my-sim | geumul feed yard --stdin          # the open studio shows the objects move
+geumul runs yard                           # each run is recorded in .geumul/feeds/, out of git
+geumul render yard --at 12.5               # the newest run at 12.5 s, as the studio shows it
+```
+
+The studio replays a recorded run with a timeline. `geumul runs yard --rm <id>`
+or `--all` removes runs; nothing removes them on its own.
+
 ### Render and inspect
 
 An agent can verify its work from the command line — one line in, a file path or

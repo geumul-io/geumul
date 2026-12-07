@@ -53,6 +53,8 @@ import type { JointDef } from "@/studio/joints";
 import type { SelectKey } from "@/studio/scene-view";
 import { useScene, type SceneState } from "@/studio/use-scene";
 import { Viewport } from "@/studio/viewport";
+import { FeedBar } from "@/studio/feed-bar";
+import { useFeed, type FeedState } from "@/studio/use-feed";
 import { handleEdit } from "@/studio/handles";
 import { useKeyAction, useKeyScope } from "@/components/keymap-provider";
 import { COMPACT_DOCK, EmptyShotDock, ShotDock, ShotPreview, ShotsSection, TrackProperties, hasShots, useShot, type Shot } from "@/motion/motion-studio";
@@ -98,6 +100,7 @@ function Studio({ project, scene }: { project: string; scene: string }) {
   }, []);
 
   const live = useScene(project, scene);
+  const feed = useFeed(project, scene, live.data?.units);
   // A shot is open when the path says so (?shot=01), in Edit, on a scene that has shots.
   const [search, setSearch] = useSearchParams();
   const shotOpen = hasShots(scene) && search.get("shot") === "01";
@@ -178,7 +181,7 @@ function Studio({ project, scene }: { project: string; scene: string }) {
       )}
     </Panel>
   );
-  const centre = <Centre log={docks.log} live={live} cameraRef={camera} selected={shownSelection} onSelect={setSelected} lookHidden={lookHidden} onRobots={(r) => setRobotsIn({ scene, robots: r })} shot={shotOpen ? shot : undefined} animating={animating} onCloseAnimate={() => animate(false)} />;
+  const centre = <Centre log={docks.log} live={live} feed={feed} cameraRef={camera} selected={shownSelection} onSelect={setSelected} lookHidden={lookHidden} onRobots={(r) => setRobotsIn({ scene, robots: r })} shot={shotOpen ? shot : undefined} animating={animating} onCloseAnimate={() => animate(false)} />;
 
   return (
     <>
@@ -304,6 +307,7 @@ function WideLayout({ docks, outliner, properties, centre }: { docks: Docks; out
 function Centre({
   log,
   live,
+  feed,
   cameraRef,
   selected,
   onSelect,
@@ -315,6 +319,7 @@ function Centre({
 }: {
   log: boolean;
   live: SceneState;
+  feed: FeedState;
   /** Kept up to date with the camera, where it last stopped. */
   cameraRef: { current: { position: number[]; target: number[]; fov: number } | undefined };
   selected?: SelectKey;
@@ -345,7 +350,7 @@ function Centre({
       <ResizablePanel id={PANEL_VIEWPORT} minSize={VIEWPORT_PANEL.min} className="flex min-h-0 flex-col">
         <div className="relative min-h-0 flex-1">
           <SceneErrors errors={live.push?.errors ?? []} kept={!!live.push?.data} />
-          <Viewport data={live.data} files={live.push?.files} selected={selected} onSelect={onSelect} lookHidden={lookHidden}
+          <Viewport data={live.data} files={live.push?.files} pose={feed.pose} selected={selected} onSelect={onSelect} lookHidden={lookHidden}
             onTransform={(name, tool, now, before) => {
               const e = live.data && handleEdit(live.push?.raw, live.data.units, name, tool, now, before);
               if (e) void live.commit(e.path, e.value);
@@ -356,6 +361,7 @@ function Centre({
             live.reportCamera(c);
           }} />
           <NewModelVersion project={live.push?.project} data={live.data} files={live.push?.files} onSelect={onSelect} />
+          <FeedBar feed={feed} />
         </div>
       </ResizablePanel>
       {animating ? (

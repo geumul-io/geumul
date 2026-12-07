@@ -72,6 +72,47 @@ scene, with one error line per problem. `geumul render --help` lists every
 render option (`--variants`, `--turntable`, `--camera studio` for the studio's
 current view, `--clean`, `--size`).
 
+## Moving a scene from a running program
+
+A simulation can drive a scene's objects without changing its file. Pipe it
+into `geumul feed`, one JSON frame a line:
+
+```sh
+my-sim | geumul feed yard --stdin            # prints the run's id when the input ends
+```
+
+```json
+{"t": 12.5, "objects": {"cart": {"at": [1.2, 0, 0.4], "rot": [0, 90, 0]}}}
+```
+
+- `t` is seconds on your program's clock, and never goes down.
+- `at` is in the scene's `units`.
+- `rot` is three numbers in degrees, X then Y then Z, as the scene's `rotate`, or
+  four numbers, a quaternion in the order `[x, y, z, w]`.
+- Both are in the scene's own frame: Y is up, with no conversion. Most
+  simulators are Z-up, so turn your positions and rotations into Y-up before
+  you send them.
+- A robot (an object from a `.urdf`) also takes `"joints": {"shoulder": 40}`,
+  in the same units and limits as the scene's `joints`: degrees, a string such
+  as `"0.4rad"`, or a length in the scene's units for a joint that slides.
+- A frame may name only some objects, or some joints; the others stay where
+  they were.
+- A name the scene doesn't have, a joint past its limit, or a `t` that goes
+  back stops the feed with the line number and exit 2.
+
+The open studio shows the objects move, and puts them back when the feed ends.
+Each run is recorded in `.geumul/feeds/`, out of git, and the studio can replay
+it with a timeline.
+
+```sh
+geumul render yard --at 12.5                  # the newest run at 12.5 s
+geumul render yard --at 12.5 --run 2026-12-07T04-31-05Z
+geumul runs yard                              # the runs, newest first
+geumul runs yard --rm 2026-12-07T04-31-05Z    # remove one; --all removes every run
+```
+
+Runs are only removed by `geumul runs --rm` or `--all`.
+
 ## Assets and versions
 
 Files in the project can be saved with every version, in plain files under
@@ -178,7 +219,8 @@ geumul --remote julia add models/chair.glb                     # uploads it, at 
 geumul --remote julia render showroom                          # renders there; the PNG lands here
 ```
 
-`set`, `new`, `add`, `render`, `changes`, `assets` and `versions` run there.
+`set`, `new`, `add`, `render`, `changes`, `assets`, `versions`, `feed` and
+`runs` run there.
 Nothing else does, by design. Every change is signed with your name
 (GEUMUL_AGENT, or your Mycelium handle), so they see who made it. Without
 `--remote`, geumul never uses theirs, even though it's on your 127.0.0.1.

@@ -111,6 +111,8 @@ from geumul.server.base import (
     mycelium_theme_path,
     source_stamp,
 )
+from geumul.server.feeds import ROUTE as _FEED
+from geumul.server.feeds import Feeds
 from geumul.server.http import (
     BadRequest,
     Reply,
@@ -264,6 +266,7 @@ async def start_app_server(
     stamp = source_stamp(root)
     background = on_idle is not None
     hub = SceneHub()
+    feeds = Feeds(hub)
     project_list = ProjectList()
     picker = picker or Picker()
     example = example or package_dir("example")
@@ -581,6 +584,15 @@ async def start_app_server(
             return await room_route(req, m.group(1))
         if pathname.startswith("/api/mycelium/"):
             return await mycelium_route(req, route, search)
+        if m := _FEED.match(pathname):
+
+            def root_of(slug: str) -> Path | None:
+                p = next((x for x in read_registry() if x["slug"] == slug), None)
+                return Path(p["path"]) if p else None
+
+            r1 = await feeds.route(req, m, root_of, cli_ok(req))
+            if r1 is not None:
+                return r1
         if (cli_ok(req) or (origin_ok(req) and agents.for_page(req, pathname))) and (
             r0 := await agents.route(req, pathname, search)
         ) is not None:
@@ -1000,6 +1012,7 @@ async def start_app_server(
     def stop_timers() -> None:
         if idle["timer"]:
             idle["timer"].cancel()
+        feeds.close()
         hub.close()
         assets.close()
         project_list.close()

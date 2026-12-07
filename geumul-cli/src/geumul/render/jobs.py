@@ -26,8 +26,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from geumul.exceptions import UsageError
 from geumul.js import to_fixed
 from geumul.render.engine import PageCalls, RenderEngine
+from geumul.scene.feeds import frames_at, list_runs, read_run
 from geumul.scene.files import (
     SceneError,
     SceneRef,
@@ -338,6 +340,7 @@ async def render(
 ) -> dict[str, Any]:
     """Makes the pictures ``opts`` asks for: { paths, cold, startMs, size, what, warnings }."""
     base = _load(target)
+    pose, at_words, at_warnings = _pose_at(target, opts)
     out_dir = target.root / ".geumul" / "renders"
     out_dir.mkdir(parents=True, exist_ok=True)
     stamp = ""
@@ -383,9 +386,10 @@ async def render(
             "fov": base.data["camera"]["fov"],
             "clean": bool(opts.get("clean")),
             "background": opts.get("background", "theme"),
-            "caption": scene.file,
+            "caption": f"{scene.file}  ·  {at_words}" if at_words else scene.file,
             "viewName": view_label(view) if is_view else "studio camera",
             "units": base.data["units"],
+            "pose": pose,
             **extra,
         }
         return _drop_none(j)
@@ -500,9 +504,45 @@ async def render(
         "cold": cold,
         "startMs": start_ms,
         "size": size,
-        "what": what,
-        "warnings": [*scene.warnings, *(f"the render page {n}" for n in notes)],
+        "what": f"{what} · {at_words}" if at_words else what,
+        "warnings": [*scene.warnings, *at_warnings, *(f"the render page {n}" for n in notes)],
     }
+
+
+def _pose_at(
+    target: Target, opts: dict[str, Any]
+) -> tuple[dict[str, Any] | None, str | None, list[str]]:
+    """For --at: the frames the render page needs to pose the scene at that time in a run (the
+    newest, unless --run names one), the caption's words for it, and any warning."""
+    at, run = opts.get("at"), opts.get("run")
+    if at is None:
+        if run is not None:
+            raise RenderInputError("--run needs --at: the time in the run to render")
+        return None, None, []
+    if target.kind != "scene" or target.ref is None:
+        raise RenderInputError("--at renders a moment of a scene's run; a model has no runs")
+    name = target.ref.name
+    if run is None:
+        runs = list_runs(target.root, name)
+        if not runs:
+            raise RenderInputError(
+                f"{name} has no runs yet; record one with `geumul feed {name} --stdin`"
+            )
+        run = runs[0]["run"]
+    try:
+        frames = read_run(target.root, name, run)
+    except UsageError as e:
+        raise RenderInputError(str(e)) from None
+    if not frames:
+        raise RenderInputError(f"run {run} of {name} has no frames")
+    first, last = min(f["t"] for f in frames), max(f["t"] for f in frames)
+    warnings = []
+    if not first <= at <= last:
+        warnings.append(
+            f"--at {at:g} is outside run {run} ({first:g} to {last:g} s); "
+            f"each object is shown at its {'first' if at < first else 'last'} place"
+        )
+    return {"frames": frames_at(frames, at), "t": at}, f"run {run} at {at:g} s", warnings
 
 
 async def _shared_distance(page: PageCalls, jobs: list[dict[str, Any]]) -> float | None:

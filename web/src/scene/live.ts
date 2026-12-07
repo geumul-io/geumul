@@ -2,6 +2,7 @@
 // studio's side of geumul-cli's server/hub.py, and the mock's.
 
 import type { LogEntry } from "./changes.ts";
+import type { FeedFrame } from "./feed.ts";
 import type { Problem, Scene } from "./types.ts";
 
 /** What the page gets: the scene to show, and what's wrong with the file now. */
@@ -36,4 +37,22 @@ export interface LogPush {
   entries: LogEntry[];
 }
 
-export type HubMessage = ScenePush | LogPush;
+/** A feed's newest pose (geumul-cli's server/feeds.py): every object the run has placed, where it last put it. */
+export interface PosePush {
+  type: "pose";
+  project: string;
+  scene: string;
+  run: string;
+  t: number;
+  objects: FeedFrame["objects"];
+}
+
+/** A feed's run stopped: the objects go back to their places in the file. */
+export interface RunEndPush {
+  type: "run-end";
+  project: string;
+  scene: string;
+  run: string;
+}
+
+export type HubMessage = ScenePush | LogPush | PosePush | RunEndPush;

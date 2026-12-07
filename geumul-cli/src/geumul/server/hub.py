@@ -169,6 +169,12 @@ class SceneHub:
             if self.live.get(e.key) is e:
                 del self.live[e.key]
 
+    def send(self, slug: str, name: str, message: dict[str, Any]) -> None:
+        """Sends to the pages watching a scene, if any (a feed's pose); opens nothing."""
+        entry = self.live.get(f"{slug}/{name}")
+        if entry:
+            self._emit(entry, message)
+
     def _emit(self, entry: Live, message: dict[str, Any]) -> None:
         for listener in list(entry.listeners):
             with contextlib.suppress(Exception):  # one broken page doesn't stop the others

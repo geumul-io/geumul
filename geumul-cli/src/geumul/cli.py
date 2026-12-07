@@ -25,6 +25,7 @@ from geumul.commands import (
     config,
     doctor,
     export,
+    feeds,
     inspect,
     install,
     render,
@@ -146,6 +147,8 @@ app.command(name="inspect")(inspect.inspect)
 app.command(name="export")(export.export)
 app.command(name="app")(serve.app)
 app.command(name="render")(render.render)
+app.command(name="feed")(feeds.feed)
+app.command(name="runs")(feeds.runs)
 for _name in ("new", "set", "changes"):
     app.command(name=_name)(getattr(scenes, _name))
 app.add_typer(remote_command.app, name="remote")
