@@ -32,6 +32,7 @@ from geumul.config import GeumulConfig
 from geumul.exceptions import GeumulError, UsageError
 from geumul.home import register_project
 from geumul.js import js_round, to_fixed
+from geumul.linked import read_link
 from geumul.output import OK, err, note, out, out_json, timing, warn
 from geumul.server.base import encode_uri_component
 from geumul.server.client import call, choose_server, port_from, write_locally
@@ -473,11 +474,32 @@ def ref(
     port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
-    """Print the link to an asset, for a Mycelium message.
+    """Print the link to an asset, for a Mycelium message, or read one.
 
     Such as geumul:shelf/7k2p9qxm, or geumul:shelf/7k2p9qxm@3fa9c1d2 with --version.
+    Given a link, or the whole line a message carries under its text, prints
+    what it names instead: the link first, then a fact a line (the model and
+    its version, who made it and when, a newer one, size, tags, meta, the
+    thread; or the scene, its objects and changes) and the view the message saw.
     """
     started = time.perf_counter()
+    if not version and not url and (line := read_link(" ".join(asset or []))):
+        from geumul.linked import answer, describe, lines, locate
+
+        assert project is not None
+        d = describe(locate(line, project))
+        if ctx.obj.get("json"):
+            out_json(answer(d, line))
+        else:
+            for text in lines(d, line, time.time() * 1000):
+                out(text)
+        timing("ref", started, d["path"])
+        _done()
+    if remote.ACTIVE:
+        raise UsageError(
+            "over --remote, ref reads a link (geumul:…, or the line under a message); "
+            "`versions <asset>` lists an asset's versions there"
+        )
     given = cli_options.optional_value("--version", r"v?\d+|[0-9a-f]{8,64}") if version else None
     args = list(asset or [])
     if given is not None and given in args:

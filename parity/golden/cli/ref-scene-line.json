@@ -1,0 +1,21 @@
+{
+  "exit": 0,
+  "stdout": {
+    "token": "geumul:parity-project/scene/demo",
+    "scene": "demo",
+    "path": "scenes/demo.scene.json",
+    "kind": "scene",
+    "project": "parity-project",
+    "objects": [
+      "cube"
+    ],
+    "changes": 0,
+    "seen": 0,
+    "line": {
+      "change": 0
+    }
+  },
+  "stderr": [
+    "[geumul] ref · <n>ms · scenes/demo.scene.json"
+  ]
+}
