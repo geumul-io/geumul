@@ -16,6 +16,7 @@ from __future__ import annotations
 import math
 import os
 import re
+import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -25,6 +26,7 @@ import typer
 from geumul import cli_options, remote
 from geumul.assets.derived import MODEL, ROBOT
 from geumul.cli_options import emits_json, in_project
+from geumul.commands.assets import THREAD_OPTION, _who, thread_arg
 from geumul.commands.scenes import ScenesProblems
 from geumul.context_line import token
 from geumul.exceptions import GeumulError, UsageError
@@ -32,7 +34,8 @@ from geumul.linked import read_link
 from geumul.output import OK, note, out, out_json, timing, warn
 from geumul.render.jobs import parse_view
 from geumul.scene.feeds import RUN_ID
-from geumul.server.client import call, choose_server, port_from
+from geumul.scene.validate import SHOT_NAME, SHOT_WORDS
+from geumul.server.client import call, call_lines, choose_server, port_from
 
 RENDER_USAGE = """geumul render <scene|model|robot> [options]
 geumul render "<the line under a message: ↳ geumul:…>"   that view of that version
@@ -47,7 +50,11 @@ geumul render "<the line under a message: ↳ geumul:…>"   that view of that v
   --sheet [light+dark|light|dark]   front, right, top and iso on one image
   --variant <name>         render one variant;  --variants [A,C]  a lineup of them
   --turntable [24] [--swing 35] [--gif | --video]
-  --at 12.5 [--run <id>]   a scene at that time in a run (the newest, unless --run says)
+  --shot <name> [--at 2.5]   a shot's keys on one sheet; with --at, its frame then
+  --shot <name> --video|--gif [--from 1 --to 3] [--draft]   the shot played, added as a
+                           version of renders/<scene>/<shot>.mp4 [--note …] [--thread work/…]
+  --at 12.5 [--run <id>]   a scene at that time in a run (the newest, unless --run says);
+                           with --shot, the shot's time, and a run plays under it only with --run
   --lighting default       a model lit by the default, not its own (`geumul lighting`)
   --clean                  no grid, triad, scale bar or caption
   --unique                 a timestamp in the file name, so nothing is overwritten
@@ -160,9 +167,27 @@ def render_options(flags: dict[str, Any], views_given: list[str]) -> dict[str, A
         }
         if flags.get("gif") and flags.get("video"):
             raise UsageError("--gif or --video, not both")
-    elif flags.get("swing") is not None or flags.get("gif") or flags.get("video"):
-        bad = "swing" if flags.get("swing") is not None else "gif" if flags.get("gif") else "video"
-        raise UsageError(f"--{bad} needs --turntable")
+    elif flags.get("swing") is not None:
+        raise UsageError("--swing needs --turntable")
+    elif (flags.get("gif") or flags.get("video")) and flags.get("shot") is None:
+        raise UsageError(f"--{'gif' if flags.get('gif') else 'video'} needs --turntable or --shot")
+    movie = flags.get("shot") is not None and (flags.get("gif") or flags.get("video"))
+    if movie and flags.get("gif") and flags.get("video"):
+        raise UsageError("--gif or --video, not both")
+    for f in ("from", "to", "draft"):
+        if flags.get(f) not in (None, False) and not movie:
+            raise UsageError(f"--{f} is for a shot's video: --shot <name> --video (or --gif)")
+    cut: dict[str, Any] = {}
+    for f in ("from", "to"):
+        if flags.get(f) is not None:
+            n = _js_number(flags[f])
+            if not math.isfinite(n) or n < 0:
+                raise UsageError(
+                    f'--{f} must be a time in the shot in seconds, such as 1.5, not "{flags[f]}"'
+                )
+            cut[f] = int(n) if n.is_integer() else n
+    if "from" in cut and "to" in cut and cut["from"] >= cut["to"]:
+        raise UsageError(f"--from {cut['from']} must come before --to {cut['to']}")
 
     kinds = [
         k
@@ -179,6 +204,22 @@ def render_options(flags: dict[str, Any], views_given: list[str]) -> dict[str, A
         raise UsageError(f"--camera studio renders one view, not {kinds[0]}")
     if camera == "studio" and views:
         raise UsageError("--camera studio and --view both say where the camera is; give one")
+    shot = flags.get("shot")
+    if shot is not None:
+        if not SHOT_NAME.fullmatch(shot) or shot in SHOT_WORDS:
+            raise UsageError(f'--shot takes a shot\'s name, such as push-in, not "{shot}"')
+        if kinds:
+            raise UsageError(
+                f"--shot and {kinds[0]} make different pictures; ask for one at a time"
+            )
+        if camera == "studio":
+            raise UsageError("--camera studio and --shot both say where the camera is; give one")
+        if len(views) > 1:
+            raise UsageError("--shot renders from one --view at a time")
+        if movie and flags.get("at") is not None:
+            raise UsageError(
+                "--at is one frame of the shot; for part of its video, give --from and --to"
+            )
 
     # As JSON.stringify sends it: the unset ones left out.
     opts: dict[str, Any] = {"views": views}
@@ -191,6 +232,13 @@ def render_options(flags: dict[str, Any], views_given: list[str]) -> dict[str, A
         if v is not None:
             opts[k] = v
     opts["camera"] = camera
+    if shot is not None:
+        opts["shot"] = shot
+    if movie:
+        opts["video" if flags.get("video") else "gif"] = True
+        opts |= cut
+        if flags.get("draft"):
+            opts["draft"] = True
     if flags.get("at") is not None:
         at = _js_number(flags["at"])
         if not math.isfinite(at):
@@ -240,6 +288,7 @@ def _linked_target(line: dict[str, Any], flags: dict[str, Any], views: list[str]
                 ("--sheet", flags.get("sheet")),
                 ("--variants", flags.get("variants")),
                 ("--turntable", flags.get("turntable")),
+                ("--shot", flags.get("shot")),
             )
             if on
         ]
@@ -266,6 +315,9 @@ def _line_options(line: dict[str, Any]) -> dict[str, Any]:
         opts["clip"] = line["clip"]
     if line.get("change") is not None:
         opts["seen"] = line["change"]
+    shot = line.get("shot")
+    if shot and line["ref"]["scene"] and shot.get("time") is not None:
+        opts["shot"], opts["at"] = shot["name"], shot["time"]
     return opts
 
 
@@ -321,10 +373,32 @@ def render(
     swing: str | None = typer.Option(
         None, "--swing", help="With --turntable: swing this many degrees either side."
     ),
-    gif: bool = typer.Option(False, "--gif", help="With --turntable: one GIF."),
-    video: bool = typer.Option(False, "--video", help="With --turntable: one MP4."),
+    gif: bool = typer.Option(False, "--gif", help="With --turntable or --shot: one GIF."),
+    video: bool = typer.Option(
+        False,
+        "--video",
+        help="With --turntable or --shot: one MP4. A shot's is added as a version.",
+    ),
+    from_: str | None = typer.Option(
+        None, "--from", help="With --shot … --video: start this many seconds into the shot."
+    ),
+    to: str | None = typer.Option(
+        None, "--to", help="With --shot … --video: stop this many seconds into the shot."
+    ),
+    draft: bool = typer.Option(False, "--draft", help="With --shot … --video: half size."),
+    thread: str | None = THREAD_OPTION,
+    note_: str | None = typer.Option(
+        None, "--note", help='A shot video\'s version note. Default: "Rendered at change 14".'
+    ),
+    shot: str | None = typer.Option(
+        None,
+        "--shot",
+        help="A shot (`geumul shot <scene>`): its keys on one sheet; with --at, one frame.",
+    ),
     at: str | None = typer.Option(
-        None, "--at", help="Render a scene at this time in a run, in seconds."
+        None,
+        "--at",
+        help="Render a scene at this time in a run, in seconds; with --shot, the shot's time.",
     ),
     run: str | None = typer.Option(
         None, "--run", help="With --at: the run (`geumul runs <scene>`); the newest by default."
@@ -352,7 +426,8 @@ def render(
     flags: dict[str, Any] = {
         "fit": fit, "camera": camera, "size": size, "background": background, "theme": theme,
         "variant": variant, "swing": swing, "gif": gif, "video": video, "clean": clean, "unique": unique,
-        "at": at, "run": run, "lighting": lighting,
+        "at": at, "run": run, "lighting": lighting, "shot": shot,
+        "from": from_, "to": to, "draft": draft,
     }  # fmt: skip
     for flag, on in (("--sheet", sheet), ("--variants", variants), ("--turntable", turntable)):
         if not on:
@@ -377,17 +452,31 @@ def render(
 
         assert project is not None
         root = locate(line, project).root or project
+    movie = bool(options.get("shot") and (options.get("video") or options.get("gif")))
+    if movie:
+        assert root is not None
+        if made_in := thread_arg(thread):
+            options["thread"] = made_in
+        if note_:
+            options["note"] = note_
+        options["by"] = _who(root)
+    elif thread or note_:
+        raise UsageError(
+            f"--{'thread' if thread else 'note'} is for a shot's video, which is added as a version"
+        )
     if remote.ACTIVE:
         _render_remote(ctx, target, options, started)
     assert project is not None
 
     server = choose_server(port_from(port), studio=options["camera"] == "studio")
+    ask = {"root": str(root), "target": target, "cwd": os.getcwd(), "options": options}
     try:
-        status, body = call(
-            server.port,
-            "/api/render",
-            {"root": str(root), "target": target, "cwd": os.getcwd(), "options": options},
-        )
+        if movie:
+            # each frame as it's drawn: "frame 12/96 · 0.08 s a frame"
+            ask["progress"] = True
+            status, body = call_lines(server.port, "/api/render", ask, _progress())
+        else:
+            status, body = call(server.port, "/api/render", ask)
     except OSError as e:
         if server.note:
             note(server.note)
@@ -422,8 +511,33 @@ def render(
         body["what"],
         _shown(target),
     )
+    if added := body.get("added"):
+        words = {"same": "the same as", "version": "a new version of", "added": "added as"}
+        said = words.get(added["result"], added["result"])
+        sys.stderr.write(f"  {said} {added['path']} (v{added['v']})\n")
     if server.note:
         note(server.note)
     for line in body.get("warnings") or []:
         warn(line)
     raise typer.Exit(OK)
+
+
+def _progress() -> Any:
+    """Says how far a shot's video has got, on stderr: over itself at a terminal; else a line
+    every few seconds, and the last."""
+    last = [0.0]
+    tty = sys.stderr.isatty()
+
+    def heard(line: dict[str, Any]) -> None:
+        i, n, ms = line.get("frame"), line.get("of"), line.get("ms")
+        if not isinstance(i, int) or not isinstance(n, int) or not isinstance(ms, int | float):
+            return
+        words = f"frame {i}/{n} · {ms / 1000:.2f} s a frame"
+        if tty:
+            sys.stderr.write(f"\r{words}" + ("\n" if i == n else ""))
+            sys.stderr.flush()
+        elif i == n or time.perf_counter() - last[0] >= 3:
+            last[0] = time.perf_counter()
+            sys.stderr.write(words + "\n")
+
+    return heard

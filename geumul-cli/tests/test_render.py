@@ -13,7 +13,16 @@ import pytest
 
 from geumul.commands.render import render_options
 from geumul.exceptions import UsageError
-from geumul.render.jobs import file_label, parse_view, view_label
+from geumul.render.jobs import (
+    Loaded,
+    RenderInputError,
+    Target,
+    file_label,
+    movie_note,
+    parse_view,
+    shot_range,
+    view_label,
+)
 
 
 def test_views() -> None:
@@ -65,6 +74,20 @@ def test_the_options_as_the_server_gets_them() -> None:
         "swing": 35,
         "gif": True,
     }
+    assert opts(shot="push-in")["shot"] == "push-in"
+    assert (opts(shot="push-in", at="2.5")["shot"], opts(shot="push-in", at="2.5")["at"]) == (
+        "push-in",
+        2.5,
+    )
+    # a shot's video: cut, and half size
+    assert {
+        k: v
+        for k, v in opts(
+            shot="push-in", video=True, **{"from": "1", "to": "2.5"}, draft=True
+        ).items()
+        if k in ("shot", "video", "from", "to", "draft")
+    } == {"shot": "push-in", "video": True, "from": 1, "to": 2.5, "draft": True}
+    assert opts(shot="push-in", gif=True)["gif"] is True
     # Keys in renderOptions' order, the unset ones left out.
     assert list(opts(variant="B", fit="1", size="64")) == [
         "views", "variant", "camera", "fit", "size", "background", "theme", "clean", "unique",
@@ -91,7 +114,13 @@ def test_the_options_as_the_server_gets_them() -> None:
         ({"turntable": "1"}, '--turntable takes 2 to 360 frames, not "1"'),
         ({"swing": "20"}, "--swing needs --turntable"),
         ({"gif": True}, "--gif needs --turntable"),
-        ({"video": True}, "--video needs --turntable"),
+        ({"video": True}, "--video needs --turntable or --shot"),
+        ({"shot": "x", "video": True, "gif": True}, "--gif or --video, not both"),
+        ({"shot": "x", "video": True, "at": "1"}, "--at is one frame of the shot"),
+        ({"shot": "x", "draft": True}, "--draft is for a shot's video"),
+        ({"from": "1"}, "--from is for a shot's video"),
+        ({"shot": "x", "video": True, "to": "-1"}, "--to must be a time in the shot in seconds"),
+        ({"shot": "x", "video": True, "from": "3", "to": "1"}, "--from 3 must come before --to 1"),
         ({"turntable": True, "gif": True, "video": True}, "--gif or --video, not both"),
         ({"sheet": True, "turntable": True}, "--sheet and --turntable make different pictures"),
         ({"camera": "studio", "sheet": True}, "--camera studio renders one view, not --sheet"),
@@ -100,6 +129,12 @@ def test_the_options_as_the_server_gets_them() -> None:
             "--camera studio and --view both say where the camera is",
         ),
         ({"views": ["0,95"]}, "--view elevation 95 is out of range"),
+        ({"shot": "add"}, '--shot takes a shot\'s name, such as push-in, not "add"'),
+        ({"shot": "a b"}, '--shot takes a shot\'s name, such as push-in, not "a b"'),
+        ({"shot": "x", "sheet": True}, "--shot and --sheet make different pictures"),
+        ({"shot": "x", "turntable": True}, "--shot and --turntable make different pictures"),
+        ({"shot": "x", "camera": "studio"}, "--camera studio and --shot both say"),
+        ({"shot": "x", "views": ["front", "top"]}, "--shot renders from one --view at a time"),
     ],
 )
 def test_what_render_refuses(flags: dict[str, Any], message: str) -> None:
@@ -116,4 +151,26 @@ def test_render_needs_a_target(project: Any, geumul: Any) -> None:
     assert (code, err.strip()) == (
         2,
         '[geumul] error: render takes one scene or model, got "b" as well',
+    )
+
+
+def test_a_shots_range_and_its_versions_note(tmp_path: Any) -> None:
+    shot = {"duration": 8, "fps": 24, "tracks": {}}
+    assert shot_range(shot, {}) == (0, 8, 8)
+    assert shot_range(shot, {"from": 1, "to": 3}) == (1, 3, 8)
+    with pytest.raises(
+        RenderInputError, match="--to 9 is past the end of the shot, which is 8 s long"
+    ):
+        shot_range(shot, {"to": 9})
+    with pytest.raises(RenderInputError, match="--from 8 must come before --to 8"):
+        shot_range(shot, {"from": 8})
+
+    ref = type("Ref", (), {"name": "arm"})()
+    target = Target("scene", tmp_path, "shop", ref=ref)  # type: ignore[arg-type]
+    base = Loaded("arm", "arm.scene.json", {"shots": {"push-in": shot}}, None, {}, "k", [])
+    # the change a message's line saw, when it names one; the range when cut; draft when half size
+    assert movie_note(target, base, "push-in", {"seen": 14}) == "Rendered at change 14"
+    assert (
+        movie_note(target, base, "push-in", {"seen": 14, "from": 1, "to": 3, "draft": True})
+        == "Rendered at change 14 · 1 to 3 s of 8 s · draft, half size"
     )

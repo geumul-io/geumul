@@ -3,10 +3,11 @@
 //
 // From mycelium-frontend/src/components/keymap-cheatsheet.tsx. Changed for
 // geumul: geumul's Dialog; a run of keys (W A S D) drawn whole; the planned
-// keys, and those nothing on the page answers, left out; no settings page to link to yet,
-// so the footer says where a changed key is kept.
+// keys, and those nothing on the page answers, left out; the footer links to
+// Settings → Keys.
 
 import { useEffect, useMemo } from "react";
+import { Link, useInRouterContext } from "react-router";
 import { bindingsInScope, type Binding, type KeyScope } from "@/lib/keymap";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Kbd, KbdChord } from "@/components/ui/kbd";
@@ -56,6 +57,7 @@ function Keys({ b, mac }: { b: Binding; mac: boolean }) {
 /** The `?` overlay: every binding live in the current context, read straight
  *  off the keymap so it can't drift from what the keys actually do. */
 export function KeymapCheatsheet({ open, onClose, scopes, mac, answered = () => true }: Props) {
+  const routed = useInRouterContext();
   useEffect(() => {
     if (!open) return;
     // The sheet is modal, so the app's keybinds are inert while it's up. The
@@ -101,7 +103,12 @@ export function KeymapCheatsheet({ open, onClose, scopes, mac, answered = () => 
           ))}
         </div>
         <footer className="border-t border-border px-5 py-2.5 text-micro text-faint">
-          Shortcuts for this page and the app.
+          Shortcuts for this page and the app.{" "}
+          {routed && (
+            <Link to="/settings/keys" onClick={onClose} className="text-accent hover:underline">
+              Change them in Settings
+            </Link>
+          )}
         </footer>
       </DialogContent>
     </Dialog>

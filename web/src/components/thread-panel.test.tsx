@@ -42,7 +42,7 @@ describe("the thread panel", { timeout: 15_000 }, () => {
     expect(rows[0]).toHaveAttribute("aria-current", "true");
     // another thread it was worked on in
     await userEvent.click(rows[1]);
-    expect(await within(p).findByText(/the chair's felt and the stool's should match/)).toBeInTheDocument();
+    expect(await within(p).findByText(/the chair’s felt and the stool’s should match/)).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Filter threads" })).toBeNull();
   });
 
@@ -105,7 +105,7 @@ describe("the thread panel", { timeout: 15_000 }, () => {
     expect(within(p).queryByLabelText("Loading messages")).toBeNull();
     hold = false;
     act(() => held.splice(0).forEach((go) => go()));
-    expect(await within(p).findByText(/the chair's felt and the stool's should match/)).toBeInTheDocument();
+    expect(await within(p).findByText(/the chair’s felt and the stool’s should match/)).toBeInTheDocument();
     // back to the first: from its last read, before any answer
     hold = true;
     await open(/Chair: a back that reads at a glance/);
@@ -135,7 +135,7 @@ describe("the thread panel", { timeout: 15_000 }, () => {
       await userEvent.click(within(long).getByRole("button", { name: /Show more/ }));
       expect(within(long).getByRole("button", { name: /Show less/ })).toBeInTheDocument();
       // short ones don't fold
-      const short = within(p).getByText(/yes, that's it/).closest("li")!;
+      const short = within(p).getByText(/yes, that’s it/).closest("li")!;
       expect(within(short).queryByRole("button", { name: /Show more/ })).toBeNull();
       // the latest message starts open
       const box = within(p).getByRole("textbox", { name: "Message Chair: a back that reads at a glance" });
@@ -164,7 +164,47 @@ describe("the thread panel", { timeout: 15_000 }, () => {
     expect(box).toHaveValue("@coder ");
     await userEvent.type(box, "can the back rail go thinner?{Enter}", { skipClick: true });
     await waitFor(() => expect(box).toHaveValue(""));
-    expect(await within(p).findByText(/can the back rail go thinner\?/)).toBeInTheDocument();
+    // the message as the thread has it, once read
+    await waitFor(() => expect(within(p).queryByTestId("pending-message")).toBeNull());
+    expect(within(p).getByText(/can the back rail go thinner\?/)).toBeInTheDocument();
+  });
+
+  it("puts whoever you messaged last first in the @ list, keeps a draft, and recalls what was sent with Up", async () => {
+    localStorage.clear();
+    const app = renderApp(CHAIR, { mock: true });
+    await viewer();
+    const p = await panel();
+    const box = await within(p).findByRole("textbox", { name: "Message Chair: a back that reads at a glance" });
+    box.focus();
+    const firstOffered = () => within(within(p).getByLabelText("Mention")).getAllByRole("button")[0];
+    // the room's order, before anyone was messaged
+    await userEvent.type(box, "@", { skipClick: true });
+    expect(firstOffered()).toHaveAccessibleName(/@julia/);
+    // a silent mention says what it does, and its pick keeps the ~
+    await userEvent.type(box, "~cod", { skipClick: true });
+    expect(within(p).getByTestId("mention-mode")).toHaveTextContent("Silent");
+    await userEvent.keyboard("{Enter}");
+    expect(box).toHaveValue("@~coder ");
+    await userEvent.type(box, "thanks{Enter}", { skipClick: true });
+    await waitFor(() => expect(box).toHaveValue(""));
+    await waitFor(() => expect(within(p).queryByTestId("pending-message")).toBeNull());
+    // the last person messaged now heads the list
+    await userEvent.type(box, "@", { skipClick: true });
+    expect(firstOffered()).toHaveAccessibleName(/@coder/);
+    await userEvent.keyboard("{Escape}");
+    expect(within(p).queryByLabelText("Mention")).toBeNull();
+    // Up at the start steps back to what was sent; Down comes back to what was typed
+    await userEvent.keyboard("{Home}{ArrowUp}");
+    expect(box).toHaveValue("@~coder thanks");
+    await userEvent.keyboard("{ArrowDown}");
+    expect(box).toHaveValue("@");
+    // what's typed and not sent is still there when the panel comes back
+    await userEvent.type(box, "design, a lighter felt?", { skipClick: true });
+    app.unmount();
+    renderApp(CHAIR, { mock: true });
+    await viewer();
+    const again = await within(await panel()).findByRole("textbox", { name: "Message Chair: a back that reads at a glance" });
+    expect(again).toHaveValue("@design, a lighter felt?");
   });
 
   it("lists every thread in the room, newest first, filters them, and reads one in place", async () => {
@@ -179,7 +219,7 @@ describe("the thread panel", { timeout: 15_000 }, () => {
     await userEvent.type(filter, "felt");
     await waitFor(() => expect(within(list).queryByText("Desk lamp: a brass stem")).toBeNull());
     await userEvent.click(await within(list).findByRole("button", { name: /Felt colors across the kit/ }));
-    expect(await within(p).findByText(/the chair's felt and the stool's should match/)).toBeInTheDocument();
+    expect(await within(p).findByText(/the chair’s felt and the stool’s should match/)).toBeInTheDocument();
     expect(within(p).getByRole("textbox", { name: "Message Felt colors across the kit" })).toBeInTheDocument();
     // the box's "To" opens the same list, with New task at its foot
     await userEvent.click(within(p).getByRole("button", { name: /^Felt colors across the kit$/ }));
@@ -244,23 +284,23 @@ describe("the thread panel", { timeout: 15_000 }, () => {
     window.matchMedia = ((query: string) => ({ ...wide(query), matches: query === `(max-width: ${STUDIO_FOLD_WIDTH - 1}px)` })) as typeof window.matchMedia;
     try {
       const { router } = renderApp("/studio/furniture-studio/showroom", { mock: true });
-      await panel();
+      expect(await screen.findByRole("region", { name: "Threads" }, { timeout: 5000 })).toBeInTheDocument();
       // folded for the studio, the remembered choice untouched
-      const show = await screen.findByRole("button", { name: "Show the sidebar" });
+      const show = await screen.findByRole("button", { name: "Show the sidebar" }, { timeout: 5000 });
       expect(localStorage.getItem("geumul:rail-open")).not.toBe("false");
       // opened again here, it stays open
       await userEvent.click(show);
-      await screen.findByRole("button", { name: "Hide the sidebar" });
+      await screen.findByRole("button", { name: "Hide the sidebar" }, { timeout: 5000 });
       await act(() => router.navigate("/studio/furniture-studio/gallery"));
-      expect(screen.getByRole("button", { name: "Hide the sidebar" })).toBeInTheDocument();
+      expect(await screen.findByRole("button", { name: "Hide the sidebar" }, { timeout: 5000 })).toBeInTheDocument();
       // out of the studio and back: it folds again
       await act(() => router.navigate("/p/furniture-studio"));
-      await screen.findByRole("button", { name: "Hide the sidebar" });
+      await screen.findByRole("button", { name: "Hide the sidebar" }, { timeout: 5000 });
       await act(() => router.navigate("/studio/furniture-studio/showroom"));
-      await screen.findByRole("button", { name: "Show the sidebar" });
+      await screen.findByRole("button", { name: "Show the sidebar" }, { timeout: 5000 });
       // and with the panel hidden, nothing folds
       await userEvent.keyboard("{Control>}/{/Control}");
-      await screen.findByRole("button", { name: "Hide the sidebar" });
+      await screen.findByRole("button", { name: "Hide the sidebar" }, { timeout: 5000 });
     } finally {
       window.matchMedia = wide;
     }

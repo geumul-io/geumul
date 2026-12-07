@@ -44,7 +44,7 @@ from geumul.output import err
 #: The top of `geumul --help`. Coding agents often start a new tool by reading
 #: its help, so the first thing it tells them is where the skill is.
 HELP = (
-    "[bold]geumul[/bold]: a 3D pipeline for coding agents. Build a model, light it, "
+    "[bold]Geumul[/bold]: a 3D pipeline for coding agents. Build a model, light it, "
     "render it, and save every version, from the command line.\n\n"
     "stdout is the result (with [cyan]--json[/cyan], one JSON object); stderr has one "
     "timing line, then [cyan]warn:[/cyan]/[cyan]note:[/cyan] lines, and an "

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { setCameraStyle } from "@/lib/keymap";
 import { CameraRig, GLIDE, ORTHO_FOV, OPPOSITE_ANGLES, VIEW_ANGLES } from "@/viewer/camera-rig";
 
 /** The smallest gap in depth a 24-bit depth buffer tells apart at distance `z`: the near plane sets it. */
@@ -77,14 +78,16 @@ describe("CameraRig", () => {
     expect(camera.position.z).toBe(rest);
   });
 
-  it("strafes right with D, rises with E, and goes 4× with Shift", () => {
+  afterEach(() => setCameraStyle("gaming"));
+
+  it("strafes right with D, rises with Space, and goes 4× with Shift", () => {
     const a = rig([0, 0, 10], 5, { "camera.move": ["d"] });
     a.run(2);
     expect(a.camera.position.x).toBeGreaterThan(0);
     expect(a.camera.position.z).toBeCloseTo(10);
-    const b = rig([0, 0, 10], 5, { "camera.rise": ["e"] });
+    const b = rig([0, 0, 10], 5, { "camera.rise": ["Space"] });
     b.run(1);
-    const fast = rig([0, 0, 10], 5, { "camera.rise": ["e"], "camera.faster": ["Shift"] });
+    const fast = rig([0, 0, 10], 5, { "camera.rise": ["Space"], "camera.faster": ["Shift"] });
     fast.run(1);
     expect(b.camera.position.y).toBeGreaterThan(0);
     expect(fast.camera.position.y / b.camera.position.y).toBeGreaterThan(3.5);
@@ -97,21 +100,42 @@ describe("CameraRig", () => {
     expect(camera.position.y).toBeCloseTo(10);
   });
 
-  it("goes down with Q, straight down, looking the same way", () => {
-    const { camera, controls, run } = rig([0, 4, 4], 2, { "camera.rise": ["q"] });
+  it("goes down with C, straight down, looking the same way; in 3D, Q down and E up", () => {
+    const { camera, controls, run } = rig([0, 4, 4], 2, { "camera.rise": ["c"] });
     run(0.5);
     expect(camera.position.y).toBeLessThan(4);
     expect(camera.position.z).toBe(4);
     expect(controls.target.y).toBeCloseTo(camera.position.y - 4);
+    setCameraStyle("3d");
+    const q = rig([0, 4, 4], 2, { "camera.rise": ["q"] });
+    q.run(0.5);
+    expect(q.camera.position.y).toBeLessThan(4);
+    const e = rig([0, 4, 4], 2, { "camera.rise": ["e"] });
+    e.run(0.5);
+    expect(e.camera.position.y).toBeGreaterThan(4);
   });
 
-  it("the rail's Up holds E down as the key would, until it's let go", () => {
+  it("turns left with Q where it stands, a quarter turn a second, and glides to rest", () => {
+    const { camera, controls, rig: r, run } = rig([0, 0, 10], 5, { "camera.turn": ["q"] });
+    run(1);
+    expect(camera.position.toArray().map((x) => +x.toFixed(6))).toEqual([0, 0, 10]);
+    // looking down -Z, a turn to the left looks towards -X
+    const look = controls.target.clone().sub(camera.position);
+    expect(look.x).toBeLessThan(0);
+    expect(look.length()).toBeCloseTo(10);
+    const angle = Math.atan2(-look.x, -look.z);
+    expect(angle).toBeGreaterThan(Math.PI / 4);
+    expect(angle).toBeLessThan(Math.PI / 2);
+    expect(r.busy).toBe(true);
+  });
+
+  it("the rail's Up holds Space down as the key would, until it's let go", () => {
     const { camera, rig: r, run } = rig([0, 0, 10], 5);
-    r.press("camera.rise", "e", true);
+    r.press("camera.rise", "Space", true);
     run(0.5);
     const up = camera.position.y;
     expect(up).toBeGreaterThan(0);
-    r.press("camera.rise", "e", false);
+    r.press("camera.rise", "Space", false);
     run(1);
     expect(r.busy).toBe(false);
     expect(camera.position.y - up).toBeLessThan(up); // it glides to a halt

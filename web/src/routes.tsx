@@ -5,6 +5,7 @@ import { NotFoundPage } from "@/routes/not-found";
 import { LibraryPage } from "@/routes/library";
 import { ActivityPage, ProjectPage } from "@/routes/project";
 import { RefPage } from "@/routes/ref";
+import { SettingsScreen } from "@/routes/settings";
 
 // The studio (and three.js with it) loads only when a studio page opens.
 const studio = () => import("@/routes/studio").then((m) => ({ Component: m.StudioPage }));
@@ -23,6 +24,8 @@ export const routes: RouteObject[] = [
       { path: "view/:project", lazy: viewer },
       { path: "library", element: <LibraryPage /> },
       { path: "activity", element: <ActivityPage /> },
+      { path: "settings", element: <Navigate to="/settings/keys" replace /> },
+      { path: "settings/:page", element: <SettingsScreen /> },
       // the old History page, folded into Activity
       { path: "history", element: <Navigate to="/activity" replace /> },
       { path: "p/:place", element: <ProjectPage /> },

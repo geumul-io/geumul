@@ -141,12 +141,12 @@ class _Reader:
                         a["rgba"], 4, [1, 1, 1, 1], f"material {a['name']}'s rgba"
                     )
         for tag, said in (
-            ("include", "<include> isn't read by geumul yet; what it adds isn't drawn"),
+            ("include", "<include> isn't read by Geumul yet; what it adds isn't drawn"),
             (
                 "equality",
-                "equality constraints aren't read by geumul yet; a joint that follows another moves on its own",
+                "equality constraints aren't read by Geumul yet; a joint that follows another moves on its own",
             ),
-            ("replicate", "<replicate> isn't read by geumul yet; the copies aren't drawn"),
+            ("replicate", "<replicate> isn't read by Geumul yet; the copies aren't drawn"),
         ):
             if next(root.iter(tag), None) is not None:
                 self.warnings.append(said)
@@ -307,7 +307,7 @@ def parse_mjcf(text: str | bytes) -> Any:
                     meshes.append(file)
                 visuals.append(Visual(link, xyz, rpy, "mesh", scale, file, rgba=rgba))
             else:
-                r.warnings.append(f"{what} is a {kind}, which geumul doesn't draw yet")
+                r.warnings.append(f"{what} is a {kind}, which Geumul doesn't draw yet")
 
     def body(el: ET.Element, parent: str, parent_shift: list[float], cls: str) -> None:
         cls = el.get("childclass", cls)
@@ -322,7 +322,7 @@ def parse_mjcf(text: str | bytes) -> Any:
         js = [(j, r.attrs(j, cls)) for j in el if j.tag in ("joint", "freejoint")]
         if el.find("frame") is not None:
             r.warnings.append(
-                f"{what} has a <frame>, which geumul doesn't read yet; what's in it isn't drawn"
+                f"{what} has a <frame>, which Geumul doesn't read yet; what's in it isn't drawn"
             )
         link_parent = parent
         origin = [pos[i] - parent_shift[i] for i in range(3)]
@@ -385,7 +385,7 @@ def parse_mjcf(text: str | bytes) -> Any:
     for j in joints.values():
         if j.type in ("ball", "floating"):
             warnings.append(
-                f"joint {j.name} is {'a ball' if j.type == 'ball' else 'a free'} joint; geumul draws it at rest and can't set it"
+                f"joint {j.name} is {'a ball' if j.type == 'ball' else 'a free'} joint; Geumul draws it at rest and can't set it"
             )
     return Robot(
         root.get("model") or "", links, joints, "world", meshes, visuals, warnings, kind="MJCF"
