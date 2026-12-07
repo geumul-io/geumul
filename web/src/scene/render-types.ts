@@ -19,7 +19,7 @@ export interface ViewJob {
   /** Which scene this is: the page keeps its three.js objects between jobs with the same key. */
   key: string;
   data: Scene;
-  files: Record<string, { url: string; mtime: number }>;
+  files: Record<string, { url: string; mtime: number; beside?: string }>;
   theme: Theme;
   /** Pixels. */
   size: [number, number];

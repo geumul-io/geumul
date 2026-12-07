@@ -11,3 +11,9 @@ export function shownSrc(src: string, format: string): string {
   if (!CONVERTED_FORMATS.has(format.toLowerCase())) return src;
   return `${src}${src.includes("?") ? "&" : "?"}as=glb`;
 }
+
+/** An OBJ's folder in the project's files route, where its MTL files and their textures are read from: "/api/projects/shop/files/models/". */
+export function folderUrl(slug: string, path: string): string {
+  const folder = path.split("/").slice(0, -1);
+  return `/api/projects/${encodeURIComponent(slug)}/files/${folder.map((p) => `${encodeURIComponent(p)}/`).join("")}`;
+}
