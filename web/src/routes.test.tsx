@@ -811,7 +811,7 @@ describe("the command palette", () => {
     expect(screen.queryByRole("dialog", { name: "Command palette" })).toBeNull();
     expect((await screen.findByLabelText("v1")).tagName).toBe("VIDEO");
 
-    await userEvent.click(screen.getByRole("button", { name: "Search and commands" }));
+    await userEvent.click(screen.getByRole("button", { name: "Search" }));
     await palette();
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "Command palette" })).toBeNull();
