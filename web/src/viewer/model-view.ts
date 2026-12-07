@@ -96,6 +96,8 @@ export class ModelView {
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
     this.rig = new CameraRig(this.camera, this.controls, { bounds: () => this.bounds() });
+    // a drag turns about the part under the pointer; over empty space, about the target as ever
+    this.rig.orbitAbout(canvas, (e) => (this.leader ? null : this.hitAt(e.clientX, e.clientY)?.point));
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(canvas);
     canvas.addEventListener("pointerdown", this.onDown);
