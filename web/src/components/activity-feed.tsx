@@ -17,7 +17,7 @@ import { SearchBox, useUrlQuery } from "@/components/search-box";
 import { Button } from "@/components/ui/button";
 import { RoomAvatar } from "@/components/ui/room-avatar";
 import { Select } from "@/components/ui/select";
-import { cardAt, cardKind, cardStart, cardWho, folderOf, groupActivity, isRestore, type ActivityEvent, type AssetEvent, type Card, type CardKind } from "@/lib/activity";
+import { cardAt, cardKind, cardStart, cardWho, folderOf, groupActivity, isRestore, tagsOf, type ActivityEvent, type AssetEvent, type Card, type CardKind } from "@/lib/activity";
 import { dayLabel, localDay } from "@/lib/asset-files";
 import type { Asset } from "@/lib/asset-model";
 import { studioPath } from "@/lib/paths";
@@ -307,6 +307,18 @@ function CardView({ card: c, byKey, across, go }: { card: Card; byKey: Map<strin
       {nameOf(e.path)}
     </To>
   );
+  if (c.kind === "tags") {
+    const { on, off } = tagsOf(c);
+    return head(
+      <>
+        {on.length > 0 && <>tagged {name} {on.join(" ")}</>}
+        {on.length > 0 && off.length > 0 && ", and "}
+        {off.length > 0 && <>took {off.join(" ")} off {on.length ? "it" : name}</>}
+      </>,
+      undefined,
+      true,
+    );
+  }
   const verb =
     e.op === "version" && isRestore(e) ? <>restored {name} to {e.from} (as v{e.v})</>
     : e.op === "rename" ? <>renamed <code className="font-mono text-[12px]">{nameOf(e.was ?? "")}</code> to {name}</>

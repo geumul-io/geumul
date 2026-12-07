@@ -78,7 +78,9 @@ export type Card =
   | { kind: "added"; key: string; by: string; agent: boolean; folder: string; events: AssetEvent[] }
   /** One scene's edits, by one person. */
   | { kind: "scene"; key: string; by: string; agent: boolean; scene: string; events: SceneEvent[] }
-  /** A rename, move, removal, tag or restore: one line. */
+  /** One asset's tags put on or taken off, by one person: one line. */
+  | { kind: "tags"; key: string; by: string; agent: boolean; id: string; path: string; events: AssetEvent[] }
+  /** A rename, move, removal or restore: one line. */
   | { kind: "line"; key: string; by: string; agent: boolean; events: [AssetEvent] }
   /** A scene made, or changed on disk: one line, by nobody recorded. */
   | { kind: "scene-file"; key: string; by: ""; agent: false; scene: string; events: [SceneFileEvent] };
@@ -92,13 +94,14 @@ export const folderOf = (path: string) => (path.includes("/") ? path.slice(0, pa
 export const isRestore = (e: AssetEvent) => e.op === "version" && /^v\d+$/.test(e.from ?? "");
 
 /** The "what" filter's kind for a card: a scene made or changed on disk is a scene's. */
-export const cardKind = (c: Card): CardKind => (c.kind === "scene-file" ? "scene" : c.kind);
+export const cardKind = (c: Card): CardKind => (c.kind === "scene-file" ? "scene" : c.kind === "tags" ? "line" : c.kind);
 
 function slot(e: ActivityEvent): { kind: Card["kind"]; on: string } {
   if (e.kind === "scene-file") return { kind: "scene-file", on: e.scene };
   if (e.kind === "scene") return { kind: "scene", on: e.scene };
   if (e.op === "add") return { kind: "added", on: folderOf(e.path) };
   if (e.op === "version" && !isRestore(e)) return { kind: "versions", on: e.id };
+  if (e.op === "tag" || e.op === "untag") return { kind: "tags", on: e.id };
   return { kind: "line", on: "" };
 }
 
@@ -130,11 +133,18 @@ export function groupActivity(events: ActivityEvent[], gap = BURST_GAP_MS): Card
     else if (e.kind === "scene") made = { kind: "scene", key, by: e.by, agent: e.agent, scene: e.scene, events: [e] };
     else if (kind === "added") made = { kind: "added", key, by: e.by, agent: e.agent, folder: on, events: [e] };
     else if (kind === "versions") made = { kind: "versions", key, by: e.by, agent: e.agent, id: e.id, path: e.path, events: [e] };
+    else if (kind === "tags") made = { kind: "tags", key, by: e.by, agent: e.agent, id: e.id, path: e.path, events: [e] };
     else made = { kind: "line", key, by: e.by, agent: e.agent, events: [e] };
     cards.push(made);
     if (kind !== "line" && kind !== "scene-file") open.set(join, made);
   }
   return cards;
+}
+
+/** A tags card's tags in the order they changed: those put on, and those taken off. */
+export function tagsOf(c: Extract<Card, { kind: "tags" }>): { on: string[]; off: string[] } {
+  const done = [...c.events].reverse();
+  return { on: done.filter((e) => e.op === "tag").map((e) => `#${e.tag}`), off: done.filter((e) => e.op === "untag").map((e) => `#${e.tag}`) };
 }
 
 /** When a card happened: its newest event. */

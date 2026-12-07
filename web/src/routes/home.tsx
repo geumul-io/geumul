@@ -15,7 +15,7 @@ import { Crumb } from "@/components/title-bar";
 import { ShellSlot } from "@/components/shell-slots";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
-import { cardAt, cardWho, folderOf, groupActivity, headsOf, isRestore, useActivity, type Card } from "@/lib/activity";
+import { cardAt, cardWho, folderOf, groupActivity, headsOf, isRestore, tagsOf, useActivity, type Card } from "@/lib/activity";
 import type { Project } from "@/lib/api";
 import { sceneCount, useProjects } from "@/lib/projects";
 import { SCENE_SORTS, editedAt, editedKey, useSceneSort, type SceneSort } from "@/lib/scene-edited";
@@ -161,9 +161,17 @@ function StreamRow({ card: c, byKey, project, quick }: { card: Card; byKey: Map<
     return row(asset ? assetPage(asset, { v }) : null, still, <>{name(asset?.name ?? nameOf(newest.path))}{tag(label)}</>, newest.note ?? project, asset ? quick(asset, v) : {});
   }
 
-  // a rename, move, removal, tag or restore
   const e = c.events[0];
   const asset = byKey.get(`${slug}/${e.id}`);
+  if (c.kind === "tags") {
+    const { on, off } = tagsOf(c);
+    const n = c.events.length;
+    const what = n === 1 ? (on.length ? `tagged ${on[0]}` : `${off[0]} taken off`) : off.length ? `${n} tag changes` : `${n} tags`;
+    const detail = [project, on.join(" "), off.length ? `${off.join(" ")} taken off` : ""].filter(Boolean).join(" · ");
+    return row(asset ? assetPage(asset) : null, icon(History), <>{name(nameOf(c.path))}{tag(what)}</>, n === 1 ? project : detail, asset ? quick(asset) : {});
+  }
+
+  // a rename, move, removal or restore
   const verb =
     e.op === "version" && isRestore(e) ? `restored to ${e.from}`
     : e.op === "rename" ? `renamed from ${nameOf(e.was ?? "")}`
