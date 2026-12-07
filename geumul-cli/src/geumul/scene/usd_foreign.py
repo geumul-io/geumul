@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Julia Valenti
 
-"""Other people's USD (0.1.4, behind GEUMUL_USD=1): a stage from Blender,
+"""Other people's USD (0.1.4): a stage from Blender,
 Omniverse or anywhere opened as a geumul scene, without writing their file.
 
 ``geumul open <file.usd>`` writes a scene whose one object is their file:

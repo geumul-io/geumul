@@ -284,6 +284,326 @@
             }
           ]
         },
+        "edited": {
+          "beyond-hdri-missing": {
+            "at": "<time>"
+          },
+          "beyond-joint-limit": {
+            "at": "<time>"
+          },
+          "beyond-length-underflow": {
+            "at": "<time>"
+          },
+          "beyond-material-missing": {
+            "at": "<time>"
+          },
+          "beyond-shot-key-order": {
+            "at": "<time>"
+          },
+          "beyond-shot-key-value": {
+            "at": "<time>"
+          },
+          "beyond-shot-no-object": {
+            "at": "<time>"
+          },
+          "beyond-shot-not-keyable": {
+            "at": "<time>"
+          },
+          "beyond-source-missing": {
+            "at": "<time>"
+          },
+          "beyond-target-missing": {
+            "at": "<time>"
+          },
+          "beyond-texture-missing": {
+            "at": "<time>"
+          },
+          "beyond-variant-bad-value": {
+            "at": "<time>"
+          },
+          "beyond-variant-both": {
+            "at": "<time>"
+          },
+          "beyond-variant-unknown-object": {
+            "at": "<time>"
+          },
+          "invalid-angle": {
+            "at": "<time>"
+          },
+          "invalid-at-two": {
+            "at": "<time>"
+          },
+          "invalid-background": {
+            "at": "<time>"
+          },
+          "invalid-box-negative": {
+            "at": "<time>"
+          },
+          "invalid-box-null": {
+            "at": "<time>"
+          },
+          "invalid-box-zero-string": {
+            "at": "<time>"
+          },
+          "invalid-box-zero": {
+            "at": "<time>"
+          },
+          "invalid-build-no-primitive": {
+            "at": "<time>"
+          },
+          "invalid-camera-at": {
+            "at": "<time>"
+          },
+          "invalid-camera-string": {
+            "at": "<time>"
+          },
+          "invalid-checks": {
+            "at": "<time>"
+          },
+          "invalid-color-name": {
+            "at": "<time>"
+          },
+          "invalid-color-short": {
+            "at": "<time>"
+          },
+          "invalid-direction-zero": {
+            "at": "<time>"
+          },
+          "invalid-env-intensity": {
+            "at": "<time>"
+          },
+          "invalid-exposure": {
+            "at": "<time>"
+          },
+          "invalid-fit": {
+            "at": "<time>"
+          },
+          "invalid-fov": {
+            "at": "<time>"
+          },
+          "invalid-geumul-2": {
+            "at": "<time>"
+          },
+          "invalid-group-blank-part": {
+            "at": "<time>"
+          },
+          "invalid-group-empty-part": {
+            "at": "<time>"
+          },
+          "invalid-group-empty": {
+            "at": "<time>"
+          },
+          "invalid-group-leading-slash": {
+            "at": "<time>"
+          },
+          "invalid-group-number": {
+            "at": "<time>"
+          },
+          "invalid-group-trailing-slash": {
+            "at": "<time>"
+          },
+          "invalid-hdri": {
+            "at": "<time>"
+          },
+          "invalid-intensity-negative": {
+            "at": "<time>"
+          },
+          "invalid-joint-value": {
+            "at": "<time>"
+          },
+          "invalid-joints-not-robot": {
+            "at": "<time>"
+          },
+          "invalid-length-plus": {
+            "at": "<time>"
+          },
+          "invalid-length-unit": {
+            "at": "<time>"
+          },
+          "invalid-light-no-type": {
+            "at": "<time>"
+          },
+          "invalid-light-type": {
+            "at": "<time>"
+          },
+          "invalid-material-array": {
+            "at": "<time>"
+          },
+          "invalid-material-number": {
+            "at": "<time>"
+          },
+          "invalid-no-geumul": {
+            "at": "<time>"
+          },
+          "invalid-not-object": {
+            "at": "<time>"
+          },
+          "invalid-object-both": {
+            "at": "<time>"
+          },
+          "invalid-object-neither": {
+            "at": "<time>"
+          },
+          "invalid-object-string": {
+            "at": "<time>"
+          },
+          "invalid-objects-array": {
+            "at": "<time>"
+          },
+          "invalid-opacity": {
+            "at": "<time>"
+          },
+          "invalid-plane-size": {
+            "at": "<time>"
+          },
+          "invalid-primitive": {
+            "at": "<time>"
+          },
+          "invalid-rotate-string": {
+            "at": "<time>"
+          },
+          "invalid-roughness": {
+            "at": "<time>"
+          },
+          "invalid-scale-negative": {
+            "at": "<time>"
+          },
+          "invalid-scale-zero": {
+            "at": "<time>"
+          },
+          "invalid-shadow": {
+            "at": "<time>"
+          },
+          "invalid-shot-fps": {
+            "at": "<time>"
+          },
+          "invalid-shot-key-time": {
+            "at": "<time>"
+          },
+          "invalid-shot-name-word": {
+            "at": "<time>"
+          },
+          "invalid-shot-name": {
+            "at": "<time>"
+          },
+          "invalid-shot-no-duration": {
+            "at": "<time>"
+          },
+          "invalid-shot-track-empty": {
+            "at": "<time>"
+          },
+          "invalid-size-big": {
+            "at": "<time>"
+          },
+          "invalid-size-float": {
+            "at": "<time>"
+          },
+          "invalid-source-absolute": {
+            "at": "<time>"
+          },
+          "invalid-source-empty": {
+            "at": "<time>"
+          },
+          "invalid-source-ext": {
+            "at": "<time>"
+          },
+          "invalid-source-url": {
+            "at": "<time>"
+          },
+          "invalid-sphere-radius": {
+            "at": "<time>"
+          },
+          "invalid-syntax": {
+            "at": "<time>"
+          },
+          "invalid-target-number": {
+            "at": "<time>"
+          },
+          "invalid-texture-ext": {
+            "at": "<time>"
+          },
+          "invalid-tonemapping": {
+            "at": "<time>"
+          },
+          "invalid-units": {
+            "at": "<time>"
+          },
+          "invalid-up": {
+            "at": "<time>"
+          },
+          "invalid-variant-nested": {
+            "at": "<time>"
+          },
+          "invalid-variant-number": {
+            "at": "<time>"
+          },
+          "invalid-variant-shots": {
+            "at": "<time>"
+          },
+          "invalid-variants-array": {
+            "at": "<time>"
+          },
+          "invalid-view-three": {
+            "at": "<time>"
+          },
+          "invalid-view": {
+            "at": "<time>"
+          },
+          "invalid-visible": {
+            "at": "<time>"
+          },
+          "valid-camera-transparent": {
+            "at": "<time>"
+          },
+          "valid-dark": {
+            "at": "<time>"
+          },
+          "valid-env-only": {
+            "at": "<time>"
+          },
+          "valid-everything": {
+            "at": "<time>"
+          },
+          "valid-group": {
+            "at": "<time>"
+          },
+          "valid-jsonc": {
+            "at": "<time>"
+          },
+          "valid-length-strings": {
+            "at": "<time>"
+          },
+          "valid-metallic-between": {
+            "at": "<time>"
+          },
+          "valid-minimal": {
+            "at": "<time>"
+          },
+          "valid-mjcf-joints": {
+            "at": "<time>"
+          },
+          "valid-robot-joints": {
+            "at": "<time>"
+          },
+          "valid-scale-number": {
+            "at": "<time>"
+          },
+          "valid-script-build": {
+            "at": "<time>"
+          },
+          "valid-shot": {
+            "at": "<time>"
+          },
+          "valid-units-ft": {
+            "at": "<time>"
+          },
+          "valid-unknown-fields": {
+            "at": "<time>"
+          },
+          "valid-variant-empty": {
+            "at": "<time>"
+          }
+        },
         "room": null
       },
       {
@@ -303,10 +623,10 @@
         ],
         "sceneFiles": {
           "broken": "scenes/broken.scene.json",
-          "chair": "scenes/chair.scene.json",
-          "demo": "scenes/demo.scene.json",
-          "dolly": "scenes/dolly.scene.json",
-          "example": "scenes/example.scene.json",
+          "chair": "scenes/chair.scene.usda",
+          "demo": "scenes/demo.scene.usda",
+          "dolly": "scenes/dolly.scene.usda",
+          "example": "scenes/example.scene.usda",
           "lineup": "scenes/lineup.scene.json",
           "logo": "scenes/logo.scene.json"
         },
@@ -323,6 +643,31 @@
               "duration": 4
             }
           ]
+        },
+        "edited": {
+          "broken": {
+            "at": "<time>"
+          },
+          "chair": {
+            "at": "<time>"
+          },
+          "demo": {
+            "at": "<time>"
+          },
+          "dolly": {
+            "at": "<time>",
+            "who": "agent:tester"
+          },
+          "example": {
+            "at": "<time>",
+            "who": "agent:tester"
+          },
+          "lineup": {
+            "at": "<time>"
+          },
+          "logo": {
+            "at": "<time>"
+          }
         },
         "room": null
       }

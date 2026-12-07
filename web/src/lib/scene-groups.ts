@@ -14,8 +14,12 @@ export interface SceneNode {
 
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
 
-/** The scenes as a tree: each family under its eldest, in name order (floor-2 before floor-10). */
-export function sceneTree(names: string[]): SceneNode[] {
+/**
+ * The scenes as a tree: each family under its eldest, in name order (floor-2 before floor-10),
+ * or, given `edited` (a scene's last edit, epoch ms), newest first: a family by its newest
+ * edit anywhere in it, so the scene just changed is never buried under an old one.
+ */
+export function sceneTree(names: string[], edited?: (name: string) => number): SceneNode[] {
   const sorted = [...new Set(names)].sort(byName);
   const nodes = new Map(sorted.map((name) => [name, { name, prefix: "", depth: 0, children: [], inside: 0 } as SceneNode]));
   const roots: SceneNode[] = [];
@@ -36,6 +40,19 @@ export function sceneTree(names: string[]): SceneNode[] {
     return node.inside;
   };
   for (const r of roots) place(r, 0);
+  if (!edited) return roots;
+  const newest = new Map<SceneNode, number>();
+  const time = (n: SceneNode): number => {
+    const t = Math.max(edited(n.name) || 0, ...n.children.map(time));
+    newest.set(n, t);
+    return t;
+  };
+  roots.forEach(time);
+  const order = (list: SceneNode[]) => {
+    list.sort((a, b) => newest.get(b)! - newest.get(a)! || byName(a.name, b.name));
+    list.forEach((n) => order(n.children));
+  };
+  order(roots);
   return roots;
 }
 

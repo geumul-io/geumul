@@ -14,6 +14,7 @@ import json
 import os
 import threading
 from collections.abc import Awaitable, Callable
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -132,10 +133,11 @@ def test_who_may_ask(served: dict[str, Any]) -> None:
         assert r.status == 200
         log = (await (await s.get(f"{server.url}api/projects/{slug}/scenes/demo")).json())["log"]
         assert [e["who"] for e in log] == ["agent", "julia"]
-        # The file keeps its comment: the server writes through the scene writer.
+        # Its first change made the scene USD; the JSON, its comment and all, moved aside.
+        assert (served["root"] / "scenes/demo.scene.usda").exists()
         assert (
             "// a comment the writer keeps"
-            in (served["root"] / "scenes/demo.scene.json").read_text()
+            in (served["root"] / ".geumul/studio/demo.scene.json").read_text()
         )
         # Forgetting a project is the app's alone.
         r = await s.post(f"{server.url}api/projects/{slug}/forget", data="{}", headers=js)
@@ -222,8 +224,9 @@ def test_the_live_socket(served: dict[str, Any]) -> None:
             assert [m["type"] for m in pushed] == ["scene", "log"]
             assert pushed[0]["data"]["lights"]["key"]["intensity"] == 7
             # An edit by hand is seen by the watch, and logged as the agent's.
-            f = served["root"] / "scenes/demo.scene.json"
-            f.write_text(f.read_text().replace('"intensity": 7', '"intensity": 8'))
+            # (the write made it USD; a directional light writes its lux as they are)
+            f = served["root"] / "scenes/demo/base.usda"
+            f.write_text(f.read_text().replace("inputs:intensity = 7", "inputs:intensity = 8"))
             got = [await ws.receive_json(timeout=3), await ws.receive_json(timeout=3)]
             assert {m["type"] for m in got} == {"scene", "log"}
             await ws.send_json({"type": "watch", "project": slug, "scene": "nope"})
@@ -244,6 +247,9 @@ def test_activity_pages_back_keeping_moments_whole(served: dict[str, Any]) -> No
     ]
     log.write_text("".join(json.dumps({"path": f"p{i}", "from": i, "to": i + 1, "who": "agent", "at": at}) + "\n"
                            for i, at in enumerate(times)))  # fmt: skip
+    # the file as geumul leaves it: written with its last change, so no on-disk event
+    last = datetime.fromisoformat(times[-1]).timestamp()
+    os.utime(find_scenes(root)[0].file, (last, last))
 
     async def t(server: AppServer, s: aiohttp.ClientSession) -> None:
         url = f"{server.url}api/projects/{slug}/activity"

@@ -236,4 +236,7 @@ def test_a_scene_sets_an_mjcf_robots_joints(project: Path, arm: Path, geumul: Ru
 def test_new_from_an_mjcf_model(project: Path, arm: Path, geumul: Run) -> None:
     code, _, err = geumul("new", "cell", "--from", MJCF)
     assert code == 0, err
-    assert '"source": "arm_description/arm.xml"' in (project / "scenes/cell.scene.json").read_text()
+    from geumul.scene import usd
+
+    raw = usd.read(project / "scenes/cell.scene.usda")
+    assert [o["source"] for o in raw["objects"].values()] == ["arm_description/arm.xml"]

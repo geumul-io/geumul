@@ -40,7 +40,7 @@ def cli(
     `tolerance` (run.py's TOLERANCE: strict for --clean renders, text for
     pictures with labels). mask_bottom: leave out that fraction of each
     picture's height (the caption, which shows how long the render took).
-    env: variables of its own, on top of run.py's (the USD cases' GEUMUL_USD=1)."""
+    env: variables of its own, on top of run.py's."""
     return {
         "kind": "cli",
         "name": name,
@@ -192,9 +192,6 @@ def request_checks():
     ]
     return steps
 
-
-#: The USD cases' own variable: scenes as USD, the 0.1.4 work, on.
-USD = {"GEUMUL_USD": "1"}
 
 CASES = [
     # ── the CLI with no server: config, assets, scenes ─────────────────────
@@ -814,28 +811,28 @@ CASES = [
     ws("ws-other-origin", [], origin="https://evil.example"),
     ws("ws-other-path", [], path="/api/other"),
     server("stop"),
-    # ── scenes as USD (0.1.4, behind GEUMUL_USD=1): lineup converted, then the
+    # ── scenes as USD (0.1.4): lineup converted, then the
     # same commands on it. Last, so the files they write change no other case.
-    cli("usd-convert", ["convert", "lineup", "--json"], env=USD),
-    cli("usd-inspect", ["inspect", "lineup", "--json"], env=USD),
-    cli("usd-inspect-by-path", ["inspect", "scenes/lineup.scene.usda", "--json"], env=USD),
-    cli("usd-set", ["set", "lineup", "lights.key.intensity=5", "objects.ball.at=[1,2,3]", "--json"], env=USD),  # fmt: skip
-    cli("usd-set-same", ["set", "lineup", "lights.key.intensity=5", "--json"], env=USD),
-    cli("usd-set-out-of-range", ["set", "lineup", "materials.paint.roughness=7", "--json"], exit=2, stdout="none", env=USD),  # fmt: skip
-    cli("usd-changes", ["changes", "lineup", "--json"], env=USD),
-    cli("usd-changes-since-last", ["changes", "lineup", "--since", "last", "--json"], env=USD),
-    cli("usd-shot-add", ["shot", "lineup", "add", "orbit", "--duration", "4", "--json"], env=USD),
-    cli("usd-shot-key", ["shot", "lineup", "orbit", "key", "camera.at", "0", "[2,1.5,3]", "--json"], env=USD),  # fmt: skip
-    cli("usd-shot-key-value", ["shot", "lineup", "orbit", "key", "camera.at", "4", "[-2,1.5,3]", "--json"], env=USD),  # fmt: skip
-    cli("usd-shot-ls", ["shot", "lineup", "--json"], env=USD),
-    cli("usd-shot-show", ["shot", "lineup", "orbit", "--json"], env=USD),
-    cli("usd-inspect-after", ["inspect", "lineup", "--json"], env=USD),
-    cli("usd-new", ["new", "usd-demo", "--json"], env=USD),
-    cli("usd-new-exists", ["new", "usd-demo", "--json"], exit=2, stdout="none", env=USD),
-    cli("usd-inspect-new", ["inspect", "usd-demo", "--json"], env=USD),
+    cli("usd-convert", ["convert", "lineup", "--json"]),
+    cli("usd-inspect", ["inspect", "lineup", "--json"]),
+    cli("usd-inspect-by-path", ["inspect", "scenes/lineup.scene.usda", "--json"]),
+    cli("usd-set", ["set", "lineup", "lights.key.intensity=5", "objects.ball.at=[1,2,3]", "--json"]),  # fmt: skip
+    cli("usd-set-same", ["set", "lineup", "lights.key.intensity=5", "--json"]),
+    cli("usd-set-out-of-range", ["set", "lineup", "materials.paint.roughness=7", "--json"], exit=2, stdout="none"),  # fmt: skip
+    cli("usd-changes", ["changes", "lineup", "--json"]),
+    cli("usd-changes-since-last", ["changes", "lineup", "--since", "last", "--json"]),
+    cli("usd-shot-add", ["shot", "lineup", "add", "orbit", "--duration", "4", "--json"]),
+    cli("usd-shot-key", ["shot", "lineup", "orbit", "key", "camera.at", "0", "[2,1.5,3]", "--json"]),  # fmt: skip
+    cli("usd-shot-key-value", ["shot", "lineup", "orbit", "key", "camera.at", "4", "[-2,1.5,3]", "--json"]),  # fmt: skip
+    cli("usd-shot-ls", ["shot", "lineup", "--json"]),
+    cli("usd-shot-show", ["shot", "lineup", "orbit", "--json"]),
+    cli("usd-inspect-after", ["inspect", "lineup", "--json"]),
+    cli("usd-new", ["new", "usd-demo", "--json"]),
+    cli("usd-new-exists", ["new", "usd-demo", "--json"], exit=2, stdout="none"),
+    cli("usd-inspect-new", ["inspect", "usd-demo", "--json"]),
     # moves, last: they change the lineup's sources and its name
-    cli("usd-mv-folder", ["mv", "models", "shelf", "--json"], env=USD),
-    cli("usd-mv-scene", ["mv", "scenes/lineup.scene.usda", "scenes/row.scene.usda", "--json"], env=USD),  # fmt: skip
-    cli("usd-inspect-moved", ["inspect", "row", "--json"], env=USD),
+    cli("usd-mv-folder", ["mv", "models", "shelf", "--json"]),
+    cli("usd-mv-scene", ["mv", "scenes/lineup.scene.usda", "scenes/row.scene.usda", "--json"]),  # fmt: skip
+    cli("usd-inspect-moved", ["inspect", "row", "--json"]),
     cli("mv-into-itself", ["mv", "shelf", "shelf/inner/", "--json"], exit=2, stdout="none"),
 ]

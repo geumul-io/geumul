@@ -1,7 +1,7 @@
 {
   "exit": 0,
   "stdout": {
-    "path": "<project>/scenes/example.scene.json",
+    "path": "<project>/scenes/example.scene.usda",
     "changes": [
       {
         "path": "materials.brass.roughness",
@@ -17,6 +17,7 @@
     "warnings": []
   },
   "stderr": [
-    "[geumul] set · <n>ms · 2 changes · scenes/example.scene.json"
+    "[geumul] set · <n>ms · 2 changes · scenes/example.scene.usda",
+    "[geumul] note: example is now scenes/example.scene.usda; its JSON moved to .geumul/studio/example.scene.json"
   ]
 }

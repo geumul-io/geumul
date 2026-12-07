@@ -1,10 +1,10 @@
 {
   "exit": 0,
   "stdout": {
-    "path": "<project>/scenes/demo.scene.json",
+    "path": "<project>/scenes/demo.scene.usda",
     "name": "demo"
   },
   "stderr": [
-    "[geumul] new · <n>ms · scenes/demo.scene.json"
+    "[geumul] new · <n>ms · scenes/demo.scene.usda"
   ]
 }

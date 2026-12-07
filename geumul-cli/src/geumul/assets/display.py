@@ -174,7 +174,7 @@ def usd_display(root: Path, file: Path) -> Path:
         Usd: Any = importlib.import_module("pxr.Usd")
         UsdUtils: Any = importlib.import_module("pxr.UsdUtils")
     except ImportError:
-        raise CantShow("showing USD needs usd-core: `pip install geumul[usd]`") from None
+        raise CantShow("showing USD needs usd-core: `pip install usd-core`") from None
     found = usd_key(file)
     if found is None:
         raise CantShow(f"USD can't read {file.name}")

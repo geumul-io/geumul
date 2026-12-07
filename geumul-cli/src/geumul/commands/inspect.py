@@ -59,7 +59,7 @@ def inspect(
             report = inspect_robot(file, cwd, project or Path(os.path.dirname(file)))
         except RobotError as e:
             raise UsageError(f"couldn't read {target} as a robot: {e}") from None
-    # a scene's own file (.scene.usda with GEUMUL_USD=1) is a scene, though USD is also a model's format
+    # a scene's own file (.scene.usda) is a scene, though USD is also a model's format
     elif MODEL.search(target) and not is_scene_file(target):
         file = os.path.abspath(os.path.join(cwd, target))
         if not os.path.exists(file):

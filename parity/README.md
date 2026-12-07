@@ -17,7 +17,7 @@ uv run parity/run.py --record                  # record the goldens afresh, from
 | Part | Cases | What |
 |---|---|---|
 | `schema` | 110 | every fixture scene against `schema/scene.schema.json`, and 106 scenes in `schema-cases/` where the schema and `geumul inspect` must agree (see `schema/README.md`) |
-| `cli` | 102 | `--version`, `doctor`, `config`, `add`, `assets`, `versions`, `ref`, `restore`, `tag`, `untag`, `mv`, `rm`, `gc`, `new`, `set`, `changes`, `inspect`, `shot`, and their errors: the exit code, stdout under `--json`, and stderr. Near the end, 20 run `convert`, `inspect`, `set`, `changes`, `shot`, `new` and `mv` on scenes as USD, with `GEUMUL_USD=1`; the moves come last, since they rename the lineup |
+| `cli` | 102 | `--version`, `doctor`, `config`, `add`, `assets`, `versions`, `ref`, `restore`, `tag`, `untag`, `mv`, `rm`, `gc`, `new`, `set`, `changes`, `inspect`, `shot`, and their errors: the exit code, stdout under `--json`, and stderr. Near the end, 20 run `convert`, `inspect`, `set`, `changes`, `shot`, `new` and `mv` on a scene converted to USD (the earlier ones on JSON scenes, whose first `set` makes them USD); the moves come last, since they rename the lineup |
 | `render` | 15 | `render`: the scene's camera.at, one view, several, `--sheet`, `--variants`, `--variant`, a model, the logo, a caption; the PNGs, within a tolerance |
 | `api` | 105 | every route on the fixture project: status, the headers that matter, the body; files with byte ranges; thumbnails and a clip strip; the 30 request-check refusals (the three write routes × 6 Origin/Sec-Fetch cases and 4 content types), and the requests that pass |
 | `ws` | 7 | `/api/live`: `hello`, a scene watch and the pushes after an edit, a missing scene, `watch-assets` for one project and for `*`, and the refusals (another origin, another path) |
@@ -55,7 +55,7 @@ The files are copies, not links: their sha256 hashes are in the goldens.
 | `GEUMUL_ASSETS_POLL_MS` | `100` |
 | `TZ` | `UTC` |
 
-It also passes `GEUMUL_PORT` once a server runs, and `GEUMUL_CHROMIUM` with `--chromium`. Any other `GEUMUL_*` variable is removed, except one a case sets for itself: the USD cases set `GEUMUL_USD=1`.
+It also passes `GEUMUL_PORT` once a server runs, and `GEUMUL_CHROMIUM` with `--chromium`. Any other `GEUMUL_*` variable is removed, except one a case sets for itself.
 
 It starts the server with `geumul app --port 0 --json`, from the project folder. The command must print one JSON line with `url` and `port`, then serve until SIGTERM. Renders and the API go to that server. The Python port must honor the same variables and that first line.
 

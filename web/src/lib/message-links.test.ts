@@ -30,6 +30,9 @@ describe("a name in a message", () => {
     expect(resolveName("scenes/showroom.scene.json", index)).toBe("/studio/p/showroom");
     expect(resolveName("showroom.scene.json", index)).toBe("/studio/p/showroom");
     expect(resolveName("lobby.scene.json", index)).toBeNull();
+    // a USD scene's file too, as a scene is now
+    expect(resolveName("scenes/showroom.scene.usda", index)).toBe("/studio/p/showroom");
+    expect(resolveName("lobby.scene.usda", index)).toBeNull();
   });
 });
 

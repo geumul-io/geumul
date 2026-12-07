@@ -30,7 +30,6 @@ from geumul.assets.lighting import (
 )
 from geumul.assets.store import AssetStore
 from geumul.home import register_project
-from geumul.scene import jsonc
 from geumul.server.app import start_app_server
 
 REPO = Path(__file__).resolve().parents[2]
@@ -192,7 +191,9 @@ def test_a_scene_from_a_model_takes_its_lighting(project: Path, geumul: Run) -> 
     _model(project)
     code, _, _ = geumul("new", "plain", "--from", "models/chair.glb")
     assert code == 0
-    plain = jsonc.parse((project / "scenes" / "plain.scene.json").read_text())
+    from geumul.scene import usd
+
+    plain = usd.read(project / "scenes" / "plain.scene.usda")
     # without lighting of its own, a scene starts as any new scene does
     assert set(plain["lights"]) == {"key"}
 
@@ -201,7 +202,7 @@ def test_a_scene_from_a_model_takes_its_lighting(project: Path, geumul: Run) -> 
     )
     code, _, _ = geumul("new", "lit", "--from", "models/chair.glb")
     assert code == 0
-    lit = jsonc.parse((project / "scenes" / "lit.scene.json").read_text())
+    lit = usd.read(project / "scenes" / "lit.scene.usda")
     assert lit["lights"]["key"]["intensity"] == 4
     assert lit["environment"]["rotate"] == 45
 

@@ -11,7 +11,7 @@
         "type": "scene",
         "project": "parity-project",
         "scene": "example",
-        "file": "scenes/example.scene.json",
+        "file": "scenes/example.scene.usda",
         "version": 1,
         "data": {
           "geumul": 1,
@@ -577,7 +577,7 @@
         "type": "scene",
         "project": "parity-project",
         "scene": "example",
-        "file": "scenes/example.scene.json",
+        "file": "scenes/example.scene.usda",
         "version": 2,
         "data": {
           "geumul": 1,

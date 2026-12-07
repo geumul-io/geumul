@@ -1,11 +1,11 @@
 {
   "exit": 0,
   "stdout": {
-    "path": "<project>/scenes/example.scene.json",
+    "path": "<project>/scenes/example.scene.usda",
     "changes": [],
     "warnings": []
   },
   "stderr": [
-    "[geumul] set · <n>ms · no change · scenes/example.scene.json"
+    "[geumul] set · <n>ms · no change · scenes/example.scene.usda"
   ]
 }

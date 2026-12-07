@@ -113,7 +113,8 @@ def test_a_variant_s_paths_change_too(lineup: Path, geumul) -> None:
 
 def test_a_renamed_scene_takes_its_change_log(lineup: Path, geumul) -> None:
     assert geumul("set", "lineup", "objects.ball.at=[1,2,3]")[0] == 0
-    assert geumul("mv", "scenes/lineup.scene.json", "scenes/row.scene.json")[0] == 0
+    # (that change made the scene USD)
+    assert geumul("mv", "scenes/lineup.scene.usda", "scenes/row.scene.usda")[0] == 0
     (ref,) = find_scenes(lineup)
     assert ref.name == "row"
     assert read_log(lineup, ref)[0]["path"] == "objects.ball.at"
