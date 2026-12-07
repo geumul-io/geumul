@@ -285,7 +285,7 @@ def test_in_blender_convert_clean_and_decimate(project: Path, geumul: Any, b: Bl
 
     code, out, err = geumul("toolkit", "clean", "models/ball.fbx.glb")
     assert code == 0, err
-    cleaned = "nothing to clean" not in out
+    cleaned = "Nothing to clean" not in out
     code, out, err = geumul("toolkit", "decimate", "models/ball.fbx.glb", "--triangles", "1000")
     assert code == 0, err
     before, after = (int(x) for x in out.split("(")[1].split(" triangles")[0].split(" → "))
@@ -346,7 +346,7 @@ def test_nothing_changed_is_no_version(
     monkeypatch.setenv("FAKE_BLENDER_NO_CHANGE", "1")
     code, out, err = geumul("toolkit", "clean", "chair.glb")
     assert code == 0, err
-    assert "unchanged  (nothing to clean)" in out
+    assert out.strip() == "Nothing to clean in chair.glb. It's unchanged, still v1."
     assert (project / "chair.glb").read_bytes() == b"glTF v1"
     assert len(versions(geumul, "chair.glb")) == 1
     code, out, err = geumul("--json", "toolkit", "decimate", "chair.glb", "--ratio", "0.5")
@@ -364,8 +364,9 @@ def test_decimating_a_small_model_warns_with_its_counts(
     code, out, err = geumul("toolkit", "decimate", "chair.glb", "--ratio", "0.3")
     assert code == 0, err
     assert "188 → 47 triangles" in out
-    assert "had only 188 triangles, now 47" in err
-    assert "geumul render chair.glb" in err and "geumul restore chair.glb v1" in err
+    assert "chair.glb went from 188 triangles to 47. Decimating a model this small" in err
+    assert "Check it with `geumul render chair.glb`" in err
+    assert "To undo, run `geumul restore chair.glb v1`." in err
     monkeypatch.setenv("FAKE_BLENDER_TRIANGLES", "4000")
     code, _, err = geumul("toolkit", "decimate", "chair.glb", "--ratio", "0.3")
-    assert code == 0 and "had only" not in err
+    assert code == 0 and "went from" not in err

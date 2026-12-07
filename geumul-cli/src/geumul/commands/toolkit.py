@@ -225,7 +225,8 @@ def _rework(
             if ctx.obj.get("json"):
                 out_json({"asset": None, "toolkit": {**result, "settings": job}, "note": None})
             else:
-                out(f"{a.id}  v{a.versions}  {a.path}  unchanged  (nothing to {command})")
+                # "unchanged" is add's word, which agents match on
+                out(f"Nothing to {command} in {a.path}. It's unchanged, still v{a.versions}.")
             timing(f"toolkit {command}", started, a.path, "nothing to change")
             _done()
         _replace(store.abs(a.path), made)
@@ -233,9 +234,9 @@ def _rework(
     if command == "decimate" and before < FEW_TRIANGLES:
         after = (result.get("after") or {}).get("triangles") or 0
         warn(
-            f"{a.path} had only {before} triangles, now {after}: decimating so few often breaks "
-            f"its shape. Look with `geumul render {a.path}`; `geumul restore {a.path} v{a.versions}` "
-            "puts the last one back"
+            f"{a.path} went from {before} triangles to {after}. Decimating a model this small "
+            f"often breaks its shape. Check it with `geumul render {a.path}`. To undo, run "
+            f"`geumul restore {a.path} v{a.versions}`."
         )
     _added(
         ctx,
