@@ -22,6 +22,7 @@ from typing import Any
 from urllib.parse import parse_qs
 
 from geumul.assets.derived import MODEL, THUMB_REV
+from geumul.assets.display import can_show
 from geumul.assets.log import parse_line
 from geumul.assets.objects import has_object
 from geumul.assets.store import AssetStore
@@ -82,7 +83,7 @@ def _asset_events(store: AssetStore, slug: str, who: str | None) -> list[dict[st
         present = isinstance(h, str) and has_object(store.root, h)
         path = asset.path
         thumb = None
-        if present and MODEL.search(path):
+        if present and MODEL.search(path) and can_show(store.root, h, path):
             thumb = f"{base}/thumbs/{h}.webp?r={THUMB_REV}"
         elif present and IMAGE.search(path):
             thumb = f"{base}/assets/{e['id']}/v/{e.get('v')}"

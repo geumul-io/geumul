@@ -22,7 +22,12 @@ export async function fetchWithProgress(url: string, onProgress: (p: Progress) =
     if ((e as Error).name === "AbortError") throw e;
     throw new LoadError("the server didn't answer");
   }
-  if (!res.ok) throw new LoadError(res.status === 404 ? "the file isn't there any more" : `the server said ${res.status} ${res.statusText}`.trim());
+  if (!res.ok) {
+    if (res.status === 404) throw new LoadError("the file isn't there any more");
+    // the server says why in { error } (an FBX shown without Blender: how to get it)
+    const said = await res.json().then((b: { error?: unknown }) => (typeof b?.error === "string" ? b.error : ""), () => "");
+    throw new LoadError(said || `the server said ${res.status} ${res.statusText}`.trim());
+  }
   const header = Number(res.headers.get("content-length"));
   const total = header > 0 && !res.headers.get("content-encoding") ? header : size && size > 0 ? size : undefined;
   if (!res.body) {

@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Box, Images, Play } from "lucide-react";
 import { clock, isImage, isVideo, type Asset } from "@/lib/asset-model";
 import { cn } from "@/lib/utils";
+import { CONVERTED_FORMATS, MODEL_FORMATS } from "@/lib/model-formats";
 
 /** The right picture for an asset, filling its box. */
 export function AssetThumb({ a, autoplay }: { a: Asset; autoplay?: boolean }) {
@@ -25,15 +26,15 @@ export function AssetThumb({ a, autoplay }: { a: Asset; autoplay?: boolean }) {
     );
   if (a.thumb && autoplay && a.head.src && isImage(a)) return <img src={a.head.src} alt="" draggable={false} className="size-full object-contain" />;
   if (a.thumb) return <Thumb key={a.thumb} src={a.thumb} />;
-  // The server pictures glTF models and images. Anything else (.fbx, .usdz, .stl…), or a
-  // version whose bytes are on another machine, is a card that says which, not a blank.
+  // The server pictures models and images. An FBX or USD needs Blender for it; anything else
+  // (.blend, .bin…), or a version whose bytes are on another machine, is a card that says which, not a blank.
   if (a.thumb === null) {
-    const pictured = /^(glb|gltf)$/i.test(a.format) || isImage(a);
+    const why = CONVERTED_FORMATS.has(a.format) ? "blender" : MODEL_FORMATS.has(a.format) || isImage(a) ? "absent" : "format";
     return (
-      <span className="flex size-full flex-col items-center justify-center gap-1 text-micro text-faint" data-no-preview={pictured ? "absent" : "format"}>
+      <span className="flex size-full flex-col items-center justify-center gap-1 text-micro text-faint" data-no-preview={why}>
         <Box className="size-5" strokeWidth={1.5} />
         <span className="font-medium tracking-wide text-muted-foreground uppercase">{a.format}</span>
-        <span>{pictured ? "not on this machine" : "no preview for this format"}</span>
+        <span>{why === "blender" ? "needs Blender" : why === "absent" ? "not on this machine" : "no preview for this format"}</span>
       </span>
     );
   }
