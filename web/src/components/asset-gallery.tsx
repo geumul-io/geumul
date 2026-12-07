@@ -408,8 +408,7 @@ export function NoAssets({ errors = [], where }: { errors?: string[]; where?: st
       title={where ? `No assets in ${where} yet` : "No assets yet"}
       description={
         <>
-          Add models, images or video from a terminal with <code className="font-mono text-micro">geumul add ./models</code>, and they show here
-          with their versions.
+          Add them with <code className="font-mono text-micro">geumul add ./models</code>
           {errors.length > 0 && <span role="alert" className="mt-2 block text-red">{errors.join(" · ")}</span>}
         </>
       }

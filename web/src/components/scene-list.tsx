@@ -237,7 +237,7 @@ function Checks({ push }: { push: ScenePush }) {
 
 function LastEdit({ push }: { push: ScenePush }) {
   const last = push.log.at(-1);
-  if (!last) return <span className="text-micro text-faint">No edits logged yet</span>;
+  if (!last) return <span className="text-micro text-faint">No changes yet</span>;
   return (
     <span className="flex min-w-0 items-baseline gap-1.5 text-micro">
       <span className={cn("flex-shrink-0", last.who === "julia" ? "text-accent" : "text-muted-foreground")}>{whoName(last.who)}</span>
