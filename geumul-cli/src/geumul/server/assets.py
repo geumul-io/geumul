@@ -14,7 +14,8 @@ sends its writes here.
   GET  /api/projects/:slug/thumbs/:hash.webp, :hash.strip.webp  a model's thumbnail and hover strip
        (:hash.l<fp>.webp, :hash.l<fp>.strip.webp: lit by a model's own lighting, fingerprint fp)
   GET  /api/projects/:slug/thumbs/scene-:key.webp                a scene's picture (app.py's …/scenes/:scene/thumb names it)
-  POST /api/projects/:slug/assets/<op>                          add, restore, tag, untag, mv, rm, gc
+  GET  /api/projects/:slug/assets/folders                       { folders: [{ path, empty }] }, for the Library
+  POST /api/projects/:slug/assets/<op>                          add, restore, tag, untag, mv, mkdir, rmdir, rm, gc
   WS   { type: "watch-assets", project | projects } → { type: "assets", project, ids }
 
 Each project's log is folded when the server starts (or when first asked for),
@@ -355,6 +356,10 @@ class AssetRoutes:
         store = self.store_for(slug)
         if not store:
             return json_reply(404, {"error": f'no project "{slug}"'})
+        if kind == "assets" and rest == "folders":
+            from geumul.assets.moving import folders
+
+            return json_reply(200, {"folders": await asyncio.to_thread(folders, store)})
         base = f"/api/projects/{encode_uri_component(slug)}"
         try:
             return await self._read(req, store, slug, kind, rest, base, pathname, search)

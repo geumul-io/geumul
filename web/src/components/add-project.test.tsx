@@ -73,8 +73,8 @@ describe("the sidebar's +", () => {
     env({ GEUMUL_UI_MOCK_WORLD: undefined });
     const { router } = renderApp("/", { mock: true });
     const r = within(await screen.findByRole("complementary", { name: "Projects" }));
-    // the +, and no New folder beside it (folders come from a project's menu, or the palette)
-    expect(r.queryByRole("button", { name: "New folder" })).toBeNull();
+    // the +, and no New group beside it (groups come from a project's menu, or the palette)
+    expect(r.queryByRole("button", { name: "New group" })).toBeNull();
     await userEvent.click(await r.findByRole("button", { name: "Add a folder…" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/p/chair"));
   });
