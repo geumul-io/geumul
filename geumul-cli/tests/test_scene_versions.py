@@ -5,7 +5,13 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
+from geumul.render.jobs import Target, _as_at_change, _load
 from geumul.scene import versions as sv
+from geumul.scene.edit import Edit
+from geumul.scene.files import SceneRef, read_lines, write_scene
 
 T = {"room": "geumul", "task": "work/kitchen"}
 
@@ -87,3 +93,46 @@ def test_an_older_change_number_names_its_version() -> None:
     assert [sv.version_at(log, n) for n in (0, 1, 2, 3, 9)] == [0, 1, 1, 2, 2]
     assert sv.through(log, 0) == 0
     assert sv.through(log, 3) is None
+
+
+# ── a scene at a version, saved for real ─────────────────────────────────────
+
+
+def _saved(tmp_path: Path) -> tuple[Path, SceneRef]:
+    (tmp_path / ".geumul").mkdir()
+    (tmp_path / "scenes").mkdir()
+    file = tmp_path / "scenes" / "desk.scene.json"
+    file.write_text(
+        json.dumps(
+            {"geumul": 1, "objects": {"box": {"build": {"primitive": "box"}, "at": [0, 0, 0]}}}
+        )
+    )
+    ref = SceneRef("desk", file, "scenes/desk.scene.json")
+    write_scene(tmp_path, ref, [Edit(["objects", "box", "at"], [1, 0, 0])], "agent")
+    write_scene(
+        tmp_path,
+        ref,
+        [Edit(["objects", "box", "at"], [2, 0, 0]), Edit(["objects", "box", "scale"], 2)],
+        "julia",
+    )
+    return tmp_path, ref
+
+
+def test_each_save_is_a_version_in_the_log(tmp_path: Path) -> None:
+    root, ref = _saved(tmp_path)
+    assert [e["v"] for e in read_lines(root, ref)] == [1, 2, 2]
+    rows = sv.versions(read_lines(root, ref))
+    assert [(r["v"], r["by"], r["changes"]) for r in rows] == [(1, "agent", 1), (2, "julia", 2)]
+
+
+def test_a_scene_renders_as_it_was_at_a_version(tmp_path: Path) -> None:
+    root, ref = _saved(tmp_path)
+    target = Target("scene", root, "p", ref=ref)
+    base = _load(target)
+    seen = sv.through(read_lines(root, ref), 1)
+    assert seen == 1
+    then, words, said = _as_at_change(base, target, seen, 1)
+    assert then.raw["objects"]["box"]["at"] == [1, 0, 0]
+    assert "scale" not in then.raw["objects"]["box"]
+    assert words == "as at v1"
+    assert said == ["desk as at v1; it's at v2 now"]

@@ -108,12 +108,14 @@ from geumul.render.jobs import (
     render_thumb,
 )
 from geumul.render.jobs import render as render_jobs
+from geumul.scene import versions as scene_versions
 from geumul.scene.edit import Edit, json_parse
 from geumul.scene.files import (
     SceneError,
     inside,
     is_scene_file,
     load_scene,
+    read_lines,
     read_log,
     resolve_scene,
 )
@@ -961,9 +963,29 @@ async def start_app_server(
                 return json_reply(
                     422, {"error": "--lighting is for a model; a scene is lit by its own lights"}
                 )
+            at_v = re.fullmatch(r"(.+)@v(\d+)", target)
+            if at_v:
+                target = at_v[1]
             ref = resolve_scene(proot, target, Path(cwd))
             if not ref:
                 return json_reply(422, {"error": f'no scene "{target}" in {project["slug"]}'})
+            if at_v:
+                # kitchen@v6: the scene as it was after its sixth save (scene/versions.py)
+                lines = await asyncio.to_thread(read_lines, proot, ref)
+                seen = scene_versions.through(lines, int(at_v[2]))
+                if seen is None:
+                    have = len(scene_versions.groups(lines))
+                    return json_reply(
+                        422,
+                        {
+                            "error": f"{ref.name} has no v{at_v[2]}; it has {have} {'version' if have == 1 else 'versions'}"
+                        },
+                    )
+                options = {
+                    **(options if isinstance(options, dict) else {}),
+                    "seen": seen,
+                    "version": int(at_v[2]),
+                }
             what = Target("scene", proot, project["slug"], ref=ref)
         t0 = time.perf_counter()
         try:

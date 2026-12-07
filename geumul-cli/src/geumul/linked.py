@@ -348,8 +348,8 @@ def _without(doc: Any, path: list[Any]) -> Any:
 
 
 def render_target(root: Path, link: str) -> tuple[str, list[str]]:
-    """What `render` draws for a link in the project at ``root``: a scene's name
-    (render/jobs.py rebuilds it as the message saw it), or the path (from the
+    """What `render` draws for a link in the project at ``root``: a scene's name, with
+    ``@vN`` when the link names a version (render/jobs.py rebuilds it as it was then), or the path (from the
     root) of a file that holds the linked version of a model, written under
     .geumul/renders/versions/ when the working file doesn't hold it."""
     import shutil
@@ -366,7 +366,7 @@ def render_target(root: Path, link: str) -> tuple[str, list[str]]:
         sref = resolve_scene(root, ref.scene, root)
         if not sref:
             raise GeumulError(f'no scene "{ref.scene}" in this project')
-        return sref.name, []
+        return sref.name + (f"@v{ref.v}" if ref.v is not None else ""), []
     assert ref.asset is not None
     store = AssetStore(root)
     a, rows = store.versions(ref.asset)
