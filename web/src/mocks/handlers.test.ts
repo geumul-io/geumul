@@ -212,49 +212,14 @@ describe("Mycelium", () => {
     expect((await postJson("/api/mycelium/post", { room: "furniture-kit", thread: "t_nope", text: "x", context: { token: "geumul:x" } })).status).toBe(404);
   });
 
-  it("lists a room's threads, the channel first, then tasks by newest activity, searchable", async () => {
-    type Page = { threads: { kind: string; title: string; status?: string; last_activity: string }[]; next: string | null };
-    const page = (await (await get("/api/mycelium/rooms/furniture-kit/threads")).json()) as Page;
-    expect(page.threads[0]).toMatchObject({ kind: "channel", title: "furniture-kit" });
-    const tasks = page.threads.slice(1);
-    expect(tasks.map((t) => t.last_activity)).toEqual([...tasks.map((t) => t.last_activity)].sort().reverse());
-    expect(tasks.find((t) => t.title === "Felt colors across the kit")?.status).toBe("done");
-    const done = (await (await get("/api/mycelium/rooms/furniture-kit/threads?status=done")).json()) as Page;
-    expect(done.threads.every((t) => t.status === "done")).toBe(true);
-    // by what was said, not only the title
-    const felt = (await (await get("/api/mycelium/rooms/furniture-kit/threads?q=stool")).json()) as Page;
-    expect(felt.threads.map((t) => t.title)).toEqual(["Felt colors across the kit"]);
-    expect((await get("/api/mycelium/rooms/nowhere/threads")).status).toBe(404);
-  });
-
-  it("reads a thread oldest first, a board move as a notice", async () => {
-    type Page = { messages: { from: string; text: string; notice?: { label: string } }[] };
-    const t = (await (await get("/api/mycelium/rooms/furniture-kit/threads/t_chair/messages")).json()) as Page;
-    expect(t.messages[0].notice?.label).toBe("New task");
-    expect(t.messages[1]).toMatchObject({ from: "julia", text: expect.stringContaining("the chair reads heavy") });
-    const channel = (await (await get("/api/mycelium/rooms/furniture-kit/threads/channel/messages")).json()) as Page;
-    expect(channel.messages.some((m) => m.text.startsWith("who has"))).toBe(true);
-    expect((await get("/api/mycelium/rooms/furniture-kit/threads/t_nope/messages")).status).toBe(404);
-  });
-
   it("says where an asset was worked on: the threads its versions were made in, newest first", async () => {
-    const list = (await (await get(`/api/mycelium/worked-on?ref=${encodeURIComponent(`geumul:furniture-studio/${STUDIO.chair.slice(2)}`)}`)).json()) as { title: string; versions: string[] }[];
+    const list = (await (await get(`/api/projects/furniture-studio/assets/${STUDIO.chair}/worked-on`)).json()) as { title: string; versions: string[] }[];
     expect(list.map((w) => [w.title, w.versions.length])).toEqual([
       ["Chair: a back that reads at a glance", 1],
       ["Felt colors across the kit", 1],
       ["furniture-kit", 1],
     ]);
-    expect((await get("/api/mycelium/worked-on")).status).toBe(400);
-  });
-
-  it("makes a task, its first message the text", async () => {
-    const res = await postJson("/api/mycelium/tasks", { room: "furniture-kit", title: "Legs splay too far", text: "pull them in", for: "design", context: { token: `geumul:${STUDIO.chair.slice(2)}@v3` } });
-    expect(res.status).toBe(201);
-    const t = (await res.json()) as { thread_id: string; status: string; owner: string };
-    expect(t).toMatchObject({ status: "new", owner: "design" });
-    const read = (await (await get(`/api/mycelium/rooms/furniture-kit/threads/${t.thread_id}/messages`)).json()) as { messages: { text: string }[] };
-    expect(read.messages.at(-1)?.text).toBe("pull them in");
-    expect((await postJson("/api/mycelium/tasks", { room: "furniture-kit", text: "no title", context: { token: "geumul:x" } })).status).toBe(400);
+    expect((await get("/api/projects/furniture-studio/assets/a_00000000/worked-on")).status).toBe(404);
   });
 });
 

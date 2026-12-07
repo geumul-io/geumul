@@ -31,8 +31,8 @@ type Page = { at: "thread"; thread: Open | null; from?: "find" } | { at: "find" 
 // ── Mycelium's look ─────────────────────────────────────────────────────────
 
 const STATUS: Record<TaskStatus, { word: string; color: string }> = {
-  new: { word: "New", color: "var(--color-green)" },
-  claimed: { word: "Claimed", color: "var(--color-blue, #5aa9e6)" },
+  open: { word: "Open", color: "var(--color-green)" },
+  working: { word: "Working", color: "var(--color-blue, #5aa9e6)" },
   blocked: { word: "Blocked", color: "var(--color-red)" },
   done: { word: "Done", color: "var(--color-faint)" },
 };
@@ -84,16 +84,6 @@ function Text({ text }: { text: string }) {
 }
 
 function MessageRow({ m }: { m: ThreadMessage }) {
-  if (m.notice) {
-    return (
-      <li className="flex items-center gap-2 px-4 py-0.5 text-micro text-muted-foreground">
-        <MessageSquare className="size-3.5 flex-none" style={{ color: STATUS.new.color }} />
-        <span className="flex-none font-medium" style={{ color: STATUS.new.color }}>{m.notice.label}</span>
-        <span className="min-w-0 flex-1 truncate">{m.notice.detail}</span>
-        <span className="flex-none text-faint">{when(m.at)}</span>
-      </li>
-    );
-  }
   return (
     <li className="flex gap-3 px-4 py-1.5">
       <RoomAvatar name={m.from} className="size-8 flex-none rounded-full text-[10px]" />
@@ -473,7 +463,7 @@ function ThreadRow({ t, onOpen }: { t: ThreadSummary; onOpen: (t: Open) => void 
       <span className="min-w-0 flex-1">
         <span className="block truncate text-label text-text">{t.kind === "channel" ? `#${t.title}` : t.title}</span>
         <span className="block truncate text-micro text-faint">
-          {t.floor ? `@${t.floor} has the floor` : t.latest ? <><span className="text-muted-foreground">{t.latest.from}</span> {t.latest.text}</> : "No messages yet"}
+          {t.latest ? <><span className="text-muted-foreground">{t.latest.from}</span> {t.latest.text}</> : "No messages yet"}
         </span>
       </span>
       <span className="w-8 flex-none text-right text-micro text-faint">{age(t.last_activity)}</span>

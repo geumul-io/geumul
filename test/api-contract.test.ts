@@ -96,19 +96,19 @@ function routes(p: Params, writes: boolean): Route[] {
     { path: "/api/projects/{slug}/assets/{id}/versions", method: "get", url: `/api/projects/${s}/assets/${p.id}/versions` },
     { path: "/api/projects/{slug}/assets/{id}/versions", method: "get", url: `/api/projects/${s}/assets/a_00000000/versions`, status: 404 },
     { path: "/api/projects/{slug}/activity", method: "get", url: `/api/projects/${s}/activity?limit=3` },
+    { path: "/api/projects/{slug}/assets/{id}/worked-on", method: "get", url: `/api/projects/${s}/assets/${p.id}/worked-on` },
+    { path: "/api/projects/{slug}/scenes/{scene}/worked-on", method: "get", url: `/api/projects/${s}/scenes/${p.scene}/worked-on` },
     { path: "/api/mycelium/rooms", method: "get", url: "/api/mycelium/rooms" },
     { path: "/api/mycelium/threads", method: "get", url: `/api/mycelium/threads?ref=${token}` },
     { path: "/api/mycelium/threads", method: "get", url: `/api/mycelium/threads?ref=${encodeURIComponent(`geumul:scene/${p.scene}`)}` },
     { path: "/api/mycelium/threads", method: "get", url: "/api/mycelium/threads", status: 400 },
-    // the thread panel's (spec only until build b1)
-    { path: "/api/mycelium/rooms/{room}/threads", method: "get", url: `/api/mycelium/rooms/${encodeURIComponent(p.room)}/threads` },
-    { path: "/api/mycelium/rooms/{room}/threads", method: "get", url: `/api/mycelium/rooms/${encodeURIComponent(p.room)}/threads?q=chair&status=open` },
+    { path: "/api/mycelium/rooms/{room}/threads", method: "get", url: `/api/mycelium/rooms/${p.room}/threads` },
+    { path: "/api/mycelium/rooms/{room}/threads", method: "get", url: `/api/mycelium/rooms/${p.room}/threads?status=done&limit=2` },
+    { path: "/api/mycelium/rooms/{room}/threads", method: "get", url: `/api/mycelium/rooms/${p.room}/threads?status=mine`, status: 400 },
     { path: "/api/mycelium/rooms/{room}/threads", method: "get", url: "/api/mycelium/rooms/no-such-room/threads", status: 404 },
-    { path: "/api/mycelium/rooms/{room}/threads/{thread}/messages", method: "get", url: `/api/mycelium/rooms/${encodeURIComponent(p.room)}/threads/channel/messages` },
-    { path: "/api/mycelium/rooms/{room}/threads/{thread}/messages", method: "get", url: `/api/mycelium/rooms/${encodeURIComponent(p.room)}/threads/${encodeURIComponent(p.thread)}/messages` },
-    { path: "/api/mycelium/rooms/{room}/threads/{thread}/messages", method: "get", url: `/api/mycelium/rooms/${encodeURIComponent(p.room)}/threads/no-such-thread/messages`, status: 404 },
-    { path: "/api/mycelium/worked-on", method: "get", url: `/api/mycelium/worked-on?ref=${encodeURIComponent(`geumul:${p.slug}/${p.id.slice(2)}`)}` },
-    { path: "/api/mycelium/worked-on", method: "get", url: "/api/mycelium/worked-on", status: 400 },
+    ...(p.thread ? [{ path: "/api/mycelium/rooms/{room}/threads/{thread}/messages", method: "get", url: `/api/mycelium/rooms/${p.room}/threads/${p.thread}/messages?limit=2` } satisfies Route] : []),
+    { path: "/api/mycelium/rooms/{room}/threads/{thread}/messages", method: "get", url: `/api/mycelium/rooms/${p.room}/threads/channel/messages` },
+    { path: "/api/mycelium/rooms/{room}/threads/{thread}/messages", method: "get", url: `/api/mycelium/rooms/${p.room}/threads/t_gone/messages`, status: 404 },
   ];
   if (!writes) return reads;
   const a = (op: string) => `/api/projects/{slug}/assets/${op}`;
@@ -118,8 +118,8 @@ function routes(p: Params, writes: boolean): Route[] {
         { path: "/api/mycelium/post", method: "post", url: "/api/mycelium/post", body: { room: p.room, text: `about ${token}`, context: { token: `${token}@v1`, camera: { position: [0, 1, 3], target: [0, 0.4, 0], fov: 35 }, clip: { name: "Wave", time: 0.5 } } } },
         { path: "/api/mycelium/post", method: "post", url: "/api/mycelium/post", body: { room: p.room, thread: p.thread, text: "in the chair's task", context: { token } } },
         { path: "/api/mycelium/post", method: "post", url: "/api/mycelium/post", body: { room: p.room, text: "no context" }, status: 400 },
-        { path: "/api/mycelium/tasks", method: "post", url: "/api/mycelium/tasks", body: { room: p.room, title: "Thinner legs", text: `about ${token}`, for: "design", context: { token } }, status: 201 },
-        { path: "/api/mycelium/tasks", method: "post", url: "/api/mycelium/tasks", body: { room: p.room, text: "no title", context: { token } }, status: 400 },
+        { path: "/api/mycelium/tasks", method: "post", url: "/api/mycelium/tasks", body: { room: p.room, title: "A thinner back rail", text: "it reads heavy", for: "@design", context: { token } } },
+        { path: "/api/mycelium/tasks", method: "post", url: "/api/mycelium/tasks", body: { room: p.room, title: "No context", text: "" }, status: 400 },
       ]
     : [];
   return [
@@ -349,9 +349,18 @@ describe(EXTERNAL ? `the server at ${EXTERNAL} against the spec` : "the server a
         `GET /api/mycelium/threads?ref=geumul:${params.id.slice(2)} → 200`,
         `GET /api/mycelium/threads?ref=geumul%3Ascene%2F${params.scene} → 200`,
         "GET /api/mycelium/threads → 400",
+        `GET /api/mycelium/rooms/${params.room}/threads → 200`,
+        `GET /api/mycelium/rooms/${params.room}/threads?status=done&limit=2 → 200`,
+        `GET /api/mycelium/rooms/${params.room}/threads?status=mine → 400`,
+        "GET /api/mycelium/rooms/no-such-room/threads → 404",
+        `GET /api/mycelium/rooms/${params.room}/threads/${params.thread}/messages?limit=2 → 200`,
+        `GET /api/mycelium/rooms/${params.room}/threads/channel/messages → 200`,
+        `GET /api/mycelium/rooms/${params.room}/threads/t_gone/messages → 404`,
         "POST /api/mycelium/post → 200",
         "POST /api/mycelium/post → 200",
         "POST /api/mycelium/post → 400",
+        "POST /api/mycelium/tasks → 200",
+        "POST /api/mycelium/tasks → 400",
       ]);
     }
     // the spec-only routes are the ones a server may not answer yet

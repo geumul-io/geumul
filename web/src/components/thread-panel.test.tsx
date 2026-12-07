@@ -28,9 +28,8 @@ describe("the thread panel", () => {
       expect.stringContaining("#furniture-kitMade v1"),
     ]);
     expect(rows[0]).toHaveAttribute("aria-current", "true");
-    // the latest thread, read in place, with Mycelium's notice line for its start
+    // the latest thread, read in place
     expect(await within(p).findByText(/one wide rail, bevelled seat/)).toBeInTheDocument();
-    expect(within(p).getByText("New task")).toBeInTheDocument();
     expect(within(p).getByRole("textbox", { name: "Message Chair: a back that reads at a glance" })).toBeInTheDocument();
     // another thread it was worked on in
     await userEvent.click(rows[1]);
@@ -61,9 +60,9 @@ describe("the thread panel", () => {
     const p = await panel();
     await userEvent.click(within(p).getByRole("button", { name: "Find thread" }));
     const search = await within(p).findByRole("textbox", { name: "Find thread" });
-    expect(await within(p).findByText("Where the crate came from, and its license")).toBeInTheDocument();
+    expect(await within(p).findByText("Desk lamp: a brass stem")).toBeInTheDocument();
     await userEvent.type(search, "felt");
-    await waitFor(() => expect(within(p).queryByText("Where the crate came from, and its license")).toBeNull());
+    await waitFor(() => expect(within(p).queryByText("Desk lamp: a brass stem")).toBeNull());
     await userEvent.click(await within(p).findByRole("button", { name: /Felt colors across the kit/ }));
     expect(await within(p).findByText(/the chair's felt and the stool's should match/)).toBeInTheDocument();
     expect(within(p).getByRole("textbox", { name: "Message Felt colors across the kit" })).toBeInTheDocument();
@@ -83,8 +82,8 @@ describe("the thread panel", () => {
     await userEvent.selectOptions(within(p).getByLabelText("For"), "design");
     await userEvent.click(within(p).getByRole("button", { name: "Create task" }));
     expect(await within(p).findByRole("textbox", { name: "Message Legs splay too far" })).toBeInTheDocument();
-    expect(within(p).getByText("@julia for @design")).toBeInTheDocument();
-    expect(within(p).getByText("pull them in so it sits under the desk")).toBeInTheDocument();
+    // made for design, so design holds it
+    expect(within(p).getAllByText("Working").length).toBeGreaterThan(0);
   });
 
   it("hides and shows with Ctrl+/, and isn't there for a project with no room", async () => {

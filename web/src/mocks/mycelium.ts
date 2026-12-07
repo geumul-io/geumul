@@ -1,15 +1,14 @@
-// Mycelium's side, for the mock: the rooms on Julia's hub, their tasks and
-// the messages in them. They answer the mention search (the places an asset is
-// mentioned, counted) and the thread panel: a room's threads, newest first,
-// one thread's messages, a post, a new task, and where an asset's versions
-// were made (`workedOn`, which on the server comes from .geumul).
+// Mycelium's side, for the mock: the rooms on Julia's hub, and the messages in
+// them that mention geumul assets, kept so the places an asset is discussed
+// (`threads`) can be counted from them, and a post counted in; and each room's
+// threads, read a page at a time, and a new task, for the thread panel.
 //
 // `furniture-kit` is where the furniture studio's chair, lamp and vase were
 // argued over (and where @design posts the pendant lamp as it works);
 // `geumul` is the team's own room; `factory-sim` mentions none of them.
 
-import type { MyceliumRoom, PostBody, Posted, RoomMember, Thread } from "@/lib/mycelium";
-import type { MessagePage, NewTask, TaskStatus, ThreadMessage, ThreadPage, ThreadSummary, WorkedOn } from "@/lib/threads";
+import type { MyceliumRoom, NewTaskBody, PostBody, Posted, RoomMember, TaskStatus, Thread, ThreadList, ThreadMessage, ThreadPage, ThreadSummary } from "@/lib/mycelium";
+import type { WorkedOn } from "@/lib/threads";
 import { sameThing, TOKEN_IN_TEXT } from "../lib/context-line.ts";
 import { NOW, PENDANT, STUDIO } from "./fixtures.ts";
 
@@ -33,8 +32,6 @@ interface Message {
   from: string;
   at: string;
   text: string;
-  /** A board move, drawn as a notice line. */
-  notice?: { label: string; detail?: string };
   /** The assets and scenes it mentions, without versions. */
   refs: string[];
 }
@@ -44,15 +41,8 @@ interface Place {
   title: string;
   status: TaskStatus;
   owner?: string;
-  floor?: string;
-}
-
-/** Where each asset's versions were made, by version number: on the server, .geumul says. Filled in after the projects. */
-export interface MadeIn {
-  room: string;
-  /** Null for the channel. */
-  thread: string | null;
-  versions: number[];
+  /** When the task itself last changed (made, claimed, resolved). */
+  updated: string;
 }
 
 export interface MyceliumState {
@@ -61,8 +51,15 @@ export interface MyceliumState {
   places: Map<string, Place>;
   messages: Message[];
   next: number;
-  /** Asset id → the threads its versions were made in. */
+  /** Asset id → the threads its versions were made in (on the server, build (a)'s record in .geumul). */
   madeIn: Map<string, MadeIn[]>;
+}
+
+/** Versions of an asset made in a thread: their numbers, or none to mean every one (a story still adding them). */
+interface MadeIn {
+  room: string;
+  thread: string | null;
+  versions: number[];
 }
 
 const person = (handle: string): RoomMember => ({ handle, kind: "person" });
@@ -75,16 +72,14 @@ export function makeMycelium(): MyceliumState {
   room("geumul", [person("julia"), agent("lead", true), agent("design"), agent("coder", true), agent("research")]);
   room("furniture-kit", [person("julia"), agent("design"), agent("coder")]);
   room("factory-sim", [person("julia"), agent("research", true)]);
-  const place = (r: string, thread: string, kind: Thread["kind"], title: string, status: TaskStatus, owner?: string, floor?: string, minutesAgo = 1500) => {
-    state.places.set(`${r}|${thread}`, { kind, title, status, owner, floor });
-    state.messages.push({ id: `m_${(state.next++).toString(36).padStart(6, "0")}`, room: r, thread, from: "lead", at: iso(minutesAgo), text: "", notice: { label: "New task", detail: owner ? `@lead for @${owner}` : undefined }, refs: [] });
-  };
-  place("furniture-kit", "t_chair", "task", "Chair: a back that reads at a glance", "claimed", "design", undefined, 1460);
-  place("furniture-kit", "t_felt", "task", "Felt colors across the kit", "done", "design", undefined, 400);
-  place("furniture-kit", "t_lamp", "task", "Desk lamp: a brass stem", "done", "design", undefined, 720);
-  place("furniture-kit", "t_pendant", "task", "A pendant lamp for the dining set", "claimed", "design", "design", 46);
-  place("furniture-kit", "t_crate", "task", "Where the crate came from, and its license", "new", "research", undefined, 30);
-  place("geumul", "b_showroom", "board", "Showroom scene: which chair?", "blocked", "lead", undefined, 50);
+  const place = (r: string, thread: string, kind: Thread["kind"], title: string, status: TaskStatus, owner?: string) =>
+    state.places.set(`${r}|${thread}`, { kind, title, status, ...(owner ? { owner } : {}), updated: iso(1500) });
+  place("furniture-kit", "t_chair", "task", "Chair: a back that reads at a glance", "working", "design");
+  place("furniture-kit", "t_felt", "task", "Felt colors across the kit", "open");
+  place("furniture-kit", "t_lamp", "task", "Desk lamp: a brass stem", "done", "design");
+  place("furniture-kit", "t_pendant", "task", "A pendant lamp for the dining set", "working", "design");
+  place("furniture-kit", "t_stool", "task", "Bar stool: match the chair's felt", "blocked", "coder");
+  place("geumul", "b_showroom", "board", "Showroom scene: which chair?", "open");
 
   const say = (r: string, from: string, minutesAgo: number, text: string, thread?: string) =>
     post(state, { room: r, thread, text, context: { token: "" } }, from, iso(minutesAgo));
@@ -117,7 +112,7 @@ export function makeMycelium(): MyceliumState {
   say("furniture-kit", "design", 9, `brass cap and a 1.2 m cord: ${tok(pendant, 3)}. more coming`, "t_pendant");
   say("factory-sim", "research", 240, "the conveyor's timing is off by a frame at 60 fps");
 
-  // where versions were made (geumul's own record, on the server)
+  // where each version was made: the thread panel's "Worked on in"
   state.madeIn.set(chair, [
     { room: "furniture-kit", thread: null, versions: [1] },
     { room: "furniture-kit", thread: "t_felt", versions: [2] },
@@ -170,76 +165,84 @@ export function threads(state: MyceliumState, ref: string): Thread[] {
   return [...out.values()].sort((a, b) => b.last_activity.localeCompare(a.last_activity));
 }
 
-// ---------- the thread panel ----------
+const PAGE = 50;
 
-const AGENTS = new Set(["lead", "design", "coder", "research", "public"]);
-const PAGE = 30;
-const firstLine = (text: string) => text.split("\n")[0].slice(0, 200);
+const firstLine = (text: string) => text.split("\n").find((l) => l.trim())?.trim().slice(0, 200) ?? "";
 
 function summary(state: MyceliumState, room: string, thread: string | null): ThreadSummary {
-  const said = state.messages.filter((m) => m.room === room && m.thread === thread && !m.notice);
-  const last = said.at(-1);
-  const all = state.messages.filter((m) => m.room === room && m.thread === thread);
-  const at = all.at(-1)?.at ?? state.rooms.get(room)!.last_activity;
-  const latest = last ? { from: last.from, text: firstLine(last.text), at: last.at } : undefined;
-  if (!thread) return { room, thread_id: null, kind: "channel", title: room, latest, last_activity: at, url: threadUrl(room, null) };
-  const p = state.places.get(`${room}|${thread}`)!;
-  return { room, thread_id: thread, kind: "task", title: p.title, status: p.status, owner: p.owner, floor: p.floor, latest, last_activity: at, url: threadUrl(room, thread) };
+  const said = state.messages.filter((m) => m.room === room && m.thread === thread).sort((a, b) => b.at.localeCompare(a.at));
+  const newest = said[0];
+  const place = thread ? state.places.get(`${room}|${thread}`) : undefined;
+  const updated = place?.updated ?? "1970-01-01T00:00:00.000Z";
+  return {
+    room,
+    thread_id: thread,
+    kind: thread ? "task" : "channel",
+    title: place?.title ?? room,
+    ...(place ? { status: place.status, ...(place.owner ? { owner: place.owner } : {}) } : {}),
+    ...(newest ? { latest: { from: newest.from, text: firstLine(newest.text), at: newest.at } } : {}),
+    last_activity: newest && newest.at > updated ? newest.at : updated,
+    url: threadUrl(room, thread),
+  };
 }
 
-/** GET /api/mycelium/rooms/:room/threads: the channel first, then every task by newest activity. */
-export function roomThreads(state: MyceliumState, room: string, q: { q?: string; status?: string; before?: string }): ThreadPage {
-  if (!state.rooms.has(room)) throw new Error(`no room "${room}"`);
-  const words = (q.q ?? "").toLowerCase().split(/\s+/).filter(Boolean);
-  const matches = (t: ThreadSummary) =>
-    words.length === 0 ||
-    words.every((w) => t.title.toLowerCase().includes(w) || state.messages.some((m) => m.room === room && m.thread === t.thread_id && m.text.toLowerCase().includes(w)));
-  const tasks = [...state.places.keys()].filter((k) => k.startsWith(`${room}|`)).map((k) => summary(state, room, k.split("|")[1]));
-  const wanted = tasks
-    .filter((t) => (q.status === "open" ? t.status !== "done" : q.status === "done" ? t.status === "done" : true))
-    .filter(matches)
-    .sort((a, b) => b.last_activity.localeCompare(a.last_activity))
-    .filter((t) => !q.before || t.last_activity < q.before);
-  const channel = summary(state, room, null);
-  const page = wanted.slice(0, PAGE);
-  const withChannel = !q.before && q.status !== "done" && q.status !== "open" && matches(channel) ? [channel, ...page] : page;
-  return { threads: withChannel, next: wanted.length > PAGE ? page.at(-1)!.last_activity : null };
+/** GET /api/mycelium/rooms/:room/threads: the channel (first page only), then every task, newest activity first. */
+export function roomThreads(state: MyceliumState, room: string, q: URLSearchParams): ThreadList | { error: string; status: number } {
+  if (!state.rooms.has(room)) return { error: `no room "${room}"`, status: 404 };
+  const status = q.get("status") ?? "";
+  if (!["", "open", "done"].includes(status)) return { error: "status is open or done", status: 400 };
+  const limit = Number(q.get("limit") ?? PAGE);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 200) return { error: "limit is 1 to 200", status: 400 };
+  const before = q.get("before") ?? "";
+  const words = (q.get("q") ?? "").trim().toLowerCase();
+  const said = (thread: string | null) => state.messages.some((m) => m.room === room && m.thread === thread && m.text.toLowerCase().includes(words));
+  let rows = [...state.places.keys()]
+    .filter((k) => k.startsWith(`${room}|`))
+    .map((k) => summary(state, room, k.slice(room.length + 1)))
+    .filter((r) => !status || (r.status === "done") === (status === "done"))
+    .filter((r) => !words || r.title.toLowerCase().includes(words) || said(r.thread_id))
+    .sort((a, b) => b.last_activity.localeCompare(a.last_activity));
+  if (before) rows = rows.filter((r) => r.last_activity < before);
+  const channel = !status && !before && (!words || said(null) || room.includes(words)) ? [summary(state, room, null)] : [];
+  const all = [...channel, ...rows];
+  const page = all.slice(0, limit);
+  const lastTask = [...page].reverse().find((r) => r.kind === "task");
+  return { threads: page, next: all.length > limit && lastTask ? lastTask.last_activity : null };
 }
 
-/** GET /api/mycelium/rooms/:room/threads/:thread/messages: oldest first, PAGE at a time, newest page first. */
-export function threadMessages(state: MyceliumState, room: string, thread: string | null, before?: string): MessagePage {
-  if (!state.rooms.has(room)) throw new Error(`no room "${room}"`);
-  if (thread && !state.places.has(`${room}|${thread}`)) throw new Error(`no thread "${thread}" in ${room}`);
-  const all = state.messages
-    .filter((m) => m.room === room && m.thread === thread && (!before || m.at < before))
-    .sort((a, b) => a.at.localeCompare(b.at));
-  const page = all.slice(-PAGE);
-  const messages: ThreadMessage[] = page.map((m) => ({ id: m.id, from: m.from, kind: AGENTS.has(m.from) ? "agent" : "person", at: m.at, text: m.text, ...(m.notice ? { notice: m.notice } : {}) }));
-  return { messages, next: all.length > PAGE ? page[0].at : null };
+/** GET /api/mycelium/rooms/:room/threads/:thread|channel/messages: the newest page, oldest first within it. */
+export function threadMessages(state: MyceliumState, room: string, thread: string, q: URLSearchParams): ThreadPage | { error: string; status: number } {
+  if (!state.rooms.has(room)) return { error: `no room "${room}"`, status: 404 };
+  const id = thread === "channel" ? null : thread;
+  if (id && !state.places.has(`${room}|${id}`)) return { error: `no thread "${thread}" in ${room}`, status: 404 };
+  const limit = Number(q.get("limit") ?? PAGE);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 200) return { error: "limit is 1 to 200", status: 400 };
+  const before = q.get("before") ?? "";
+  const kinds = new Map(state.rooms.get(room)!.members.map((m) => [m.handle, m.kind]));
+  const said = state.messages
+    .filter((m) => m.room === room && m.thread === id && (!before || m.at < before))
+    .sort((a, b) => b.at.localeCompare(a.at));
+  const page = said.slice(0, limit).reverse();
+  const messages: ThreadMessage[] = page.map((m) => ({ id: m.id, from: m.from, kind: kinds.get(m.from) === "person" ? "person" : "agent", at: m.at, text: m.text }));
+  return { messages, next: said.length > limit && messages.length ? messages[0].at : null };
 }
 
-/** POST /api/mycelium/tasks: a task in the room, its first message the text, with the view's line. */
-export function addTask(state: MyceliumState, body: NewTask, from: string): ThreadSummary {
-  if (!state.rooms.has(body.room)) throw new Error(`no room "${body.room}"`);
-  const id = `t_${(state.next++).toString(36)}`;
-  const at = new Date().toISOString();
-  state.places.set(`${body.room}|${id}`, { kind: "task", title: body.title, status: "new", owner: body.for });
-  state.messages.push({ id: `m_${(state.next++).toString(36).padStart(6, "0")}`, room: body.room, thread: null, from, at, text: "", notice: { label: "New task", detail: body.title }, refs: [] });
-  state.messages.push({ id: `m_${(state.next++).toString(36).padStart(6, "0")}`, room: body.room, thread: id, from, at, text: "", notice: { label: "New task", detail: body.for ? `@${from} for @${body.for}` : `@${from}` }, refs: [] });
-  post(state, { room: body.room, thread: id, text: body.text, context: body.context }, from, at);
+/** POST /api/mycelium/tasks: a new task in the room, as the person; its body isn't a message. */
+export function newTask(state: MyceliumState, body: NewTaskBody, at = new Date().toISOString()): ThreadSummary {
+  const id = `t_${(state.next++).toString(36).padStart(6, "0")}`;
+  const owner = body.for?.replace(/^@/, "");
+  state.places.set(`${body.room}|${id}`, { kind: "task", title: body.title.trim().split("\n")[0], status: owner ? "working" : "open", ...(owner ? { owner } : {}), updated: at });
   return summary(state, body.room, id);
 }
 
 /**
- * GET /api/mycelium/worked-on?ref=: the threads an asset's versions were made
- * in, newest first. `versions` are the asset's versions as the store has them
- * (number, hash, when); a version with no thread recorded isn't counted.
+ * GET /api/projects/:slug/assets/:id/worked-on: the threads an asset's
+ * versions were made in, newest first, from its versions (number, hash, when).
+ * Spec only until build (a) records the thread on each version.
  */
 export function workedOn(state: MyceliumState, assetId: string, versions: { v: number; hash: string; at: string }[]): WorkedOn[] {
-  const made = state.madeIn.get(assetId) ?? [];
   const out: WorkedOn[] = [];
-  for (const m of made) {
-    // the pendant's story adds versions as it plays: all of them are made in its task
+  for (const m of state.madeIn.get(assetId) ?? []) {
     const vs = versions.filter((v) => (m.versions.length ? m.versions.includes(v.v) : true)).sort((a, b) => b.at.localeCompare(a.at));
     if (!vs.length || !state.rooms.has(m.room)) continue;
     const s = summary(state, m.room, m.thread);

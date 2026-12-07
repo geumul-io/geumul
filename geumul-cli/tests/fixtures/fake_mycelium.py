@@ -30,6 +30,87 @@ MEMBERS = {
 THREADS = {
     ("geumul", "t_chair"): {"key": "work/chair-back-rail", "title": "Chair: a thinner back rail"}
 }
+#: The room's tasks, as `memory ls work/` lists them: one in hand, one resolved, one blocked.
+TASKS = {
+    "geumul": [
+        {
+            "key": "work/chair-back-rail",
+            "content_text": "Chair: a thinner back rail\n\n@coder the back reads heavy.",
+            "meta": {"kind": "action", "status": "open", "assignee": "coder"},
+            "episode": "urn:mycelium:episode:geumul:t_chair",
+            "updated_at": "2026-12-06T05:00:00+00:00",
+        },
+        {
+            "key": "work/lamp-shade",
+            "content_text": "Lamp: a softer shade",
+            "meta": {"kind": "action", "status": "open", "assignment": "resolved"},
+            "episode": "urn:mycelium:episode:geumul:t_lamp",
+            "updated_at": "2026-12-05T10:00:00+00:00",
+        },
+        {
+            "key": "work/floor-plan",
+            "content_text": "Floor plan for the showroom",
+            "meta": {"kind": "action", "status": "open", "blocked_by": ["#12"]},
+            "episode": "urn:mycelium:episode:geumul:t_floor",
+            "updated_at": "2026-12-04T09:00:00+00:00",
+        },
+    ]
+}
+#: What was said, newest first: the channel and two of the tasks' threads.
+SAID = {
+    "geumul": [
+        (
+            "c3",
+            "julia",
+            "urn:mycelium:episode:geumul:live",
+            "2026-12-06T06:10:00Z",
+            "morning all\nmore below",
+        ),
+        (
+            "k3",
+            "lead",
+            "urn:mycelium:episode:geumul:t_chair",
+            "2026-12-06T06:00:00Z",
+            "v3 is up: one wide rail",
+        ),
+        (
+            "k2",
+            "julia",
+            "urn:mycelium:episode:geumul:t_chair",
+            "2026-12-06T05:30:00Z",
+            "\n\ncan we thin the back?",
+        ),
+        (
+            "c2",
+            "design",
+            "urn:mycelium:episode:geumul:live",
+            "2026-12-06T05:20:00Z",
+            "the felt swatches are up",
+        ),
+        ("k1", "coder", "urn:mycelium:episode:geumul:t_chair", "2026-12-06T05:10:00Z", "on it"),
+        (
+            "l1",
+            "design",
+            "urn:mycelium:episode:geumul:t_lamp",
+            "2026-12-05T11:00:00Z",
+            "softer shade, done",
+        ),
+        (
+            "c1",
+            "lead",
+            "urn:mycelium:episode:geumul:live",
+            "2026-12-04T08:00:00Z",
+            "welcome to the room",
+        ),
+    ]
+}
+
+
+def said(room: str | None) -> list[dict]:
+    return [
+        {**message(i, ep, at, text), "sender_handle": who}
+        for i, who, ep, at, text in SAID.get(room or "", [])
+    ]
 
 
 def message(mid: str, episode: str, at: str, content: str = "…") -> dict:
@@ -72,6 +153,45 @@ def main(argv: list[str]) -> int:
             if not t:
                 return fail(f"No row or thread {args[2]} in {room}")
             print(json.dumps({**t, "episode": f"urn:mycelium:episode:{room}:{args[2]}"}))
+        case ["memory", "ls"]:
+            print(json.dumps(TASKS.get(room or "", [])))
+        case ["board", "messages"]:
+            ms = [m for m in said(room) if m["episode"].endswith(f":{args[2]}")]
+            if not ms and (room or "", args[2]) not in THREADS:
+                return fail(f"No row or thread {args[2]} in {room}")
+            if before := opt(args, "--before"):
+                ms = [m for m in ms if m["created_at"] < before]
+            page = ms[: int(opt(args, "--limit") or 50)]
+            older = page[-1]["created_at"] if len(page) < len(ms) else None
+            print(json.dumps({"messages": page, "total": len(ms), "older_before": older}))
+        case ["board", "new"]:
+            key = "work/" + "-".join(args[2].lower().split())[:40]
+            print(
+                json.dumps(
+                    {
+                        "key": key,
+                        "title": args[2],
+                        "state": "working" if "--assign" in args else "open",
+                        "episode": f"urn:mycelium:episode:{room}:t_new",
+                        "updated_at": "2026-12-06T07:00:00+00:00",
+                    }
+                )
+            )
+        case ["room", "search"] if "--ref" not in args:
+            q = args[2] if len(args) > 2 else ""
+            ms = said(room)
+            if q.startswith("in:channel"):
+                ms = [m for m in ms if m["episode"].endswith(":live")]
+                if " before:" in q:
+                    ms = [m for m in ms if m["created_at"] < q.split(" before:", 1)[1]]
+            elif q:
+                ms = [m for m in ms if q.lower() in m["content"].lower()]
+            page = ms[: int(opt(args, "--limit") or 50)]
+            print(
+                json.dumps(
+                    {"hits": [{"message": m} for m in page], "total": len(ms), "next_cursor": None}
+                )
+            )
         case ["room", "search"]:
             hits = []
             ref = opt(args, "--ref") or ""

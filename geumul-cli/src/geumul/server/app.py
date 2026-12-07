@@ -24,6 +24,8 @@ to hear about scene and asset changes.
                                               projects, to every page, when the list changes (see projects.py)
   GET  /api/mycelium/rooms, /threads?ref=     the rooms window's, asked of the mycelium CLI (see mycelium.py)
   POST /api/mycelium/post                     posts as the person: from the app's own page only
+  GET  /api/mycelium/rooms/:room/threads[/:thread|channel/messages]   a room's threads, and one thread
+  POST /api/mycelium/tasks                    a new task, as the person: from the app's own page only
   GET  /api/hello, and a scene's file and changes, a new scene, an upload and a
        project's render: the CLI's, for an agent here or over a link (agent_routes.py)
 
@@ -144,6 +146,7 @@ _SCENE = re.compile(r"^/api/projects/([^/]+)/scenes/([^/]+)(/set|/thumb)?$")
 SCENE_THUMB_SIZE = (480, 360)
 _ACTIVITY = re.compile(r"^/api/projects/([^/]+)/activity$")
 _FILE = re.compile(r"^/api/projects/([^/]+)/files/(.+)$")
+_ROOM_THREADS = re.compile(r"^/api/mycelium/rooms/([^/]+)/threads(?:/([^/]+)/messages)?$")
 
 
 class NotBuiltError(Exception):
@@ -486,15 +489,26 @@ async def start_app_server(
 
     async def mycelium_route(req: web.BaseRequest, route: str, search: str) -> Reply:
         """The rooms window and the composer: the app's own page only, as it posts as the person."""
-        if route not in (
+        rooms = _ROOM_THREADS.match(route.split(" ", 1)[1]) if route.startswith("GET ") else None
+        if not rooms and route not in (
             "GET /api/mycelium/rooms",
             "GET /api/mycelium/threads",
             "POST /api/mycelium/post",
+            "POST /api/mycelium/tasks",
         ):
             return json_reply(404, {"error": f"no route {route}"})
         if not page_ok(req):
             return json_reply(403, {"error": "Mycelium is reached from the geumul app only"})
         try:
+            if rooms:
+                try:
+                    room = decode_uri_component(rooms.group(1))
+                    thread = decode_uri_component(rooms.group(2)) if rooms.group(2) else None
+                except URIError:
+                    return json_reply(400, {"error": "the room or thread isn't a valid name"})
+                if thread is None:
+                    return json_reply(200, await relay.room_threads(room, search))
+                return json_reply(200, await relay.thread_messages(room, thread, search))
             if route == "GET /api/mycelium/rooms":
                 return json_reply(200, await relay.rooms())
             if route == "GET /api/mycelium/threads":
@@ -508,6 +522,8 @@ async def start_app_server(
                 return json_reply(400, {"error": str(e)})
             except ValueError:
                 return json_reply(400, {"error": "the body isn't JSON"})
+            if route == "POST /api/mycelium/tasks":
+                return json_reply(200, await relay.new_task(body))
             return json_reply(200, await relay.post(body))
         except RelayError as e:
             return json_reply(e.status, {"error": str(e)})

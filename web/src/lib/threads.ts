@@ -4,65 +4,20 @@
 // were made in, from .geumul). History, not a binding: nothing here ties an
 // asset to a thread except a version made there.
 //
-//   GET  /api/mycelium/rooms/{room}/threads?q=&status=&before=   → ThreadPage
-//   GET  /api/mycelium/rooms/{room}/threads/{id|channel}/messages?before= → MessagePage
-//   POST /api/mycelium/post                                       (lib/mycelium.ts)
-//   POST /api/mycelium/tasks          NewTask → ThreadSummary
-//   GET  /api/mycelium/worked-on?ref=geumul:<project>/<id>        → WorkedOn[]
+//   GET  /api/mycelium/rooms/{room}/threads?q=&status=&before=   → ThreadList
+//   GET  /api/mycelium/rooms/{room}/threads/{id|channel}/messages?before= → ThreadPage
+//   POST /api/mycelium/post, /api/mycelium/tasks                  (types in lib/mycelium.ts, build b1)
+//   GET  /api/projects/{slug}/assets/{id}/worked-on               → WorkedOn[]
+//   GET  /api/projects/{slug}/scenes/{name}/worked-on             → WorkedOn[]
 //
-// The shapes are agreed in the b1 task's thread; `npm run dev:mock` answers
-// them (web/src/mocks/mycelium.ts) until the server does.
+// Worked-on is spec only: the mock answers it until build (a) records where
+// each version was made and the server reads it.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { PostContext } from "@/lib/mycelium";
+import { parseRef } from "@/lib/context-line";
+import type { NewTaskBody, TaskStatus, ThreadList, ThreadMessage, ThreadPage, ThreadSummary } from "@/lib/mycelium";
 
-/** Mycelium's own words for where a task is. */
-export type TaskStatus = "new" | "claimed" | "blocked" | "done";
-
-export interface ThreadSummary {
-  room: string;
-  /** Null for the room's channel. */
-  thread_id: string | null;
-  kind: "channel" | "task";
-  /** The task's title; the room's name for the channel. */
-  title: string;
-  status?: TaskStatus;
-  /** Who holds the task. */
-  owner?: string;
-  /** Who has the floor in it now, if anyone. */
-  floor?: string;
-  /** The newest message's first line. */
-  latest?: { from: string; text: string; at: string };
-  /** ISO 8601. */
-  last_activity: string;
-  /** It, opened in Mycelium. */
-  url: string;
-}
-
-export interface ThreadPage {
-  threads: ThreadSummary[];
-  /** Pass as `before` for the next page; null at the end. */
-  next: string | null;
-}
-
-export interface ThreadMessage {
-  id: string;
-  from: string;
-  kind: "person" | "agent";
-  /** ISO 8601. */
-  at: string;
-  /** Markdown, as written. */
-  text: string;
-  /** A board move ("New task", "Claimed"), drawn as Mycelium's notice line rather than a message. */
-  notice?: { label: string; detail?: string };
-}
-
-export interface MessagePage {
-  /** Oldest first. */
-  messages: ThreadMessage[];
-  /** Pass as `before` for older messages; null at the start. */
-  next: string | null;
-}
+export type { TaskStatus, ThreadMessage, ThreadSummary };
 
 /** A thread where versions of an asset were made, newest first. */
 export interface WorkedOn {
@@ -75,16 +30,6 @@ export interface WorkedOn {
   versions: string[];
   /** When the newest of them was made. */
   last_at: string;
-}
-
-export interface NewTask {
-  room: string;
-  title: string;
-  text: string;
-  /** Who it's for. */
-  for?: string;
-  context: PostContext;
-  snapshot?: string;
 }
 
 /** The channel's path segment: a thread id is never this. */
@@ -144,7 +89,7 @@ export function useRoomThreads(room: string | null, q: string, status: "all" | "
   usePoll(async (signal) => {
     if (!room) return;
     try {
-      const page = await getJson<ThreadPage>(params(), signal);
+      const page = await getJson<ThreadList>(params(), signal);
       // a poll refreshes the first page and leaves older pages as they were loaded
       setGot((g) => {
         if (g?.key !== key) return { key, threads: page.threads, next: page.next };
@@ -159,7 +104,7 @@ export function useRoomThreads(room: string | null, q: string, status: "all" | "
   const cur = got?.key === key ? got : undefined;
   const more = cur?.next
     ? () => {
-        void getJson<ThreadPage>(params(cur.next!)).then((page) =>
+        void getJson<ThreadList>(params(cur.next!)).then((page) =>
           setGot((g) => (g?.key === key ? { key, threads: [...g.threads, ...page.threads], next: page.next } : g)),
         );
       }
@@ -188,7 +133,7 @@ export function useThreadMessages(t: { room: string; thread_id: string | null } 
   usePoll(async (signal) => {
     if (!t) return;
     try {
-      const page = await getJson<MessagePage>(url(), signal);
+      const page = await getJson<ThreadPage>(url(), signal);
       setGot((g) => {
         if (g?.key !== key) return { key, messages: page.messages, next: page.next };
         // keep the older pages already loaded, and take the newest page as it is now
@@ -202,7 +147,7 @@ export function useThreadMessages(t: { room: string; thread_id: string | null } 
   const cur = got?.key === key ? got : undefined;
   const older = cur?.next
     ? () => {
-        void getJson<MessagePage>(url(cur.next!)).then((page) =>
+        void getJson<ThreadPage>(url(cur.next!)).then((page) =>
           setGot((g) => (g?.key === key ? { key, messages: [...page.messages, ...g.messages], next: page.next } : g)),
         );
       }
@@ -218,7 +163,10 @@ export function useWorkedOn(ref: string | null): { workedOn?: WorkedOn[]; again:
   useEffect(() => {
     if (!ref) return;
     const abort = new AbortController();
-    getJson<WorkedOn[]>(`/api/mycelium/worked-on?ref=${encodeURIComponent(ref)}`, abort.signal).then(
+    const r = parseRef(ref);
+    if (!r?.project) return;
+    const at = r.asset ? `assets/${encodeURIComponent(r.asset)}` : `scenes/${encodeURIComponent(r.scene!)}`;
+    getJson<WorkedOn[]>(`/api/projects/${encodeURIComponent(r.project)}/${at}/worked-on`, abort.signal).then(
       (list) => setGot({ key, list }),
       () => !abort.signal.aborted && setGot({ key, list: [] }),
     );
@@ -229,7 +177,7 @@ export function useWorkedOn(ref: string | null): { workedOn?: WorkedOn[]; again:
   return { workedOn: same ? got.list : undefined, again: useCallback(() => setN((x) => x + 1), []) };
 }
 
-export async function newTask(body: NewTask): Promise<ThreadSummary> {
+export async function newTask(body: NewTaskBody): Promise<ThreadSummary> {
   const r = await fetch("/api/mycelium/tasks", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   if (!r.ok) throw new Error((await r.text().catch(() => "")) || `new task: ${r.status}`);
   return (await r.json()) as ThreadSummary;
