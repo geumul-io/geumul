@@ -450,26 +450,22 @@ def read_hdr(file: Path) -> tuple[int, int, list[float]]:
             x = 0
             while x < width:
                 n = data[pos]
-                pos += 1
+                # a run, or n bytes as they are: written a channel at a time, every 4th byte
+                at = slice(row + x * 4 + c, row + (x + (n - 128 if n > 128 else n)) * 4 + c, 4)
                 if n > 128:
                     n -= 128
-                    v = data[pos]
-                    pos += 1
-                    for k in range(n):
-                        rgbe[row + (x + k) * 4 + c] = v
+                    rgbe[at] = bytes((data[pos + 1],)) * n
+                    pos += 2
                 else:
-                    for k in range(n):
-                        rgbe[row + (x + k) * 4 + c] = data[pos + k]
-                    pos += n
+                    rgbe[at] = data[pos + 1 : pos + 1 + n]
+                    pos += 1 + n
                 x += n
+    # each exponent's scale once; an exponent of 0 is black
+    scale = [0.0] + [math.ldexp(1.0, e - 136) for e in range(1, 256)]
     out = [0.0] * (width * height * 3)
-    for p in range(width * height):
-        e = rgbe[p * 4 + 3]
-        if e:
-            f = math.ldexp(1.0, e - 136)
-            out[p * 3] = rgbe[p * 4] * f
-            out[p * 3 + 1] = rgbe[p * 4 + 1] * f
-            out[p * 3 + 2] = rgbe[p * 4 + 2] * f
+    es = [scale[e] for e in rgbe[3::4]]
+    for c in range(3):
+        out[c::3] = [v * f for v, f in zip(rgbe[c::4], es, strict=True)]
     return width, height, out
 
 
@@ -488,7 +484,8 @@ def exr_zip(raw: bytes) -> bytes:
         here = t[k]
         t[k] = (here - prev + 128 + 256) & 0xFF
         prev = here
-    return zlib.compress(bytes(t), 9)
+    # zlib's default: 9 makes files about 1% smaller and takes 2.5 times as long
+    return zlib.compress(bytes(t), 6)
 
 
 def write_exr(file: Path, width: int, height: int, rgb: list[float]) -> None:
@@ -515,7 +512,8 @@ def write_exr(file: Path, width: int, height: int, rgb: list[float]) -> None:
         + attr("screenWindowWidth", "float", struct.pack("<f", 1.0))
         + b"\0"
     )
-    biggest = 65504.0
+    big = 65504.0  # a half float's largest
+    rgb = [v if 0.0 <= v <= big else (big if v > big else 0.0) for v in rgb]  # NaN is 0 too
     pack = struct.Struct(f"<{width}e").pack
     blocks: list[bytes] = []
     for y0 in range(0, height, EXR_ZIP_LINES):
@@ -523,7 +521,7 @@ def write_exr(file: Path, width: int, height: int, rgb: list[float]) -> None:
         for y in range(y0, min(y0 + EXR_ZIP_LINES, height)):
             row = rgb[y * width * 3 : (y + 1) * width * 3]
             for c in (2, 1, 0):  # B, G, R: channels in name order
-                raw += pack(*(min(max(v, 0.0), biggest) for v in row[c::3]))
+                raw += pack(*row[c::3])
         packed = exr_zip(bytes(raw))
         data = (
             packed if len(packed) < len(raw) else bytes(raw)
