@@ -594,6 +594,13 @@ class AssetStore:
 
         return self._write(lambda: move(self, sources, to, by))
 
+    def folder(self, op: str, path: str) -> dict[str, Any]:
+        """Makes a folder ("mkdir"), or deletes an empty one ("rmdir"), for the Library."""
+        from geumul.assets.moving import make_folder, remove_folder
+
+        made = make_folder if op == "mkdir" else remove_folder
+        return self._write(lambda: made(self, path))
+
     def remove(
         self, ref: str, *, by: str, delete_file: bool = False, force: bool = False
     ) -> dict[str, Any]:

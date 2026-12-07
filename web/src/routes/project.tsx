@@ -6,10 +6,11 @@
 
 import { CheckoutsNotice } from "@/components/checkouts-notice";
 import { useMemo } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { Clapperboard, Film } from "lucide-react";
 import { ActivityFeed } from "@/components/activity-feed";
-import { AssetGallery, NoAssets } from "@/components/asset-gallery";
+import { NoAssets } from "@/components/asset-gallery";
+import { folderLink, ProjectLibrary } from "@/components/library-folders";
 import { VIEW_LABELS } from "@/components/projects-sidebar";
 import { SceneList } from "@/components/scene-list";
 import { EmptyState } from "@/components/empty-state";
@@ -43,18 +44,11 @@ export function ProjectPage() {
             {place.name}
           </Link>
           <span className="text-muted-foreground">/ {VIEW_LABELS[view]}</span>
+          {view === "library" && <FolderCrumbs />}
         </Crumb>
       </ShellSlot>
       {(view === "home" || view === "scenes") && <CheckoutsNotice project={place.place} />}
-      {view === "library" && (
-        <AssetGallery
-          assets={assets}
-          places={places}
-          where={{ project: place.place }}
-          loading={loading}
-          empty={<NoAssets errors={errors} where={place.name} />}
-        />
-      )}
+      {view === "library" && <ProjectLibrary place={place} assets={assets} places={places} loading={loading} errors={errors} />}
       {view === "scenes" && <Scenes place={place} />}
       {view === "shots" && <Shots place={place} />}
       {view === "home" &&
@@ -70,6 +64,20 @@ export function ProjectPage() {
         ))}
     </>
   );
+}
+
+/** The folder open in the Library, each part a link: models / furniture. */
+function FolderCrumbs() {
+  const [params] = useSearchParams();
+  const parts = (params.get("in") ?? "").split("/").filter(Boolean);
+  return parts.map((p, i) => (
+    <span key={i} className="text-muted-foreground">
+      {" / "}
+      <Link to={folderLink(parts.slice(0, i + 1).join("/"))} className="hover:underline">
+        {p}
+      </Link>
+    </span>
+  ));
 }
 
 function Scenes({ place }: { place: Place }) {

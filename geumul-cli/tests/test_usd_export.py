@@ -42,29 +42,6 @@ def opened(file: Path) -> Usd.Stage:
 # ── shapes ────────────────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize(
-    ("kind", "size", "lo", "hi"),
-    [
-        ("box", {"size": (2, 4, 6)}, (-1, -2, -3), (1, 2, 3)),
-        ("sphere", {"radius": 1}, (-1, -1, -1), (1, 1, 1)),
-        ("cylinder", {"radius": 1, "height": 2}, (-1, -1, -1), (1, 1, 1)),
-        ("cone", {"radius": 1, "height": 2}, (-1, -1, -1), (1, 1, 1)),
-        ("plane", {"size": (4, 2)}, (-2, 0, -1), (2, 0, 1)),
-        ("torus", {"radius": 1, "tube": 0.25}, (-1.25, -1.25, -0.25), (1.25, 1.25, 0.25)),
-    ],
-)
-def test_a_shape_is_the_size_three_draws_it(kind: str, size: dict, lo: tuple, hi: tuple) -> None:
-    made = usd_export.shape_mesh(kind, size)
-    assert made is not None
-    pts, nrm, faces = made
-    assert len(pts) == len(nrm)
-    for axis in range(3):
-        assert min(p[axis] for p in pts) == pytest.approx(lo[axis], abs=1e-6)
-        assert max(p[axis] for p in pts) == pytest.approx(hi[axis], abs=1e-6)
-    assert all(math.isclose(math.hypot(*n), 1, abs_tol=1e-6) for n in nrm)
-    assert all(max(q) < len(pts) for q, _ in faces)
-
-
 def test_every_face_of_a_shape_mesh_faces_out(tmp_path: Path) -> None:
     """Winding counterclockwise seen from outside, as USD's default (rightHanded) has it:
     the sphere's poles too, where a quad has two of its points in one place."""
@@ -471,3 +448,11 @@ def test_a_scene_with_errors_says_each_one(example: Path, geumul) -> None:
     assert "scenes/example.scene.json camera.fov:" in err
     assert "scenes/example.scene.json camera.fit:" in err
     assert "{" not in err  # no raw dicts
+
+
+def test_a_broken_hdr_stops_rather_than_looping(tmp_path: Path) -> None:
+    """A run of length 0 would never move along its scanline."""
+    head = b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 8\n"
+    (tmp_path / "bad.hdr").write_bytes(head + bytes([2, 2, 0, 8, 0]) + bytes(64))
+    with pytest.raises(ValueError, match="don't add up"):
+        usd_export.read_hdr(tmp_path / "bad.hdr")

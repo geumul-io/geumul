@@ -3553,6 +3553,243 @@
         },
         "description": "Makes a new version of every asset whose file changed outside geumul, and takes both sides of a merge that stopped on the log."
       }
+    },
+    "/api/projects/{slug}/assets/folders": {
+      "get": {
+        "operationId": "folders",
+        "description": "Every folder in the project (hidden ones and dependencies left out), and whether it's empty, for the Library.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderList"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/assets/mkdir": {
+      "post": {
+        "operationId": "mkdir",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is missing something.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the geumul app or CLI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The store can't do it as asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another writer holds the lock.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "A new, empty folder, for the Library."
+      }
+    },
+    "/api/projects/{slug}/assets/rmdir": {
+      "post": {
+        "operationId": "rmdir",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is missing something.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the geumul app or CLI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The store can't do it as asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another writer holds the lock.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Deletes a folder, only an empty one."
+      }
     }
   },
   "components": {
@@ -4678,51 +4915,111 @@
       },
       "MoveBody": {
         "type": "object",
+        "description": "What moves: `assets` (files, folders or assets: paths absolute or from the project's top, or asset ids), or one `asset` as before.",
         "properties": {
           "asset": {
             "type": "string"
           },
+          "assets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "to": {
             "type": "string",
-            "description": "Where to, absolute (the CLI resolves it from its working folder)."
+            "description": "Where to: absolute (the CLI resolves it from its working folder) or from the project's top (the app). Several things, or a folder, or a path ending in /, go into it under their own names."
           },
           "by": {
             "type": "string"
           }
         },
         "required": [
-          "asset",
           "to"
         ],
         "additionalProperties": false
       },
       "MoveResult": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^a_[0-9a-hjkmnp-tv-z]{8}$"
+        "anyOf": [
+          {
+            "type": "object",
+            "description": "One asset moved, said as before.",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^a_[0-9a-hjkmnp-tv-z]{8}$"
+              },
+              "from": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "op": {
+                "enum": [
+                  "rename",
+                  "move"
+                ]
+              },
+              "scenes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/MovedScene"
+                }
+              }
+            },
+            "required": [
+              "id",
+              "from",
+              "path",
+              "op"
+            ],
+            "additionalProperties": false
           },
-          "from": {
-            "type": "string"
-          },
-          "path": {
-            "type": "string"
-          },
-          "op": {
-            "enum": [
-              "rename",
-              "move"
-            ]
+          {
+            "type": "object",
+            "description": "Anything else: what moved on disk, each asset among it, and the scenes changed.",
+            "properties": {
+              "moved": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "from",
+                    "path"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "assets": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/MovedAsset"
+                }
+              },
+              "scenes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/MovedScene"
+                }
+              }
+            },
+            "required": [
+              "moved",
+              "assets",
+              "scenes"
+            ],
+            "additionalProperties": false
           }
-        },
-        "required": [
-          "id",
-          "from",
-          "path",
-          "op"
-        ],
-        "additionalProperties": false
+        ]
       },
       "RemoveBody": {
         "type": "object",
@@ -6676,6 +6973,111 @@
         },
         "required": [
           "checkouts"
+        ],
+        "additionalProperties": false
+      },
+      "MovedScene": {
+        "type": "object",
+        "description": "A scene the move changed: the paths in it that named a moved file.",
+        "properties": {
+          "scene": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "changes": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "scene",
+          "file",
+          "changes"
+        ],
+        "additionalProperties": false
+      },
+      "MovedAsset": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^a_[0-9a-hjkmnp-tv-z]{8}$"
+          },
+          "from": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "op": {
+            "enum": [
+              "rename",
+              "move"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "from",
+          "path",
+          "op"
+        ],
+        "additionalProperties": false
+      },
+      "FolderBody": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "From the project's top."
+          },
+          "by": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "FolderResult": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "FolderList": {
+        "type": "object",
+        "properties": {
+          "folders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "empty": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "path",
+                "empty"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "folders"
         ],
         "additionalProperties": false
       }

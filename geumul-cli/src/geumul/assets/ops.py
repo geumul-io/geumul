@@ -13,7 +13,9 @@ from typing import Any
 from geumul.assets.store import AssetStore
 from geumul.exceptions import UsageError
 
-OPS = ("add", "restore", "meta", "sync", "tag", "untag", "mv", "rm", "gc", "export", "lighting")
+OPS = (
+    "add", "restore", "meta", "sync", "tag", "untag", "mv", "mkdir", "rmdir", "rm", "gc", "export", "lighting",
+)  # fmt: skip
 
 
 class BadOp(UsageError):
@@ -96,6 +98,8 @@ def perform(store: AssetStore, op: str, b: dict[str, Any], by: str) -> tuple[Any
             many or [need(text("asset"), "{ asset, to }")], need(text("to"), "{ assets, to }"), by
         )
         return out, [a["id"] for a in out.get("assets", [out] if "id" in out else [])]
+    if op in ("mkdir", "rmdir"):
+        return store.folder(op, need(text("path"), "{ path }")), []
     if op == "rm":
         out = store.remove(
             need(text("asset"), "{ asset }"),

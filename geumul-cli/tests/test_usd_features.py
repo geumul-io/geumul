@@ -79,6 +79,23 @@ def test_a_torus_moved_in_another_tool_is_still_a_torus(project: Path) -> None:
     assert ring["at"] == [1, 2, 3]
 
 
+def test_a_torus_whose_attributes_another_tool_dropped_is_still_a_torus(project: Path) -> None:
+    """Its mesh is the studio's torus, so it reads back as one."""
+    file = usd_scene(project, "ring", {"geumul": 1, "units": "cm", "objects": {"ring": RING}})
+    stage = Usd.Stage.Open(str(usd.base_path(file)))
+    prim = stage.GetPrimAtPath("/World/Objects/ring")
+    for name in ("geumul:torus:radius", "geumul:torus:tube"):
+        prim.RemoveProperty(name)
+    stage.Save()
+    assert usd.read(file)["objects"]["ring"] == RING
+    # a mesh that's only near the torus's size isn't one
+    mesh = UsdGeom.Mesh(prim)
+    pts = mesh.GetPointsAttr().Get()
+    mesh.GetPointsAttr().Set([Gf.Vec3f(p[0] * 1.1, p[1], p[2]) for p in pts])
+    stage.Save()
+    assert "build" not in usd.read(file)["objects"]["ring"]
+
+
 # ── renames and removals through set ──────────────────────────────────────────
 
 

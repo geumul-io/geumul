@@ -9,6 +9,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from geumul.render.jobs import Target, _as_at_change, _load
 from geumul.scene import versions as sv
 from geumul.scene.edit import Edit
@@ -191,7 +193,10 @@ def test_restoring_a_version_the_scene_hasnt_says_so(project: Path, geumul: Any)
     assert "there's no v9; it has 2 versions" in err
 
 
-def test_a_new_scene_is_its_v1_with_who_made_it(project: Path, geumul: Any) -> None:
+def test_a_new_scene_is_its_v1_with_who_made_it(
+    project: Path, geumul: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MYCELIUM_ROOM_ID", "geumul")  # --thread names a task in this room
     code, _, err = geumul("new", "desk", "--thread", "work/kitchen")
     assert code == 0, err
     ref = SceneRef("desk", project / "scenes" / "desk.scene.usda", "scenes/desk.scene.usda")
