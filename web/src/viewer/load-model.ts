@@ -26,11 +26,6 @@ export function formatOf(name: string): ModelFormat {
   return ext === "stl" || ext === "obj" || ext === "dae" ? ext : "gltf";
 }
 
-export interface ReadOptions {
-  /** Stand a Z-up STL or Collada file up Y (the default, for a model on its own); false leaves it as written, as a robot's link draws it. */
-  standUp?: boolean;
-}
-
 export interface ParsedModel {
   scene: THREE.Group;
   animations: THREE.AnimationClip[];
@@ -40,8 +35,13 @@ function plain(name = ""): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({ name, color: DEFAULT_MATERIAL.baseColor, roughness: DEFAULT_MATERIAL.roughness, metalness: DEFAULT_MATERIAL.metallic });
 }
 
+export interface ParseOptions {
+  /** Stand a Z-up STL or Collada file up Y (the default, for a model on its own); false leaves it as written, as a robot's link draws it. */
+  standUp?: boolean;
+}
+
 /** Reads a model's bytes. Throws as the loaders do when they can't. */
-export async function parseModel(buf: ArrayBuffer, format: ModelFormat, { standUp = true }: ReadOptions = {}): Promise<ParsedModel> {
+export async function parseModel(buf: ArrayBuffer, format: ModelFormat, { standUp = true }: ParseOptions = {}): Promise<ParsedModel> {
   if (format === "stl") {
     const geometry = new STLLoader().parse(buf);
     if (standUp) geometry.rotateX(-Math.PI / 2);
@@ -76,7 +76,7 @@ export async function parseModel(buf: ArrayBuffer, format: ModelFormat, { standU
 }
 
 /** Fetches and reads a model, for the studio's scene, which loads by URL. */
-export async function loadModel(url: string, format: ModelFormat, opts: ReadOptions = {}): Promise<ParsedModel> {
+export async function loadModel(url: string, format: ModelFormat, opts: ParseOptions = {}): Promise<ParsedModel> {
   if (format === "gltf") {
     // by URL, so a .gltf's buffers and textures beside it are found
     const gltf = await new GLTFLoader().loadAsync(url);
