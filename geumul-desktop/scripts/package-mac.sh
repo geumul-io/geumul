@@ -36,7 +36,7 @@ set -euo pipefail
 export LC_ALL=C
 
 here="$(cd "$(dirname "$0")/.." && pwd)"
-app="${APP:-$here/src-tauri/target/release/bundle/macos/geumul.app}"
+app="${APP:-$here/src-tauri/target/release/bundle/macos/Geumul.app}"
 out="${1:-$here/src-tauri/target/release/bundle/dmg/geumul-macos-arm64.dmg}"
 identity="${SIGN_IDENTITY:--}"
 entitlements="$here/src-tauri/programs.entitlements"
@@ -115,7 +115,7 @@ fi
 echo "making the disk image…"
 mkdir -p "$(dirname "$out")"
 rm -f "$out"
-uv run --with dmgbuild dmgbuild -s "$here/scripts/dmg-settings.py" -D app="$app" geumul "$out"
+uv run --with dmgbuild dmgbuild -s "$here/scripts/dmg-settings.py" -D app="$app" Geumul "$out"
 if [ "$identity" != "-" ]; then
   codesign --force --sign "$identity" --timestamp "$out"
 fi

@@ -4,9 +4,10 @@
 // From mycelium-desktop's build.rs: the commands declared, so each gets an
 // `allow-<command>` permission that capabilities/default.json grants.
 
-// Every command the app answers. Only the app's own page (the loading screen)
-// may call them: capabilities/default.json grants them to it, and no
-// capability names the geumul server's pages, so the studio can call none.
+// Every command the app answers. The app's own pages (the loading screen, the
+// update window) may call them: capabilities/default.json grants them. The
+// studio's Settings page may call get_autostart and set_autostart alone
+// (capabilities/studio.json), and only while it's the studio this app shows.
 const COMMANDS: &[&str] =
     &["get_state", "retry", "open_log", "get_autostart", "set_autostart", "update_progress", "update_retry"];
 

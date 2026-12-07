@@ -1,10 +1,10 @@
-# geumul
+# Geumul
 
 A 3D pipeline for coding agents — and a live studio for the person working
 alongside them.
 
 3D tools assume a person at a viewport. Coding agents work in files and
-terminals. **geumul** bridges both: scenes are plain files an agent can read and
+terminals. **Geumul** bridges both: scenes are plain files an agent can read and
 edit, each command does one step and prints the output path, assets are
 versioned on disk with no database, and the local studio opens the same scene
 live so you can orbit, inspect, and edit together.
@@ -113,7 +113,7 @@ geumul uninstall --purge # also remove ~/.geumul/config.toml and projects.json
   renderer in headless Chromium.
 - **Intel Mac (`darwin-x64`) and Windows releases** are not built yet.
 
-## Using geumul
+## Using Geumul
 
 ### Scenes
 
@@ -121,7 +121,7 @@ A scene is a `<name>.scene.json` file anywhere in the project: JSON with
 comments describing objects (from a `.glb`/`.gltf` or a primitive), glTF PBR
 materials, lights, environment, camera, and look.
 [`scenes/example.scene.json`](scenes/example.scene.json) shows every field, and
-[`scenes/logo.scene.json`](scenes/logo.scene.json) is geumul's own logo.
+[`scenes/logo.scene.json`](scenes/logo.scene.json) is Geumul's own logo.
 
 ```bash
 geumul new shelf --from assets/shelf.glb      # scenes/shelf.scene.json
@@ -198,9 +198,9 @@ geumul inspect arm.urdf                   # a robot (URDF or MuJoCo .xml): joint
 ```
 
 Renders are produced by the studio's own scene code in a headless Chromium that
-the geumul server holds open, so the agent's PNG and the interactive viewport match
+the Geumul server holds open, so the agent's PNG and the interactive viewport match
 pixel for pixel. If no server is running, `geumul render` starts one in the
-background and stops it after 15 quiet minutes. If another version of geumul is
+background and stops it after 15 quiet minutes. If another version of Geumul is
 already listening on port `5180`, `geumul render` leaves it alone and uses a
 private background server on a free port.
 
@@ -256,11 +256,11 @@ geumul gc                                  # delete stored bytes that no version
   `jpg`, `webp`, `gif`, `exr`, `hdr`, `tga`, `tiff`, `ktx2`), and video (`mp4`,
   `mov`, `webm`). Build scripts and notes alongside them are skipped with a
   count on stderr; `--all` includes them. A file named directly is always added.
-- **Changes outside geumul.** Files edited on disk show as *changed on disk*
+- **Changes outside Geumul.** Files edited on disk show as *changed on disk*
   until `geumul add` records a new version. Nothing is versioned implicitly:
   after a `git pull`, `geumul sync` records every changed file at once, naming
   the commit it came from.
-- **One writer.** The running geumul server serializes writes to the log and
+- **One writer.** The running Geumul server serializes writes to the log and
   object store; when no server is running, the CLI writes locally under
   `.geumul/assets.lock` (and `.geumul/scenes.lock` for `geumul set`).
 - **Git.** `.geumul/.gitignore` leaves stored bytes, thumbnails, and caches out
@@ -281,7 +281,7 @@ geumul gc                                  # delete stored bytes that no version
 
 ### Agent skill
 
-`geumul install` links geumul's skill file into `~/.claude/skills/geumul` so
+`geumul install` links Geumul's skill file into `~/.claude/skills/geumul` so
 Claude Code knows the scene format, render flags, and asset workflow out of the
 box. For other coding agents, point them at
 `~/.geumul/current/skills/geumul/SKILL.md` (or [`skills/geumul/SKILL.md`](skills/geumul/SKILL.md)
@@ -309,7 +309,7 @@ geumul config get server.public_url
 
 ## Contributing
 
-geumul's CLI and local server are Python (`geumul-cli/`) and the studio is a
+Geumul's CLI and local server are Python (`geumul-cli/`) and the studio is a
 React/Three.js web app (`web/`). A release bundles both into one folder.
 
 Requirements for developing from a checkout: **Node 22.22+** (to build and test
@@ -343,7 +343,7 @@ into one sheet.
 
 ## License
 
-geumul is licensed under the Apache License 2.0; see [LICENSE](LICENSE).
+Geumul is licensed under the Apache License 2.0; see [LICENSE](LICENSE).
 
 The web app's shell and themes come from
 [Mycelium](https://github.com/mycelium-io/mycelium), also Apache-2.0, and carry

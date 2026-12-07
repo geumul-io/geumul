@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "local-pages",
-  "description": "The app's own pages (the loading screen, and an update's download window) and the commands they call. Each command also refuses any page that isn't the app's own (local_only). The geumul server's pages, the studio, get no capability: they call nothing.",
+  "description": "The app's own pages (the loading screen, and an update's download window) and the commands they call. Each command also refuses any page that isn't the app's own (local_only). The studio's pages get only Start at Login (studio.json).",
   "windows": [
     "main",
     "update"

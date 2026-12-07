@@ -318,7 +318,7 @@ def inspect_robot(file: str, cwd: str, root: Path) -> InspectReport:
     warns = [
         *rf.warnings,
         *(
-            f"mesh {m}: its size isn't counted (geumul reads STL, OBJ and glTF)"
+            f"mesh {m}: its size isn't counted (Geumul reads STL, OBJ and glTF)"
             for m in p.uncounted
         ),
     ]

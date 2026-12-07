@@ -4,8 +4,8 @@
 //
 // From mycelium-desktop's updates.rs: the check (at launch, every few hours,
 // and when asked), the question, the resumable download, the signature check
-// and the update window. geumul's: one channel (the latest release), no
-// switching versions, and nothing told to the studio's page.
+// and the update window, and telling the page. geumul's: one channel (the
+// latest release), no switching versions.
 
 //! Updating the app in place from the latest release.
 //!
@@ -30,6 +30,13 @@
 //!
 //! A look while the app runs asks nothing: the menu bar's item says a newer
 //! version is there, and choosing it asks.
+//!
+//! While a newer version is known and not installed, the studio's page says so
+//! too (Update available, beside Settings). The page gets no IPC, so the app
+//! tells it: it sets `__geumulUpdate` on the page and fires a `geumul:update`
+//! event, again on every page load. The page's way back is the
+//! `geumul://update` link, which is Check for Updates…: the same question
+//! before anything downloads.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -37,7 +44,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
@@ -111,7 +118,7 @@ pub fn check(app: AppHandle, how: Check) {
             Ok(None) => {
                 remember(&app, None);
                 if asked {
-                    say(&app, format!("You have the latest geumul ({}).", app.package_info().version));
+                    say(&app, format!("You have the latest Geumul ({}).", app.package_info().version));
                 }
             }
             Err(e) if asked => say(&app, format!("Couldn't check for updates: {e}")),
@@ -126,7 +133,7 @@ async fn find(app: &AppHandle) -> Result<Option<Update>, String> {
     // A build from before the release key existed (a dry run) can't check
     // an update's signature, so it doesn't look.
     if pubkey(app).is_none_or(|key| key.trim().is_empty()) {
-        return Err("this build of geumul has no update key".into());
+        return Err("this build of Geumul has no update key".into());
     }
     app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())
 }
@@ -134,14 +141,14 @@ async fn find(app: &AppHandle) -> Result<Option<Update>, String> {
 async fn offer(app: AppHandle, update: Update) {
     let ask = app.clone();
     let text = format!(
-        "geumul {} is available. You have {}.\n\nIt restarts to finish, then opens the studio again.",
+        "Geumul {} is available. You have {}.\n\nIt restarts to finish, then opens the studio again.",
         update.version, update.current_version
     );
     // A dialog that waits for an answer must not block the async runtime.
     let yes = tauri::async_runtime::spawn_blocking(move || {
         ask.dialog()
             .message(text)
-            .title("Update geumul")
+            .title("Update Geumul")
             .buttons(MessageDialogButtons::OkCancelCustom("Update and Restart".into(), "Later".into()))
             .blocking_show()
     })
@@ -328,7 +335,7 @@ fn open_window(app: &AppHandle) {
             return;
         }
         let built = WebviewWindowBuilder::new(&handle, "update", WebviewUrl::App("update.html".into()))
-            .title("Updating geumul")
+            .title("Updating Geumul")
             .inner_size(380.0, 360.0)
             .resizable(false)
             .maximizable(false)
@@ -351,6 +358,23 @@ fn remember(app: &AppHandle, version: Option<String>) {
     if !UPDATING.load(Ordering::SeqCst) {
         crate::set_update_status(app, None);
     }
+    if let Some(window) = app.get_webview_window("main") {
+        announce(&window);
+    }
+}
+
+/// Tell the page in `window` whether an update is available. Called again on
+/// every page load, since a load starts the page over.
+pub fn announce(window: &WebviewWindow) {
+    let _ = window.eval(announce_script(available().as_deref()));
+}
+
+fn announce_script(version: Option<&str>) -> String {
+    let detail = serde_json::json!(version.map(|v| serde_json::json!({ "version": v })));
+    format!(
+        "window.__geumulUpdate = {detail}; \
+         window.dispatchEvent(new CustomEvent('geumul:update', {{ detail: window.__geumulUpdate }}));"
+    )
 }
 
 /// A newer version the last check found, if it isn't installed yet.
@@ -361,6 +385,19 @@ pub fn available() -> Option<String> {
 fn say(app: &AppHandle, message: String) {
     let app = app.clone();
     std::thread::spawn(move || {
-        app.dialog().message(message).title("geumul").blocking_show();
+        app.dialog().message(message).title("Geumul").blocking_show();
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_page_is_told_the_version_or_that_there_is_none() {
+        let found = announce_script(Some("0.2.0"));
+        assert!(found.starts_with(r#"window.__geumulUpdate = {"version":"0.2.0"};"#), "{found}");
+        assert!(found.contains("new CustomEvent('geumul:update'"), "{found}");
+        assert!(announce_script(None).starts_with("window.__geumulUpdate = null;"));
+    }
 }

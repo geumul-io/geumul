@@ -42,7 +42,7 @@ function AssetCard({ r }: { r: Ref }) {
         {r.v < r.latest && <div className="text-micro text-yellow">v{r.latest} is the newest</div>}
       </div>
       <Link to={r.to} className="flex items-center gap-1 self-start rounded-md border border-border bg-bg px-2 py-1 text-micro text-text hover:border-accent">
-        Open in geumul<ExternalLink className="size-3" />
+        Open in Geumul<ExternalLink className="size-3" />
       </Link>
     </div>
   );
