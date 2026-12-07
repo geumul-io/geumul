@@ -49,6 +49,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, quote
 
+from geumul.assets.log import thread_of
 from geumul.config import GeumulConfig
 from geumul.context_line import context_line, parse_token
 from geumul.home import read_registry
@@ -299,11 +300,8 @@ class Relay:
         in log order, oldest first: of two made in the same millisecond, the later line is newer."""
         groups: dict[tuple[str, str | None], list[tuple[int, dict[str, Any]]]] = {}
         for i, m in enumerate(made):
-            t = m.get("thread")
-            if not isinstance(t, dict) or not isinstance(t.get("room"), str) or not t["room"]:
-                continue
-            task = t.get("task") if isinstance(t.get("task"), str) and t.get("task") else None
-            groups.setdefault((t["room"], task), []).append((i, m))
+            if t := thread_of(m.get("thread")):
+                groups.setdefault((t["room"], t.get("task")), []).append((i, m))
         out: list[tuple[tuple[str, int], dict[str, Any]]] = []
         for (room, key), made_there in groups.items():
             try:
