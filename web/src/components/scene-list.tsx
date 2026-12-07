@@ -1,7 +1,8 @@
 // A project's scenes, each saying what it is: a picture of it at its own
 // camera, its full name and file, what's in it (objects, lights, variants,
 // size), whether it reads cleanly, and the last change to it, by whom and when.
-// Cards for a few scenes; a list for many, which is easier to scan.
+// Cards for a few scenes; a list for many, which is easier to scan. Newest
+// edit first, or by name, as the person picks.
 // Scenes are grouped by name (lib/scene-groups.ts): campus-hq-floor-1 under
 // campus-hq. The list is a tree, each group folds; the cards come in a section
 // per family.
@@ -15,8 +16,11 @@ import { isLengthUnit, LENGTH_UNITS } from "@/scene/units.ts";
 import { EmptyState } from "@/components/empty-state";
 import { SearchBox, useUrlQuery } from "@/components/search-box";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
+import type { Project } from "@/lib/api";
 import { ago } from "@/lib/asset-model";
 import { studioPath } from "@/lib/paths";
+import { SCENE_SORTS, editedAt, useSceneSort, type SceneSort } from "@/lib/scene-edited";
 import { sceneRows, sceneTree, type SceneNode } from "@/lib/scene-groups";
 import { sceneThumb, type SceneThumb } from "@/lib/scene-thumbs";
 import { sceneMatches, wordsOf } from "@/lib/search";
@@ -57,8 +61,9 @@ function useScenes(project: string, names: string[]): Map<string, Got> {
   return got?.key === key ? got.map : new Map();
 }
 
-export function SceneList({ project, names }: { project: string; names: string[] }) {
+export function SceneList({ project, names, edited }: { project: string; names: string[]; edited?: Project["edited"] }) {
   const scenes = useScenes(project, names);
+  const [sort, setSort] = useSceneSort();
   const [layout, setLayout] = useState<Layout>(() => {
     const saved = localStorage.getItem(LAYOUT_KEY);
     return saved === "grid" || saved === "list" ? saved : names.length > LIST_FROM ? "list" : "grid";
@@ -78,7 +83,7 @@ export function SceneList({ project, names }: { project: string; names: string[]
     });
   }, [names, scenes, words]);
   const reading = scenes.size < names.length;
-  const tree = useMemo(() => sceneTree(shown), [shown]);
+  const tree = useMemo(() => sceneTree(shown, sort === "edited" && edited ? (n) => editedAt({ edited }, n) : undefined), [shown, sort, edited]);
   // The groups folded, saved for this project in this browser. A search opens
   // them all, so every match shows; folding during a search lasts until it's cleared.
   const [foldedList, setFolded] = useStoredState<string[]>(`geumul:scenes-folded:${project}`, []);
@@ -100,6 +105,13 @@ export function SceneList({ project, names }: { project: string; names: string[]
         <span className="ml-auto tabular text-micro text-faint">
           {shown.length === names.length ? plural(names.length, "scene") : `${shown.length.toLocaleString()} of ${plural(names.length, "scene")}`}
         </span>
+        <Select aria-label="Sort scenes" value={sort} onChange={(e) => setSort(e.target.value as SceneSort)} size="xs">
+          {SCENE_SORTS.map((s) => (
+            <option key={s.sort} value={s.sort}>
+              {s.label}
+            </option>
+          ))}
+        </Select>
         <div className="flex gap-1" role="group" aria-label="Layout">
           <Button variant="outline" size="xs" aria-pressed={layout === "grid"} aria-label="Cards" onClick={() => choose("grid")} className={cn(layout === "grid" && "border-accent bg-accent-soft")}>
             <LayoutGrid className="size-3.5" />

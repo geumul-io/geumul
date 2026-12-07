@@ -1,7 +1,15 @@
 // The local server's API, as the page reads it. The shapes match
 // geumul-cli's home.py and server/app.py.
 
+import type { Who } from "@/scene/changes.ts";
 import type { FeedFrame } from "@/scene/feed.ts";
+
+/** When a scene was last edited (GET /api/projects' `edited`). */
+export interface SceneEdited {
+  /** ISO 8601. */
+  at: string;
+  who?: Who;
+}
 
 export interface Project {
   slug: string;
@@ -14,6 +22,9 @@ export interface Project {
   sceneFiles?: Record<string, string>;
   /** Each scene's shots, by the scene's name: only scenes that have any. */
   shots: Record<string, { name: string; duration: number }[]>;
+  /** When each scene was last edited, by its name: its newest change and who made it, or, with no
+   * `who`, its file's time when the file is newer (changed on disk) or it has no changes. */
+  edited: Record<string, SceneEdited>;
   /** Its Mycelium room: mycelium.room in its own .geumul/config.toml. Null: none yet, so the thread panel asks. */
   room: string | null;
 }
