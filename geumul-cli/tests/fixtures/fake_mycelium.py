@@ -146,6 +146,8 @@ def main(argv: list[str]) -> int:
         args = args[:2] + args[at + 1 :] + args[2:at]
     room = opt(args, "--room")
     match args[:2]:
+        case ["whoami", *_]:
+            print(json.dumps({"identity": "julia", "principal": "julia", "authenticated": True}))
         case ["ui", "status"]:
             print(json.dumps({"running": True, "url": "http://localhost:3000"}))
         case ["ls", *_]:
