@@ -31,7 +31,10 @@ def inspect(
     ),
     project: Path | None = None,
 ) -> None:
-    """Describe a scene or model in text."""
+    """Describe a scene or model in text.
+
+    Prints its sizes, triangles, materials, lights and warnings.
+    """
     started = time.perf_counter()
     args = args or []
     if not args:

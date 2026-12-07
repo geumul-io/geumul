@@ -253,7 +253,10 @@ def render(
     port: str | None = typer.Option(None, "--port", hidden=True, help="The geumul server's port."),
     project: Path | None = None,
 ) -> None:
-    """Render a scene or model to a PNG."""
+    """Render a scene or model to a PNG.
+
+    Prints the PNG's path.
+    """
     started = time.perf_counter()
     positional = list(args or [])
     flags: dict[str, Any] = {
