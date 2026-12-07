@@ -145,6 +145,12 @@ commit 93221371832170920781a47403ca10b991c03564 (2026-12-06). They are:
   geumul-desktop/scripts/dmg-settings.py    (no background)
   geumul-desktop/src-tauri/programs.entitlements
   .github/workflows/desktop.yml             (macOS and Linux; scripts/stage.sh; runs on PRs)
+  geumul-desktop/src-tauri/src/updates.rs    (one channel; no switching versions; the
+                                              menu bar, not the page, says an update is there)
+  geumul-desktop/src-tauri/src/download.rs
+  geumul-desktop/src-tauri/src/signature.rs
+  geumul-desktop/scripts/updater.sh         (geumul's release URL)
+  geumul-desktop/src/update.ts              (geumul's words)
 
 web/src/components/ui/button.tsx is the shadcn/ui button
 (https://ui.shadcn.com), MIT licensed, as Mycelium ships it.

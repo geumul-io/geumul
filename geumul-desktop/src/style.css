@@ -48,3 +48,33 @@ button {
 }
 button.quiet { background: transparent; }
 .autostart { margin-top: 28px; font-size: 12px; color: var(--faint); display: flex; gap: 6px; align-items: center; }
+
+/* An update's download, in a small window of its own (update.html). From
+   mycelium-desktop's style.css. */
+.update { width: 100%; padding: 24px 32px 28px; }
+.update h1 { font-size: 16px; }
+.update:not([data-phase="failed"]) .mark { animation: update-breathe 2.4s ease-in-out infinite; }
+@keyframes update-breathe {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.72; transform: scale(0.96); }
+}
+.update-bar {
+  position: relative;
+  width: 100%;
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: var(--button);
+  overflow: hidden;
+}
+.update-fill { height: 100%; width: 0; border-radius: inherit; background: #3d63b8; transition: width 0.3s ease; }
+.update[data-phase="failed"] .update-fill { background: #d4553f; }
+/* Waiting to try again: the bar holds where it got to. */
+.update[data-phase="retrying"] .update-fill { background: #e8b93f; }
+/* Installing and restarting have no numbers: a full bar that pulses. */
+.update[data-phase="installing"] .update-fill,
+.update[data-phase="restarting"] .update-fill { animation: update-pulse 1.2s ease-in-out infinite; }
+@keyframes update-pulse { 50% { opacity: 0.55; } }
+.update-bar.indeterminate .update-fill { width: 30% !important; animation: update-sweep 1.4s ease-in-out infinite; }
+@keyframes update-sweep { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+.update-line { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }

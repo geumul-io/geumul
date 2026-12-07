@@ -17,9 +17,12 @@
 //! start at login, the app's log, and quit. The studio's pages can call none
 //! of the app's commands; each command answers the loading page alone.
 
+mod download;
 mod paths;
 mod server;
+mod signature;
 mod supervisor;
+mod updates;
 mod zoom;
 
 use std::io::Write as _;
@@ -43,6 +46,7 @@ struct Shell {
 struct TrayItems {
     status: MenuItem<Wry>,
     autostart: CheckMenuItem<Wry>,
+    updates: MenuItem<Wry>,
 }
 
 // ── the log ─────────────────────────────────────────────────────────────────
@@ -202,6 +206,35 @@ fn set_autostart(app: AppHandle, webview: Webview, on: bool) -> Result<bool, Str
     Ok(set_autostart_to(&app, on))
 }
 
+/// The menu bar's update item: what an update is doing (and not clickable
+/// meanwhile), else that a newer version is there, else Check for Updates….
+pub(crate) fn set_update_status(app: &AppHandle, status: Option<&str>) {
+    if let Some(items) = app.state::<Shell>().tray.lock().unwrap().as_ref() {
+        let idle = match updates::available() {
+            Some(version) => format!("Update to geumul {version}…"),
+            None => "Check for Updates…".to_string(),
+        };
+        let _ = items.updates.set_text(status.map(str::to_string).unwrap_or(idle));
+        let _ = items.updates.set_enabled(status.is_none());
+    }
+}
+
+/// How an update's download is going, for the update window's first look.
+#[tauri::command]
+fn update_progress(app: AppHandle, webview: Webview) -> Result<Option<updates::Progress>, String> {
+    local_only(&app, &webview)?;
+    Ok(updates::progress())
+}
+
+/// The update window's Try again, after a download failed: the person already
+/// said yes, so it carries on from the partial download without asking.
+#[tauri::command]
+fn update_retry(app: AppHandle, webview: Webview) -> Result<(), String> {
+    local_only(&app, &webview)?;
+    updates::check(app, updates::Check::Retry);
+    Ok(())
+}
+
 // ── tray and menus ──────────────────────────────────────────────────────────
 
 /// The menus' Developer Console item.
@@ -232,6 +265,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             &MenuItem::with_id(app, DEVTOOLS, "Developer Console", true, None::<&str>)?,
         ],
     )?;
+    let updates = MenuItem::with_id(app, "updates", "Check for Updates…", true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, "quit", "Quit geumul", true, Some("CmdOrCtrl+Q"))?;
     let menu = Menu::with_items(
         app,
@@ -241,6 +275,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             &open,
             &autostart,
             &logs,
+            &updates,
             &PredefinedMenuItem::separator(app)?,
             &quit_item,
         ],
@@ -256,7 +291,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         tray = tray.icon(tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png"))?);
     }
     tray.build(app)?;
-    *app.state::<Shell>().tray.lock().unwrap() = Some(TrayItems { status, autostart });
+    *app.state::<Shell>().tray.lock().unwrap() = Some(TrayItems { status, autostart, updates });
     Ok(())
 }
 
@@ -287,6 +322,7 @@ fn on_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
                 log(&format!("couldn't open {}: {e}", paths::geumul_home().display()));
             }
         }
+        "updates" => updates::check(app.clone(), updates::Check::Asked),
         "quit" => quit(app),
         DEVTOOLS => {
             if let Some(window) = front_window(app) {
@@ -339,8 +375,13 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     Ok(menu)
 }
 
-fn quit(app: &AppHandle) {
+/// Stop the server the app started (one it found keeps running).
+pub(crate) fn shut_down(app: &AppHandle) {
     app.state::<Supervisor>().stop();
+}
+
+fn quit(app: &AppHandle) {
+    shut_down(app);
     app.exit(0);
 }
 
@@ -402,7 +443,9 @@ pub fn run() {
     let builder = tauri::Builder::default()
         // First, so a second launch brings this one's window forward.
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| show_main(app)))
-        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None));
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build());
     #[cfg(target_os = "macos")]
     let builder = builder.menu(app_menu);
     let app = builder
@@ -410,7 +453,15 @@ pub fn run() {
         .manage(Shell::default())
         .manage(Supervisor::default())
         .manage(zoom::Zoom::default())
-        .invoke_handler(tauri::generate_handler![get_state, retry, open_log, get_autostart, set_autostart])
+        .invoke_handler(tauri::generate_handler![
+            get_state,
+            retry,
+            open_log,
+            get_autostart,
+            set_autostart,
+            update_progress,
+            update_retry
+        ])
         .setup(|app| {
             let handle = app.handle().clone();
             *app.state::<Shell>().local_base.lock().unwrap() = app_base(&handle);
@@ -423,6 +474,21 @@ pub fn run() {
                 paths::Link::Skipped(why) => log(&format!("left ~/.local/bin alone: {why}")),
             }
             supervisor::restart(&handle);
+            // A look for an update once the app has settled, which asks only
+            // if there is one; then a quiet look every few hours, which the
+            // menu bar's item shows. Not in development, where every release
+            // is newer.
+            if !cfg!(debug_assertions) {
+                let later = handle.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(10));
+                    updates::check(later.clone(), updates::Check::Launch);
+                    loop {
+                        std::thread::sleep(std::time::Duration::from_secs(6 * 60 * 60));
+                        updates::check(later.clone(), updates::Check::Quiet);
+                    }
+                });
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
