@@ -37,7 +37,10 @@ def app(
     ] = None,
     background: Annotated[bool, typer.Option("--background", hidden=True)] = False,
 ) -> None:
-    """Start the geumul server (the studio, its API and live socket) and run until stopped."""
+    """Start the geumul app.
+
+    Runs until stopped.
+    """
     t0 = time.perf_counter()
     json_out = bool((ctx.obj or {}).get("json"))
     if args:
@@ -88,6 +91,12 @@ async def _serve(port: int, background: bool, report: Callable[[str, bool], None
         raise UsageError(str(e)) from None
     except OSError as e:
         if e.errno == errno.EADDRINUSE:
+            if find_running_server(port, any_home=True):
+                # Another machine's geumul, brought here by a link (someone's ssh -R): never ours to open.
+                raise UsageError(
+                    f"port {port} has another machine's geumul on it (a link, such as someone's ssh -R), "
+                    "not yours; pass --port <n> for your own, or `geumul --remote <name>` to work on theirs"
+                ) from None
             raise UsageError(
                 f"port {port} is in use by something other than geumul; pass --port <n>, or --port 0 for any free port"
             ) from None

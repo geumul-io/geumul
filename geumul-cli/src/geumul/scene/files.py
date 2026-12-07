@@ -225,30 +225,45 @@ class WriteResult:
 
 
 def write_scene(
-    root: Path, ref: SceneRef, edits: list[Edit], who: str, now: datetime | None = None
+    root: Path,
+    ref: SceneRef,
+    edits: list[Edit],
+    who: str,
+    now: datetime | None = None,
+    thread: dict[str, str] | None = None,
 ) -> WriteResult:
     """Writes edits into a scene file and logs them, holding the project's scenes
     lock, so another process writing the same file waits its turn. Refuses any
     edit that would leave the file with an error; the write is atomic."""
     with locked(scenes_lock(Path(root))):
-        return _write_locked(Path(root), ref, edits, who, now or datetime.now(UTC))
+        return _write_locked(Path(root), ref, edits, who, now or datetime.now(UTC), thread)
 
 
 def _write_locked(
-    root: Path, ref: SceneRef, edits: list[Edit], who: str, now: datetime
+    root: Path,
+    ref: SceneRef,
+    edits: list[Edit],
+    who: str,
+    now: datetime,
+    thread: dict[str, str] | None = None,
 ) -> WriteResult:
+    from geumul.scene.robot import robots_in
     from geumul.scene.validate import read_scene
 
     before = ref.file.read_bytes().decode("utf-8", "replace")
     text = apply_scene_edits(before, edits)
-    after = read_scene(text, exists=lambda f: exists_file(resolve_ref(root, ref.file, f)))
+    after = read_scene(
+        text,
+        exists=lambda f: exists_file(resolve_ref(root, ref.file, f)),
+        robots=robots_in(root, ref.file),
+    )
     errors = [p for p in after.problems if p["level"] == "error"]
     if errors:
         raise SceneError(ref, errors)
     changes = diff_scenes(read_scene(before).raw, after.raw)
 
     warnings: list[str] = []
-    if who == "agent":
+    if who == "agent" or who.startswith("agent:"):
         log = read_log(root, ref)
         now_ms = now.timestamp() * 1000
         for c in changes:
@@ -268,7 +283,9 @@ def _write_locked(
         except BaseException:
             tmp.unlink(missing_ok=True)
             raise
-        append_log(root, ref, [{**c, "who": who, "at": iso(now)} for c in changes])
+        # the thread the change was made in, as a version says it (assets/log.py)
+        made_in = {"thread": thread} if thread else {}
+        append_log(root, ref, [{**c, "who": who, "at": iso(now), **made_in} for c in changes])
     return WriteResult(text, after.raw, changes, warnings)
 
 
@@ -321,15 +338,52 @@ def _mtime_ms(file: Path) -> float:
         return 0
 
 
+def file_entry(root: Path, ref: str, file: Path) -> dict[str, Any]:
+    """A file a scene names, resolved, with its mtime in ms (0 if missing). A
+    robot's also has its meshes (each as written, and where it is), and its
+    mtime is its newest file's, so a changed mesh reloads it too."""
+    from geumul.scene.robot import RobotError, is_robot, robot_file
+
+    entry: dict[str, Any] = {"ref": ref, "file": file, "mtime": _mtime_ms(file)}
+    if is_robot(ref) and file.is_file():
+        try:
+            meshes = robot_file(root, file).meshes
+        except (RobotError, OSError):
+            return entry
+        entry["meshes"] = meshes
+        entry["mtime"] = max([entry["mtime"], *(_mtime_ms(m) for m in meshes.values())])
+    return entry
+
+
+def pushed_file(slug: str, root: Path, f: dict[str, Any]) -> dict[str, Any]:
+    """A scene's file as the page gets it: its URL and mtime, and a robot's mesh URLs."""
+    from geumul.server.hub import file_url
+
+    out: dict[str, Any] = {
+        "url": file_url(slug, os.path.relpath(f["file"], root)),
+        "mtime": f["mtime"],
+    }
+    if "meshes" in f:
+        out["meshes"] = {
+            k: file_url(slug, os.path.relpath(m, root)) for k, m in f["meshes"].items()
+        }
+    return out
+
+
 def load_scene(root: Path, ref: SceneRef) -> LoadedScene:
+    from geumul.scene.robot import robots_in
     from geumul.scene.validate import read_scene
 
     root = Path(root)
     text = ref.file.read_bytes().decode("utf-8", "replace")
-    result = read_scene(text, exists=lambda f: exists_file(resolve_ref(root, ref.file, f)))
+    result = read_scene(
+        text,
+        exists=lambda f: exists_file(resolve_ref(root, ref.file, f)),
+        robots=robots_in(root, ref.file),
+    )
     files = []
     for r in scene_files(result.raw):
         file = resolve_ref(root, ref.file, r)
         if file is not None:
-            files.append({"ref": r, "file": file, "mtime": _mtime_ms(file)})
+            files.append(file_entry(root, r, file))
     return LoadedScene(ref, text, result.raw, result.scene, result.problems, files)

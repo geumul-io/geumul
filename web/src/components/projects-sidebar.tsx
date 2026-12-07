@@ -9,7 +9,9 @@
 // folded (⌥B) a strip of monograms.
 //
 // Changed for geumul: a project is registered by running any geumul command
-// in it (`geumul app`, say), so the + makes only folders, and a row's menu files, copies or forgets it.
+// in it (`geumul app`, say), or from the header's folder picker (with the
+// example, on an empty list); the + makes only your own folders to file
+// projects in, and a row's menu files, copies or forgets it.
 // A project whose folder is gone sits under Missing, as private rooms sit under
 // Private. Above the projects, one row for the Library across all of them.
 // Left out: unread badges, notification levels, room creation and deletion,
@@ -21,7 +23,6 @@ import {
   ArrowDown,
   ArrowRight,
   ArrowUp,
-  Boxes,
   Check,
   ChevronRight,
   Clapperboard,
@@ -77,11 +78,12 @@ import {
   type ProjectFolder,
 } from "@/lib/project-folders";
 import { useProjects } from "@/lib/projects";
+import { AddProjectNote, FirstProject, useAddProject } from "@/components/add-project";
 import { cn } from "@/lib/utils";
 
 /** "Collapse the rail (⌥+B)": spelled into the title so the strip says how to get back. */
 function railToggleTitle(expanded: boolean): string {
-  return `${expanded ? "Collapse" : "Expand"} the rail (${keyLabel("rail.toggle")})`;
+  return `${expanded ? "Collapse" : "Expand"} the sidebar (${keyLabel("rail.toggle")})`;
 }
 
 export const VIEW_LABELS: Record<ProjectView, string> = { home: "Home", library: "Library", scenes: "Scenes", shots: "Shots" };
@@ -99,6 +101,7 @@ export function ProjectsSidebar({ collapsed = false, onCollapsedChange }: Props)
   const [query, setQuery] = useState("");
   const { places, active: activePlace, assets } = usePlaces();
   const { forget } = useProjects();
+  const adding = useAddProject();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const altHeld = useKeyReveal();
@@ -277,7 +280,7 @@ export function ProjectsSidebar({ collapsed = false, onCollapsedChange }: Props)
             <PanelLeftOpen className="size-3.5" />
           </button>
         </Tooltip>
-        <Tooltip content="Library: every project's assets" side="right">
+        <Tooltip content="Library" side="right">
           <Link
             to="/library"
             aria-label="Library"
@@ -336,8 +339,19 @@ export function ProjectsSidebar({ collapsed = false, onCollapsedChange }: Props)
       <div className="mb-1 flex h-8 flex-shrink-0 items-center gap-2 border-b border-border bg-surface px-3">
         <span className="text-micro font-medium text-muted-foreground">Projects</span>
         <span className="text-micro tabular text-muted-foreground">{places.length}</span>
+        <Tooltip content="Add a project folder…">
+          <button
+            type="button"
+            aria-label="Add a project folder…"
+            onClick={() => void adding.pickFolder()}
+            disabled={adding.waiting}
+            className={iconButtonClass("sm", cn("ml-auto", adding.busy === "pick" && "animate-pulse text-accent"))}
+          >
+            <FolderOpen />
+          </button>
+        </Tooltip>
         <Tooltip content="New folder">
-          <button type="button" aria-label="New folder" onClick={() => setCreatingFolder(true)} className={iconButtonClass("sm", "ml-auto")}>
+          <button type="button" aria-label="New folder" onClick={() => setCreatingFolder(true)} className={iconButtonClass("sm")}>
             <FolderPlus />
           </button>
         </Tooltip>
@@ -347,6 +361,7 @@ export function ProjectsSidebar({ collapsed = false, onCollapsedChange }: Props)
           </button>
         </Tooltip>
       </div>
+      <AddProjectNote busy={adding.busy} problem={adding.problem} onDismiss={adding.dismiss} className="px-3 pb-1.5" />
       <div className="px-2 pb-1">
         <div className="flex h-7 items-center gap-2 rounded px-1.5 transition-colors focus-within:bg-bg hover:bg-hairline">
           <Search className="size-3.5 flex-shrink-0 text-faint" />
@@ -432,12 +447,7 @@ export function ProjectsSidebar({ collapsed = false, onCollapsedChange }: Props)
           >
             {filtered.length === 0 && groups.length === 0 ? (
               creatingFolder ? null : places.length === 0 ? (
-                <EmptyState
-                  size="sm"
-                  icon={Boxes}
-                  title="No projects yet"
-                  description={<>Run <code className="font-mono">geumul app</code> in a project&apos;s folder.</>}
-                />
+                <FirstProject size="sm" />
               ) : (
                 <EmptyState size="sm" icon={SearchX} title="No matches" />
               )
@@ -699,7 +709,7 @@ function FolderHeader({
         </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem icon={FolderMinus} destructive onClick={onDelete}>
-          Delete folder (keeps its projects)
+          Delete folder
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
@@ -752,11 +762,11 @@ function ProjectContextMenu({
         </ContextMenuSub>
         <ContextMenuSeparator />
         <ContextMenuItem icon={Copy} onClick={() => void navigator.clipboard?.writeText(place.project.path)}>
-          Copy its folder&apos;s path
+          Copy path
         </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem icon={Trash2} destructive onClick={() => onForget(place)}>
-          Forget (keeps its folder)
+          Remove from geumul
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>

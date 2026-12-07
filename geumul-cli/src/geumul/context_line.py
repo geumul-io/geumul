@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Julia Valenti
+
+"""What a message from the app says it's about: the reference, and the line
+under the person's text. docs/mycelium-wakes.md says why it's text, and the
+cases both readers are held to are schema/context-line.json.
+
+A reference names a model or a scene in a project:
+
+  geumul:furniture-studio/7k2p9qxm@3fa9c1d2   a model, one version of it (its hash)
+  geumul:furniture-studio/scene/kitchen       a scene
+
+and, as messages before the project was named say it, ``geumul:7k2p9qxm@v3``
+and ``geumul:scene/kitchen``. ``@v3``, in older messages, is the 3rd version by
+time. ``geumul:scene/<x>`` is always that older scene
+form, never a project called "scene".
+
+The line is the reference, then parts joined by " · ", people's words first
+and the numbers last:
+
+  ↳ geumul:furniture-studio/scene/kitchen · change 12 · selected: chair · pins: ① top rail
+    · clip Wave at 0.5 s · view from 1.2,0.9,2 to 0,0.4,0 at 50° · point 0.1,0.7,0 · pinned ① 0.4,0.8,0
+
+(one line). A reader takes the parts it knows and passes over the rest, so a
+line from a newer geumul still reads. It never says where the person's geumul
+is: agents reach it the way they reach the hub (lead, a8ab9dfb).
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from dataclasses import dataclass
+from typing import Any
+
+from geumul.assets.ref import BODY, PIN, SLUG
+
+SCENE = r"[A-Za-z0-9][A-Za-z0-9_-]*"
+TOKEN = re.compile(
+    rf"geumul:(?:scene/(?P<old_scene>{SCENE})"
+    rf"|(?:(?P<project>{SLUG})/)?(?:(?P<asset>{BODY})|scene/(?P<scene>{SCENE})))"
+    rf"(?:@(?:v(?P<v>\d+)|(?P<sha>[0-9a-f]{{{PIN},64}})))?"
+)
+SEP = " · "
+LEAD = "↳ "
+
+
+@dataclass(frozen=True)
+class Ref:
+    """A parsed reference. ``project`` is None in the older forms."""
+
+    project: str | None
+    asset: str | None  # "a_7k2p9qxm"
+    scene: str | None
+    v: int | None
+    #: The start of the version's hash: how a link names a version now.
+    sha: str | None = None
+
+    @property
+    def base(self) -> str:
+        """The reference without its version: every version's messages are about it."""
+        return token(self.project, asset=self.asset, scene=self.scene)
+
+    @property
+    def older(self) -> str:
+        """The same thing as messages before the project was named say it."""
+        return token(None, asset=self.asset, scene=self.scene)
+
+
+def parse_token(text: str) -> Ref | None:
+    m = TOKEN.fullmatch(text.strip())
+    if not m:
+        return None
+    scene = m["old_scene"] or m["scene"]
+    return Ref(
+        m["project"],
+        f"a_{m['asset']}" if m["asset"] else None,
+        scene,
+        int(m["v"]) if m["v"] else None,
+        m["sha"],
+    )
+
+
+def token(
+    project: str | None,
+    *,
+    asset: str | None = None,
+    scene: str | None = None,
+    v: int | None = None,
+    sha: str | None = None,
+) -> str:
+    """``geumul:<project>/<id>`` or ``geumul:<project>/scene/<name>``; without a project, the older forms.
+    A version by its hash (``sha``), or by its label (``v``) as older links named it."""
+    what = asset[2:] if asset else f"scene/{scene}"
+    at = f"@{sha[:PIN]}" if sha else ("" if v is None else f"@v{v}")
+    return f"geumul:{project + '/' if project else ''}{what}{at}"
+
+
+def _num(v: Any) -> str:
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+        return "?"
+    return f"{round(v, 3):g}"
+
+
+def _vec(v: Any) -> str:
+    return ",".join(_num(x) for x in v) if isinstance(v, list) and v else "?"
+
+
+def _words(text: Any) -> str:
+    """A name or a label as it can sit in the line: on one line, with none of the line's separators."""
+    return re.sub(r"\s+", " ", re.sub(r"[·,]", " ", str(text))).strip()
+
+
+def pin_mark(i: int) -> str:
+    """①…⑳, then (21) and on."""
+    return chr(0x2460 + i) if i < 20 else f"({i + 1})"
+
+
+def context_line(context: dict[str, Any], change: int | None = None) -> str:
+    """What was on screen, as the line under the text. ``change`` is how many
+    changes the scene's log had then, when the message is about a scene."""
+    bits = [str(context["token"])]
+    if change is not None:
+        bits.append(f"change {change}")
+    sel = context.get("selection")
+    if isinstance(sel, list) and sel:
+        bits.append("selected: " + ", ".join(_words(s) for s in sel))
+    pins = [p for p in context.get("pins") or [] if isinstance(p, dict)]
+    if pins:
+        bits.append(
+            "pins: "
+            + ", ".join(f"{pin_mark(i)} {_words(p.get('label'))}" for i, p in enumerate(pins))
+        )
+    clip = context.get("clip")
+    if isinstance(clip, dict):
+        bits.append(f"clip {_words(clip.get('name'))} at {_num(clip.get('time'))} s")
+    cam = context.get("camera")
+    if isinstance(cam, dict):
+        bits.append(
+            f"view from {_vec(cam.get('position'))} to {_vec(cam.get('target'))} at {_num(cam.get('fov'))}°"
+        )
+    if isinstance(context.get("point"), list):
+        bits.append(f"point {_vec(context['point'])}")
+    placed = [(i, p) for i, p in enumerate(pins) if isinstance(p.get("point"), list)]
+    if placed:
+        bits.append("pinned " + " ".join(f"{pin_mark(i)} {_vec(p['point'])}" for i, p in placed))
+    return LEAD + SEP.join(bits)

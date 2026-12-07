@@ -5,8 +5,11 @@
 // mycelium 3b7a7013), read for assets: the Library, across every project or
 // in one. Thumbnails newest first, grouped by day, each saying who made its
 // newest version, when, its size, and where it stands among its versions.
-// Clicking one opens the preview window, whose arrows step through the
-// gallery as it's filtered. Several can be selected to act on together.
+// Clicking one opens its full page (the viewer, with its versions and
+// threads); Space opens the quick look on the card under the pointer or
+// focused, whose arrows step through the gallery as it's filtered. Back from a
+// full page finds the gallery as it was left: its search, how far it was
+// drawn, and where it was scrolled. Several can be selected to act on together.
 //
 // It draws the newest {@link PAGE} assets and adds the next page as you scroll
 // near the end; the filters still search all of them, and the count says how
@@ -19,10 +22,10 @@
 // folder's); a tag from ?tag= shows as a chip; ?q= fills the search. The
 // selection copies tokens or downloads, rather than deleting.
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { Box, Check, Copy, Download, Search, SearchX, X } from "lucide-react";
-import { AssetPreviewDialog, type Preview } from "@/components/asset-preview";
+import { assetPage, useQuickLook, type QuickLookTarget } from "@/components/asset-preview";
 import { AssetThumb } from "@/components/asset-thumb";
 import { useKeyAction } from "@/components/keymap-provider";
 import { EmptyState } from "@/components/empty-state";
@@ -73,13 +76,32 @@ interface Props {
   empty: React.ReactNode;
 }
 
+/** Where a gallery was left, by history entry: Back from a model's page returns to it. */
+interface Left {
+  filter: AssetFilter;
+  count: number;
+  top: number;
+}
+const leftKey = (entry: string) => `geumul:library:${entry}`;
+function readLeft(entry: string): Left | null {
+  try {
+    const raw = sessionStorage.getItem(leftKey(entry));
+    return raw ? (JSON.parse(raw) as Left) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function AssetGallery({ assets, places, where, loading, empty }: Props) {
   const navigate = useNavigate();
+  // by history entry and page: a tab's first entry is always "default", whichever page it is
+  const at = useLocation();
+  const entry = `${at.key}|${at.pathname}${at.search}`;
+  const [left] = useState(() => readLeft(entry));
   const { layout } = useProjectFolders();
-  const [filter, setFilterState] = useState<AssetFilter>(NO_FILTER);
-  const [count, setCount] = useState(PAGE);
+  const [filter, setFilterState] = useState<AssetFilter>(left?.filter ?? NO_FILTER);
+  const [count, setCount] = useState(left?.count ?? PAGE);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
-  const [preview, setPreview] = useState<Preview | null>(null);
   const [copied, setCopied] = useState(false);
   // A new filter starts again from the newest page.
   const setFilter = (next: AssetFilter) => {
@@ -90,7 +112,7 @@ export function AssetGallery({ assets, places, where, loading, empty }: Props) {
   // ?tag=hero and ?q=walk (the palette's tags, a shared link) set the filter each time they change.
   const [params] = useSearchParams();
   const asked = `${params.get("tag") ?? ""}\n${params.get("q") ?? ""}`;
-  const [applied, setApplied] = useState<string>();
+  const [applied, setApplied] = useState<string | undefined>(left ? asked : undefined);
   if (applied !== asked) {
     setApplied(asked);
     setFilterState((f) => ({ ...f, tag: params.get("tag") || null, query: params.get("q") ?? f.query }));
@@ -121,6 +143,61 @@ export function AssetGallery({ assets, places, where, loading, empty }: Props) {
     seen.observe(el);
     return () => seen.disconnect();
   }, [more, drawn.length]);
+  // Remember where it's left, for Back: on each scroll and as it goes. The
+  // scroll is read as it happens: by the time the page goes, its scroller is
+  // out of the document and reads 0.
+  const state = useRef({ filter, count, top: left?.top ?? 0 });
+  useEffect(() => {
+    state.current = { ...state.current, filter, count };
+  }, [filter, count]);
+  useEffect(() => {
+    const el = viewport.current;
+    const save = () => {
+      try {
+        sessionStorage.setItem(leftKey(entry), JSON.stringify(state.current satisfies Left));
+      } catch {
+        // storage full or off: Back starts at the top
+      }
+    };
+    const scrolled = () => {
+      state.current = { ...state.current, top: el?.scrollTop ?? 0 };
+      save();
+    };
+    el?.addEventListener("scroll", scrolled, { passive: true });
+    return () => {
+      el?.removeEventListener("scroll", scrolled);
+      save();
+    };
+  }, [entry]);
+  // ...and back there once the cards it showed are drawn again (the assets arrive project by project)
+  const restored = useRef(!left?.top);
+  useLayoutEffect(() => {
+    const el = viewport.current;
+    if (restored.current || !el || drawn.length === 0) return;
+    if (el.scrollHeight - el.clientHeight < left!.top && (loading || drawn.length < left!.count)) return;
+    restored.current = true;
+    // The page settles for a moment after it comes back (cards not yet drawn
+    // count at a guessed height, the asset list refreshes), so hold the place
+    // while its size changes, until the person scrolls themselves.
+    const top = left!.top;
+    const hold = () => {
+      el.scrollTop = top;
+    };
+    const content = el.firstElementChild;
+    const sizes = typeof ResizeObserver === "undefined" || !content ? null : new ResizeObserver(hold);
+    if (content) sizes?.observe(content);
+    const stop = () => {
+      sizes?.disconnect();
+      for (const ev of ["wheel", "touchstart", "keydown", "pointerdown"]) el.removeEventListener(ev, stop);
+    };
+    for (const ev of ["wheel", "touchstart", "keydown", "pointerdown"]) el.addEventListener(ev, stop, { passive: true });
+    hold();
+    window.setTimeout(stop, 2000);
+  }, [drawn.length, left, loading]);
+
+  // Space: the quick look, on the card under the pointer or focused; ← → step through the gallery as it's filtered
+  const quick = useQuickLook(shown);
+
   const posters = useMemo(() => postersIn(inScope), [inScope]);
   const keyOf = (a: Asset) => `${a.slug}/${a.id}`;
   const chosen = shown.filter((a) => selected.has(keyOf(a)));
@@ -144,7 +221,7 @@ export function AssetGallery({ assets, places, where, loading, empty }: Props) {
     }
   };
   const copyTokens = () => {
-    void navigator.clipboard?.writeText(chosen.map((a) => tokenOf(a, a.head.v)).join("\n"));
+    void navigator.clipboard?.writeText(chosen.map((a) => tokenOf(a, a.head.hash)).join("\n"));
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1600);
   };
@@ -233,7 +310,7 @@ export function AssetGallery({ assets, places, where, loading, empty }: Props) {
         <div role="toolbar" aria-label="Selected assets" className="flex items-center gap-2 border-b border-border bg-surface px-3 py-1.5">
           <span className="text-label text-text">{selected.size} selected</span>
           <Button variant="outline" size="xs" onClick={copyTokens}>
-            {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />} {copied ? "Copied" : "Copy tokens"}
+            {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />} {copied ? "Copied" : "Copy links"}
           </Button>
           <Button variant="outline" size="xs" onClick={downloadChosen}>
             <Download className="size-3.5" /> Download
@@ -270,7 +347,7 @@ export function AssetGallery({ assets, places, where, loading, empty }: Props) {
                       selected={selected.has(keyOf(a))}
                       selecting={selected.size > 0}
                       onSelect={(on) => toggle(keyOf(a), on)}
-                      onOpen={(tab) => setPreview({ asset: a, tab })}
+                      quickLook={quick.target({ asset: a })}
                       inProject={where !== "any" && "project" in where}
                     />
                   ))}
@@ -286,22 +363,22 @@ export function AssetGallery({ assets, places, where, loading, empty }: Props) {
         )}
       </ScrollArea>
 
-      <AssetPreviewDialog preview={preview} onClose={() => setPreview(null)} set={shown} onShow={(asset) => setPreview({ asset })} />
+      {quick.window}
     </div>
   );
 }
 
 /**
- * One asset's card: its picture (click for the preview window), its name, who
- * made its newest version, when and how big, and a link into the viewer that
- * says where it stands among its versions.
+ * One asset's card: its picture (a click opens its full page; Space, its quick
+ * look, given `quickLook`), its name, who made its newest version, when and
+ * how big, and a link to its versions that says where it stands among them.
  */
 export function AssetCard({
   a,
   selected = false,
   selecting = false,
   onSelect,
-  onOpen,
+  quickLook,
   inProject = false,
   as: Tag = "li",
 }: {
@@ -310,8 +387,8 @@ export function AssetCard({
   /** Something is selected, so every card shows its checkbox. */
   selecting?: boolean;
   onSelect?: (on: boolean) => void;
-  /** Open the preview window (on its Versions, from the versions line); without it the card links to the viewer's page. */
-  onOpen?: (tab?: "versions") => void;
+  /** Space opens this card's quick look (useQuickLook). */
+  quickLook?: QuickLookTarget;
   /** Drawn in its project's own Library, so it needn't say which. */
   inProject?: boolean;
   as?: "li" | "div";
@@ -324,7 +401,7 @@ export function AssetCard({
       <span className="pointer-events-none absolute top-1.5 right-1.5 flex gap-1">
         {a.disk && a.disk !== "ok" && (
           <span
-            title={a.disk === "changed" ? "The file differs from its newest version: geumul add records it" : "The file isn't on disk"}
+            title={a.disk === "changed" ? "Changed since the newest version" : "The file isn't on disk"}
             className={cn("rounded px-1 text-[10.5px] shadow-sm", a.disk === "changed" ? "bg-yellow/15 text-yellow" : "bg-red/15 text-red")}
           >
             {a.disk === "changed" ? "changed on disk" : "missing"}
@@ -343,6 +420,7 @@ export function AssetCard({
   const pictureClass = "relative flex h-[7.5rem] items-center justify-center overflow-hidden bg-viewport-bg outline-none focus-visible:ring-2 focus-visible:ring-accent/40";
   return (
     <Tag
+      {...quickLook}
       className={cn(
         // A card off screen skips layout and paint; `auto` keeps each card's
         // last drawn size once it has one.
@@ -351,15 +429,9 @@ export function AssetCard({
         selected ? "border-accent ring-1 ring-accent" : "border-border hover:border-border2",
       )}
     >
-      {onOpen ? (
-        <button type="button" onClick={() => onOpen()} aria-label={`Preview ${a.name}`} className={pictureClass}>
-          {picture}
-        </button>
-      ) : (
-        <Link to={a.to} aria-label={`Open ${a.name}`} className={pictureClass}>
-          {picture}
-        </Link>
-      )}
+      <Link to={assetPage(a)} aria-label={`Open ${a.name}`} className={pictureClass}>
+        {picture}
+      </Link>
       {onSelect && (
         <span
           className={cn(
@@ -383,21 +455,15 @@ export function AssetCard({
             {who} · {time} · {bytes(a.head.bytes)}
           </span>
         </span>
-        {onOpen ? (
-          <button type="button" onClick={() => onOpen("versions")} title="Its versions" className="truncate text-left text-micro text-accent hover:underline">
-            {versionsLabel(a)}
-            {!inProject && <span className="text-faint"> · {a.project}</span>}
-          </button>
-        ) : (
-          <Link to={a.to} title={`Open it in the viewer (${a.project})`} className="truncate text-left text-micro text-accent hover:underline">
-            {versionsLabel(a)}
-            {!inProject && <span className="text-faint"> · {a.project}</span>}
-          </Link>
-        )}
+        <Link to={assetPage(a, { tab: "versions" })} title="Versions" className="truncate text-left text-micro text-accent hover:underline">
+          {versionsLabel(a)}
+          {!inProject && <span className="text-faint"> · {a.project}</span>}
+        </Link>
       </div>
     </Tag>
   );
 }
+
 
 /** No assets yet: how to add some. */
 export function NoAssets({ errors = [], where }: { errors?: string[]; where?: string }) {
@@ -408,8 +474,7 @@ export function NoAssets({ errors = [], where }: { errors?: string[]; where?: st
       title={where ? `No assets in ${where} yet` : "No assets yet"}
       description={
         <>
-          Add models, images or video from a terminal with <code className="font-mono text-micro">geumul add ./models</code>, and they show here
-          with their versions.
+          Add them with <code className="font-mono text-micro">geumul add ./models</code>
           {errors.length > 0 && <span role="alert" className="mt-2 block text-red">{errors.join(" · ")}</span>}
         </>
       }

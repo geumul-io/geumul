@@ -18,17 +18,19 @@
  * with a redirect to the sample file in `web/public/mock/` (samples.ts).
  */
 
+import { parseRef } from "../lib/context-line.ts";
 import type { LogEntry } from "../scene/changes.ts";
 import { diffScenes } from "../scene/changes.ts";
 import { applySceneEdits, type Edit } from "../scene/edit.ts";
 import { parsePath } from "../scene/paths.ts";
 import type { ScenePush } from "../scene/live.ts";
 import { readScene } from "../scene/validate.ts";
-import type { PostBody } from "@/lib/mycelium";
+import type { NewTaskBody, PostBody } from "@/lib/mycelium";
 import { PROJECT as DIRECTED, cue } from "./director.ts";
-import { PENDANT, makeWorld, projectList, type MockWorld } from "./fixtures.ts";
+import { EXAMPLE, PENDANT, exampleFolder, makeWorld, pickedFolder, addFolder, projectList, type MockWorld } from "./fixtures.ts";
 import { channel, publish } from "./live.ts";
-import { makeMycelium, post, rooms, threads, type MyceliumState } from "./mycelium.ts";
+import { makeMycelium, newTask, post, roomThreads, rooms, threadMessages, threads, workedOn, type MyceliumState } from "./mycelium.ts";
+import { SAMPLES } from "./samples.ts";
 import { MockError, fold, list, logBytes, perform, resolve, sampleOf, versions, type MockProject, type MockScene } from "./store.ts";
 
 /** Set on every response the mock answered, so it can be told from a real one (shotkit's probe reads it). */
@@ -41,6 +43,8 @@ const PERSON = "julia";
 interface State {
   world: MockWorld;
   mycelium: MyceliumState;
+  /** A folder picker is open (POST /api/projects/pick). */
+  picking?: boolean;
 }
 
 const g = globalThis as typeof globalThis & { __geumulMock?: State };
@@ -48,8 +52,10 @@ const g = globalThis as typeof globalThis & { __geumulMock?: State };
 /** The mock's state, made on first use and kept for the dev server's life. */
 export function mockState(): State {
   if (!g.__geumulMock) {
-    const world = makeWorld();
-    g.__geumulMock = { world, mycelium: makeMycelium() };
+    // GEUMUL_UI_MOCK_WORLD=fresh: a first launch, no project yet, and nothing said about one in Mycelium
+    const fresh = process.env.GEUMUL_UI_MOCK_WORLD === "fresh";
+    const world = makeWorld(fresh ? "fresh" : "stories");
+    g.__geumulMock = { world, mycelium: fresh ? { rooms: new Map(), places: new Map(), messages: [], next: 1, madeIn: new Map() } : makeMycelium() };
   }
   return g.__geumulMock;
 }
@@ -123,6 +129,43 @@ export function scenePush(p: MockProject, s: MockScene, changed: string[] = []):
   };
 }
 
+/** A new scene: geumul-cli's create_scene, over the mock's project (a model as its one object, or a cube). */
+function newScene(p: MockProject, b: Record<string, unknown>): { path: string; name: string } {
+  const name = b.name;
+  if (typeof name !== "string" || (b.from !== undefined && typeof b.from !== "string")) throw new MockError(400, "send { name, from? }");
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(name)) throw new MockError(422, `"${name}" isn't a scene name; use letters, digits, - and _`);
+  const file = `scenes/${name}.scene.json`;
+  if (p.scenes.has(name)) throw new MockError(422, `${file} already exists`);
+  const from = b.from as string | undefined;
+  if (from !== undefined && !/\.(glb|gltf)$/i.test(from)) throw new MockError(422, "--from takes a .glb or .gltf file");
+  if (from !== undefined && !fileSample(p, from)) throw new MockError(422, `no such file ${from}`);
+  const obj = from ? from.split("/").pop()!.replace(/\.(glb|gltf)$/i, "").replace(/[^\w-]/g, "_") || "model" : "cube";
+  const object = from ? `{ "source": "${from}" }` : `{ "build": { "primitive": "box", "size": "20cm" }, "at": [0, "10cm", 0], "material": "clay" }`;
+  const text = `// ${name}: a geumul scene. Bare lengths are in "units"; others say theirs ("44cm").
+// Edit it by hand, with \`geumul set\`, or in the studio (\`geumul app\`).
+{
+  "geumul": 1,
+  "units": "m",
+  "up": "+y",
+  "objects": {
+    "${obj}": ${object}
+  },
+  "materials": {
+    "clay": { "baseColor": "#d9d9d9", "roughness": 0.6 }
+  },
+  "lights": {
+    "key": { "type": "directional", "intensity": 3, "direction": [-0.4, -1, -0.3], "shadow": true }
+  },
+  "environment": { "hdri": "studio", "intensity": 1 },
+  "look": { "toneMapping": "pbr-neutral", "exposure": 0 },
+  "camera": { "view": "iso", "fit": 0.8, "fov": 35 }
+}
+`;
+  p.scenes.set(name, { name, file, text, log: [], version: 0 });
+  p.project = { ...p.project, scenes: [...p.project.scenes, name].sort() };
+  return { path: file, name };
+}
+
 /** Writes edits into a scene and pushes it, as the hub's write does. `who` is the writer, as the log records it. */
 export function writeScene(p: MockProject, s: MockScene, edits: Edit[], who: "agent" | "julia", at = new Date().toISOString()) {
   const text = applySceneEdits(s.text, edits);
@@ -141,14 +184,14 @@ export function writeScene(p: MockProject, s: MockScene, edits: Edit[], who: "ag
 function parseEdits(raw: unknown): Edit[] | string {
   if (!Array.isArray(raw) || !raw.length) return "send { edits: [{ path, value }] }";
   const out: Edit[] = [];
-  for (const e of raw as { path?: unknown; value?: unknown }[]) {
+  for (const e of raw as { path?: unknown; value?: unknown; remove?: unknown }[]) {
     if (typeof e?.path === "string") {
       try {
-        out.push({ path: parsePath(e.path), value: e.value });
+        out.push({ path: parsePath(e.path), value: e.value, ...(e.remove === true ? { remove: true } : {}) });
       } catch (err) {
         return (err as Error).message;
       }
-    } else if (Array.isArray(e?.path) && e.path.every((x) => typeof x === "string" || typeof x === "number")) out.push({ path: e.path, value: e.value });
+    } else if (Array.isArray(e?.path) && e.path.every((x) => typeof x === "string" || typeof x === "number")) out.push({ path: e.path, value: e.value, ...(e.remove === true ? { remove: true } : {}) });
     else return "each edit needs a path";
   }
   return out;
@@ -172,11 +215,15 @@ export function activity(p: MockProject, q: URLSearchParams) {
   type Event = Record<string, unknown> & { at: string };
   const all: Event[] = [];
   if (kinds.has("asset")) {
-    for (const e of p.events) {
-      if (who && e.by !== who && e.by !== `agent:${who}`) continue;
-      const f = folded.get(e.id);
+    for (const line of p.events) {
+      // metadata changes aren't in the feed, as on the server
+      if (line.op === "meta") continue;
+      if (who && line.by !== who && line.by !== `agent:${who}`) continue;
+      const f = folded.get(line.id);
       if (!f) continue;
-      const hash = e.op === "add" || e.op === "version" ? e.hash : undefined;
+      const hash = line.op === "add" || line.op === "version" ? line.hash : undefined;
+      // a version's label, by time (the line's own number, if it has one, isn't read)
+      const e = hash ? { ...line, v: f.versions.find((x) => x.at === line.at && x.hash === hash)?.v } : line;
       const present = !!hash && p.samples.has(hash) && !p.absent.has(hash);
       const path = f.asset.path;
       const thumb = !present
@@ -222,10 +269,33 @@ export async function handleMock(req: Request): Promise<Response | null> {
   const { world, mycelium } = mockState();
 
   // ── the server ──────────────────────────────────────────────────────────────
-  if (rest.join("/") === "health" && get) return json({ ok: true, name: "geumul", version: MOCK_VERSION, stamp: "mock", background: false });
+  if (rest.join("/") === "health" && get) return json({ ok: true, name: "geumul", version: MOCK_VERSION, stamp: "mock", background: false, home: "6d6f636b6d6f636b6d6f636b6d6f636b" });
   if (rest.join("/") === "stop" && method === "POST") return json({ error: "only a background server stops on request" }, 403);
   if (rest.join("/") === "theme" && get) return empty(204);
   if (rest.join("/") === "projects" && get) return json({ projects: projectList(world) });
+  if (rest[0] === "projects" && rest.length === 2 && method === "POST" && ["pick", "example"].includes(rest[1])) {
+    const state = mockState();
+    if (rest[1] === "example") return json(exampleFolder(world).project);
+    // GEUMUL_UI_MOCK_PICKER=off: a machine with no folder picker; =cancel: the person cancels it
+    const picker = process.env.GEUMUL_UI_MOCK_PICKER;
+    if (picker === "off") return json({ error: "This computer can't show a folder picker." }, 501);
+    if (state.picking) return json({ error: "A folder picker is already open." }, 409);
+    state.picking = true;
+    // the person takes a moment to choose
+    await new Promise((r) => setTimeout(r, Number(process.env.GEUMUL_UI_MOCK_PICK_MS ?? 1200)));
+    state.picking = false;
+    return json({ project: picker === "cancel" ? null : pickedFolder(world).project });
+  }
+  if (rest.join("/") === "projects" && method === "POST") {
+    const b = await body(req);
+    if (b instanceof Response) return b;
+    const path = typeof b.path === "string" ? b.path.replace(/\/+$/, "") : "";
+    if (!path.startsWith("/")) return json({ error: "Give the folder's full path." }, 400);
+    if (path === "" || path === "/home/julia") return json({ error: "That's your whole home folder; choose a folder inside it." }, 400);
+    if (path.endsWith(".glb") || path.endsWith(".json")) return json({ error: "That's a file; choose the folder it's in." }, 400);
+    if (path === EXAMPLE) return json(exampleFolder(world).project);
+    return json(addFolder(world, path).project);
+  }
 
   // ── Mycelium ────────────────────────────────────────────────────────────────
   if (rest[0] === "mycelium") return myceliumRoute(req, method, rest.slice(1), url.searchParams, mycelium);
@@ -242,14 +312,45 @@ export async function handleMock(req: Request): Promise<Response | null> {
     world.projects.delete(slug);
     return json({ ok: true });
   }
-  if (!["scenes", "files", "assets", "objects", "thumbs", "activity"].includes(what)) return null;
+  // the project's Mycelium room, as the thread panel's "which room?" saves it
+  if (what === "room" && tail.length === 0 && method === "POST") {
+    const b = await body(req);
+    if (b instanceof Response) return b;
+    if (!("room" in b) || (b.room !== null && (typeof b.room !== "string" || !b.room.trim()))) return json({ error: "send { room }: a room's name, or null for none" }, 400);
+    if (!p || p.project.missing) return notFound("no such project");
+    p.project = { ...p.project, room: b.room === null ? null : (b.room as string).trim() };
+    return json(p.project);
+  }
+  if (!["scenes", "files", "assets", "objects", "thumbs", "activity", "render"].includes(what)) return null;
   if (!p || p.project.missing) return notFound(`no project "${slug}"`);
   try {
-    // scenes: GET …/scenes/:name, POST …/scenes/:name/set
+    // a new scene, from a model (the model page's Make a scene from it; `geumul new --from`)
+    if (what === "scenes" && tail.length === 0 && method === "POST") {
+      const b = await body(req);
+      if (b instanceof Response) return b;
+      return json(newScene(p, b));
+    }
+    // a render: the mock has no renderer, so a sheet is the chair's still (…/files serves it)
+    if (what === "render" && tail.length === 0 && method === "POST") {
+      const b = await body(req);
+      if (b instanceof Response) return b;
+      if (typeof b.target !== "string" || !b.options || typeof b.options !== "object") return json({ error: "send { target, options }" }, 400);
+      const target = b.target;
+      const name = target.split("/").pop()!.replace(/\.(glb|gltf)$/i, "").replace(/\.scene\.json$/, "");
+      if (/\.(glb|gltf)$/i.test(target) ? !fileSample(p, target) : !p.scenes.has(target)) return json({ error: /\.(glb|gltf)$/i.test(target) ? `no such file ${target}` : `no scene "${target}" in ${slug}` }, 422);
+      const sheet = (b.options as Record<string, unknown>).sheet;
+      const paths = [`.geumul/renders/${name}.${sheet ? "sheet" : "iso"}.png`];
+      return json({ paths, size: sheet ? [2400, 1200] : [1600, 1200], what: sheet ? `sheet ${(sheet as string[]).join("+")}` : "iso", cold: false, startMs: 0, warnings: [], ms: 900, browser: "mock" });
+    }
+    // scenes: GET …/scenes/:name, GET …/scenes/:name/thumb, POST …/scenes/:name/set
     if (what === "scenes" && tail.length >= 1 && tail.length <= 2) {
       const s = p.scenes.get(tail[0]);
       if (!s) return notFound(`no scene "${tail[0]}" in ${slug}`);
       if (tail.length === 1 && get) return json(scenePush(p, s));
+      // The mock has no renderer: the page draws scene pictures itself, as with a server without a browser.
+      if (tail[1] === "thumb" && get) return json({ error: "the mock draws no pictures: the page draws them" }, 503);
+      // no scene change records its thread yet (build (a))
+      if (tail[1] === "worked-on" && get) return json([]);
       if (tail[1] === "set" && method === "POST") {
         const b = await body(req);
         if (b instanceof Response) return b;
@@ -269,6 +370,7 @@ export async function handleMock(req: Request): Promise<Response | null> {
     // a project file, as a scene names it: the sample its asset stands for
     if (what === "files" && tail.length && get) {
       const rel = tail.join("/");
+      if (rel.startsWith(".geumul/renders/")) return redirect(SAMPLES["chair-render"].file);
       const sample = fileSample(p, rel);
       return sample ? redirect(sample.file) : notFound(`no file ${rel} in ${slug}`);
     }
@@ -300,6 +402,10 @@ export async function handleMock(req: Request): Promise<Response | null> {
       return json({ assets, offset: logBytes(p) });
     }
     if (what === "assets" && tail.length === 2 && tail[1] === "versions") return json(versions(p, tail[0]));
+    if (what === "assets" && tail.length === 2 && tail[1] === "worked-on") {
+      const f = versions(p, tail[0]);
+      return json(workedOn(mockState().mycelium, f.asset.id, f.versions));
+    }
     if (what === "assets" && tail.length === 3 && tail[1] === "v") {
       const f = resolve(p, tail[0], true);
       const v = f.versions.find((x) => x.v === Number(tail[2]));
@@ -331,11 +437,26 @@ export async function handleMock(req: Request): Promise<Response | null> {
 
 async function myceliumRoute(req: Request, method: string, rest: string[], q: URLSearchParams, state: MyceliumState): Promise<Response> {
   if (rest.join("/") === "rooms" && method === "GET") return json(rooms(state));
+  // a room's threads, and one thread a page at a time
+  if (rest[0] === "rooms" && rest[2] === "threads" && method === "GET" && (rest.length === 3 || (rest.length === 5 && rest[4] === "messages"))) {
+    const room = decodeURIComponent(rest[1]);
+    const got = rest.length === 3 ? roomThreads(state, room, q) : threadMessages(state, room, decodeURIComponent(rest[3]), q);
+    return "error" in got ? json({ error: got.error }, got.status) : json(got);
+  }
+  if (rest.join("/") === "tasks" && method === "POST") {
+    const b = await body(req);
+    if (b instanceof Response) return b;
+    const ctx = b.context as { token?: unknown } | undefined;
+    if (typeof b.room !== "string" || typeof b.title !== "string" || !b.title.trim() || typeof b.text !== "string" || typeof ctx?.token !== "string") return json({ error: "send { room, title, text, context: { token } }" }, 400);
+    if (b.for !== undefined && (typeof b.for !== "string" || !/^@?[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(b.for))) return json({ error: "for is a handle, such as @design" }, 400);
+    if (!state.rooms.has(b.room)) return notFound(`no room "${b.room}"`);
+    return json(newTask(state, b as unknown as NewTaskBody));
+  }
   if (rest.join("/") === "threads" && method === "GET") {
     const ref = q.get("ref");
-    if (!ref || !/^geumul:[0-9a-hjkmnp-tv-z]{8}(@v\d+)?$/.test(ref)) return json({ error: "send ?ref=geumul:<id>" }, 400);
+    if (!ref || !parseRef(ref)) return json({ error: "send ?ref=geumul:<project>/<id> or geumul:<project>/scene/<name>" }, 400);
     // the pendant lamp, open: its story plays
-    if (PENDANT.id && ref.startsWith(`geumul:${PENDANT.id.slice(2)}`)) cue();
+    if (PENDANT.id && parseRef(ref)?.asset === PENDANT.id) cue();
     return json(threads(state, ref));
   }
   if (rest.join("/") === "post" && method === "POST") {

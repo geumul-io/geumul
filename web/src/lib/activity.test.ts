@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fromApi, groupActivity, type ActivityEvent } from "@/lib/activity";
+import { whoName } from "@/scene/changes";
 
 const T = new Date(2026, 11, 6, 10, 0).getTime();
 const min = 60_000;
@@ -63,5 +64,12 @@ describe("fromApi", () => {
     expect(fromApi({ kind: "asset", id: "a_7k2p9qxm", op: "tag", at: "2026-12-06T10:00:00Z", by: "Julia", path: "x.glb", tag: "hero", thumb: null }, "studio")).toMatchObject({ by: "Julia", agent: false });
     const s = fromApi({ kind: "scene", scene: "showroom", file: "scenes/showroom.scene.json", at: "2026-12-06T10:00:00Z", who: "julia", path: "objects.chair.rotate", from: [0, 0, 0], to: [0, 20, 0] }, "studio");
     expect(s).toMatchObject({ kind: "scene", scene: "showroom", by: "julia", agent: false, path: "objects.chair.rotate" });
+  });
+
+  it("names an agent by the name it signs with (`agent:lead` is lead)", () => {
+    const e = { kind: "scene", scene: "showroom", file: "scenes/showroom.scene.json", at: "2026-12-06T10:00:00Z", path: "lights.key.intensity", from: 3, to: 5 } as const;
+    expect(fromApi({ ...e, who: "agent:lead" }, "studio")).toMatchObject({ by: "lead", agent: true });
+    expect(fromApi({ ...e, who: "agent" }, "studio")).toMatchObject({ by: "agent", agent: true });
+    expect([whoName("agent:lead"), whoName("agent"), whoName("julia")]).toEqual(["lead", "agent", "Julia"]);
   });
 });

@@ -1,16 +1,17 @@
 // A model on its own, without a scene: what the Viewer shows. It loads one
-// GLB, frames it, and can draw it four ways (shaded, wireframe, normals,
+// model (glTF, STL or OBJ; an FBX or USD as the GLB the server makes), frames it, and can draw it four ways (shaded, wireframe, normals,
 // UVs). It also measures between two clicked points, and reports what the
 // inspect panel shows: size, triangles, materials and a few checks.
 
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { fetchWithProgress, LoadError, type Progress } from "@/lib/fetch-progress";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { rgb } from "@/studio/grid";
 import { readViewportColors, watchTheme } from "@/studio/viewport-colors";
 import { CameraRig } from "@/viewer/camera-rig";
 import { setXray } from "@/viewer/xray";
+import { parseModel, type ModelFormat, type ParsedModel } from "@/viewer/load-model";
 
 /** Where Home (and a first load) looks from: three-quarters above, as the turntables do. */
 const HOME_DIRECTION = new THREE.Vector3(0.9, 0.55, 1.2).normalize();
@@ -133,11 +134,21 @@ export class ModelView {
     loop();
   }
 
-  async load(url: string): Promise<ModelStats> {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
-    const buf = await res.arrayBuffer();
-    const gltf = await new GLTFLoader().parseAsync(buf, "");
+  /**
+   * Loads a model, saying how far along it is: `onProgress` as its bytes arrive, then `onPreparing` while three.js
+   * reads them. `format` says how to read them (glTF when not given). Throws a LoadError whose message says why, in words.
+   */
+  async load(url: string, { onProgress, onPreparing, signal, bytes, format = "gltf", beside }: { onProgress?: (p: Progress) => void; onPreparing?: () => void; signal?: AbortSignal; bytes?: number; format?: ModelFormat; /** An OBJ's folder in the files route, for its MTL files. */ beside?: string } = {}): Promise<ModelStats> {
+    const buf = await fetchWithProgress(url, (p) => onProgress?.(p), { signal, size: bytes });
+    onPreparing?.();
+    // a frame for "Preparing" to show before the parse holds the thread
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    let gltf: ParsedModel;
+    try {
+      gltf = await parseModel(buf, format, { beside });
+    } catch (e) {
+      throw new LoadError(`it isn't a model three.js can read (${(e as Error).message})`);
+    }
     const model = gltf.scene;
     // stand it on the grid, centred
     const box = new THREE.Box3().setFromObject(model);

@@ -18,6 +18,7 @@
         "createdAt": "<time>",
         "updatedAt": "<time>",
         "updatedBy": "agent:tester",
+        "meta": {},
         "name": "chair.glb",
         "format": "glb",
         "disk": "changed",

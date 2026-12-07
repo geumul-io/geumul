@@ -290,9 +290,13 @@ def test_the_cli_writes_through_a_running_server(
     thread.start()
     try:
         assert up.wait(10)
-        code, out, err = geumul("set", "demo", "lights.key.intensity=6")
+        monkeypatch.setenv("MYCELIUM_ROOM_ID", "embodied-general")
+        code, out, err = geumul("set", "demo", "lights.key.intensity=6", "--thread", "work/x")
         assert code == 0, err
         assert "intensity 3 → 6" in err
+        # the server's writer records the thread the change was made in
+        log = (served["root"] / ".geumul/studio/demo.log.jsonl").read_text().splitlines()
+        assert json.loads(log[-1])["thread"] == {"room": "embodied-general", "task": "work/x"}
         (served["root"] / "models" / "chair.glb").write_bytes(b"glTF")
         code, out, err = geumul("add", "models/chair.glb", "--json")
         assert code == 0, err
@@ -329,3 +333,135 @@ def test_a_server_restarts_on_its_port_at_once(served: dict[str, Any]) -> None:
             await again.close()
 
     asyncio.run(go())
+
+
+def test_a_scenes_picture_is_drawn_once_per_state_of_its_files(
+    served: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    slug, root = served["slug"], served["root"]
+    drawn: list[str] = []
+
+    async def fake(
+        _engine: Any, target: Any, *, size: tuple[int, int]
+    ) -> tuple[bytes, list[float]]:
+        drawn.append(target.ref.name)
+        await asyncio.sleep(0.05)  # long enough for the second ask to arrive meanwhile
+        return b"RIFF-a-picture", [1.0, 1.0, 1.0]
+
+    monkeypatch.setattr("geumul.server.app.render_scene_thumb", fake)
+
+    async def t(server: AppServer, s: aiohttp.ClientSession) -> None:
+        url = f"{server.url}api/projects/{slug}/scenes/demo/thumb"
+        # Two at once draw it once.
+        a, b = await asyncio.gather(s.get(url), s.get(url))
+        first, second = await a.json(), await b.json()
+        assert first == second
+        assert first["size"] == [1.0, 1.0, 1.0]
+        assert first["src"].startswith(f"/api/projects/{slug}/thumbs/scene-")
+        assert drawn == ["demo"]
+        r = await s.get(f"{server.url}{first['src'][1:]}")
+        assert (r.status, await r.read()) == (200, b"RIFF-a-picture")
+        assert "immutable" in r.headers["Cache-Control"]
+        # Asked again, it comes from the cache, this server's or the next's.
+        assert (await (await s.get(url)).json()) == first
+        assert drawn == ["demo"]
+        # An edit is a new picture.
+        scene = root / "scenes/demo.scene.json"
+        scene.write_text(scene.read_text().replace('"intensity": 3', '"intensity": 4'))
+        changed = await (await s.get(url)).json()
+        assert changed["src"] != first["src"]
+        assert drawn == ["demo", "demo"]
+        # A scene that isn't there, and a picture that was never drawn.
+        assert (await s.get(f"{server.url}api/projects/{slug}/scenes/nope/thumb")).status == 404
+        r = await s.get(f"{server.url}api/projects/{slug}/thumbs/scene-{'0' * 64}.webp")
+        assert r.status == 404
+
+    run(t)
+
+
+def test_an_edit_can_take_a_key_out_and_the_log_says_so(served: dict[str, Any]) -> None:
+    """The studio's undo of a value the file didn't have: ``{ path, remove: true }``."""
+    slug, root = served["slug"], served["root"]
+
+    async def t(server: AppServer, s: aiohttp.ClientSession) -> None:
+        set_url = f"{server.url}api/projects/{slug}/scenes/demo/set"
+        own = {"Origin": f"http://127.0.0.1:{server.port}", "Sec-Fetch-Site": "same-origin"}
+        r = await s.post(
+            set_url, json={"edits": [{"path": "look.exposure", "value": 1}]}, headers=own
+        )
+        assert r.status == 200
+        assert '"exposure": 1' in (root / "scenes/demo.scene.json").read_text()
+        r = await s.post(
+            set_url, json={"edits": [{"path": "look.exposure", "remove": True}]}, headers=own
+        )
+        assert r.status == 200
+        assert '"exposure"' not in (root / "scenes/demo.scene.json").read_text()
+        changes = (await r.json())["changes"]
+        assert [(c["path"], c["from"]) for c in changes] == [("look.exposure", 1)]
+
+
+def test_a_visitor_leaving_doesnt_stop_a_scenes_picture(
+    served: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    slug = served["slug"]
+    drawn: list[str] = []
+    finished: list[str] = []
+
+    async def fake(
+        _engine: Any, target: Any, *, size: tuple[int, int]
+    ) -> tuple[bytes, list[float]]:
+        drawn.append(target.ref.name)
+        await asyncio.sleep(0.3)
+        finished.append(target.ref.name)
+        return b"RIFF-a-picture", [1.0, 1.0, 1.0]
+
+    monkeypatch.setattr("geumul.server.app.render_scene_thumb", fake)
+
+    async def t(server: AppServer, s: aiohttp.ClientSession) -> None:
+        url = f"{server.url}api/projects/{slug}/scenes/demo/thumb"
+
+        async def ask() -> dict[str, Any]:
+            async with s.get(url) as r:
+                assert r.status == 200
+                return await r.json()
+
+        leaver = asyncio.ensure_future(ask())
+        await asyncio.sleep(0.05)
+        stayer = asyncio.ensure_future(ask())
+        await asyncio.sleep(0.05)
+        leaver.cancel()  # the first visitor goes away mid-draw
+        got = await stayer
+        assert got["size"] == [1.0, 1.0, 1.0]
+        assert (drawn, finished) == (["demo"], ["demo"])
+        # It was kept: asked again, it isn't drawn again.
+        assert (await ask()) == got
+        assert drawn == ["demo"]
+
+    run(t)
+
+
+def test_a_mujoco_model_is_served_as_urdf_and_nothing_else(served: dict[str, Any]) -> None:
+    root, base = served["root"], f"api/projects/{served['slug']}/files"
+    (root / "robots").mkdir()
+    (root / "robots" / "arm.xml").write_text(
+        "<mujoco model='arm'><worldbody><body name='b'><joint name='j' range='-45 45'/>"
+        "<geom type='box' size='0.1 0.1 0.1'/></body></worldbody></mujoco>"
+    )
+    (root / "robots" / "notes.xml").write_text("<notes>not a robot</notes>")
+
+    async def t(server: AppServer, s: aiohttp.ClientSession) -> None:
+        r = await s.get(f"{server.url}{base}/robots/arm.xml?v=1&as=urdf")
+        assert r.status == 200
+        assert r.headers["Content-Type"] == "application/xml; charset=utf-8"
+        text = await r.text()
+        assert text.startswith('<robot name="arm">') and '<joint name="j" type="revolute">' in text
+        # the XML itself isn't served, and other XML is said to be no robot
+        r = await s.get(f"{server.url}{base}/robots/arm.xml")
+        assert r.status == 403
+        r = await s.get(f"{server.url}{base}/robots/notes.xml?as=urdf")
+        assert r.status == 422
+        assert "<notes>, not <mujoco>" in (await r.json())["error"]
+        r = await s.get(f"{server.url}{base}/robots/gone.xml?as=urdf")
+        assert r.status == 404
+
+    run(t)

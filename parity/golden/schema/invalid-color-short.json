@@ -4,11 +4,11 @@
     "kind": "scene",
     "file": "invalid-color-short.scene.json",
     "errors": [
-      "invalid-color-short.scene.json materials.m.baseColor: must be a hex colour such as \"#d9d9d9\""
+      "invalid-color-short.scene.json materials.m.baseColor: must be a hex color such as \"#d9d9d9\""
     ]
   },
   "stderr": [
     "[geumul] inspect · <n>ms · invalid-color-short.scene.json",
-    "[geumul] error: invalid-color-short.scene.json materials.m.baseColor: must be a hex colour such as \"#d9d9d9\""
+    "[geumul] error: invalid-color-short.scene.json materials.m.baseColor: must be a hex color such as \"#d9d9d9\""
   ]
 }

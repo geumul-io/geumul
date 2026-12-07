@@ -1,0 +1,5 @@
+{
+  "geumul": 1,
+  "objects": { "a": { "source": "models/chair.glb", "joints": { "shoulder": 40 } } },
+  "environment": { "hdri": "studio" }
+}

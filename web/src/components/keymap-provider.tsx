@@ -25,6 +25,7 @@ import { KeymapCheatsheet } from "@/components/keymap-cheatsheet";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { PaletteCommand } from "@/lib/commands";
 import {
+  chordFor,
   eventToChord,
   heldBinding,
   isCommandChord,
@@ -58,6 +59,8 @@ interface KeymapApi {
   revealed: () => boolean;
   /** Hand the keymap a key from inside a dialog that stops keys reaching the window. */
   forward: (e: KeyboardEvent) => void;
+  /** Run an action as its key would (a toolbar's button): `chord` picks among keys that differ, as "2" of the views. */
+  run: (id: string, chord?: string) => boolean;
 }
 
 const KeymapContext = createContext<KeymapApi | null>(null);
@@ -176,6 +179,8 @@ export function KeymapProvider({ children }: { children: ReactNode }) {
     return handled;
   }, []);
 
+  const run = useCallback((id: string, chord?: string) => dispatch(id, chord ?? chordFor(id) ?? ""), [dispatch]);
+
   /** A binding contributes a palette row only where something handles it, which
    *  is what keeps the list honest about the current context. */
   const commands = useCallback((): PaletteCommand[] => {
@@ -292,8 +297,8 @@ export function KeymapProvider({ children }: { children: ReactNode }) {
   }, [setRevealed, dispatch, mac, seen]);
 
   const api = useMemo<KeymapApi>(
-    () => ({ register, pushScope, commands, held, openHelp, subscribeReveal, revealed, forward }),
-    [register, pushScope, commands, held, openHelp, subscribeReveal, revealed, forward],
+    () => ({ register, pushScope, commands, held, openHelp, subscribeReveal, revealed, forward, run }),
+    [register, pushScope, commands, held, openHelp, subscribeReveal, revealed, forward, run],
   );
 
   return (
@@ -315,6 +320,13 @@ export function useKeyAction(id: string, handler: Handler, { enabled = true } = 
   });
   useEffect(() => (enabled ? api.register(id, (chord) => latest.current(chord)) : undefined), [api, id, enabled]);
 }
+
+/** Runs an action as its key does, for a button that stands for a key: `run("camera.view", "2")`. False if nothing
+ *  here handles it. Safe outside a provider: it just never runs. */
+export function useRunAction(): (id: string, chord?: string) => boolean {
+  return useContext(KeymapContext)?.run ?? noRun;
+}
+const noRun = () => false;
 
 /** Declare a scope live for as long as the component is mounted. */
 export function useKeyScope(scope: KeyScope, enabled = true): void {

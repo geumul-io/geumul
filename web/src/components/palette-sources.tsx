@@ -98,12 +98,18 @@ export function PaletteSources() {
       const token = findToken(query);
       if (!token) return null;
       const a = assetForToken(assets, token.body);
-      const label = `geumul:${token.body}${token.v ? `@v${token.v}` : ""}`;
+      const label = `geumul:${token.body}${token.sha ? `@${token.sha}` : token.v ? `@v${token.v}` : ""}`;
       if (!a) return { id: `jump:${label}`, title: `Nothing here is ${label}`, hint: "not in these projects", group: "Jump", run: () => {} };
+      // a version by its hash: the /a/ page finds which one it is
+      if (token.sha)
+        return {
+          id: `jump:${label}`, title: a.name, group: "Jump", hint: `${label} · ${a.project} · ${a.path}`,
+          run: () => navigate(`/a/${encodeURIComponent(`${a.slug}/${token.body}@${token.sha}`)}`),
+        };
       const v = token.v && token.v <= a.count ? token.v : undefined;
       return {
         id: `jump:${label}`, title: `${a.name}${v ? ` at v${v}` : ""}`, group: "Jump",
-        hint: `${label} · ${a.project} · ${a.path}${token.v && !v ? ` · it has no v${token.v}; opens v${a.head.v}` : ""}`,
+        hint: `${label} · ${a.project} · ${a.path}${token.v && !v ? ` · No v${token.v}. Opens v${a.head.v}.` : ""}`,
         run: () => navigate(v ? withParam(a.to, "v", String(v)) : a.to),
       };
     },

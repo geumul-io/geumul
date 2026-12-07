@@ -54,10 +54,11 @@ describe("keymap", () => {
     expect(findConflicts(held)).toHaveLength(1);
   });
 
-  it("holds the approved set: WASD and Q/E fly, T R Y are the studio's tools", () => {
+  it("holds the approved set: WASD fly, Q/E turn, PageUp/PageDown rise, T R Y are the studio's tools", () => {
     expect(heldBinding("w", ["global", "viewer"])?.id).toBe("camera.move");
     expect(heldBinding("d", ["global", "studio"])?.id).toBe("camera.move");
-    expect(heldBinding("e", ["global", "viewer"])?.id).toBe("camera.rise");
+    expect(heldBinding("e", ["global", "viewer"])?.id).toBe("camera.turn");
+    expect(heldBinding("PageUp", ["global", "studio"])?.id).toBe("camera.rise");
     expect(heldBinding("Shift", ["global", "viewer"])?.id).toBe("camera.faster");
     expect(matchBinding("f", ["global", "viewer"])?.id).toBe("camera.frame");
     expect(matchBinding("Home", ["global", "studio"])?.id).toBe("camera.frameAll");
@@ -92,11 +93,12 @@ describe("keymap", () => {
   });
 
   it("reserves a planned key, but never fires it or lists it", () => {
-    const planned = KEYMAP.filter((b) => b.planned).map((b) => b.id);
-    expect(planned).toEqual(["tool.move", "tool.rotate", "tool.scale"]);
+    // None is planned now (T/R/Y were, until the handles came): the rule still holds for the next.
+    expect(KEYMAP.filter((b) => b.planned)).toEqual([]);
     expect(matchBinding("x", ["global", "viewer"])?.id).toBe("look.xray");
     expect(matchBinding("b", ["global", "studio"])?.id).toBe("look.background");
-    expect(matchBinding("t", ["global", "studio"])).toBeUndefined();
+    expect(matchBinding("t", ["global", "studio"])?.id).toBe("tool.move");
+    expect(matchBinding("t", ["global", "viewer"])).toBeUndefined();
     expect(bindingsInScope(["global", "viewer", "studio", "preview"]).some((b) => b.planned)).toBe(false);
   });
 
@@ -137,6 +139,9 @@ describe("eventToChord", () => {
     expect(eventToChord(chord({ key: "∫", code: "KeyB", altKey: true }), true)).toBe("alt+b");
     expect(eventToChord(chord({ key: "1", code: "Digit1", altKey: true }), false)).toBe("alt+1");
     expect(eventToChord(chord({ key: "/", code: "Slash", ctrlKey: true }), false)).toBe("mod+Slash");
+    // with ⌘/Ctrl, Shift is part of the chord: redo isn't undo
+    expect(eventToChord(chord({ key: "z", code: "KeyZ", metaKey: true, shiftKey: true }), true)).toBe("mod+shift+z");
+    expect(eventToChord(chord({ key: "z", code: "KeyZ", metaKey: true }), true)).toBe("mod+z");
   });
 
   it("reads Shift with a digit as the digit, whatever the layout types", () => {

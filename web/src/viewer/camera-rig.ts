@@ -1,5 +1,6 @@
-// The keyboard's camera, shared by the viewer and the studio: WASD and Q/E
-// fly, O walks with the mouse, and F, Home, 0 and 1–5 glide the camera to a
+// The keyboard's camera, shared by the viewer and the studio: WASD fly where
+// the camera looks (look up and press W to climb), Q/E turn left and right as
+// in a game, PageUp/PageDown go straight up and down, O walks with the mouse, and F, Home, 0 and 1–5 glide the camera to a
 // new view rather than jump. It drives the same PerspectiveCamera and
 // OrbitControls the mouse does, so the two never disagree: flying carries the
 // orbit target along, and a drag afterwards orbits where you've got to.
@@ -47,6 +48,9 @@ const ACCELERATE = 10;
 const BRAKE = 6;
 /** Radians of turn per pixel of mouse, walking. */
 const LOOK = 0.0022;
+/** Q/E: how fast the camera turns, in radians a second (×2 with Shift). */
+export const TURN = Math.PI / 2;
+const TURN_FAST = 2;
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 const UP = new THREE.Vector3(0, 1, 0);
@@ -66,6 +70,8 @@ export class CameraRig {
   baseFov: number;
 
   private velocity = new THREE.Vector3();
+  /** Radians a second the camera is turning, + to the left. */
+  private spin = 0;
   private glide?: Glide;
   private flying = false;
   private looked = false;
@@ -107,36 +113,52 @@ export class CameraRig {
 
     const keys = this.held("camera.move");
     const rise = this.held("camera.rise");
+    const fast = this.held("camera.faster").length > 0;
     const want = new THREE.Vector3();
     if (keys.length || rise.length) {
-      // Forward is where the camera looks, along the ground; looking straight down, it's the top of the screen.
+      // Forward is where the camera looks, up or down too: look up and W climbs.
       const forward = new THREE.Vector3();
       this.camera.getWorldDirection(forward);
-      forward.y = 0;
-      if (forward.lengthSq() < 1e-6) forward.copy(UP).applyQuaternion(this.camera.quaternion).setY(0);
-      forward.normalize();
-      const right = new THREE.Vector3().crossVectors(forward, UP).normalize();
+      // Right stays level; looking straight down, it's the screen's right.
+      const level = forward.clone().setY(0);
+      if (level.lengthSq() < 1e-6) level.copy(UP).applyQuaternion(this.camera.quaternion).setY(0);
+      const right = new THREE.Vector3().crossVectors(level.normalize(), UP).normalize();
       for (const k of keys) {
         if (k === "w") want.add(forward);
         if (k === "s") want.sub(forward);
         if (k === "d") want.add(right);
         if (k === "a") want.sub(right);
       }
-      for (const k of rise) want.y += k === "e" ? 1 : -1;
-      if (want.lengthSq() > 0) want.normalize().multiplyScalar(this.speed() * (this.held("camera.faster").length ? FAST : 1));
+      for (const k of rise) want.y += k === "PageUp" ? 1 : -1;
+      if (want.lengthSq() > 0) want.normalize().multiplyScalar(this.speed() * (fast ? FAST : 1));
+    }
+
+    // Q/E: turn about where the camera stands, as in a game; the orbit target swings round with it.
+    let wantSpin = 0;
+    for (const k of this.held("camera.turn")) wantSpin += k === "q" ? 1 : -1;
+    wantSpin *= TURN * (fast ? TURN_FAST : 1);
+    this.spin += (wantSpin - this.spin) * (1 - Math.exp(-(wantSpin ? ACCELERATE : BRAKE) * dt));
+    if (!wantSpin && Math.abs(this.spin) < TURN * 0.01) this.spin = 0;
+    if (this.spin) {
+      this.glide = undefined;
+      const look = this.controls.target.clone().sub(this.camera.position).applyAxisAngle(UP, this.spin * dt);
+      this.controls.target.copy(this.camera.position).add(look);
+      this.camera.lookAt(this.controls.target);
+      moved = true;
     }
 
     const going = want.lengthSq() > 0;
     if (going) this.glide = undefined;
     this.velocity.lerp(want, 1 - Math.exp(-(going ? ACCELERATE : BRAKE) * dt));
     if (!going && this.velocity.length() < this.speed() * 0.01) this.velocity.set(0, 0, 0);
+    if (this.spin) this.flying = true;
     if (this.velocity.lengthSq() > 0) {
       const step = this.velocity.clone().multiplyScalar(dt);
       this.camera.position.add(step);
       this.controls.target.add(step);
       this.flying = true;
       moved = true;
-    } else if (this.flying) {
+    } else if (this.flying && !this.spin) {
       this.flying = false;
       this.onSettle?.();
     }
@@ -174,7 +196,14 @@ export class CameraRig {
 
   /** True while something is moving the camera, so an on-demand renderer keeps drawing. */
   get busy(): boolean {
-    return this.glide !== undefined || this.velocity.lengthSq() > 0 || this.held("camera.move").length > 0 || this.held("camera.rise").length > 0;
+    return (
+      this.glide !== undefined ||
+      this.velocity.lengthSq() > 0 ||
+      this.spin !== 0 ||
+      this.held("camera.move").length > 0 ||
+      this.held("camera.rise").length > 0 ||
+      this.held("camera.turn").length > 0
+    );
   }
 
   /** Glide to look at `target` from `position`, with `fov` (default: as now). */

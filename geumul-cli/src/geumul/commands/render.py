@@ -13,6 +13,7 @@ port instead. The first render pays for the browser to start ("cold")."""
 
 from __future__ import annotations
 
+import math
 import os
 import re
 import time
@@ -21,24 +22,28 @@ from typing import Any
 
 import typer
 
-from geumul import cli_options
+from geumul import cli_options, remote
+from geumul.assets.derived import MODEL, ROBOT
 from geumul.cli_options import emits_json, in_project
 from geumul.commands.scenes import ScenesProblems
 from geumul.exceptions import GeumulError, UsageError
 from geumul.output import OK, note, out, out_json, timing, warn
 from geumul.render.jobs import parse_view
+from geumul.scene.feeds import RUN_ID
 from geumul.server.client import call, choose_server, port_from
 
-RENDER_USAGE = """geumul render <scene|model.glb> [options]
+RENDER_USAGE = """geumul render <scene|model|robot> [options]
+  a model: .glb, .gltf, .stl, .obj, or .fbx, .usd, .usdz (read in Blender); a robot: .urdf
   --view front|back|left|right|top|iso|3/4|<az>,<el>   repeatable; default iso
   --fit 0.85               how much of the frame the scene fills
   --camera scene|studio    studio: the camera Julia has open in the studio
   --size 1600x1200         or one number for a square
   --background transparent|#hex   laid under the picture after tone mapping
-  --theme dark|light       the working render's colours
+  --theme dark|light       the working render's colors
   --sheet [light+dark|light|dark]   front, right, top and iso on one image
   --variant <name>         render one variant;  --variants [A,C]  a lineup of them
   --turntable [24] [--swing 35] [--gif]
+  --at 12.5 [--run <id>]   a scene at that time in a run (the newest, unless --run says)
   --clean                  no grid, triad, scale bar or caption
   --unique                 a timestamp in the file name, so nothing is overwritten
   --json"""
@@ -98,7 +103,7 @@ def render_options(flags: dict[str, Any], views_given: list[str]) -> dict[str, A
         r"theme|transparent|#[0-9a-f]{3}|#[0-9a-f]{6}|#[0-9a-f]{8}", background, re.I
     ):
         raise UsageError(
-            f'--background must be transparent or a colour such as #ffffff, not "{background}"'
+            f'--background must be transparent or a color such as #ffffff, not "{background}"'
         )
 
     theme = flags.get("theme") or "dark"
@@ -149,7 +154,7 @@ def render_options(flags: dict[str, Any], views_given: list[str]) -> dict[str, A
         }
     elif flags.get("swing") is not None or flags.get("gif"):
         raise UsageError(
-            f"--{'swing' if flags.get('swing') is not None else 'gif'} goes with --turntable"
+            f"--{'swing' if flags.get('swing') is not None else 'gif'} needs --turntable"
         )
 
     kinds = [
@@ -179,6 +184,19 @@ def render_options(flags: dict[str, Any], views_given: list[str]) -> dict[str, A
         if v is not None:
             opts[k] = v
     opts["camera"] = camera
+    if flags.get("at") is not None:
+        at = _js_number(flags["at"])
+        if not math.isfinite(at):
+            raise UsageError(f'--at must be a time in seconds, such as 12.5, not "{flags["at"]}"')
+        opts["at"] = int(at) if at.is_integer() else at
+    if flags.get("run") is not None:
+        if flags.get("at") is None:
+            raise UsageError("--run needs --at: the time in the run to render")
+        if not RUN_ID.match(flags["run"]):
+            raise UsageError(
+                f'--run takes a run id such as 2026-12-07T04-31-05Z, not "{flags["run"]}"'
+            )
+        opts["run"] = flags["run"]
     if fit is not None:
         opts["fit"] = fit
     if size is not None:
@@ -192,12 +210,38 @@ def render_options(flags: dict[str, Any], views_given: list[str]) -> dict[str, A
     return opts
 
 
+def _render_remote(
+    ctx: typer.Context, target: str, options: dict[str, Any], started: float
+) -> None:
+    """Renders on the remote, then downloads the pictures into the folder this runs in."""
+    assert remote.ACTIVE is not None
+    c = remote.client()
+    if MODEL.search(target) or ROBOT.search(target):
+        target = remote.upload_path(os.path.abspath(target), Path.cwd())
+    body = c.render(target, options)
+    here = [str(c.download(p, Path.cwd() / os.path.basename(p))) for p in body["paths"]]
+    if ctx.obj.get("json"):
+        ms = round((time.perf_counter() - started) * 1000)
+        out_json({**body, "paths": here, "remote": [c.where(p) for p in body["paths"]], "ms": ms})
+    else:
+        for p in here:
+            out(p)
+    w, h = body["size"]
+    timing(
+        "render", started, remote.ACTIVE.name, f"{w}x{h}", body["what"], os.path.basename(target)
+    )
+    for line in body.get("warnings") or []:
+        warn(line)
+    raise typer.Exit(OK)
+
+
 @in_project(folder=True)
 @emits_json()
 def render(
     ctx: typer.Context,
     args: list[str] | None = typer.Argument(
-        None, help="The scene (its name or file) or a model (.glb, .gltf)."
+        None,
+        help="The scene (its name or file), a model (.glb, .gltf, .stl, .obj, .fbx, .usd, .usdz) or a robot (.urdf).",
     ),
     view: list[str] | None = typer.Option(
         None, "--view", help="front|back|left|right|top|iso|3/4|<az>,<el>; repeatable."
@@ -206,7 +250,7 @@ def render(
         None, "--fit", help="How much of the frame the scene fills (0.85)."
     ),
     camera: str | None = typer.Option(
-        None, "--camera", help="scene, or studio: the camera open in the studio."
+        None, "--camera", help="scene, or studio for the studio's current camera."
     ),
     size: str | None = typer.Option(None, "--size", help="WxH, or one number for a square."),
     background: str | None = typer.Option(None, "--background", help="transparent or #hex."),
@@ -221,6 +265,12 @@ def render(
         None, "--swing", help="With --turntable: swing this many degrees either side."
     ),
     gif: bool = typer.Option(False, "--gif", help="With --turntable: one GIF."),
+    at: str | None = typer.Option(
+        None, "--at", help="Render a scene at this time in a run, in seconds."
+    ),
+    run: str | None = typer.Option(
+        None, "--run", help="With --at: the run (`geumul runs <scene>`); the newest by default."
+    ),
     clean: bool = typer.Option(False, "--clean", help="No grid, triad, scale bar or caption."),
     unique: bool = typer.Option(
         False, "--unique", help="A timestamp in the file name, so nothing is overwritten."
@@ -228,12 +278,16 @@ def render(
     port: str | None = typer.Option(None, "--port", hidden=True, help="The geumul server's port."),
     project: Path | None = None,
 ) -> None:
-    """A PNG of a scene or model, from the studio's own renderer; prints its path."""
+    """Render a scene or model to a PNG.
+
+    Prints the PNG's path.
+    """
     started = time.perf_counter()
     positional = list(args or [])
     flags: dict[str, Any] = {
         "fit": fit, "camera": camera, "size": size, "background": background, "theme": theme,
         "variant": variant, "swing": swing, "gif": gif, "clean": clean, "unique": unique,
+        "at": at, "run": run,
     }  # fmt: skip
     for flag, on in (("--sheet", sheet), ("--variants", variants), ("--turntable", turntable)):
         if not on:
@@ -248,6 +302,8 @@ def render(
         raise UsageError(f'render takes one scene or model, got "{positional[1]}" as well')
     target = positional[0]
     options = render_options(flags, view or [])
+    if remote.ACTIVE:
+        _render_remote(ctx, target, options, started)
     assert project is not None
 
     server = choose_server(port_from(port), studio=options["camera"] == "studio")

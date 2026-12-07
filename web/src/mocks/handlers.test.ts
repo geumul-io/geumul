@@ -187,7 +187,7 @@ describe("Mycelium", () => {
       "factory-sim | channel | #factory-sim | 0",
       "furniture-kit | channel | #furniture-kit | 3",
       "furniture-kit | task | Chair: a back that reads at a glance | 6",
-      "furniture-kit | task | Felt colours across the kit | 1",
+      "furniture-kit | task | Felt colors across the kit | 1",
       "geumul | board | Showroom scene: which chair? | 2",
       "geumul | channel | #geumul | 2",
     ]);
@@ -195,11 +195,31 @@ describe("Mycelium", () => {
     expect(rooms.map((r) => r.room)).toEqual(["furniture-kit", "geumul", "factory-sim"]);
   });
 
+  it("lists where a scene is discussed, by its token, and only that scene", async () => {
+    const at = async (ref: string) =>
+      ((await (await get(`/api/mycelium/threads?ref=${encodeURIComponent(ref)}`)).json()) as { room: string; kind: string; mentions: number }[])
+        .filter((t) => t.mentions)
+        .map((t) => [t.room, t.kind, t.mentions].join(" | "));
+    expect((await at("geumul:scene/showroom")).sort()).toEqual(["geumul | board | 1", "geumul | channel | 1"]);
+    expect(await at("geumul:scene/show")).toEqual([]);
+    expect((await get("/api/mycelium/threads?ref=geumul:scene/")).status).toBe(400);
+  });
+
   it("posts with what's on screen, and the thread counts it", async () => {
     const res = await postJson("/api/mycelium/post", { room: "furniture-kit", thread: "t_chair", text: "can the back rail go thinner?", context: { token: `geumul:${STUDIO.chair.slice(2)}@v3` } });
     expect(await res.json()).toMatchObject({ room: "furniture-kit", thread: "t_chair", url: expect.stringMatching(/\/rooms\/furniture-kit\/board\/t_chair#m_/) });
     expect(await where(STUDIO.chair)).toContain("furniture-kit | task | Chair: a back that reads at a glance | 7");
     expect((await postJson("/api/mycelium/post", { room: "furniture-kit", thread: "t_nope", text: "x", context: { token: "geumul:x" } })).status).toBe(404);
+  });
+
+  it("says where an asset was worked on: the threads its versions were made in, newest first", async () => {
+    const list = (await (await get(`/api/projects/furniture-studio/assets/${STUDIO.chair}/worked-on`)).json()) as { title: string; versions: string[] }[];
+    expect(list.map((w) => [w.title, w.versions.length])).toEqual([
+      ["Chair: a back that reads at a glance", 1],
+      ["Felt colors across the kit", 1],
+      ["furniture-kit", 1],
+    ]);
+    expect((await get("/api/projects/furniture-studio/assets/a_00000000/worked-on")).status).toBe(404);
   });
 });
 
@@ -213,5 +233,50 @@ describe("the in-progress story", () => {
     expect(p.got.filter((f) => f.type === "assets")).toHaveLength(4);
     // and posts each in the pendant's task: 2 mentions to start, then 4 more
     expect(await where(PENDANT.id!)).toContain("furniture-kit | task | A pendant lamp for the dining set | 6");
+  });
+});
+
+describe("adding projects from the app", () => {
+  const post = async (path: string) => (await handleMock(new Request(`http://mock${path}`, { method: "POST" })))!;
+  const env = (vars: Record<string, string | undefined>) => {
+    for (const [k, v] of Object.entries(vars)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  };
+  beforeEach(() => env({ GEUMUL_UI_MOCK_WORLD: "fresh", GEUMUL_UI_MOCK_PICK_MS: "0" }));
+  afterEach(() => env({ GEUMUL_UI_MOCK_WORLD: undefined, GEUMUL_UI_MOCK_PICK_MS: undefined, GEUMUL_UI_MOCK_PICKER: undefined }));
+
+  it("starts a fresh machine with no project", async () => {
+    expect(((await (await get("/api/projects")).json()) as { projects: unknown[] }).projects).toEqual([]);
+  });
+
+  it("adds a folder once, and refuses what isn't one", async () => {
+    const first = (await (await postJson("/api/projects", { path: "/home/julia/Desktop/lamp/" })).json()) as { slug: string; path: string };
+    expect(first).toMatchObject({ slug: "lamp", path: "/home/julia/Desktop/lamp" });
+    expect(await (await postJson("/api/projects", { path: "/home/julia/Desktop/lamp" })).json()).toEqual(first);
+    expect((await postJson("/api/projects", { path: "/srv/lamp" })).status).toBe(200);
+    expect(((await (await postJson("/api/projects", { path: "/srv/lamp" })).json()) as { slug: string }).slug).toBe("lamp-2");
+    expect((await postJson("/api/projects", { path: "lamp" })).status).toBe(400);
+    expect((await postJson("/api/projects", { path: "/home/julia" })).status).toBe(400);
+  });
+
+  it("copies the example once, with its scene", async () => {
+    const ex = (await (await post("/api/projects/example")).json()) as { slug: string; path: string; scenes: string[] };
+    expect(ex).toMatchObject({ slug: "geumul-example", path: "/home/julia/geumul-example", scenes: ["example"] });
+    expect(((await (await post("/api/projects/example")).json()) as { slug: string }).slug).toBe("geumul-example");
+    const scene = (await (await get("/api/projects/geumul-example/scenes/example")).json()) as { errors?: unknown[] };
+    expect(scene.errors ?? []).toEqual([]);
+  });
+
+  it("picks a folder; a second picker waits its turn; cancel is null; no picker is a 501", async () => {
+    env({ GEUMUL_UI_MOCK_PICK_MS: "20" });
+    const [a, b] = await Promise.all([post("/api/projects/pick"), post("/api/projects/pick")]);
+    expect([a.status, b.status]).toEqual([200, 409]);
+    expect(((await a.json()) as { project: { name: string } }).project.name).toBe("chair");
+    env({ GEUMUL_UI_MOCK_PICKER: "cancel" });
+    expect(await (await post("/api/projects/pick")).json()).toEqual({ project: null });
+    env({ GEUMUL_UI_MOCK_PICKER: "off" });
+    expect((await post("/api/projects/pick")).status).toBe(501);
   });
 });

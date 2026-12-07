@@ -23,7 +23,8 @@
       "removed": false,
       "createdAt": "<time>",
       "updatedAt": "<time>",
-      "updatedBy": "agent:tester"
+      "updatedBy": "agent:tester",
+      "meta": {}
     },
     "versions": [
       {
@@ -32,6 +33,7 @@
         "size": 14896,
         "at": "<time>",
         "by": "agent:tester",
+        "meta": {},
         "present": true,
         "url": "/api/projects/parity-project/assets/a_<3>/v/1",
         "stats": {
@@ -55,6 +57,7 @@
         "by": "agent:tester",
         "from": "disk",
         "note": "taller back",
+        "meta": {},
         "present": true,
         "url": "/api/projects/parity-project/assets/a_<3>/v/2",
         "stats": {
@@ -77,6 +80,7 @@
         "at": "<time>",
         "by": "agent:tester",
         "from": "v1",
+        "meta": {},
         "present": true,
         "url": "/api/projects/parity-project/assets/a_<3>/v/3",
         "stats": {

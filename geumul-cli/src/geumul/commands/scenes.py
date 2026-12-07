@@ -21,9 +21,11 @@ from typing import Any
 
 import typer
 
+from geumul import remote
 from geumul.cli_options import emits_json, in_project
+from geumul.commands.assets import THREAD_OPTION, thread_arg
 from geumul.exceptions import GeumulError, UsageError
-from geumul.home import register_project
+from geumul.home import agent_name, register_project
 from geumul.lock import LockedError
 from geumul.output import OK, note, out, out_json, timing, warn
 from geumul.scene.changes import describe_change, who_name
@@ -39,6 +41,7 @@ from geumul.scene.files import (
     resolve_scene,
     write_scene,
 )
+from geumul.scene.validate import SOURCE_FILE
 from geumul.server.base import encode_uri_component
 from geumul.server.client import call, choose_server, port_from, write_locally
 
@@ -106,44 +109,31 @@ def template(name: str, source: tuple[str, str] | None = None) -> str:
 """
 
 
-@in_project(folder=True)
-@emits_json()
-def new(
-    ctx: typer.Context,
-    args: list[str] | None = typer.Argument(None, help="The scene's name."),
-    from_: str | None = typer.Option(
-        None, "--from", help="Start from a .glb or .gltf in the project."
-    ),
-    project: Path | None = None,
-) -> None:
-    """Start a scene: scenes/<name>.scene.json."""
-    started = time.perf_counter()
-    args = args or []
-    if not args:
-        raise UsageError("new needs a name: `geumul new logo`")
-    if len(args) > 1:
-        raise UsageError(f'new takes one name, got "{args[1]}" as well')
-    name = args[0]
+def create_scene(
+    project: Path, name: str, model: str | None = None, given: str | None = None
+) -> Path:
+    """Starts scenes/<name>.scene.json in ``project``, from ``model`` (an absolute
+    .glb or .gltf path inside the project, said as ``given``) or a cube. Raises
+    UsageError, in words the CLI and the agent routes both say."""
     if not NAME.fullmatch(name):
         raise UsageError(f'"{name}" isn\'t a scene name; use letters, digits, - and _')
-    assert project is not None
     file = project / "scenes" / f"{name}{SCENE_SUFFIX}"
     if file.exists():
         raise UsageError(f"{os.path.relpath(file, project)} already exists")
     source = None
-    if from_ is not None:
-        model = os.path.abspath(from_)
+    if model is not None:
+        given = given or model
         if not os.path.exists(model):
-            raise UsageError(f"no such file {from_}")
-        if not re.search(r"\.(glb|gltf)$", model, re.I):
-            raise UsageError("--from takes a .glb or .gltf file")
+            raise UsageError(f"no such file {given}")
+        if not SOURCE_FILE.search(model):
+            raise UsageError("--from takes a .glb, .gltf or .urdf file")
         if not inside(project, model):
-            raise UsageError(f"{from_} is outside the project; copy it in first")
+            raise UsageError(f"{given} is outside the project; copy it in first")
         obj = (
             re.sub(
                 r"[^\w-]",
                 "_",
-                re.sub(r"\.(glb|gltf)$", "", os.path.basename(model), flags=re.I),
+                SOURCE_FILE.sub("", os.path.basename(model)),
                 flags=re.ASCII,
             )
             or "model"
@@ -152,6 +142,43 @@ def new(
     file.parent.mkdir(parents=True, exist_ok=True)
     with open(file, "x", encoding="utf-8", newline="") as f:
         f.write(template(name, source))
+    return file
+
+
+@in_project(folder=True)
+@emits_json()
+def new(
+    ctx: typer.Context,
+    args: list[str] | None = typer.Argument(None, help="The scene's name."),
+    from_: str | None = typer.Option(
+        None, "--from", help="Start from a .glb, .gltf or .urdf in the project."
+    ),
+    project: Path | None = None,
+) -> None:
+    """Start a scene in scenes/<name>.scene.json."""
+    started = time.perf_counter()
+    args = args or []
+    if not args:
+        raise UsageError("new needs a name: `geumul new logo`")
+    if len(args) > 1:
+        raise UsageError(f'new takes one name, got "{args[1]}" as well')
+    name = args[0]
+    if remote.ACTIVE:
+        c = remote.client()
+        made = c.new(
+            name,
+            None
+            if from_ is None
+            else remote.upload_path(os.path.abspath(from_), project or Path.cwd()),
+        )
+        if ctx.obj.get("json"):
+            out_json({"path": c.where(made["path"]), "name": name})
+        else:
+            out(c.where(made["path"]))
+        timing("new", started, made["path"], remote.ACTIVE.name)
+        raise typer.Exit(OK)
+    assert project is not None
+    file = create_scene(project, name, None if from_ is None else os.path.abspath(from_), from_)
     if ctx.obj.get("json"):
         out_json({"path": str(file), "name": name})
     else:
@@ -165,31 +192,50 @@ def new(
 def set(  # noqa: A001 - the command's name
     ctx: typer.Context,
     args: list[str] | None = typer.Argument(None, help="The scene, then path=value edits."),
+    thread: str | None = THREAD_OPTION,
     port: str | None = typer.Option(None, "--port", hidden=True, help="The geumul server's port."),
     project: Path | None = None,
 ) -> None:
-    """Change values in a scene file, keeping its comments and layout."""
+    """Change values in a scene file without touching its comments or layout."""
     started = time.perf_counter()
+    made_in = thread_arg(thread)
     args = args or []
     name, assignments = (args[0] if args else None), args[1:]
     if not assignments:
         raise UsageError(
             "set needs a scene and at least one path=value, such as `geumul set logo materials.wire.roughness=0.2`"
         )
-    assert project is not None
-    ref = _scene_arg(project, name, "set")
     edits = []
     for a in assignments:
         try:
             edits.append(parse_assignment(a))
         except ValueError as e:
             raise UsageError(str(e)) from None
-    said_note, answer = _set_through_server(project, ref, edits, port)
+    if remote.ACTIVE and name:
+        c = remote.client()
+        answer = c.set(name, [{"path": e.path, "value": e.value} for e in edits])
+        changes, warnings = answer.get("changes", []), answer.get("warnings", [])
+        shown = c.where(
+            answer.get("file") or f"scenes/{name.removesuffix(SCENE_SUFFIX)}{SCENE_SUFFIX}"
+        )
+        if ctx.obj.get("json"):
+            out_json({"path": shown, "changes": changes, "warnings": warnings})
+        else:
+            out(shown)
+        n = len(changes)
+        said = "no change" if n == 0 else describe_change(changes[0]) if n == 1 else f"{n} changes"
+        timing("set", started, said, remote.ACTIVE.name)
+        for w in warnings:
+            warn(w)
+        raise typer.Exit(OK)
+    assert project is not None
+    ref = _scene_arg(project, name, "set")
+    said_note, answer = _set_through_server(project, ref, edits, port, made_in)
     if answer is not None:
         changes, warnings = answer.get("changes", []), answer.get("warnings", [])
     else:
         try:
-            result = write_scene(project, ref, edits, "agent")
+            result = write_scene(project, ref, edits, signed(), thread=made_in)
         except SceneError as e:
             raise ScenesProblems([problem_line(ref, p) for p in e.problems]) from None
         except LockedError:
@@ -212,7 +258,11 @@ def set(  # noqa: A001 - the command's name
 
 
 def _set_through_server(
-    root: Path, ref: SceneRef, edits: list[Edit], port: str | None
+    root: Path,
+    ref: SceneRef,
+    edits: list[Edit],
+    port: str | None,
+    thread: dict[str, str] | None = None,
 ) -> tuple[str | None, dict[str, Any] | None]:
     """Sends the edits to the geumul server, the scenes' one writer: (its note,
     its answer), or (None, None) to write here instead, under the lock."""
@@ -230,7 +280,10 @@ def _set_through_server(
     status, answer = call(
         chosen.port,
         f"/api/projects/{encode_uri_component(proj['slug'])}/scenes/{encode_uri_component(ref.name)}/set",
-        {"edits": [{"path": e.path, "value": e.value} for e in edits]},
+        {
+            "edits": [{"path": e.path, "value": e.value} for e in edits],
+            **({"thread": thread} if thread else {}),
+        },
     )
     if status == 422:
         raise ScenesProblems(
@@ -242,10 +295,18 @@ def _set_through_server(
     return chosen.note, answer
 
 
+def signed() -> str:
+    """Who this agent's changes are signed as: ``agent:<name>`` (GEUMUL_AGENT, or
+    its Mycelium handle), else ``agent``."""
+    name = agent_name()
+    return f"agent:{name}" if name else "agent"
+
+
 def since_time(value: str, log: list[dict[str, Any]], now_ms: float) -> float:
     """``--since 10m``, ``2h``, ``1d``, an ISO time, or ``last`` (since the agent's own last change)."""
     if value == "last":
-        mine = next((e for e in reversed(log) if e.get("who") == "agent"), None)
+        me = {"agent", signed()}
+        mine = next((e for e in reversed(log) if e.get("who") in me), None)
         return parse_time_ms(mine.get("at")) if mine else 0
     rel = re.fullmatch(r"(\d+)(s|m|h|d)", value)
     if rel:
@@ -277,24 +338,45 @@ def changes(
     since: str | None = typer.Option(
         None, "--since", help="Only since: 10m, 2h, 1d, a time, or last."
     ),
+    after: int | None = typer.Option(
+        None,
+        "--after",
+        min=0,
+        help="Only changes after change N.",
+    ),
     project: Path | None = None,
 ) -> None:
-    """A scene's change log: who changed what, and when."""
+    """Show a scene's changes."""
     started = time.perf_counter()
     args = args or []
     if len(args) > 1:
         raise UsageError(f'changes takes one scene, got "{args[1]}" as well')
-    assert project is not None
-    ref = _scene_arg(project, args[0] if args else None, "changes")
-    log = read_log(project, ref)
+    if remote.ACTIVE:
+        if not args:
+            raise UsageError(
+                f"changes needs a scene: its name, or a path to its {SCENE_SUFFIX} file"
+            )
+        c = remote.client()
+        got = c.changes(args[0])
+        log, shown, rel = (
+            got.get("changes") or [],
+            c.where(got.get("path", "")),
+            got.get("path", ""),
+        )
+    else:
+        assert project is not None
+        ref = _scene_arg(project, args[0] if args else None, "changes")
+        log, shown, rel = read_log(project, ref), str(ref.file), ref.rel
     now = datetime.now().astimezone()
+    if after is not None:
+        log = log[after:]
     if since is not None:
         cut = since_time(since, log, now.timestamp() * 1000)
         log = [e for e in log if parse_time_ms(e.get("at")) > cut]
     if ctx.obj.get("json"):
-        out_json({"path": str(ref.file), "changes": log})
+        out_json({"path": shown, "changes": log})
     else:
         for e in log:
             out(change_line(e, now))
-    timing("changes", started, f"{len(log)} {'change' if len(log) == 1 else 'changes'}", ref.rel)
+    timing("changes", started, f"{len(log)} {'change' if len(log) == 1 else 'changes'}", rel)
     raise typer.Exit(OK)

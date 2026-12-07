@@ -5,30 +5,33 @@
 //
 // Orbit, four view styles, a measure tool, and the inspect panel. Along the
 // bottom is the asset's version strip: click a version to view it, or
-// compare two side by side with their cameras linked. When Mycelium is on
-// this machine, the panel lists the threads that mention the asset.
+// compare two side by side with their cameras linked. The project's Mycelium
+// threads sit beside it, in the shell's thread panel (components/thread-panel.tsx).
 //
-// The models, their stats, the measure and the versions are the server's. The
-// threads come from /api/mycelium/threads (answered by the mock today:
-// web/src/mocks); the actions are placeholders.
+// The models, their stats, the measure and the versions are the server's; the
+// actions are placeholders.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useParams, useSearchParams } from "react-router";
-import { Bot, Check, Pause, Play, Repeat, Clapperboard, Columns2, Download, ExternalLink, Focus, Images, MessageSquare, Ruler, TriangleAlert, User, X } from "lucide-react";
+import { Bot, Check, Columns2, TriangleAlert, User, X } from "lucide-react";
 import { useDocumentTitle } from "@/components/brand";
 import { ShellSlot } from "@/components/shell-slots";
 import { Crumb } from "@/components/title-bar";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
-import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { ago, bytes, clock, findAsset, isImage, isVideo, latest, tokenOf, useAssets, useVersions, type Asset, type Version } from "@/lib/asset-model";
-import { useThreads, type Thread } from "@/lib/mycelium";
 import type { PaletteCommand } from "@/lib/commands";
 import { usePaletteCommands } from "@/lib/palette";
 import { useHeldKeys, useKeyAction, useKeyScope } from "@/components/keymap-provider";
+import { ViewerRail } from "@/viewer/viewer-rail";
+import { Action, useModelActions } from "@/viewer/model-actions";
 import { OPPOSITE_ANGLES, VIEW_ANGLES } from "@/viewer/camera-rig";
 import { backdropProps, useBackdrop, type Backdrop } from "@/viewer/backdrop";
 import { ModelView, type Measure, type ModelStats, type ViewStyle } from "@/viewer/model-view";
+import { CONVERTED_FORMATS, folderUrl, shownSrc } from "@/lib/model-formats";
+import { formatOf } from "@/viewer/load-model";
+import { LoadingCard, type LoadPhase } from "@/components/model-loading";
+import { LoadError } from "@/lib/fetch-progress";
 import { useProvideScreenContext, type ScreenContext } from "@/lib/room-context";
 
 const STYLES: { id: ViewStyle; label: string }[] = [
@@ -58,7 +61,13 @@ export function ViewerPage() {
   // ?v=2 opens a version, as a geumul:<id>@v2 link from a thread would
   const asked = Number(search.get("v"));
   const start = asked >= 1 && asked <= a.count ? asked : latest(a).v;
-  return <AssetViewer key={`${a.slug}/${a.id}`} asset={a} start={start} clip={search.get("clip") ?? undefined} />;
+  // ?tab=versions opens on the Versions list (the library's versions line); ?compare=2 beside the version (the activity feed's)
+  const against = Number(search.get("compare"));
+  const compare = against >= 1 && against <= a.count && against !== start ? against : undefined;
+  return (
+    <AssetViewer key={`${a.slug}/${a.id}`} asset={a} start={start} clip={search.get("clip") ?? undefined}
+      startTab={search.get("tab") === "versions" ? "versions" : undefined} startCompare={compare} />
+  );
 }
 
 /**
@@ -119,8 +128,6 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
   }, [videos]);
   const [note, setNote] = useState<string>();
   const [tab, setTab] = useState<"inspect" | "versions">(startTab);
-  // where it's discussed in Mycelium, the places that mention it; none while Mycelium is off here
-  const threads = (useThreads(/^a_/.test(asset.id) ? tokenOf(asset) : null).threads ?? []).filter((t) => t.mentions > 0);
   const count = asset.count;
   const history = useVersions(asset);
   // until the history arrives, the head is all there is
@@ -133,12 +140,20 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
   }, [held]);
   const getLeader = useCallback(() => leader.current, []);
   const version = versions.find((x) => x.v === v) ?? asset.head;
+  // A version that lands while the asset is open is offered, never shown on its own.
+  // `seen` is the newest version when the person last chose what to look at.
+  const [seen, setSeen] = useState(asset.head.hash);
+  const [chosen, setChosen] = useState(v);
+  if (chosen !== v) {
+    setChosen(v);
+    setSeen(asset.head.hash);
+  }
+  const landed = asset.head.hash !== seen && version.hash !== asset.head.hash ? asset.head : undefined;
+  const modelName = asset.path.split("/").pop() ?? asset.path;
   const other = compare ? versions.find((x) => x.v === compare) : undefined;
 
-  const act = (what: string) => {
-    setNote(what);
-    window.setTimeout(() => setNote(undefined), 3200);
-  };
+  // Render a sheet, Export… and Make a scene from it: the CLI's commands, each in its window
+  const actions = useModelActions(asset, v);
   const startCompare = () => {
     setMeasuring(false);
     setCompare(v > 1 ? v - 1 : count > 1 ? 2 : undefined);
@@ -146,21 +161,23 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
 
   const frameModel = useCallback(() => leader.current?.frame(), []);
   useViewerKeys({ leader, model: !image, setV, count, compare, startCompare, endCompare: () => setCompare(undefined), setMeasuring, setTab, setStyle, setXray: setXrayOn, cycleBackdrop });
-  // what the rooms window's message is about: this asset at this version, as the camera and clip are when it asks
+  // the link to the version showing: by its hash, as links name a version
+  const shown = tokenOf(asset, versions.find((x) => x.v === v)?.hash);
+  // what a message from the thread panel is about: this asset at this version, as the camera and clip are when it asks
   const screen = useCallback((): ScreenContext => {
     const view = leader.current;
     const clipName = view?.clipName;
     return {
-      token: `${tokenOf(asset)}@v${v}`,
+      token: shown,
       label: `${asset.name} v${v}`,
       ...(view && !image ? { camera: view.cameraState() } : {}),
       ...(view && clipName ? { clip: { name: clipName, time: Math.round(view.clipTime * 100) / 100 } } : {}),
       ...(view && !image ? { snapshot: () => view.snapshot() } : {}),
+      versions: versions.map((x) => ({ hash: x.hash, v: x.v })),
     };
-  }, [asset, v, image]);
+  }, [asset, v, image, shown, versions]);
   useProvideScreenContext(screen);
   // ⌘K, while this asset is open: its versions, and what the toolbar does
-  const token = tokenOf(asset);
   const commands = useMemo<PaletteCommand[]>(() => {
     const here = "This asset";
     const list: PaletteCommand[] = [...versions].reverse().map((x) => ({
@@ -179,19 +196,20 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
       ...(compare ? [] : [{ id: "viewer:measure", title: measuring ? "Stop measuring" : "Measure", group: here, keywords: ["ruler", "distance"], run: () => setMeasuring((m) => !m) }]),
     ];
     return [...list, ...model, {
-      id: "viewer:copy-token", title: `Copy ${token}@v${v}`, group: here, hint: "this version's token, for a Mycelium message", keywords: ["link", "share", "reference"],
+      id: "viewer:copy-token", title: `Copy ${shown}`, group: here, hint: "Link for a Mycelium message", keywords: ["link", "share", "reference"],
       run: () => {
-        void navigator.clipboard?.writeText(`${token}@v${v}`);
-        setNote(`Copied ${token}@v${v}`);
+        void navigator.clipboard?.writeText(shown);
+        setNote(`Copied ${shown}`);
         window.setTimeout(() => setNote(undefined), 2400);
       },
     }];
-  }, [versions, asset, v, count, compare, image, measuring, token, frameModel]);
+  }, [versions, asset, v, count, compare, image, measuring, shown, frameModel]);
   usePaletteCommands(commands);
 
   return (
     <>
       {header?.({ v, version, count, showVersions: () => setTab("versions") })}
+      {actions.windows}
       {!embedded && <>
       <ShellSlot name="crumb">
         <Crumb>
@@ -228,49 +246,26 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
               </>
             ) : other ? (
               <>
-                <Stage key={`c${other.v}`} src={other.src} style={style} xray={xray} backdrop={backdrop} label={<VersionLabel ver={other} />} follow={getLeader} />
+                <Stage key={`c${other.v}`} src={other.src} name={`${modelName} v${other.v}`} bytes={other.bytes} format={asset.format} beside={folderUrl(asset.slug, asset.path)} style={style} xray={xray} backdrop={backdrop} label={<VersionLabel ver={other} />} follow={getLeader} />
                 <div className="w-px bg-border" />
-                <Stage key={`m${v}`} src={version.src} style={style} xray={xray} backdrop={backdrop} label={<VersionLabel ver={version} />} onView={setLeader} onStats={setStats} />
+                <Stage key={`m${v}`} src={version.src} name={`${modelName} v${version.v}`} bytes={version.bytes} format={asset.format} beside={folderUrl(asset.slug, asset.path)} style={style} xray={xray} backdrop={backdrop} label={<VersionLabel ver={version} />} onView={setLeader} onStats={setStats} />
               </>
             ) : (
-              <Stage key={`m${v}`} src={version.src} style={style} xray={xray} backdrop={backdrop} measuring={measuring} onStats={setStats} onView={setLeader}
+              <Stage key={`m${v}`} src={version.src} name={modelName} bytes={version.bytes} format={asset.format} beside={folderUrl(asset.slug, asset.path)} style={style} xray={xray} backdrop={backdrop} measuring={measuring} onStats={setStats} onView={setLeader}
                 poster={v === asset.head.v ? asset.thumb ?? undefined : undefined} />
             )}
-            {/* view styles */}
-            {!image && <div className="absolute top-3 left-3 flex h-8 items-center rounded-md border border-border bg-bg/90 p-0.5 shadow-sm backdrop-blur">
-              {STYLES.map((s) => (
-                <button key={s.id} type="button" onClick={() => setStyle(s.id)} aria-pressed={style === s.id}
-                  className={cn("flex h-full items-center rounded px-2.5 text-label transition-colors", style === s.id ? "bg-surface font-medium text-text shadow-sm" : "text-muted-foreground hover:text-text")}>
-                  {s.label}
-                </button>
-              ))}
-            </div>}
-            <div className="absolute top-3 right-3 flex gap-1.5">
-              {other && (
-                <button type="button" onClick={() => setCompare(undefined)} className="flex h-8 items-center gap-1.5 rounded-md border border-accent bg-bg/90 px-2.5 text-label shadow-sm backdrop-blur">
-                  <X className="size-3.5" />End compare
-                </button>
-              )}
-              {!other && !image && (
-                <Tooltip content="Measure: click two points" side="bottom">
-                  <button type="button" aria-pressed={measuring} aria-label="Measure" onClick={() => setMeasuring((m) => !m)}
-                    className={cn("flex size-8 items-center justify-center rounded-md border shadow-sm backdrop-blur", measuring ? "border-red/60 bg-red/10 text-red" : "border-border bg-bg/90 text-muted-foreground hover:text-text")}>
-                    <Ruler className="size-4" />
-                  </button>
-                </Tooltip>
-              )}
-              {!image && (
-                <Tooltip content="Frame the model" side="bottom">
-                  <button type="button" aria-label="Frame the model" onClick={() => leader.current?.frame()}
-                    className="flex size-8 items-center justify-center rounded-md border border-border bg-bg/90 text-muted-foreground shadow-sm backdrop-blur hover:text-text">
-                    <Focus className="size-4" />
-                  </button>
-                </Tooltip>
-              )}
-            </div>
+            {!image && (
+              <ViewerRail view={getLeader} style={style} styles={STYLES} setStyle={setStyle} measuring={measuring} canMeasure={!other} xray={xray} backdrop={backdrop}
+                clips={stats?.animation?.clips} firstClip={clip} key={`${v}:${compare}`} />
+            )}
+            {other && (
+              <button type="button" onClick={() => setCompare(undefined)} className="absolute top-3 right-3 flex h-8 items-center gap-1.5 rounded-md border border-accent bg-bg/90 px-2.5 text-label shadow-sm backdrop-blur">
+                <X className="size-3.5" />End compare
+              </button>
+            )}
+            {landed && <NewVersion ver={landed} onShow={() => setV(landed.v)} onClose={() => setSeen(landed.hash)} />}
             {note && <div role="status" className="absolute bottom-3 left-3 max-w-md rounded-md border border-border bg-bg px-3 py-2 text-label shadow-md">{note}</div>}
           </div>
-          {stats?.animation && <ClipBar key={`${v}:${compare}:${clip}`} clips={stats.animation.clips} first={clip} view={getLeader} />}
         </ResizablePanel>
         <ResizableHandle withHandle />
         <ResizablePanel id="viewer-inspect" defaultSize="290px" minSize="240px" maxSize="420px" groupResizeBehavior="preserve-pixel-size" className="flex flex-col">
@@ -295,14 +290,12 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
                   {stats ? <Inspect stats={stats} /> : <p className="px-3 py-2 text-label text-faint">Loading…</p>}
                 </>
               )}
-              {/* only when Mycelium is on this machine; otherwise there's no section at all */}
-              {threads.length > 0 && <Threads threads={threads} />}
               <Section title="Actions">
                 <div className="flex flex-col gap-1 px-2 pb-3">
-                  {!image && <Action icon={<Images className="size-3.5" />} label="Render a sheet" hint="6 angles, light and dark" onClick={() => act(`Prototype: geumul render ${asset.path} --sheet, saved as a new file next to it.`)} />}
-                  {!image && <Action icon={<Download className="size-3.5" />} label="Export…" hint="GLB, USDZ, STL" onClick={() => act("Prototype: export this version to GLB, USDZ or STL, with a scale and up-axis.")} />}
+                  {!image && actions.sheet}
+                  {!image && asset.id.startsWith("a_") && actions.export}
                   <Action icon={<Columns2 className="size-3.5" />} label="Compare versions" hint={media === "video" ? "side by side, played together" : image ? "side by side" : "side by side, cameras linked"} onClick={() => { startCompare(); setTab("versions"); }} />
-                  {!image && <Action icon={<Clapperboard className="size-3.5" />} label="Make a scene from it" hint="lights, camera, shots" onClick={() => act(`Prototype: geumul new with ${asset.name} as its first object, opened in the studio.`)} />}
+                  {!image && actions.scene}
                 </div>
               </Section>
             </div>
@@ -315,17 +308,27 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
 }
 
 /** One canvas and its ModelView. `onView` receives the view; `follow` gives the view this one's camera moves with. */
-function Stage({ src, style, xray = false, backdrop = "theme", measuring = false, label, onStats, onView, follow, poster }: {
+function Stage({ src, name, bytes, format = "glb", beside, style, xray = false, backdrop = "theme", measuring = false, label, onStats, onView, follow, poster }: {
   /** Null when this machine doesn't have the version's bytes. */
-  src: string | null; style: ViewStyle; xray?: boolean; backdrop?: Backdrop; measuring?: boolean; label?: ReactNode; onStats?: (s: ModelStats) => void;
+  src: string | null;
+  /** What the loading card calls it ("robot-spot.glb"), and its size in bytes when the server doesn't say. */
+  name: string;
+  bytes?: number;
+  /** The asset's format ("stl"): how its bytes are read, and for an FBX or USD, that the server sends a GLB of them. */
+  format?: string;
+  /** An OBJ's folder in the project's files, for its MTL files. */
+  beside?: string;
+  style: ViewStyle; xray?: boolean; backdrop?: Backdrop; measuring?: boolean; label?: ReactNode; onStats?: (s: ModelStats) => void;
   onView?: (v: ModelView) => void; follow?: () => ModelView | null;
   /** A still to show until the model has loaded. */
   poster?: string;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef<ModelView>(null);
-  const [loaded, setLoaded] = useState(false);
-  const [error, setError] = useState<string>();
+  const [load, setLoad] = useState<LoadPhase>({ phase: "fetching", progress: { loaded: 0, total: bytes || undefined } });
+  const loaded = load.phase === "ready";
+  // Try again: a new attempt loads it afresh
+  const [attempt, setAttempt] = useState(0);
   const [measure, setMeasure] = useState<Measure>({ points: 0 });
   const statsCb = useRef(onStats);
   useEffect(() => {
@@ -347,10 +350,25 @@ function Stage({ src, style, xray = false, backdrop = "theme", measuring = false
     onView?.(v);
     v.onMeasure = setMeasure;
     if (!src) return () => v.dispose();
-    v.load(src).then((s) => { setLoaded(true); statsCb.current?.(s); }, (e: Error) => setError(e.message));
+    const abort = new AbortController();
+    v.load(shownSrc(src, format), {
+      signal: abort.signal,
+      // an FBX or USD's GLB is made on the server, so its size isn't the version's
+      bytes: CONVERTED_FORMATS.has(format) ? undefined : bytes,
+      format: formatOf(format),
+      beside,
+      onProgress: (progress) => setLoad({ phase: "fetching", progress }),
+      onPreparing: () => setLoad({ phase: "preparing" }),
+    }).then(
+      // an FBX or USD's file is the version's, not the GLB it was shown by
+      (s) => { setLoad({ phase: "ready" }); statsCb.current?.(CONVERTED_FORMATS.has(format) && bytes ? { ...s, bytes } : s); },
+      (e: Error) => { if (!abort.signal.aborted) setLoad({ phase: "failed", reason: `Couldn't load it: ${e instanceof LoadError ? e.message : `something went wrong (${e.message})`}.` }); },
+    );
     (window as unknown as { __viewer?: ModelView }).__viewer = v;
-    return () => v.dispose();
-  }, [src, onView]);
+    return () => { abort.abort(); v.dispose(); };
+    // `bytes` only fills in a size the server doesn't give: it doesn't reload
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [src, onView, attempt]);
   useEffect(() => {
     if (follow) view.current?.follow(follow());
   });
@@ -362,7 +380,12 @@ function Stage({ src, style, xray = false, backdrop = "theme", measuring = false
   return (
     <div {...backdropProps(backdrop)} className={cn("relative min-w-0 flex-1 bg-viewport-bg", backdropProps(backdrop).className)}>
       <canvas ref={canvas} className="size-full" data-viewer-canvas />
-      {poster && !loaded && !error && <img src={poster} alt="" data-viewer-poster className="pointer-events-none absolute inset-0 size-full object-contain p-6" />}
+      {poster && !loaded && <img src={poster} alt="" data-viewer-poster className={cn("pointer-events-none absolute inset-0 size-full object-contain p-6", load.phase === "failed" && "opacity-40 grayscale")} />}
+      {src && !noGl && !loaded && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-12 flex justify-center">
+          <LoadingCard name={name} state={load} onRetry={() => { setLoad({ phase: "fetching", progress: { loaded: 0, total: bytes || undefined } }); setAttempt((n) => n + 1); }} />
+        </div>
+      )}
       {label && <div className="pointer-events-none absolute bottom-3 left-3">{label}</div>}
       {measuring && (
         <div className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-md border border-border bg-bg/90 px-2.5 py-1 text-micro text-muted-foreground shadow-sm">
@@ -375,8 +398,7 @@ function Stage({ src, style, xray = false, backdrop = "theme", measuring = false
           {length(measure.label.metres)}
         </span>
       )}
-      {error && <p role="alert" className="absolute inset-x-0 top-1/2 text-center text-label text-red">Couldn't load it: {error}</p>}
-      {noGl && <p role="alert" className="absolute inset-x-0 bottom-4 px-4 text-center text-label text-muted-foreground">This browser can&apos;t show 3D here: WebGL is turned off or unavailable.</p>}
+      {noGl && <p role="alert" className="absolute inset-x-0 bottom-4 px-4 text-center text-label text-muted-foreground">This browser can&apos;t show 3D. Turn on WebGL, or use another browser.</p>}
       {!src && <p className="absolute inset-x-0 top-1/2 text-center text-label text-muted-foreground">This version's bytes aren't on this machine.</p>}
     </div>
   );
@@ -413,7 +435,7 @@ function MediaStage({ kind, ver, label, follower = false, onMeasure, onVideo }: 
           onLoadedMetadata={(e) => onMeasure({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight, duration: e.currentTarget.duration })} onError={() => setError(true)} />
       )}
       {label && <div className="pointer-events-none absolute bottom-3 left-3">{label}</div>}
-      {error && <p role="alert" className="absolute inset-x-0 top-1/2 text-center text-label text-red">{kind === "video" ? "This browser can't play it (its codec, most likely)." : "Couldn't load it."}</p>}
+      {error && <p role="alert" className="absolute inset-x-0 top-1/2 text-center text-label text-red">{kind === "video" ? "This browser can't play this video." : "Couldn't load it."}</p>}
       {!ver.src && <p className="absolute inset-x-0 top-1/2 text-center text-label text-muted-foreground">This version's bytes aren't on this machine.</p>}
     </div>
   );
@@ -442,6 +464,23 @@ function VersionLabel({ ver }: { ver: Version }) {
 // ---------- versions ----------
 
 /** Every version, newest first, on a rail: click one to view it, or compare it with the one you're on. */
+/** A version that landed while the asset was open: "v5 by @design", and Show. */
+function NewVersion({ ver, onShow, onClose }: { ver: Version; onShow: () => void; onClose: () => void }) {
+  return (
+    <div role="status" className="absolute top-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-md border border-accent bg-bg/95 py-1 pr-1 pl-3 text-label shadow-md backdrop-blur">
+      <span>
+        v{ver.v} by {ver.agent ? `@${ver.by}` : "you"}
+      </span>
+      <button type="button" onClick={onShow} className="h-7 rounded bg-accent px-2.5 font-medium text-accent-foreground hover:opacity-90">
+        Show
+      </button>
+      <button type="button" onClick={onClose} aria-label="Close" className="grid size-7 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-text">
+        <X className="size-3.5" />
+      </button>
+    </div>
+  );
+}
+
 function Versions({ versions, loading, v, setV, compare, setCompare }: {
   versions: Version[]; loading: boolean; v: number; setV: (v: number) => void; compare?: number; setCompare: (v?: number) => void;
 }) {
@@ -496,130 +535,13 @@ function Versions({ versions, loading, v, setV, compare, setCompare }: {
 
 // ---------- animation ----------
 
-const SPEEDS = [0.25, 0.5, 1, 2];
 const secs = (s: number) => `${s.toFixed(2)} s`;
-
-/** Clip, play/pause, scrub, speed and loop for the model's glTF clips. Space plays and pauses. */
-function ClipBar({ clips, first, view }: { clips: { name: string; duration: number }[]; first?: string; view: () => ModelView | null }) {
-  const [clip, setClip] = useState(clips.find((c) => c.name === first)?.name ?? clips[0].name);
-  const [playing, setPlaying] = useState(true);
-  const [speed, setSpeed] = useState(1);
-  const [loop, setLoop] = useState(true);
-  const [t, setT] = useState(0);
-  const length = clips.find((c) => c.name === clip)?.duration ?? 1;
-  const scrubbing = useRef(false);
-
-  // one effect per setting: changing the speed mustn't restart the clip
-  useEffect(() => {
-    const m = view();
-    if (!m) return;
-    m.setClip(clip);
-    m.onEnded = () => setPlaying(false);
-  }, [view, clip]);
-  useEffect(() => view()?.play(playing), [view, playing]);
-  useEffect(() => {
-    const m = view();
-    if (m) m.speed = speed;
-  }, [view, speed]);
-  useEffect(() => view()?.setLoop(loop), [view, loop]);
-  // the time readout follows the view, a frame at a time
-  useEffect(() => {
-    let raf = 0;
-    const tick = () => {
-      raf = requestAnimationFrame(tick);
-      const m = view();
-      if (m && !scrubbing.current) setT((old) => (Math.abs(old - m.clipTime) > 1 / 120 ? m.clipTime : old));
-    };
-    tick();
-    return () => cancelAnimationFrame(raf);
-  }, [view]);
-  // Space plays and pauses; , and . step a frame (a 30th of a second); J and L change the clip
-  useKeyAction("anim.play", () => setPlaying((p) => !p));
-  const step = (by: number) => {
-    const m = view();
-    if (!m) return;
-    setPlaying(false);
-    const x = Math.max(0, Math.min(length, m.clipTime + by));
-    m.setTime(x);
-    setT(x);
-  };
-  useKeyAction("anim.frameBack", () => step(-1 / 30));
-  useKeyAction("anim.frameForward", () => step(1 / 30));
-  const otherClip = (by: number) => {
-    const i = clips.findIndex((c) => c.name === clip);
-    setClip(clips[(i + by + clips.length) % clips.length].name);
-    setPlaying(true);
-  };
-  useKeyAction("anim.clipPrev", () => otherClip(-1), { enabled: clips.length > 1 });
-  useKeyAction("anim.clipNext", () => otherClip(1), { enabled: clips.length > 1 });
-
-  return (
-    <div className="flex h-11 flex-shrink-0 items-center gap-2 border-t border-border bg-surface px-3" data-clip-bar>
-      <select aria-label="Clip" value={clip} onChange={(e) => { setClip(e.target.value); setPlaying(true); }}
-        className="h-7 rounded-md border border-border bg-bg px-1.5 text-label">
-        {clips.map((c) => <option key={c.name} value={c.name}>{c.name} · {c.duration.toFixed(1)} s</option>)}
-      </select>
-      <button type="button" aria-label={playing ? "Pause" : "Play"} onClick={() => setPlaying((p) => !p)}
-        className="flex size-7 items-center justify-center rounded-md border border-border bg-bg hover:bg-hairline">
-        {playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
-      </button>
-      <input type="range" aria-label="Scrub" min={0} max={length} step={1 / 240} value={Math.min(t, length)} className="min-w-0 flex-1 accent-[var(--accent)]"
-        onPointerDown={() => { scrubbing.current = true; setPlaying(false); }}
-        onPointerUp={() => { scrubbing.current = false; }}
-        onChange={(e) => { const x = Number(e.target.value); setT(x); view()?.setTime(x); }} />
-      <span className="w-[108px] text-right font-mono text-micro text-muted-foreground tabular-nums">{secs(Math.min(t, length))} / {secs(length)}</span>
-      <div className="flex h-7 items-center rounded-md border border-border bg-bg p-0.5">
-        {SPEEDS.map((s) => (
-          <button key={s} type="button" aria-pressed={speed === s} onClick={() => setSpeed(s)}
-            className={cn("h-full rounded px-1.5 font-mono text-[11px]", speed === s ? "bg-surface text-text shadow-sm" : "text-muted-foreground hover:text-text")}>
-            {s}×
-          </button>
-        ))}
-      </div>
-      <Tooltip content={loop ? "Looping" : "Plays once"} side="top">
-        <button type="button" aria-label="Loop" aria-pressed={loop} onClick={() => setLoop((l) => !l)}
-          className={cn("flex size-7 items-center justify-center rounded-md border", loop ? "border-accent bg-accent-soft text-accent" : "border-border bg-bg text-muted-foreground")}>
-          <Repeat className="size-3.5" />
-        </button>
-      </Tooltip>
-    </div>
-  );
-}
 
 function AnimationSection({ a }: { a: NonNullable<ModelStats["animation"]> }) {
   return (
     <Section title={`Animation · ${a.clips.length} clip${a.clips.length === 1 ? "" : "s"}`}>
       {a.clips.map((c) => <Row key={c.name} k={c.name}>{secs(c.duration)}</Row>)}
       <Row k="Animated nodes">{a.nodes}</Row>
-    </Section>
-  );
-}
-
-// ---------- threads ----------
-
-/** Where it's discussed: a room's channel, a task's thread, a board item's, each opening in Mycelium. */
-function Threads({ threads }: { threads: Thread[] }) {
-  return (
-    <Section title={`Threads · ${threads.length}`}>
-      <ul className="flex flex-col gap-1 px-2">
-        {threads.map((t) => (
-          <li key={`${t.room}/${t.thread_id ?? ""}`}>
-            <a href={t.url} target="_blank" rel="noreferrer" className="block rounded-md border border-border px-2.5 py-2 hover:bg-hairline">
-              <span className="flex items-center gap-1.5 text-micro">
-                <MessageSquare className="size-3 text-muted-foreground" />
-                <span className="font-medium text-text">#{t.room}</span>
-                <span className="text-muted-foreground">{t.kind}</span>
-                <span className="ml-auto text-faint">{ago(Date.parse(t.last_activity))}</span>
-              </span>
-              <span className="mt-1 flex items-center gap-2 text-label">
-                <span className="truncate text-text">{t.title}</span>
-                <span className="ml-auto flex-none text-micro text-muted-foreground tabular-nums">{t.mentions} mention{t.mentions === 1 ? "" : "s"}</span>
-                <ExternalLink className="size-3 flex-none text-accent" />
-              </span>
-            </a>
-          </li>
-        ))}
-      </ul>
     </Section>
   );
 }
@@ -655,7 +577,7 @@ function Inspect({ stats }: { stats: ModelStats }) {
     [span > 0.01 && span < 50, "Real-world scale", `${length(span)} at its largest`],
     [stats.triangles < 100_000, "Triangle budget", "under 100k"],
     [stats.hasNormals, "Normals", stats.hasNormals ? "on every mesh" : "missing on some"],
-    [stats.hasUVs, "UVs", stats.hasUVs ? "on every mesh" : "missing: textures won't map"],
+    [stats.hasUVs, "UVs", stats.hasUVs ? "on every mesh" : "missing on some"],
   ];
   return (
     <>
@@ -695,17 +617,6 @@ function Inspect({ stats }: { stats: ModelStats }) {
   );
 }
 
-function Action({ icon, label, hint, onClick }: { icon: ReactNode; label: string; hint: string; onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} className="flex items-center gap-2.5 rounded-md border border-border px-2.5 py-1.5 text-left hover:bg-hairline">
-      <span className="text-muted-foreground">{icon}</span>
-      <span className="flex-1">
-        <span className="block text-label">{label}</span>
-        <span className="block text-micro text-faint">{hint}</span>
-      </span>
-    </button>
-  );
-}
 
 /** The viewer's keys (lib/keymap.ts): the camera, the look, the versions, the panel. */
 function useViewerKeys({ leader, model, setV, count, compare, startCompare, endCompare, setMeasuring, setTab, setStyle, setXray, cycleBackdrop }: {
@@ -729,6 +640,7 @@ function useViewerKeys({ leader, model, setV, count, compare, startCompare, endC
   // held: the rig reads which are down each frame; registering says the viewer takes them
   useKeyAction("camera.move", () => {}, { enabled: model });
   useKeyAction("camera.rise", () => {}, { enabled: model });
+  useKeyAction("camera.turn", () => {}, { enabled: model });
   useKeyAction("camera.faster", () => {}, { enabled: model });
   useKeyAction("camera.walk", () => m()?.walk(), { enabled: model });
   useKeyAction("camera.frame", () => m()?.frame(), { enabled: model });

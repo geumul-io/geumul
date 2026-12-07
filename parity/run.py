@@ -141,6 +141,7 @@ VOLATILE_KEYS = {
     "serverStarted",
     "browser",
     "stamp",
+    "home",
     "reused",
     "mtime",
     "addedAt",
@@ -149,7 +150,8 @@ VOLATILE = "<volatile>"
 ISO_TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z")
 ID_BODY = "[0-9a-hjkmnp-tv-z]{8}"
 ASSET_ID = re.compile(rf"(?<![\w])a_({ID_BODY})(?![\w])")
-TOKEN = re.compile(rf"geumul:({ID_BODY})(?![0-9a-z])")
+#: A token, with its project (geumul:parity-project/<id>) or in the older form: the project stays.
+TOKEN = re.compile(rf"geumul:((?:[a-z0-9-]+/)?)({ID_BODY})(?![0-9a-z])")
 DURATION = re.compile(r"(?<![\w.])\d+ms\b")
 
 
@@ -184,7 +186,7 @@ class Normaliser:
             )
         s = ISO_TIME.sub("<time>", s)
         s = ASSET_ID.sub(lambda m: "a_" + self._id(m.group(1)), s)
-        s = TOKEN.sub(lambda m: "geumul:" + self._id(m.group(1)), s)
+        s = TOKEN.sub(lambda m: "geumul:" + m.group(1) + self._id(m.group(2)), s)
         if self.version and s == self.version:
             s = "<version>"
         if s == self.login:
@@ -863,6 +865,8 @@ class Run:
             cases_files = {HERE / "schema-cases": "."}
             cases_files[HERE / "project" / "textures"] = "textures"
             cases_files[HERE / "project" / "models" / "chair.glb"] = "models/chair.glb"
+            # a robot, for the joint cases: the CLI tests' arm
+            cases_files[REPO / "geumul-cli" / "tests" / "fixtures" / "robot"] = "."
             self.make_project(self.schema_project, cases_files)
             version = self.geumul_run(["--version"], cwd=self.project)
             self.norm.version = version.stdout.strip()

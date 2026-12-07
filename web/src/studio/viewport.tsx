@@ -11,18 +11,27 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { TransformControls } from "three/addons/controls/TransformControls.js";
+import { Move3d, Rotate3d, Scaling } from "lucide-react";
+import { cn } from "@/lib/utils";
+import type { Tool } from "@/studio/handles";
 import type { Camera, Scene } from "@/scene/types.ts";
+import type { Pose } from "@/scene/feed.ts";
 import { fitPoints, placeCamera, viewAngles, viewDirection, worldPoints } from "@/studio/framing";
 import { FloorGrid, rgb } from "@/studio/grid";
 import { EmptyNote } from "@/components/empty-state";
 import { AxisTriad, type AxisTriadHandle } from "@/studio/axis-triad";
+import { LoadingCard, type LoadPhase } from "@/components/model-loading";
 import { isGroupKey, membersOf } from "@/studio/groups";
 import { SceneView, type FileUrls, type SelectKey } from "@/studio/scene-view";
+import type { JointDef } from "@/studio/joints";
 import { readViewportColors, watchTheme, type ViewportColors } from "@/studio/viewport-colors";
 import { useHeldKeys, useKeyAction } from "@/components/keymap-provider";
 import { CameraRig, OPPOSITE_ANGLES, VIEW_ANGLES } from "@/viewer/camera-rig";
 import { backdropProps, useBackdrop } from "@/viewer/backdrop";
 import { setXray } from "@/viewer/xray";
+
+const NO_HIDDEN: ReadonlySet<string> = new Set();
 
 /** A press that moves less than this many pixels is a click, not an orbit. */
 const CLICK_SLOP = 4;
@@ -30,12 +39,23 @@ const CLICK_SLOP = 4;
 export interface ViewportProps {
   data?: Scene;
   files?: FileUrls;
+  /** A feed's pose, laid over the scene's own places (scene/feed.ts); null or absent: the file's. */
+  pose?: Pose | null;
   selected?: SelectKey;
   onSelect?: (key: SelectKey | undefined) => void;
+  /** Objects the outliner's eyes hide from this view, by name. */
+  lookHidden?: ReadonlySet<string>;
   /** Bumped to frame the scene again from its own camera ("look through"). */
   frameRequest?: number;
+  /**
+   * A handle let go: the object's new position (metres), rotation (XYZ
+   * radians) or scale, and what it was before the drag (metres, degrees, scale).
+   */
+  onTransform?: (name: string, tool: Tool, now: [number, number, number], before: [number, number, number]) => void;
   /** Julia's camera, each time she stops moving it (and once it's first framed): `geumul render --camera studio` uses it. */
   onCamera?: (camera: { position: [number, number, number]; target: [number, number, number]; fov: number }) => void;
+  /** Each robot's joints, by object name, whenever a robot loads or goes. */
+  onRobots?: (robots: Record<string, JointDef[]>) => void;
 }
 
 interface Stage {
@@ -47,21 +67,46 @@ interface Stage {
   /** The selection's box, round every object selected (a group selects many). */
   outline: THREE.Box3Helper;
   outlined: THREE.Object3D[];
+  /** The move, rotate and scale handles, on the selected object. */
+  transform: TransformControls;
   request: () => void;
   framed: boolean;
+  /** Framed again once every model had loaded (the first framing saw only those that came first). */
+  settled: boolean;
+  /** The person has moved the camera: it isn't framed again for them. */
+  touched: boolean;
   reportCamera: () => void;
   measure: () => void;
   applyColors: () => void;
 }
 
-export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 0, onCamera }: ViewportProps) {
+const MODES = { move: "translate", rotate: "rotate", scale: "scale" } as const;
+const DEG = Math.PI / 180;
+
+export function Viewport({ data, files = {}, pose = null, selected, onSelect, lookHidden, frameRequest = 0, onCamera, onTransform, onRobots }: ViewportProps) {
   const host = useRef<HTMLDivElement>(null);
   const triad = useRef<AxisTriadHandle>(null);
   const stage = useRef<Stage | null>(null);
   const onSelectRef = useRef(onSelect);
   const onCameraRef = useRef(onCamera);
+  const onTransformRef = useRef(onTransform);
+  const onRobotsRef = useRef(onRobots);
+  useEffect(() => {
+    onRobotsRef.current = onRobots;
+  });
+  // reported only when they change: a robot loaded, or went
+  const robotsSaid = useRef("{}");
+  const reportRobots = (view: SceneView) => {
+    const robots = view.robots();
+    const said = JSON.stringify(robots);
+    if (said === robotsSaid.current) return;
+    robotsSaid.current = said;
+    onRobotsRef.current?.(robots);
+  };
   const [failed, setFailed] = useState(false);
   const [drawn, setDrawn] = useState(0);
+  /** How the scene's models are loading, as of the last change. */
+  const [loads, setLoads] = useState<ReturnType<SceneView["progress"]>>();
   const held = useHeldKeys();
   const heldRef = useRef(held);
   const dataRef = useRef(data);
@@ -90,7 +135,15 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
   useEffect(() => {
     onSelectRef.current = onSelect;
     onCameraRef.current = onCamera;
-  }, [onSelect, onCamera]);
+    onTransformRef.current = onTransform;
+  }, [onSelect, onCamera, onTransform]);
+
+  // T, R, Y: the handles on the selected object move, turn or scale it; letting go writes it.
+  const [tool, setTool] = useState<Tool>("move");
+  const handled = !failed && !!selected && selected.startsWith("objects.");
+  useKeyAction("tool.move", () => setTool("move"), { enabled: handled });
+  useKeyAction("tool.rotate", () => setTool("rotate"), { enabled: handled });
+  useKeyAction("tool.scale", () => setTool("scale"), { enabled: handled });
 
   useEffect(() => {
     const el = host.current;
@@ -138,6 +191,32 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
     outline.renderOrder = 10;
     scene.add(outline);
 
+    // The handles. Orbiting stops while one is dragged; a release writes the object's new values, one step.
+    const transform = new TransformControls(camera, renderer.domElement);
+    scene.add(transform.getHelper());
+    transform.addEventListener("change", () => request());
+    transform.addEventListener("dragging-changed", (e) => {
+      controls.enabled = !e.value;
+    });
+    let grabbed: { name: string; tool: Tool; before: [number, number, number] } | null = null;
+    const toolOf = (mode: string): Tool => (mode === "translate" ? "move" : (mode as Tool));
+    transform.addEventListener("mouseDown", () => {
+      const o = transform.object;
+      if (!o) return;
+      const tool = toolOf(transform.mode);
+      const before = (tool === "move" ? o.position.toArray() : tool === "rotate" ? [o.rotation.x / DEG, o.rotation.y / DEG, o.rotation.z / DEG] : o.scale.toArray()) as [number, number, number];
+      grabbed = { name: o.name, tool, before };
+    });
+    transform.addEventListener("mouseUp", () => {
+      const o = transform.object;
+      const g = grabbed;
+      grabbed = null;
+      if (!o || !g || o.name !== g.name) return;
+      const now = (g.tool === "move" ? o.position.toArray() : g.tool === "rotate" ? [o.rotation.x, o.rotation.y, o.rotation.z] : o.scale.toArray()) as [number, number, number];
+      onTransformRef.current?.(g.name, g.tool, now, g.before);
+      measure();
+    });
+
     let frame = 0;
     let drawnCount = 0;
     const render = () => {
@@ -157,6 +236,9 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
       if (!frame) frame = requestAnimationFrame(render);
     };
     controls.addEventListener("change", request);
+    controls.addEventListener("start", () => {
+      if (stage.current) stage.current.touched = true;
+    });
     const reportCamera = () =>
       onCameraRef.current?.({
         position: camera.position.toArray() as [number, number, number],
@@ -171,9 +253,11 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
       measure();
       request();
       setDrawn((n) => n + 1);
+      setLoads(view.progress());
+      reportRobots(view);
     });
     rig.onSettle = reportCamera;
-    stage.current = { view, camera, controls, rig, canvas: renderer.domElement, outline, outlined: [], request, framed: false, reportCamera, measure, applyColors: () => applyColors() };
+    stage.current = { view, camera, controls, rig, canvas: renderer.domElement, outline, outlined: [], transform, request, framed: false, settled: false, touched: false, reportCamera, measure, applyColors: () => applyColors() };
 
     // The keys' camera runs on frames only while it moves; an idle studio still draws nothing.
     let last = performance.now();
@@ -183,6 +267,7 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
       const dt = (now - last) / 1000;
       last = now;
       if (rig.tick(dt)) {
+        if (stage.current) stage.current.touched = true;
         controls.update();
         request();
       }
@@ -212,7 +297,8 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
     // A click (not a drag) picks what's under it; a click on nothing clears.
     let down: { x: number; y: number } | null = null;
     const onDown = (e: PointerEvent) => {
-      down = { x: e.clientX, y: e.clientY };
+      // A press on a handle is the handle's, not a pick.
+      down = transform.dragging || transform.axis ? null : { x: e.clientX, y: e.clientY };
     };
     const onUp = (e: PointerEvent) => {
       if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > CLICK_SLOP) return;
@@ -250,6 +336,8 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
       renderer.domElement.removeEventListener("pointerdown", onDown);
       renderer.domElement.removeEventListener("pointerup", onUp);
       renderer.domElement.removeEventListener("dblclick", onDoubleClick);
+      transform.detach();
+      transform.dispose();
       controls.dispose();
       view.dispose();
       outline.geometry.dispose();
@@ -269,11 +357,21 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
     // the scene puts each object's own material back as it applies: x-ray goes on again over it
     if (xrayRef.current) setXray(s.view.root, true);
     s.measure();
+    // its models have started loading: show how far along they are
+    setLoads(s.view.progress());
+    reportRobots(s.view);
     if (!s.framed) {
       s.framed = frameCamera(s, data.camera);
       if (s.framed) s.reportCamera();
+      // nothing to wait for: this framing is the whole scene
+      if (s.framed && !s.view.pending) s.settled = true;
     }
   }, [data, files]);
+
+  // A feed's pose, over the scene (after it's applied, so a new object is posed too).
+  useEffect(() => {
+    stage.current?.view.setPose(pose);
+  }, [pose, data]);
 
   // A scene of GLBs has nothing to frame until they load: try again as they do.
   useEffect(() => {
@@ -281,6 +379,11 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
     if (s && data && !s.framed) {
       s.framed = frameCamera(s, data.camera);
       if (s.framed) s.reportCamera();
+    }
+    // A big scene was framed on its first models: once they've all come, frame it whole, unless the camera's been moved.
+    if (s && data && s.framed && !s.settled && !s.view.pending) {
+      s.settled = true;
+      if (!s.touched && frameCamera(s, data.camera)) s.reportCamera();
     }
     // `data` is read, not watched: this runs when something new is drawn.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -294,7 +397,12 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frameRequest]);
 
-  // The selection's outline follows the object, including once a GLB arrives.
+  // The outliner's eyes: what's hidden goes from the view (and from picking and framing), not from the file.
+  useEffect(() => {
+    stage.current?.view.setLookHidden(lookHidden ?? NO_HIDDEN);
+  }, [lookHidden]);
+
+  // The selection's outline follows the object, including once a GLB arrives; a hidden one has none.
   useEffect(() => {
     const s = stage.current;
     if (!s) return;
@@ -302,12 +410,28 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
     s.outlined = keys.map((k) => s.view.objectFor(k)).filter((o): o is THREE.Object3D => !!o && o.visible);
     s.outline.visible = s.outlined.length > 0;
     s.request();
-  }, [selected, data, drawn]);
+  }, [selected, data, drawn, lookHidden]);
+
+  // The handles sit on one selected object that's in view; not on a group, a light or the camera.
+  useEffect(() => {
+    const s = stage.current;
+    if (!s) return;
+    const o = selected?.startsWith("objects.") ? s.view.objectFor(selected) : undefined;
+    if (o && o.visible) {
+      if (s.transform.object !== o) s.transform.attach(o);
+      s.transform.setMode(MODES[tool]);
+      // A move goes along the floor's axes; a turn and a scale along the object's own.
+      s.transform.setSpace(tool === "move" ? "world" : "local");
+    } else if (s.transform.object) {
+      s.transform.detach();
+    }
+    s.request();
+  }, [selected, data, drawn, lookHidden, tool]);
 
   if (failed) {
     return (
       <div className="flex size-full items-center justify-center bg-viewport-bg p-6">
-        <EmptyNote>This browser can't show 3D here: WebGL is turned off or unavailable.</EmptyNote>
+        <EmptyNote>This browser can't show 3D. Turn on WebGL, or use another browser.</EmptyNote>
       </div>
     );
   }
@@ -315,6 +439,52 @@ export function Viewport({ data, files = {}, selected, onSelect, frameRequest = 
     <div {...backdropProps(backdrop)} className={`relative size-full overflow-hidden bg-viewport-bg ${backdropProps(backdrop).className}`}>
       <div ref={host} className="absolute inset-0" data-viewport="host" />
       <AxisTriad ref={triad} className="pointer-events-none absolute bottom-2 left-2" />
+      {handled && <ToolBar tool={tool} onTool={setTool} />}
+      {loads && <SceneLoading {...loads} onRetry={() => { const v = stage.current?.view; if (!v) return; v.retry(); setLoads(v.progress()); }} />}
+    </div>
+  );
+}
+
+const TOOLS: { tool: Tool; label: string; key: string; Icon: typeof Move3d }[] = [
+  { tool: "move", label: "Move", key: "T", Icon: Move3d },
+  { tool: "rotate", label: "Rotate", key: "R", Icon: Rotate3d },
+  { tool: "scale", label: "Scale", key: "Y", Icon: Scaling },
+];
+
+/** Which handles the selected object has: move, rotate or scale (T, R, Y). */
+function ToolBar({ tool, onTool }: { tool: Tool; onTool: (t: Tool) => void }) {
+  return (
+    <div role="toolbar" aria-label="Handles" className="absolute top-2 left-2 flex gap-px rounded-md border border-hairline bg-surface/90 p-0.5">
+      {TOOLS.map(({ tool: t, label, key, Icon }) => (
+        <button key={t} type="button" aria-pressed={tool === t} aria-label={label} title={`${label} (${key})`} onClick={() => onTool(t)}
+          className={cn("rounded p-1 transition-colors", tool === t ? "bg-accent-soft text-accent" : "text-muted-foreground hover:bg-hairline hover:text-text")}>
+          <Icon className="size-3.5" />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** "12 of 54 loaded" while a scene's models arrive; what didn't load, and why, with Try again. */
+function SceneLoading({ done, total, failed, onRetry }: ReturnType<SceneView["progress"]> & { onRetry: () => void }) {
+  if (!total) return null;
+  const loading = done + failed.length < total;
+  if (!loading && !failed.length) return null;
+  const state: LoadPhase = loading
+    ? { phase: "counting", done, total }
+    : { phase: "failed", reason: `${failed.length.toLocaleString()} of ${total.toLocaleString()} ${total === 1 ? "model" : "models"} didn't load.` };
+  const shown = failed.slice(0, 4);
+  return (
+    <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
+      <LoadingCard name={loading ? "Models" : "Some models are missing"} state={state} onRetry={loading ? undefined : onRetry}
+        detail={!loading && (
+          <ul className="flex flex-col gap-0.5 text-micro">
+            {shown.map((f) => (
+              <li key={f.name} className="truncate"><span className="font-mono text-text">{f.name}</span> <span className="text-muted-foreground">({f.file}): {f.reason}</span></li>
+            ))}
+            {failed.length > shown.length && <li className="text-faint">and {(failed.length - shown.length).toLocaleString()} more</li>}
+          </ul>
+        )} />
     </div>
   );
 }
@@ -359,6 +529,7 @@ function useStudioCameraKeys(
   };
   useKeyAction("camera.move", () => {}, { enabled });
   useKeyAction("camera.rise", () => {}, { enabled });
+  useKeyAction("camera.turn", () => {}, { enabled });
   useKeyAction("camera.faster", () => {}, { enabled });
   useKeyAction("camera.walk", () => stage.current && stage.current.rig.toggleWalk(stage.current.canvas), { enabled });
   useKeyAction("camera.frame", () => {

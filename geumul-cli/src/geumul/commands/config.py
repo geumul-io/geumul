@@ -33,8 +33,8 @@ from geumul.output import out, out_json, timing, warn
 
 app = typer.Typer(
     help=(
-        "geumul's settings: ~/.geumul/config.toml (yours) and the project's "
-        ".geumul/config.toml (committed, and it wins). "
+        "Show or change geumul's settings.\n\n"
+        "The project's .geumul/config.toml overrides yours (~/.geumul/config.toml). "
         f"Settings: {', '.join(KEYS)}."
     ),
     invoke_without_command=True,
@@ -87,7 +87,7 @@ def config(
     project: Path | None = None,
     sources: bool = typer.Option(False, "--sources", help=SOURCES_HELP),
 ) -> None:
-    """Every setting and its value (and with --sources, where each came from)."""
+    """List every setting and its value."""
     if ctx.invoked_subcommand is not None:
         return
     _list(project, sources, bool(ctx.obj.get("json")), time.perf_counter(), "config")
@@ -101,7 +101,7 @@ def show(
     project: Path | None = None,
     sources: bool = typer.Option(False, "--sources", help=SOURCES_HELP),
 ) -> None:
-    """Every setting and its value: the same as `geumul config`."""
+    """List every setting and its value."""
     _list(project, sources, bool(ctx.obj.get("json")), time.perf_counter(), "config show")
 
 
@@ -114,7 +114,7 @@ def get(
     project: Path | None = None,
     sources: bool = typer.Option(False, "--sources", help=SOURCES_HELP),
 ) -> None:
-    """One setting's value."""
+    """Print one setting's value."""
     started = time.perf_counter()
     c = GeumulConfig.load(project)
     try:
@@ -148,13 +148,13 @@ def set_(
         help="user (~/.geumul/config.toml) or project (the project's .geumul/config.toml, which is committed and wins).",
     ),
 ) -> None:
-    """Set one setting, in your config.toml or the project's."""
+    """Change one setting."""
     started = time.perf_counter()
     if scope not in ("user", "project"):
         raise UsageError("--scope is user or project")
     if scope == "project" and project is None:
         raise UsageError(
-            "--scope project needs a project: run it inside one (a git repository), or give --project"
+            "--scope project needs a project: run it inside one (a git repository or a folder added in the app), or give --project"
         )
     file = (
         user_config_path() if scope == "user" or project is None else project_config_path(project)

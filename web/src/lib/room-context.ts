@@ -1,4 +1,4 @@
-// What a message from the rooms window is about: the page says what's on
+// What a message from the thread panel is about: the page says what's on
 // screen (the asset and version open, its camera, the clip and time, the
 // selection) and how to take a picture of it. The page registers a getter, so
 // the context is read when it's needed (on opening the window, on sending),
@@ -12,6 +12,8 @@ export interface ScreenContext extends PostContext {
   label: string;
   /** Takes a picture of what's on screen, as a PNG data URL; absent where there's nothing to picture. */
   snapshot?: () => string | null;
+  /** The asset's versions, to name one by its hash ("Made v3"); absent for a scene. */
+  versions?: { hash: string; v: number }[];
 }
 
 type Getter = () => ScreenContext | null;

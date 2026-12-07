@@ -32,6 +32,7 @@ from geumul.scene.files import (
     iso,
     load_scene,
     problem_line,
+    pushed_file,
     read_log,
     resolve_scene,
     unlogged,
@@ -128,11 +129,19 @@ class SceneHub:
 
         return off
 
-    def write(self, slug: str, name: str, edits: list[Edit], who: str) -> dict[str, Any]:
-        """Writes edits through the scene writer, as ``who``, and pushes the result at once."""
+    def write(
+        self,
+        slug: str,
+        name: str,
+        edits: list[Edit],
+        who: str,
+        thread: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
+        """Writes edits through the scene writer, as ``who`` (in ``thread``, when
+        given), and pushes the result at once."""
         entry = self._open(slug, name)
         try:
-            result = write_scene(entry.root, entry.ref, edits, who)
+            result = write_scene(entry.root, entry.ref, edits, who, thread=thread)
             self._reload(entry, log=False)
             assert entry.push is not None
             self._emit(entry, entry.push)
@@ -146,6 +155,7 @@ class SceneHub:
                 "raw": result.raw,
                 "changes": result.changes,
                 "warnings": result.warnings,
+                "file": entry.ref.rel,
             }
         finally:
             if not entry.listeners:
@@ -158,6 +168,12 @@ class SceneHub:
                 e.task = None
             if self.live.get(e.key) is e:
                 del self.live[e.key]
+
+    def send(self, slug: str, name: str, message: dict[str, Any]) -> None:
+        """Sends to the pages watching a scene, if any (a feed's pose); opens nothing."""
+        entry = self.live.get(f"{slug}/{name}")
+        if entry:
+            self._emit(entry, message)
 
     def _emit(self, entry: Live, message: dict[str, Any]) -> None:
         for listener in list(entry.listeners):
@@ -231,10 +247,7 @@ class SceneHub:
             "warnings": [p for p in shown[2].problems if p["level"] == "warn"] if shown else [],
             "errors": errors,
             "files": {
-                f["ref"]: {
-                    "url": file_url(entry.slug, os.path.relpath(f["file"], entry.root)),
-                    "mtime": f["mtime"],
-                }
+                f["ref"]: pushed_file(entry.slug, entry.root, f)
                 for f in (shown[2].files if shown else [])
             },
             "changed": changed,
@@ -244,6 +257,11 @@ class SceneHub:
         files = [
             entry.ref.file,
             *(f["file"] for f in ((loaded or (shown[2] if shown else None)) or _NO_FILES).files),
+            *(
+                m
+                for f in ((loaded or (shown[2] if shown else None)) or _NO_FILES).files
+                for m in f.get("meshes", {}).values()
+            ),
         ]
         entry.watched = {Path(f): _stat_key(Path(f)) for f in files}
 

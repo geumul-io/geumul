@@ -11,14 +11,25 @@ to hear about scene and asset changes.
   GET  /api/projects                          { projects }
   POST /api/projects/:slug/forget             takes a project off the list
   GET  /api/projects/:slug/scenes/:scene      the scene as the page gets it (ScenePush)
-  POST /api/projects/:slug/scenes/:scene/set  { edits: [{ path, value }] }: as the person from the app,
+  GET  /api/projects/:slug/scenes/:scene/thumb  { src, size }: the scene's picture, drawn once per state of
+                                               its file and the files it names, and its size in metres
+  POST /api/projects/:slug/scenes/:scene/set  { edits: [{ path, value } | { path, remove: true }] }: as the person from the app,
                                               as the agent from the CLI; the server is the one writer
-  GET  /api/projects/:slug/files/<path>       a GLB, texture, HDRI or video from the project
+  GET  /api/projects/:slug/files/<path>       a GLB, STL, OBJ, texture, HDRI or video from the project
+                                              (an FBX or USD with ?as=glb: a GLB made of it in Blender)
   …/assets, …/objects, …/thumbs               see assets.py
   GET  /api/theme                             ~/.mycelium/theme.json, or 204
   GET  /api/projects/:slug/activity           the project's record, newest first (see activity.py)
   POST /api/render                            `geumul render`'s work
-  WS   /api/live                              hello; watch / camera / unwatch / watch-assets / unwatch-assets
+  WS   /api/live                              hello; watch / camera / unwatch / watch-assets / unwatch-assets;
+                                              projects, to every page, when the list changes (see projects.py)
+  GET  /api/mycelium/rooms, /threads?ref=     the rooms window's, asked of the mycelium CLI (see mycelium.py)
+  POST /api/mycelium/post                     posts as the person: from the app's own page only
+  GET  /api/mycelium/rooms/:room/threads[/:thread|channel/messages]   a room's threads, and one thread
+  POST /api/mycelium/tasks                    a new task, as the person: from the app's own page only
+  GET  /api/projects/:slug/assets/:id/worked-on, …/scenes/:name/worked-on   the threads it was made in
+  GET  /api/hello, and a scene's file and changes, a new scene, an upload and a
+       project's render: the CLI's, for an agent here or over a link (agent_routes.py)
 
 Any web page can send requests to 127.0.0.1, so the server checks who is
 asking: the Host header must name this server (stops DNS rebinding), a
@@ -33,33 +44,63 @@ import contextlib
 import json
 import math
 import os
+import posixpath
 import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs
 
 from aiohttp import WSMsgType, web
 
 from geumul import __version__
 from geumul.assets.derived import (
+    CONVERTED,
+    MESH,
     MODEL,
+    ROBOT,
     model_stats,
+    scene_thumb_key,
+    scene_thumb_meta_path,
+    scene_thumb_path,
     strip_clip,
     strip_path,
     thumb_path,
     write_derived,
 )
-from geumul.home import forget_project, list_projects, read_registry, register_project
+from geumul.assets.display import CantShow, display_file
+from geumul.assets.log import thread_of
+from geumul.assets.store import AssetError
+from geumul.config import ConfigError, drop_value, project_config_path, set_value
+from geumul.home import (
+    FolderRefused,
+    add_example,
+    add_folder,
+    forget_project,
+    home_id,
+    list_projects,
+    project_item,
+    read_registry,
+    register_project,
+)
 from geumul.js import js_round, stringify
 from geumul.render.engine import RenderEngine
-from geumul.render.jobs import RenderInputError, Target, render_strip, render_thumb
+from geumul.render.jobs import (
+    RenderInputError,
+    Target,
+    render_scene_thumb,
+    render_strip,
+    render_thumb,
+)
 from geumul.render.jobs import render as render_jobs
 from geumul.scene.edit import Edit, json_parse
-from geumul.scene.files import SceneError, inside, resolve_scene
+from geumul.scene.files import SceneError, inside, load_scene, read_log, resolve_scene
 from geumul.scene.paths import parse_path
+from geumul.scene.robot import RobotError, read_robot, to_urdf
 from geumul.server.activity import activity
+from geumul.server.agent_routes import AgentRoutes, signed_by
 from geumul.server.assets import AssetRoutes
 from geumul.server.base import (
     DEFAULT_PORT,
@@ -70,6 +111,8 @@ from geumul.server.base import (
     mycelium_theme_path,
     source_stamp,
 )
+from geumul.server.feeds import ROUTE as _FEED
+from geumul.server.feeds import Feeds
 from geumul.server.http import (
     BadRequest,
     Reply,
@@ -81,14 +124,28 @@ from geumul.server.http import (
     url_parts,
 )
 from geumul.server.hub import SceneHub, SceneNotFound
+from geumul.server.mycelium import MAX_SNAPSHOT, Relay, RelayError
+from geumul.server.picker import NoPicker, Picker, PickerBusy
+from geumul.server.projects import ProjectList
 from geumul.setup.browser import NoBrowserError
-from geumul.setup.layout import web_dir
+from geumul.setup.layout import package_dir, web_dir
+from geumul.toolkit import NoBlender
+
+#: A post may carry a snapshot: a PNG as a data URL, a third bigger than the PNG.
+POST_LIMIT = MAX_SNAPSHOT * 4 // 3 + 64 * 1024
 
 #: What the page may fetch from a project: what a scene can name, and nothing else.
 PROJECT_FILE_TYPES = {
     ".glb",
     ".gltf",
+    ".stl",
+    ".obj",
+    ".mtl",
+    ".bmp",
     ".bin",
+    # a robot, and the Collada meshes its links may draw
+    ".urdf",
+    ".dae",
     ".png",
     ".jpg",
     ".jpeg",
@@ -106,9 +163,14 @@ STRIP_PX = 192
 STRIP_FRAMES = 24
 
 _FORGET = re.compile(r"^/api/projects/([^/]+)/forget$")
-_SCENE = re.compile(r"^/api/projects/([^/]+)/scenes/([^/]+)(/set)?$")
+_ROOM = re.compile(r"^/api/projects/([^/]+)/room$")
+_WORKED_ON = re.compile(r"^/api/projects/([^/]+)/(assets|scenes)/([^/]+)/worked-on$")
+_SCENE = re.compile(r"^/api/projects/([^/]+)/scenes/([^/]+)(/set|/thumb)?$")
+#: A scene's picture on the Scenes page: 4:3, as the page drew them.
+SCENE_THUMB_SIZE = (480, 360)
 _ACTIVITY = re.compile(r"^/api/projects/([^/]+)/activity$")
 _FILE = re.compile(r"^/api/projects/([^/]+)/files/(.+)$")
+_ROOM_THREADS = re.compile(r"^/api/mycelium/rooms/([^/]+)/threads(?:/([^/]+)/messages)?$")
 
 
 class NotBuiltError(Exception):
@@ -154,16 +216,18 @@ def parse_edits(body: str) -> list[Edit]:
     for e in edits:
         p = e.get("path") if isinstance(e, dict) else None
         value = e.get("value") if isinstance(e, dict) else None
+        # `remove: true` takes the key out: the studio's undo of a value the file didn't have.
+        remove = isinstance(e, dict) and e.get("remove") is True
         if isinstance(p, str):
             try:
-                out.append(Edit(parse_path(p), value))
+                out.append(Edit(parse_path(p), value, remove))
             except ValueError as err:
                 raise BadRequest(str(err)) from None
         elif isinstance(p, list) and all(
             isinstance(x, str) or (isinstance(x, int | float) and not isinstance(x, bool))
             for x in p
         ):
-            out.append(Edit(p, value))
+            out.append(Edit(p, value, remove))
         else:
             raise BadRequest("each edit needs a path")
     return out
@@ -192,6 +256,8 @@ async def start_app_server(
     on_idle: Callable[[], Any] | None = None,
     idle_s: float | None = None,
     ping_s: float = PING_S,
+    picker: Picker | None = None,
+    example: Path | None = None,
 ) -> AppServer:
     root = Path(os.path.abspath(web_root or web_dir()))
     index = root / "index.html"
@@ -200,13 +266,25 @@ async def start_app_server(
     stamp = source_stamp(root)
     background = on_idle is not None
     hub = SceneHub()
+    feeds = Feeds(hub)
+    project_list = ProjectList()
+    picker = picker or Picker()
+    example = example or package_dir("example")
     cameras: dict[str, dict[str, Any]] = {}
     sockets: set[web.WebSocketResponse] = set()
     bound = {"port": 0}  # known once listening; the request checks read it
 
     def host_ok(req: web.BaseRequest) -> bool:
+        """This machine's loopback, by name. The port is ours, except for the CLI: an
+        SSH forward (ssh -R 5181:127.0.0.1:5180) brings this geumul to an agent's
+        machine at another port, and its requests say that one. A page can't use
+        that: a browser's Host is the address it went to, and a rebinding page's is
+        its own name, never 127.0.0.1 or localhost."""
         host = req.headers.get("host", "")
-        return host in (f"{HOST}:{bound['port']}", f"localhost:{bound['port']}")
+        if host in (f"{HOST}:{bound['port']}", f"localhost:{bound['port']}"):
+            return True
+        name, _, port_ = host.rpartition(":")
+        return name in (HOST, "localhost") and port_.isdigit() and cli_ok(req)
 
     def origin_ok(req: web.BaseRequest) -> bool:
         """The app's own page: its exact origin, and when the browser says, from the same origin."""
@@ -225,7 +303,20 @@ async def start_app_server(
     def local_ok(req: web.BaseRequest) -> bool:
         return cli_ok(req) or origin_ok(req)
 
+    def page_ok(req: web.BaseRequest) -> bool:
+        """The Mycelium relay's callers. A post is the app's own page only: it must carry our
+        Origin (every browser and webview sends one on a POST), so neither another site nor
+        the CLI can post as the person. A read refuses what is visibly another site; one with
+        no Origin and no Sec-Fetch-Site is let through, since a webview may send neither (the
+        desktop app's WebKit) and a local process could run mycelium itself anyway."""
+        if "origin" in req.headers:
+            return origin_ok(req)
+        if req.method != "GET":
+            return False
+        return req.headers.get("sec-fetch-site") in (None, "same-origin")
+
     assets = AssetRoutes(cli_ok, local_ok)
+    relay = Relay()
     held: dict[str, RenderEngine] = {}
 
     def engine() -> RenderEngine:
@@ -235,8 +326,22 @@ async def start_app_server(
         return held["engine"]
 
     async def make_derived(slug: str, store: Any, h: str, rel: str, strip: bool) -> bool:
-        """A model version's thumbnail or hover strip, rendered and kept by hash."""
-        url = f"http://{HOST}:{bound['port']}/api/projects/{encode_uri_component(slug)}/objects/{h}"
+        """A model version's thumbnail or hover strip, rendered and kept by hash. An STL or OBJ is
+        read as itself; an FBX or USD by the GLB Blender makes of it."""
+        base = f"http://{HOST}:{bound['port']}/api/projects/{encode_uri_component(slug)}"
+        url, ext, beside = f"{base}/objects/{h}", "glb", None
+        if rel and MESH.search(rel):
+            ext = os.path.splitext(rel)[1].lstrip(".").lower()
+            # an OBJ's MTL files and textures, from the folder it's in
+            folder = posixpath.dirname(rel)
+            beside = f"{base}/files/" + "".join(
+                encode_uri_component(p) + "/" for p in folder.split("/") if p
+            )
+        elif rel and CONVERTED.search(rel):
+            shown = await assets.display(store, h, rel)
+            url = f"{base}/files/" + "/".join(
+                encode_uri_component(p) for p in Path(os.path.relpath(shown, store.root)).parts
+            )
         clip = (
             strip_clip((model_stats(store.root, h, rel) or {}).get("clips") or [])
             if rel and MODEL.search(rel)
@@ -246,7 +351,14 @@ async def start_app_server(
             if not clip:
                 return False
             _v, webp = await render_strip(
-                engine(), hash=h, url=url, size=STRIP_PX, clip=clip["name"], frames=STRIP_FRAMES
+                engine(),
+                hash=h,
+                url=url,
+                ext=ext,
+                beside=beside,
+                size=STRIP_PX,
+                clip=clip["name"],
+                frames=STRIP_FRAMES,
             )
             write_derived(strip_path(store.root, h), webp)
             return True
@@ -256,13 +368,17 @@ async def start_app_server(
                 engine(),
                 hash=h,
                 url=url,
+                ext=ext,
+                beside=beside,
                 size=THUMB_PX,
                 clip=clip["name"],
                 frames=STRIP_FRAMES,
                 still=True,
             )
         else:
-            webp = await render_thumb(engine(), hash=h, url=url, size=THUMB_PX)
+            webp = await render_thumb(
+                engine(), hash=h, url=url, ext=ext, beside=beside, size=THUMB_PX
+            )
         write_derived(thumb_path(store.root, h), webp)
         return True
 
@@ -302,6 +418,116 @@ async def start_app_server(
             )
         return await r.send(req) if isinstance(r, Reply) else r
 
+    async def add_route(req: web.BaseRequest, route: str) -> Reply:
+        """The app's first launch: add a folder by path, by the machine's own
+        folder picker, or as a copy of the example. Held to the same rules as set."""
+        if not local_ok(req):
+            return json_reply(403, {"error": "projects are added from the geumul app or CLI only"})
+        # pick and example take no body (the page sends a bare POST); any body sent is JSON.
+        bare = route != "POST /api/projects" and not req.content_length and not req.body_exists
+        if not bare and not is_json(req):
+            return json_reply(415, {"error": "send JSON"})
+        try:
+            body = json_parse(await read_body(req) or "{}")
+        except ValueError:
+            return json_reply(400, {"error": "the body isn't JSON"})
+        try:
+            if route == "POST /api/projects":
+                return json_reply(
+                    200, add_folder(body.get("path") if isinstance(body, dict) else None)
+                )
+            if route == "POST /api/projects/example":
+                return json_reply(200, add_example(example))
+            try:
+                chosen = await picker.pick()
+            except PickerBusy:
+                return json_reply(409, {"error": "A folder picker is already open."})
+            except NoPicker as e:
+                return json_reply(501, {"error": str(e)})
+            return json_reply(200, {"project": None if chosen is None else add_folder(chosen)})
+        except FolderRefused as e:
+            return json_reply(400, {"error": str(e)})
+
+    async def worked_on_route(req: web.BaseRequest, m: re.Match[str]) -> Reply:
+        """GET /api/projects/:slug/assets/:id/worked-on and …/scenes/:name/worked-on: the threads
+        its versions (a scene's changes) were made in, from the `thread` each line records,
+        newest first. An asset's are its version hashes; a scene's, its change numbers. A read of
+        Mycelium, so the app's own page, as the relay's are."""
+        if not page_ok(req):
+            return json_reply(403, {"error": "Mycelium is reached from the geumul app only"})
+        try:
+            slug, kind, name = (decode_uri_component(m.group(i)) for i in (1, 2, 3))
+        except URIError:
+            return send(400)
+        root = assets.project_path(slug)
+        if not root or not root.is_dir():
+            return json_reply(404, {"error": f'no project "{slug}"'})
+        made: list[dict[str, Any]]
+        if kind == "assets":
+            store = assets.store_for(slug)
+            if not store:
+                return json_reply(404, {"error": f'no project "{slug}"'})
+            try:
+                asset = store.resolve(name)
+            except AssetError as e:
+                return json_reply(404, {"error": str(e)})
+            made = [
+                {"id": v["hash"], "at": v.get("at"), "thread": v.get("thread")}
+                for v in store.log.versions(asset.id)
+            ]
+        else:
+            try:
+                scene = resolve_scene(root, name, root)
+            except (OSError, ValueError, SceneError):
+                scene = None
+            if not scene:
+                return json_reply(404, {"error": f'no scene "{name}" in {slug}'})
+            made = [
+                {"id": str(n), "at": e.get("at"), "thread": e.get("thread")}
+                for n, e in enumerate(read_log(root, scene), 1)
+            ]
+        try:
+            return json_reply(200, await relay.worked_on(made))
+        except RelayError as e:
+            return json_reply(e.status, {"error": str(e)})
+
+    async def room_route(req: web.BaseRequest, raw_slug: str) -> Reply:
+        """POST /api/projects/:slug/room {room}: sets the project's Mycelium room, mycelium.room in
+        its .geumul/config.toml (committed: the team shares it); null unsets it. The app's page
+        asks which room once, when a project has none, and saves the answer here."""
+        # the app, or the CLI (which could write the file itself); never another site
+        if not local_ok(req):
+            return json_reply(403, {"error": "writes come from the geumul app or CLI only"})
+        if not is_json(req):
+            return json_reply(415, {"error": "send JSON"})
+        try:
+            slug = decode_uri_component(raw_slug)
+            body = json_parse(await read_body(req) or "{}")
+        except URIError:
+            return send(400)
+        except ValueError:
+            return json_reply(400, {"error": "the body isn't JSON"})
+        room = body.get("room", ...) if isinstance(body, dict) else ...
+        if room is not None and not isinstance(room, str):
+            return json_reply(400, {"error": "send { room }: a room's name, or null for none"})
+        entry = next((p for p in read_registry() if p.get("slug") == slug), None)
+        if entry is None:
+            return json_reply(404, {"error": "no such project"})
+        root = Path(entry["path"])
+        if not root.is_dir():
+            return json_reply(404, {"error": f"the project's folder is gone: {root}"})
+        file = project_config_path(root)
+        try:
+            if room is None:
+                drop_value(file, "mycelium.room")
+            else:
+                set_value(file, "mycelium.room", room.strip())
+        except ConfigError as e:
+            return json_reply(400, {"error": str(e)})
+        except OSError as e:
+            return json_reply(500, {"error": f"couldn't write {file}: {e.strerror}"})
+        return json_reply(200, project_item(entry))
+
     async def api(req: web.BaseRequest, pathname: str, search: str) -> web.StreamResponse | Reply:
         route = f"{req.method} {pathname}"
         if route == "GET /api/health":
@@ -313,6 +539,7 @@ async def start_app_server(
                     "version": version,
                     "stamp": stamp,
                     "background": background,
+                    "home": home_id(),
                 },
             )
         if route == "POST /api/stop":
@@ -337,6 +564,8 @@ async def start_app_server(
                 )
             except (OSError, ValueError):
                 return send(204)
+        if route in ("POST /api/projects", "POST /api/projects/pick", "POST /api/projects/example"):
+            return await add_route(req, route)
         if (m := _FORGET.match(pathname)) and req.method == "POST":
             if not origin_ok(req):
                 return json_reply(403, {"error": "writes come from the geumul app only"})
@@ -349,6 +578,25 @@ async def start_app_server(
                 if forget_project(slug)
                 else json_reply(404, {"error": "no such project"})
             )
+        if (m := _WORKED_ON.match(pathname)) and req.method == "GET":
+            return await worked_on_route(req, m)
+        if (m := _ROOM.match(pathname)) and req.method == "POST":
+            return await room_route(req, m.group(1))
+        if pathname.startswith("/api/mycelium/"):
+            return await mycelium_route(req, route, search)
+        if m := _FEED.match(pathname):
+
+            def root_of(slug: str) -> Path | None:
+                p = next((x for x in read_registry() if x["slug"] == slug), None)
+                return Path(p["path"]) if p else None
+
+            r1 = await feeds.route(req, m, root_of, cli_ok(req))
+            if r1 is not None:
+                return r1
+        if (cli_ok(req) or (origin_ok(req) and agents.for_page(req, pathname))) and (
+            r0 := await agents.route(req, pathname, search)
+        ) is not None:
+            return r0
         if route == "POST /api/render":
             if not local_ok(req):
                 return json_reply(403, {"error": "renders are asked for by the geumul CLI only"})
@@ -364,16 +612,66 @@ async def start_app_server(
                 slug = decode_uri_component(m.group(1))
             except URIError:
                 return send(400)
-            store = assets.store_for(slug)
-            if not store:
-                return json_reply(404, {"error": f'no project "{slug}"'})
-            return json_reply(200, activity(store, slug, search))
+            return await project_activity(req, slug, search)
         r2 = await assets.handle(req, pathname, search)
         if r2 is not None:
             return r2
         if (m := _FILE.match(pathname)) and req.method in ("GET", "HEAD"):
             return await serve_project_file(req, m.group(1), m.group(2))
         return json_reply(404, {"error": f"no route {route}"})
+
+    agents = AgentRoutes(
+        assets=assets,
+        render=lambda project, target, cwd, options: run_render(project, target, cwd, options),
+        version=version,
+    )
+
+    async def project_activity(_req: web.BaseRequest, slug: str, search: str) -> Reply:
+        store = assets.store_for(slug)
+        if not store:
+            return json_reply(404, {"error": f'no project "{slug}"'})
+        return json_reply(200, activity(store, slug, search))
+
+    async def mycelium_route(req: web.BaseRequest, route: str, search: str) -> Reply:
+        """The rooms window and the composer: the app's own page only, as it posts as the person."""
+        rooms = _ROOM_THREADS.match(route.split(" ", 1)[1]) if route.startswith("GET ") else None
+        if not rooms and route not in (
+            "GET /api/mycelium/rooms",
+            "GET /api/mycelium/threads",
+            "POST /api/mycelium/post",
+            "POST /api/mycelium/tasks",
+        ):
+            return json_reply(404, {"error": f"no route {route}"})
+        if not page_ok(req):
+            return json_reply(403, {"error": "Mycelium is reached from the geumul app only"})
+        try:
+            if rooms:
+                try:
+                    room = decode_uri_component(rooms.group(1))
+                    thread = decode_uri_component(rooms.group(2)) if rooms.group(2) else None
+                except URIError:
+                    return json_reply(400, {"error": "the room or thread isn't a valid name"})
+                if thread is None:
+                    return json_reply(200, await relay.room_threads(room, search))
+                return json_reply(200, await relay.thread_messages(room, thread, search))
+            if route == "GET /api/mycelium/rooms":
+                return json_reply(200, await relay.rooms())
+            if route == "GET /api/mycelium/threads":
+                ref = parse_qs(search[1:]).get("ref", [""])[0]
+                return json_reply(200, await relay.threads(ref))
+            if not is_json(req):
+                return json_reply(415, {"error": "send JSON"})
+            try:
+                body = json.loads(await read_body(req, POST_LIMIT))
+            except BadRequest as e:
+                return json_reply(400, {"error": str(e)})
+            except ValueError:
+                return json_reply(400, {"error": "the body isn't JSON"})
+            if route == "POST /api/mycelium/tasks":
+                return json_reply(200, await relay.new_task(body))
+            return json_reply(200, await relay.post(body))
+        except RelayError as e:
+            return json_reply(e.status, {"error": str(e)})
 
     async def scene_route(req: web.BaseRequest, m: re.Match[str]) -> Reply | None:
         try:
@@ -383,16 +681,23 @@ async def start_app_server(
         try:
             if not m.group(3) and req.method == "GET":
                 return json_reply(200, hub.snapshot(slug, name))
+            if m.group(3) == "/thumb" and req.method == "GET":
+                return json_reply(200, await scene_thumb(slug, name))
             if m.group(3) and req.method == "POST":
                 # The studio (the person) or the CLI (an agent's `geumul set`): never another site.
                 if not local_ok(req):
                     return json_reply(403, {"error": "writes come from the geumul app or CLI only"})
                 if not is_json(req):
                     return json_reply(415, {"error": "send JSON"})
-                edits = parse_edits(await read_body(req))
+                body = await read_body(req)
+                edits = parse_edits(body)
+                thread = thread_of(json_parse(body).get("thread")) if cli_ok(req) else None
                 try:
                     return json_reply(
-                        200, hub.write(slug, name, edits, "agent" if cli_ok(req) else "julia")
+                        200,
+                        hub.write(
+                            slug, name, edits, signed_by(req) if cli_ok(req) else "julia", thread
+                        ),
                     )
                 except (SceneError, SceneNotFound):
                     raise
@@ -402,11 +707,57 @@ async def start_app_server(
             return json_reply(404, {"error": str(e)})
         except SceneError as e:
             return json_reply(422, {"errors": str(e).split("\n")})
+        except NoBrowserError as e:
+            return json_reply(503, {"error": str(e)})
         except BadRequest as e:
             return json_reply(400, {"error": str(e)})
         except Exception as e:  # noqa: BLE001
             return json_reply(500, {"error": str(e)})
         return None
+
+    scene_thumbs: dict[str, asyncio.Future[list[float] | None]] = {}
+
+    async def scene_thumb(slug: str, name: str) -> dict[str, Any]:
+        """``{ src, size }``. The key is the scene's text and its files' change
+        times, so an edit anywhere is a new picture, and an unchanged scene is
+        never drawn twice, by this server or the next."""
+        project = next((p for p in read_registry() if p["slug"] == slug), None)
+        if not project:
+            raise SceneNotFound(f'no project "{slug}"')
+        proot = Path(project["path"])
+        ref = resolve_scene(proot, name, proot)
+        if not ref:
+            raise SceneNotFound(f'no scene "{name}" in {slug}')
+        loaded = load_scene(proot, ref)
+        if not loaded.scene:
+            raise SceneError(ref, [p for p in loaded.problems if p["level"] == "error"])
+        key = scene_thumb_key(loaded.text, loaded.files)
+        src = f"/api/projects/{encode_uri_component(slug)}/thumbs/scene-{key}.webp"
+        meta = scene_thumb_meta_path(proot, key)
+        try:
+            size = json.loads(meta.read_text(encoding="utf-8"))["size"]
+            if scene_thumb_path(proot, key).exists():
+                return {"src": src, "size": size}
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        fut = scene_thumbs.get(f"{slug}/{key}")
+        if fut is None:
+
+            async def draw() -> list[float] | None:
+                webp, size = await render_scene_thumb(
+                    engine(), Target("scene", proot, slug, ref=ref), size=SCENE_THUMB_SIZE
+                )
+                write_derived(scene_thumb_path(proot, key), webp)
+                # The size last: with it there, the picture is there too.
+                write_derived(meta, json.dumps({"size": size}))
+                return size
+
+            fut = asyncio.ensure_future(draw())
+            scene_thumbs[f"{slug}/{key}"] = fut
+            fut.add_done_callback(lambda _f, k=f"{slug}/{key}": scene_thumbs.pop(k, None))
+        # Shielded: a visitor who leaves mid-draw cancels their request, not the
+        # draw that others may be waiting on; it finishes and is kept either way.
+        return {"src": src, "size": await asyncio.shield(fut)}
 
     async def render_route(req: web.BaseRequest) -> Reply:
         """``{ root, target, cwd, options }``: the project's folder, the scene or
@@ -431,8 +782,12 @@ async def start_app_server(
             return json_reply(
                 422, {"error": f"{root_} isn't in a project (no git repository above it)"}
             )
+        return await run_render(project, target, cwd, options)
+
+    async def run_render(project: dict[str, Any], target: str, cwd: str, options: Any) -> Reply:
+        """Renders ``target`` (a scene's name or file, or a model) in ``project``, for `geumul render`, here or over a link."""
         proot = Path(project["path"])
-        if re.search(r"\.(glb|gltf)$", target, re.I):
+        if MODEL.search(target) or ROBOT.search(target):
             file = Path(os.path.abspath(os.path.join(cwd, target)))
             if not inside(proot, file):
                 return json_reply(
@@ -440,7 +795,13 @@ async def start_app_server(
                 )
             if not file.exists():
                 return json_reply(422, {"error": f"no such file {target}"})
-            what = Target("model", proot, project["slug"], file=file)
+            shown = None
+            if CONVERTED.search(target):
+                try:
+                    shown = await asyncio.to_thread(display_file, proot, file)
+                except (NoBlender, CantShow) as e:
+                    return json_reply(422, {"error": str(e)})
+            what = Target("model", proot, project["slug"], file=file, shown=shown)
         else:
             ref = resolve_scene(proot, target, Path(cwd))
             if not ref:
@@ -484,6 +845,33 @@ async def start_app_server(
             return send(403)
         proot = Path(project["path"])
         target = Path(os.path.normpath(os.path.join(proot, *segments)))
+        if CONVERTED.search(target.name) and inside(proot, target) and req.query.get("as") == "glb":
+            # an FBX or USD that no version holds yet, opened in the viewer: its GLB, by its bytes
+            if not target.is_file():
+                return send(404)
+            try:
+                target = await asyncio.to_thread(display_file, proot, target)
+            except NoBlender as e:
+                return json_reply(503, {"error": str(e)})
+            except CantShow as e:
+                return json_reply(422, {"error": str(e)})
+        if (
+            target.name.lower().endswith(".xml")
+            and inside(proot, target)
+            and req.query.get("as") == "urdf"
+        ):
+            # a MuJoCo model, for the studio: the URDF of it (scene/mjcf.py), which urdf-loader draws
+            if not target.is_file():
+                return send(404)
+            try:
+                text = to_urdf(await asyncio.to_thread(read_robot, target))
+            except RobotError as e:
+                return json_reply(422, {"error": f"couldn't read it as a robot: {e}"})
+            return Reply(
+                200,
+                {"Content-Type": "application/xml; charset=utf-8", "Cache-Control": "no-cache"},
+                text.encode(),
+            )
         if os.path.splitext(target)[1].lower() not in PROJECT_FILE_TYPES or not inside(
             proot, target
         ):
@@ -536,8 +924,10 @@ async def start_app_server(
             if off:
                 off()
 
+        send_json({"type": "hello", "version": version})
+        # Every page hears when the project list changes: a command run anywhere adds to it.
+        unlist = project_list.watch(send_json)
         try:
-            send_json({"type": "hello", "version": version})
             async for msg in ws:
                 if msg.type != WSMsgType.TEXT:
                     continue
@@ -590,6 +980,7 @@ async def start_app_server(
                 elif kind == "unwatch-assets":
                     drop(1)
         finally:
+            unlist()
             drop(0)
             drop(1)
             sockets.discard(ws)
@@ -606,6 +997,7 @@ async def start_app_server(
     await site.start()
     bound["port"] = runner.addresses[0][1]
     assets.start()
+    project_list.start()
     touch()
 
     async def close_sockets() -> None:
@@ -620,9 +1012,14 @@ async def start_app_server(
     def stop_timers() -> None:
         if idle["timer"]:
             idle["timer"].cancel()
+        feeds.close()
         hub.close()
         assets.close()
+        project_list.close()
 
     return AppServer(
-        f"http://{HOST}:{bound['port']}/", bound["port"], runner, [stop_timers, close_sockets]
+        f"http://{HOST}:{bound['port']}/",
+        bound["port"],
+        runner,
+        [stop_timers, close_sockets],
     )

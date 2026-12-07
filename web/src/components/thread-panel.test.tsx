@@ -1,0 +1,116 @@
+import { describe, expect, it } from "vitest";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { renderApp } from "@/test/render-app";
+
+// dev:mock's furniture studio, whose room is furniture-kit: the chair's v1 was
+// made in the channel, v2 in "Felt colors across the kit", v3 in "Chair: a
+// back that reads at a glance"
+const CHAIR = "/view/furniture-studio?file=models/chair.glb";
+const LAMP = "/view/furniture-studio?file=models/desk-lamp.glb";
+
+/** The viewer has drawn (its canvas; jsdom has no WebGL, so no model). */
+// dev:mock finds the asset among 103 projects' assets first: on a loaded runner that's more than waitFor's 1s
+const viewer = () => waitFor(() => expect(document.querySelector("[data-viewer-canvas]")).not.toBeNull(), { timeout: 5000 });
+const panel = () => screen.findByRole("region", { name: "Threads" });
+
+describe("the thread panel", () => {
+  it("sits beside a model, lists where it was worked on, and opens on the latest", async () => {
+    localStorage.clear();
+    renderApp(CHAIR, { mock: true });
+    await viewer();
+    const p = await panel();
+    const worked = await within(p).findByText("Worked on in");
+    const rows = within(worked.parentElement!.parentElement!).getAllByRole("button");
+    expect(rows.map((b) => b.textContent)).toEqual([
+      expect.stringContaining("Chair: a back that reads at a glanceMade v3"),
+      expect.stringContaining("Felt colors across the kitMade v2"),
+      expect.stringContaining("#furniture-kitMade v1"),
+    ]);
+    expect(rows[0]).toHaveAttribute("aria-current", "true");
+    // the latest thread, read in place
+    expect(await within(p).findByText(/one wide rail, bevelled seat/)).toBeInTheDocument();
+    expect(within(p).getByRole("textbox", { name: "Message Chair: a back that reads at a glance" })).toBeInTheDocument();
+    // another thread it was worked on in
+    await userEvent.click(rows[1]);
+    expect(await within(p).findByText(/the chair's felt and the stool's should match/)).toBeInTheDocument();
+  });
+
+  it("sends into the open thread with the view, and completes @mentions", async () => {
+    localStorage.clear();
+    renderApp(CHAIR, { mock: true });
+    await viewer();
+    const p = await panel();
+    const box = await within(p).findByRole("textbox", { name: "Message Chair: a back that reads at a glance" });
+    expect(within(p).getByRole("button", { name: "Remove the view" })).toBeInTheDocument();
+    box.focus();
+    await userEvent.type(box, "@co", { skipClick: true });
+    expect(within(within(p).getByLabelText("Mention")).getByRole("button", { name: /@coder/ })).toBeInTheDocument();
+    await userEvent.keyboard("{Enter}");
+    expect(box).toHaveValue("@coder ");
+    await userEvent.type(box, "can the back rail go thinner?{Enter}", { skipClick: true });
+    await waitFor(() => expect(box).toHaveValue(""));
+    expect(await within(p).findByText(/can the back rail go thinner\?/)).toBeInTheDocument();
+  });
+
+  it("finds any thread in the room, newest first, and reads it in place", async () => {
+    localStorage.clear();
+    renderApp(LAMP, { mock: true });
+    await viewer();
+    const p = await panel();
+    await userEvent.click(within(p).getByRole("button", { name: "Find thread" }));
+    const search = await within(p).findByRole("textbox", { name: "Find thread" });
+    expect(await within(p).findByText("Desk lamp: a brass stem")).toBeInTheDocument();
+    await userEvent.type(search, "felt");
+    await waitFor(() => expect(within(p).queryByText("Desk lamp: a brass stem")).toBeNull());
+    await userEvent.click(await within(p).findByRole("button", { name: /Felt colors across the kit/ }));
+    expect(await within(p).findByText(/the chair's felt and the stool's should match/)).toBeInTheDocument();
+    expect(within(p).getByRole("textbox", { name: "Message Felt colors across the kit" })).toBeInTheDocument();
+    // back to the search
+    await userEvent.click(within(p).getAllByRole("button", { name: "Find thread" })[0]);
+    expect(await within(p).findByRole("textbox", { name: "Find thread" })).toBeInTheDocument();
+  });
+
+  it("starts a task from the asset, and opens it", async () => {
+    localStorage.clear();
+    renderApp(CHAIR, { mock: true });
+    await viewer();
+    const p = await panel();
+    await userEvent.click(within(p).getByRole("button", { name: "New task" }));
+    await userEvent.type(await within(p).findByRole("textbox", { name: "Title" }), "Legs splay too far");
+    await userEvent.type(within(p).getByRole("textbox", { name: "Details" }), "pull them in so it sits under the desk");
+    await userEvent.selectOptions(within(p).getByLabelText("For"), "design");
+    await userEvent.click(within(p).getByRole("button", { name: "Create task" }));
+    expect(await within(p).findByRole("textbox", { name: "Message Legs splay too far" })).toBeInTheDocument();
+    // made for design, so design holds it
+    expect(within(p).getAllByText("Working").length).toBeGreaterThan(0);
+  });
+
+  it("hides and shows with Ctrl+/", async () => {
+    localStorage.clear();
+    renderApp(CHAIR, { mock: true });
+    await viewer();
+    await panel();
+    await userEvent.keyboard("{Control>}/{/Control}");
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Threads" })).toBeNull());
+    await userEvent.keyboard("{Control>}/{/Control}");
+    await panel();
+  });
+
+  it("asks a project with no room which room is its, once", async () => {
+    localStorage.clear();
+    const { router } = renderApp("/view/furniture-studio?file=models/chair.glb", { mock: true });
+    await viewer();
+    await panel();
+    // a project of the busy machine's, with no room yet
+    const other = ((await (await fetch("/api/projects")).json()) as { projects: { slug: string; room?: string | null; missing?: boolean }[] }).projects.find((x) => !x.room && !x.missing && x.slug !== "scratch")!;
+    const assets = (await (await fetch(`/api/projects/${other.slug}/assets`)).json()) as { assets: { path: string }[] };
+    await router.navigate(`/view/${other.slug}?file=${encodeURIComponent(assets.assets[0].path)}`);
+    const rooms = await screen.findByRole("list", { name: "Which room is this project's?" }, { timeout: 5000 });
+    await userEvent.click(within(rooms).getByRole("button", { name: /factory-sim/ }));
+    // saved: the panel is the room's now
+    expect(await screen.findByRole("textbox", { name: /^Message #?factory-sim$/ }, { timeout: 3000 })).toBeInTheDocument();
+    const saved = ((await (await fetch("/api/projects")).json()) as { projects: { slug: string; room?: string }[] }).projects.find((x) => x.slug === other.slug);
+    expect(saved?.room).toBe("factory-sim");
+  });
+});

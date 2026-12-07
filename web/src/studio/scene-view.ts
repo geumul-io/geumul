@@ -5,14 +5,26 @@
 // file changed. That keeps an edit to one value well under a frame.
 
 import * as THREE from "three";
-import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import type { Light, Material, Primitive, Scene, SceneObject } from "@/scene/types.ts";
 import { DEFAULT_MATERIAL } from "@/scene/validate.ts";
+import { formatOf, loadModel, type ModelFormat, type ParsedModel } from "@/viewer/load-model.ts";
+import type { Pose } from "@/scene/feed.ts";
+import { isRobot } from "@/scene/robot.ts";
+import type { URDFRobot } from "urdf-loader";
+import { jointDefs, loadRobot, poseRobot } from "./robot.ts";
+import type { JointDef } from "./joints";
 
-export type FileUrls = Record<string, { url: string; mtime: number }>;
+/** The folder of a project file's URL ("/api/projects/p/files/models/"), for what an OBJ names beside it; undefined for another route. */
+function folderOf(url: string | undefined): string | undefined {
+  const path = url?.split("?")[0];
+  return path?.includes("/files/") ? path.slice(0, path.lastIndexOf("/") + 1) : undefined;
+}
+
+/** A scene's files by the name it gives them: where the page fetches each, its change time, for an OBJ the folder its MTL files are read from (else the folder of a /files/ URL), and for a robot its meshes' URLs, by the path the .urdf writes. */
+export type FileUrls = Record<string, { url: string; mtime: number; beside?: string; meshes?: Record<string, string> }>;
 
 /** What a pick in the viewport or the outliner selects: "objects.net", "lights.key", "camera". */
 export type SelectKey = string;
@@ -21,8 +33,15 @@ const DEG = Math.PI / 180;
 
 interface Node {
   object: THREE.Object3D;
+  /** The file's `visible`, for an object: what it is when the studio hides nothing. */
+  saved?: boolean;
   /** What the geometry was made from; rebuilt only when this changes. */
   shape?: string;
+  /** An object's own place in the file, for when a feed's pose lets go of it. */
+  own?: Pick<SceneObject, "at" | "rotate">;
+  /** A robot, once loaded, and the pose the file last gave it. */
+  robot?: URDFRobot;
+  pose?: { joints?: Record<string, number | string>; units: string };
 }
 
 export class SceneView {
@@ -31,10 +50,11 @@ export class SceneView {
   private renderer: THREE.WebGLRenderer;
   private onChange: () => void;
   private nodes = new Map<SelectKey, Node>();
+  /** Objects hidden from the studio's view by the outliner's eyes; the file doesn't know. */
+  private lookHidden: ReadonlySet<string> = new Set();
   private materials = new Map<string, THREE.MeshPhysicalMaterial>();
   private defaultMaterial = makeMaterial("default");
-  private gltf = new GLTFLoader();
-  private glbCache = new Map<string, Promise<GLTF>>();
+  private glbCache = new Map<string, Promise<ParsedModel>>();
   private textures = new Map<string, THREE.Texture>();
   private pmrem: THREE.PMREMGenerator;
   private envKey = "";
@@ -44,6 +64,8 @@ export class SceneView {
   private shadowsStale = true;
   /** Loads in flight; the studio waits on this before it says it's drawn. */
   pending = 0;
+  /** Each object's model file, as it loads: for "12 of 54 loaded", and what failed and why. */
+  private loads = new Map<SelectKey, { url: string; state: "loading" | "done" | "failed"; reason?: string; retry: () => void }>();
   /** Problems the file is fine with but this renderer can't show; the page lists them. */
   notes: string[] = [];
 
@@ -99,6 +121,21 @@ export class SceneView {
     this.renderer.toneMapping = data.look.toneMapping === "pbr-neutral" ? THREE.NeutralToneMapping : THREE.NoToneMapping;
     this.renderer.toneMappingExposure = 2 ** data.look.exposure;
     this.onChange();
+  }
+
+  /** Hide these objects from the view, by name, and show every other one the file shows. */
+  setLookHidden(names: ReadonlySet<string>) {
+    this.lookHidden = names;
+    let changed = false;
+    for (const [key, node] of this.nodes) {
+      if (!key.startsWith("objects.")) continue;
+      const visible = (node.saved ?? true) && !names.has(key.slice("objects.".length));
+      if (node.object.visible !== visible) {
+        node.object.visible = visible;
+        changed = true;
+      }
+    }
+    if (changed) this.onChange();
   }
 
   /** The object a key names, for the selection outline. */
@@ -202,6 +239,38 @@ export class SceneView {
     return t;
   }
 
+  // ---- a feed's pose (scene/feed.ts) ----
+
+  private pose: Pose | null = null;
+
+  /** Lays a feed's pose over the objects it names, without changing the scene; null gives each its own place back. */
+  setPose(pose: Pose | null) {
+    this.pose = pose;
+    for (const [key, node] of this.nodes) if (key.startsWith("objects.")) this.place(node, key.slice("objects.".length));
+    this.shadowsStale = true;
+    this.onChange();
+  }
+
+  /** An object where the pose puts it, else where its file does. */
+  private place(node: Node, name: string) {
+    const own = node.own;
+    if (!own) return;
+    const p = this.pose?.[name];
+    const o = node.object;
+    if (p?.at) o.position.copy(p.at);
+    else o.position.set(...own.at);
+    if (p?.rot) o.quaternion.copy(p.rot);
+    else o.rotation.set(own.rotate[0] * DEG, own.rotate[1] * DEG, own.rotate[2] * DEG, "XYZ");
+    this.poseJoints(node, name);
+  }
+
+  /** A robot's joints: the file's, with a feed's over them. */
+  private poseJoints(node: Node, name: string) {
+    if (!node.robot || !node.pose) return;
+    const fed = this.pose?.[name]?.joints;
+    poseRobot(node.robot, fed ? { ...node.pose.joints, ...fed } : node.pose.joints, node.pose.units);
+  }
+
   // ---- objects ----
 
   private applyObject(key: SelectKey, name: string, def: SceneObject, data: Scene, files: FileUrls) {
@@ -215,10 +284,11 @@ export class SceneView {
       this.nodes.set(key, node);
     }
     const group = node.object as THREE.Group;
-    group.position.set(...def.at);
-    group.rotation.set(def.rotate[0] * DEG, def.rotate[1] * DEG, def.rotate[2] * DEG, "XYZ");
+    node.own = { at: def.at, rotate: def.rotate };
+    this.place(node, name);
     group.scale.set(...def.scale);
-    group.visible = def.visible;
+    node.saved = def.visible;
+    group.visible = def.visible && !this.lookHidden.has(name);
 
     const override = def.material ? this.materials.get(def.material) : undefined;
     if (def.build) {
@@ -233,11 +303,15 @@ export class SceneView {
     } else if (def.source) {
       const file = files[def.source];
       const shape = file ? `${file.url}?v=${file.mtime}` : "";
+      node.pose = { joints: def.joints, units: data.units };
       if (node.shape !== shape) {
         node.shape = shape;
+        node.robot = undefined;
         clearChildren(group);
-        if (shape) this.loadGlb(shape, group, node, key, data);
+        if (shape && isRobot(def.source)) this.loadRobot(shape, file.meshes ?? {}, group, node, key, data);
+        else if (shape) this.loadGlb(shape, formatOf(def.source), group, node, key, data, file?.beside ?? folderOf(file?.url));
       }
+      this.poseJoints(node, name);
     }
     // Materials: the object's own, else a scene material named as the GLB's is, else the GLB's.
     group.traverse((o) => {
@@ -248,10 +322,39 @@ export class SceneView {
     });
   }
 
-  private loadGlb(url: string, group: THREE.Group, node: Node, key: SelectKey, data: Scene) {
+  /** Each robot's joints, by object name, once it has loaded: the properties panel's Joints. */
+  robots(): Record<string, JointDef[]> {
+    const out: Record<string, JointDef[]> = {};
+    for (const [key, node] of this.nodes) if (node.robot && key.startsWith("objects.")) out[key.slice("objects.".length)] = jointDefs(node.robot);
+    return out;
+  }
+
+  /** How the scene's model files are loading: objects done of those with one, and the ones that failed, with why. */
+  progress(): { done: number; total: number; failed: { name: string; file: string; reason: string }[] } {
+    let done = 0;
+    let total = 0;
+    const failed: { name: string; file: string; reason: string }[] = [];
+    for (const [key, load] of this.loads) {
+      const node = this.nodes.get(key);
+      if (!node || node.shape !== load.url) continue; // removed or replaced since
+      total++;
+      if (load.state === "done") done++;
+      if (load.state === "failed") failed.push({ name: key.slice("objects.".length), file: decodeURIComponent(load.url.split("?")[0].split("/").pop() ?? load.url), reason: load.reason ?? "" });
+    }
+    return { done, total, failed };
+  }
+
+  /** Loads again every model file that failed. */
+  retry() {
+    for (const load of [...this.loads.values()]) if (load.state === "failed") load.retry();
+  }
+
+  /** Loads a model file (glTF, STL or OBJ, by the scene's name for it) into the object's group. */
+  private loadGlb(url: string, format: ModelFormat, group: THREE.Group, node: Node, key: SelectKey, data: Scene, beside?: string) {
+    this.loads.set(key, { url, state: "loading", retry: () => this.loadGlb(url, format, group, node, key, data, beside) });
     let promise = this.glbCache.get(url);
     if (!promise) {
-      promise = this.gltf.loadAsync(url);
+      promise = loadModel(url, format, { beside });
       this.glbCache.set(url, promise);
     }
     this.pending++;
@@ -259,6 +362,8 @@ export class SceneView {
       (gltf) => {
         this.pending--;
         if (node.shape !== url || this.nodes.get(key) !== node) return; // replaced meanwhile
+        const load = this.loads.get(key);
+        if (load?.url === url) load.state = "done";
         // SkeletonUtils' clone rebinds skinned meshes to the copy's own bones; a plain clone would share the cached ones.
         const copy = cloneSkinned(gltf.scene);
         // Its clips, for whoever poses it (the render page's strips); the track names resolve inside the copy.
@@ -283,10 +388,44 @@ export class SceneView {
         }
         this.onChange();
       },
-      () => {
+      (e: Error) => {
         this.pending--;
         this.glbCache.delete(url);
         this.notes.push(`couldn't load ${url.split("?")[0]}`);
+        const load = this.loads.get(key);
+        if (load?.url === url) Object.assign(load, { state: "failed", reason: loadReason(e) });
+        this.onChange();
+      },
+    );
+  }
+
+  private loadRobot(url: string, meshes: Record<string, string>, group: THREE.Group, node: Node, key: SelectKey, data: Scene) {
+    this.loads.set(key, { url, state: "loading", retry: () => this.loadRobot(url, meshes, group, node, key, data) });
+    this.pending++;
+    loadRobot(url, meshes).then(
+      ({ object, robot, problems }) => {
+        this.pending--;
+        if (node.shape !== url || this.nodes.get(key) !== node) return; // replaced meanwhile
+        const load = this.loads.get(key);
+        if (load?.url === url) load.state = "done";
+        for (const p of problems) this.notes.push(`${key.slice("objects.".length)}: couldn't load mesh ${p}`);
+        node.robot = robot;
+        this.poseJoints(node, key.slice("objects.".length));
+        group.add(object);
+        const def = data.objects[key.slice("objects.".length)];
+        const override = def?.material ? this.materials.get(def.material) : undefined;
+        object.traverse((o) => {
+          if (!(o instanceof THREE.Mesh)) return;
+          o.userData.ownMaterial = o.material;
+          o.material = override ?? this.materials.get((o.material as THREE.Material).name) ?? o.material;
+        });
+        this.onChange();
+      },
+      (e: Error) => {
+        this.pending--;
+        this.notes.push(`couldn't load ${url.split("?")[0]}`);
+        const load = this.loads.get(key);
+        if (load?.url === url) Object.assign(load, { state: "failed", reason: loadReason(e) });
         this.onChange();
       },
     );
@@ -472,6 +611,15 @@ export function fitDirectionalShadow(light: THREE.DirectionalLight, box: THREE.B
   }
   // A texel spans more of a big scene: push the lookup out along the normal by about one, or a flat floor shadows itself.
   light.shadow.normalBias = (Math.max(cam.right - cam.left, cam.top - cam.bottom) / map) * 1.5;
+}
+
+/** Why a model file didn't load, in words: three's loader says "fetch for … responded with 404: Not Found". */
+function loadReason(e: Error): string {
+  const status = /responded with (\d+)/.exec(e.message)?.[1];
+  if (status === "404") return "the file isn't there";
+  if (status) return `the server said ${status}`;
+  if (e instanceof TypeError) return "the server didn't answer";
+  return `it isn't a model three.js can read (${e.message})`;
 }
 
 function makeLight(type: Light["type"]): THREE.Object3D {

@@ -57,7 +57,7 @@ The files are copies, not links: their sha256 hashes are in the goldens.
 
 It also passes `GEUMUL_PORT` once a server runs, and `GEUMUL_CHROMIUM` with `--chromium`. Any other `GEUMUL_*` variable is removed.
 
-It starts the server with `geumul app --port 0 --json`, from the project folder. The command must print one JSON line with `url` and `port`, then keep serving until SIGTERM. Renders and the API go to that server. The Python port must honour the same variables and that first line.
+It starts the server with `geumul app --port 0 --json`, from the project folder. The command must print one JSON line with `url` and `port`, then serve until SIGTERM. Renders and the API go to that server. The Python port must honor the same variables and that first line.
 
 ## Normalising
 

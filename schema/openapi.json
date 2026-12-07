@@ -3,7 +3,7 @@
   "info": {
     "title": "geumul's local server",
     "version": "0",
-    "description": "The API `geumul app` serves on 127.0.0.1, for its own page and the CLI. The server is checked against it (test/api-contract.test.ts), and so is the mock the UI is designed on (web/src/mocks). Routes marked x-geumul-status are spec only: the mock answers them, the server doesn't yet. Every request must carry Host 127.0.0.1:<port> or localhost:<port>; writes come from the app's own origin or from the CLI (no Origin), as JSON. /api/live is a WebSocket: components LiveRequest and LiveFrame are its messages."
+    "description": "The API `geumul app` serves on 127.0.0.1, for its own page and the CLI. The server is checked against it (test/api-contract.test.ts), and so is the mock the UI is designed on (web/src/mocks). Routes marked x-geumul-status are spec only: the mock answers them, the server doesn't yet. The Mycelium routes (/api/mycelium/*) refuse another site; a post must come from the app's own page (its Origin), never the CLI. Every request must carry Host 127.0.0.1:<port> or localhost:<port>; writes come from the app's own origin or from the CLI (no Origin), as JSON. /api/live is a WebSocket: components LiveRequest and LiveFrame are its messages. Routes marked x-geumul-caller: cli are the CLI's only (an agent's, here or over a link: an SSH forward that puts this geumul on the agent's 127.0.0.1): a request with an Origin or a Sec-Fetch-Site never reaches them. The CLI signs its changes with X-Geumul-Agent."
   },
   "servers": [
     {
@@ -38,6 +38,148 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Projects"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "addProject",
+        "description": "Adds a folder to the project list, as running a geumul command in it would. The folder's git top level is the project, else the nearest folder with a .geumul/ in it, else the folder itself (its .geumul/ is made). Adding one already on the list answers it again. From the app only.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddProject"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a folder this can add (not absolute, gone, a file, the home folder or /). The error is a sentence for the person.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/pick": {
+      "post": {
+        "operationId": "pickProject",
+        "description": "Shows this machine's own folder picker, and adds the folder chosen as POST /api/projects does. It answers when the picker closes, however long that takes. From the app only.",
+        "responses": {
+          "200": {
+            "description": "The project, or null when the picker was cancelled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PickedProject"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The folder chosen can't be added; as POST /api/projects.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A picker is already open.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "This machine has no folder picker the server can show (Linux without zenity or kdialog, or no screen).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/example": {
+      "post": {
+        "operationId": "exampleProject",
+        "description": "Copies geumul's example project into ~/geumul-example (~/geumul-example-2 and on when that's taken by something else), and adds it. When the example is already on the list and its folder is there, answers that one. From the app only.",
+        "responses": {
+          "200": {
+            "description": "The example project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -175,7 +317,7 @@
     "/api/projects/{slug}/scenes/{scene}/set": {
       "post": {
         "operationId": "setScene",
-        "description": "Writes values into the scene file and logs them: as julia from the app, as agent from the CLI.",
+        "description": "Writes values into the scene file and logs them: as julia from the app, as agent:<name> from the CLI that says its name in X-Geumul-Agent (else agent).",
         "parameters": [
           {
             "name": "slug",
@@ -193,6 +335,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-Geumul-Agent",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The CLI's agent name; see upload."
           }
         ],
         "requestBody": {
@@ -269,10 +420,77 @@
         }
       }
     },
+    "/api/projects/{slug}/scenes/{scene}/thumb": {
+      "get": {
+        "operationId": "sceneThumb",
+        "description": "The scene's picture for the Scenes page, and its size. Drawn the first time it's asked for, and again only after the scene or its files change.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          },
+          {
+            "name": "scene",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SceneThumb"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project or scene.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The scene has errors.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Errors"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No Chromium to render with (and the mock, always): the page draws it itself.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{slug}/files/{path}": {
       "get": {
         "operationId": "file",
-        "description": "A file in the project, as a scene names it, with byte ranges. The mock answers 302 to a sample file.",
+        "description": "A file in the project, as a scene names it, or an STL or OBJ model, with byte ranges. An FBX or USD with as=glb is a GLB made of it in Blender. The mock answers 302 to a sample file.",
         "parameters": [
           {
             "name": "slug",
@@ -291,6 +509,18 @@
               "type": "string"
             },
             "description": "From the project's top; may contain slashes."
+          },
+          {
+            "name": "as",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "glb"
+              ]
+            },
+            "description": "glb: an FBX or USD file as a GLB, for one no version holds yet."
           }
         ],
         "responses": {
@@ -305,6 +535,26 @@
           },
           "404": {
             "description": "No such file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Blender couldn't read it; the error says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "as=glb without Blender on the machine; the error says how to get it.",
             "content": {
               "application/json": {
                 "schema": {
@@ -450,7 +700,7 @@
     "/api/projects/{slug}/assets/{id}/v/{v}": {
       "get": {
         "operationId": "versionBytes",
-        "description": "That version's bytes, with byte ranges. The mock answers 302 to a sample file.",
+        "description": "That version's bytes, with byte ranges. With as=glb, an FBX or USD version as a GLB, made in Blender the first time it's asked for and then served from .geumul/display/. The mock answers 302 to a sample file.",
         "parameters": [
           {
             "name": "slug",
@@ -476,6 +726,18 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "as",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "glb"
+              ]
+            },
+            "description": "glb: the version as a GLB, for an FBX or USD (.fbx, .usd, .usda, .usdc, .usdz) only."
           }
         ],
         "responses": {
@@ -487,6 +749,36 @@
           },
           "404": {
             "description": "No such version, or its bytes aren't here.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "as=glb for a version that isn't an FBX or USD.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Blender couldn't read it; the error says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "as=glb without Blender on the machine; the error says how to get it.",
             "content": {
               "application/json": {
                 "schema": {
@@ -624,6 +916,46 @@
           },
           "404": {
             "description": "No animated model version with that hash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/thumbs/scene-{key}.webp": {
+      "get": {
+        "operationId": "sceneThumbImage",
+        "description": "A scene's picture, at the URL …/scenes/{scene}/thumb gave. Never changes: a changed scene has a new key.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "image/webp"
+          },
+          "404": {
+            "description": "No picture with that key.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1321,10 +1653,118 @@
         }
       }
     },
+    "/api/projects/{slug}/assets/export": {
+      "post": {
+        "operationId": "export",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Exported"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is missing something.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the geumul app or CLI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project or asset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "It can't be made as asked: not a .glb asset, a file there already, no such version, a format or axis it doesn't write, or no Blender on this machine.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another writer holds the lock.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Blender failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Writes one version of a .glb asset as GLB, USDZ or STL, made in Blender, with an explicit scale and up axis: `geumul export`, and the model page's Export…. It writes the file and doesn't add it (`…/assets/add` does). Blender takes seconds to minutes."
+      }
+    },
     "/api/projects/{slug}/activity": {
       "get": {
         "operationId": "activity",
-        "x-geumul-status": "spec: the mock answers it; the server doesn't yet",
         "description": "The project's record, newest first, a page at a time: every line of the asset log and every scene change-log entry. Grouping into cards is the page's.",
         "parameters": [
           {
@@ -1400,7 +1840,6 @@
     "/api/mycelium/rooms": {
       "get": {
         "operationId": "myceliumRooms",
-        "x-geumul-status": "spec: the mock answers it; the server doesn't yet",
         "responses": {
           "200": {
             "description": "OK",
@@ -1415,16 +1854,35 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "From another site; for a post, not from the geumul app's own page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No Mycelium here: [mycelium] enabled = false, no mycelium command, or no hub it can reach. The rooms window says so.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
-        "description": "The rooms on this machine's Mycelium. 404 or 503: there's no Mycelium here, and the rooms window says so."
+        "description": "The rooms on this machine's Mycelium, asked of the mycelium CLI. 503: there's no Mycelium here, and the rooms window says so."
       }
     },
     "/api/mycelium/threads": {
       "get": {
         "operationId": "myceliumThreads",
-        "x-geumul-status": "spec: the mock answers it; the server doesn't yet",
-        "description": "Where the asset is discussed: every room's channel, and each task and board item with a message that mentions it, newest first. geumul never shows the messages; each opens in Mycelium.",
+        "description": "Where an asset or a scene is discussed: every room's channel, and each task and board item with a message that names it, newest first. geumul never shows the messages; each opens in Mycelium.",
         "parameters": [
           {
             "name": "ref",
@@ -1433,7 +1891,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "geumul:<id>, any version."
+            "description": "geumul:<project>/<id>, or a scene's geumul:<project>/scene/<name>; any version. Messages naming it in the older form (geumul:<id>, geumul:scene/<name>) are found too."
           }
         ],
         "responses": {
@@ -1452,7 +1910,27 @@
             }
           },
           "400": {
-            "description": "No ref, or not a token.",
+            "description": "No ref, or not an asset's or a scene's token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "From another site; for a post, not from the geumul app's own page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No Mycelium here: [mycelium] enabled = false, no mycelium command, or no hub it can reach. The rooms window says so.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1467,8 +1945,7 @@
     "/api/mycelium/post": {
       "post": {
         "operationId": "myceliumPost",
-        "x-geumul-status": "spec: the mock answers it; the server doesn't yet",
-        "description": "Posts in a room's channel (or one of its threads) as the person, with what they were looking at.",
+        "description": "Posts in a room's channel (or one of its threads) as the person (whoever the mycelium CLI is on this machine), with what they were looking at: a line under the text with the token, camera, selection, clip and point, and the snapshot uploaded to the room.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1500,6 +1977,16 @@
               }
             }
           },
+          "403": {
+            "description": "From another site; for a post, not from the geumul app's own page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No such room, or no such thread in it.",
             "content": {
@@ -1519,8 +2006,1260 @@
                 }
               }
             }
+          },
+          "502": {
+            "description": "Mycelium couldn't post it, or couldn't upload the snapshot.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No Mycelium here: [mycelium] enabled = false, no mycelium command, or no hub it can reach. The rooms window says so.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
+      }
+    },
+    "/api/hello": {
+      "get": {
+        "operationId": "hello",
+        "description": "The CLI's: who this caller signs as, this geumul's home (so a link's geumul isn't taken for the caller's own), and the projects with their scenes (`geumul remote add`).",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hello"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, scene or file; and a browser's request (an Origin or a Sec-Fetch-Site header), which these routes never answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-geumul-caller": "cli",
+        "parameters": [
+          {
+            "name": "X-Geumul-Agent",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]{1,32}$"
+            },
+            "description": "The agent's name (GEUMUL_AGENT, or its Mycelium handle): its changes are signed agent:<name>. Anything else signs as agent."
+          }
+        ]
+      }
+    },
+    "/api/projects/{slug}/scenes/{scene}/file": {
+      "get": {
+        "operationId": "sceneFile",
+        "description": "The CLI's: a scene file's text, by the scene's name only (`geumul remote show`).",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          },
+          {
+            "name": "scene",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The scene's name, never a path."
+          },
+          {
+            "name": "X-Geumul-Agent",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]{1,32}$"
+            },
+            "description": "The agent's name (GEUMUL_AGENT, or its Mycelium handle): its changes are signed agent:<name>. Anything else signs as agent."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file, as text/plain.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, scene or file; and a browser's request (an Origin or a Sec-Fetch-Site header), which these routes never answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-geumul-caller": "cli"
+      }
+    },
+    "/api/projects/{slug}/scenes/{scene}/changes": {
+      "get": {
+        "operationId": "sceneChanges",
+        "description": "The CLI's: a scene's change log, oldest first (`geumul --remote <name> changes`).",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          },
+          {
+            "name": "scene",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The scene's name, never a path."
+          },
+          {
+            "name": "X-Geumul-Agent",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]{1,32}$"
+            },
+            "description": "The agent's name (GEUMUL_AGENT, or its Mycelium handle): its changes are signed agent:<name>. Anything else signs as agent."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SceneChanges"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, scene or file; and a browser's request (an Origin or a Sec-Fetch-Site header), which these routes never answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-geumul-caller": "cli"
+      }
+    },
+    "/api/projects/{slug}/scenes": {
+      "post": {
+        "operationId": "newScene",
+        "description": "Starts scenes/<name>.scene.json, from a model in the project or a cube: `geumul --remote <name> new`, and the model page's Make a scene from it. The CLI and the app's own page only.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          },
+          {
+            "name": "X-Geumul-Agent",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]{1,32}$"
+            },
+            "description": "The agent's name (GEUMUL_AGENT, or its Mycelium handle): its changes are signed agent:<name>. Anything else signs as agent."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewScene"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewSceneMade"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a scene name, the scene exists, or `from` isn't a model inside the project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Refused: another site's request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, scene or file; and a browser's request (an Origin or a Sec-Fetch-Site header), which these routes never answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/upload": {
+      "post": {
+        "operationId": "upload",
+        "description": "The CLI's: a file's bytes, written at `path` in the project and added as an asset, or a new version of one (`geumul --remote <name> add`). Only asset files (models, pictures, video), never into a hidden folder, and never over a file the project doesn't keep versions of.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "From the project's top."
+          },
+          {
+            "name": "note",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Again for more."
+          },
+          {
+            "name": "X-Geumul-Agent",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]{1,32}$"
+            },
+            "description": "The agent's name (GEUMUL_AGENT, or its Mycelium handle): its changes are signed agent:<name>. Anything else signs as agent."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not an asset file's path inside the project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A file that isn't an asset is at that path, or the assets are locked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Bigger than the upload limit (500 MB; GEUMUL_MAX_UPLOAD).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The asset couldn't be added.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A browser's request (an Origin header): a page never writes here.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, scene or file; and a browser's request (an Origin or a Sec-Fetch-Site header), which these routes never answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-geumul-caller": "cli"
+      }
+    },
+    "/api/projects/{slug}/render": {
+      "post": {
+        "operationId": "projectRender",
+        "description": "Renders on this machine, as `geumul render` does; the caller downloads the pictures by …/files. `geumul --remote <name> render`, and the model page's Render a sheet. The CLI and the app's own page only.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          },
+          {
+            "name": "X-Geumul-Agent",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]{1,32}$"
+            },
+            "description": "The agent's name (GEUMUL_AGENT, or its Mycelium handle): its changes are signed agent:<name>. Anything else signs as agent."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectRender"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectRendered"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No target or options.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "No such scene or model, or a model outside the project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The renderer failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Refused: another site's request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, scene or file; and a browser's request (an Origin or a Sec-Fetch-Site header), which these routes never answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No browser to render with.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mycelium/rooms/{room}/threads": {
+      "get": {
+        "operationId": "myceliumRoomThreads",
+        "description": "A room's threads: its channel, then every task, open and done, newest activity first. The channel heads the first page, whatever its age, unless status is given. Everything comes from the mycelium CLI: the tasks from `memory ls work/`, what was said last from `room search`'s newest pages.",
+        "parameters": [
+          {
+            "name": "room",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The room's name."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only threads where something matching it was said (`mycelium room search`), or whose title has it."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "open",
+                "done"
+              ]
+            },
+            "description": "Only tasks that are done, or only those that aren't. Leaves the channel out."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            },
+            "description": "How many in the page."
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only threads last active before this ISO 8601 time: the last page's next."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A status or limit it doesn't take.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "From another site; for a post, not from the geumul app's own page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such room.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No Mycelium here: [mycelium] enabled = false, no mycelium command, or no hub it can reach. The rooms window says so.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mycelium/rooms/{room}/threads/{thread}/messages": {
+      "get": {
+        "operationId": "myceliumThreadMessages",
+        "description": "One thread, a page at a time: the newest page first, and oldest first within it. A task's comes from `mycelium board messages`, the channel's from `mycelium room search \"in:channel\"`.",
+        "parameters": [
+          {
+            "name": "room",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The room's name."
+          },
+          {
+            "name": "thread",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "A task's thread id, or channel for the room's channel."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            },
+            "description": "How many in the page."
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only messages before this ISO 8601 time: the last page's next."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A limit it doesn't take.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "From another site; for a post, not from the geumul app's own page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such room, or no such thread in it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No Mycelium here: [mycelium] enabled = false, no mycelium command, or no hub it can reach. The rooms window says so.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mycelium/tasks": {
+      "post": {
+        "operationId": "myceliumNewTask",
+        "description": "Makes a task in a room as the person (whoever the mycelium CLI is on this machine), with `mycelium board new`. What they were looking at goes into its body as a post's does: a line under the text, and the snapshot uploaded to the room.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MyceliumNewTask"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No room, title or context, or a for that isn't a handle.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "From another site; for a post, not from the geumul app's own page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such room.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Mycelium couldn't make the task, or couldn't upload the snapshot.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No Mycelium here: [mycelium] enabled = false, no mycelium command, or no hub it can reach. The rooms window says so.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/assets/{id}/worked-on": {
+      "get": {
+        "operationId": "workedOnAsset",
+        "description": "The threads an asset's versions were made in, newest first: the thread panel's \"Worked on in\". From the `thread` each version records (geumul add --thread, or GEUMUL_THREAD); versions that recorded none aren't counted. Each task's title and status come from the room's task list (mycelium memory ls work/); a room or task Mycelium no longer has is left out. Its versions are content hashes.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WorkedOn"
+                  },
+                  "description": "Newest first."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, or no such asset in it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "From another site.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No Mycelium here: [mycelium] enabled = false, no mycelium command, or no hub it can reach.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/scenes/{scene}/worked-on": {
+      "get": {
+        "operationId": "workedOnScene",
+        "description": "The threads a scene's changes were made in, newest first: the thread panel's \"Worked on in\". From the `thread` each line of its change log records (geumul set --thread); changes made in the studio by a person have none. Its versions are change numbers (\"3\": the third line of the change log), not hashes: a scene's change has no content hash.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scene",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WorkedOn"
+                  },
+                  "description": "Newest first."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, or no such scene in it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "From another site.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No Mycelium here: [mycelium] enabled = false, no mycelium command, or no hub it can reach.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/assets/meta": {
+      "post": {
+        "operationId": "meta",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MetaBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is missing something.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the geumul app or CLI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project or asset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The store can't do it as asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another writer holds the lock.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/room": {
+      "post": {
+        "operationId": "setProjectRoom",
+        "description": "Sets the project's Mycelium room: mycelium.room in its .geumul/config.toml, which is committed, so the team shares it. Null unsets it. From the app or the CLI, never another site.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectRoom"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK: the project, with its room.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No room in the body, or not a room's name or null.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "From another site.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, or its folder is gone.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The project's config couldn't be written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/assets/sync": {
+      "post": {
+        "operationId": "sync",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is missing something.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the geumul app or CLI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The store can't do it as asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another writer holds the lock.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Makes a new version of every asset whose file changed outside geumul, and takes both sides of a merge that stopped on the log."
       }
     }
   },
@@ -1592,6 +3331,11 @@
           "background": {
             "type": "boolean",
             "description": "Started by the CLI, so it stops when asked or idle."
+          },
+          "home": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$",
+            "description": "This geumul home's id: a CLI uses only its own home's server, never one a link brought to the same port."
           }
         },
         "required": [
@@ -1599,7 +3343,8 @@
           "name",
           "version",
           "stamp",
-          "background"
+          "background",
+          "home"
         ],
         "additionalProperties": false
       },
@@ -1631,6 +3376,17 @@
               "type": "string"
             },
             "description": "Scene names: file names without .scene.json."
+          },
+          "room": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The project's Mycelium room: mycelium.room in its own .geumul/config.toml (never the user's). Null when unset, or when the folder is gone; the thread panel then asks which room, once."
           }
         },
         "required": [
@@ -1639,7 +3395,8 @@
           "path",
           "addedAt",
           "missing",
-          "scenes"
+          "scenes",
+          "room"
         ],
         "additionalProperties": false
       },
@@ -1717,14 +3474,26 @@
             "description": "Any JSON value."
           },
           "who": {
-            "enum": [
-              "agent",
-              "julia"
+            "anyOf": [
+              {
+                "enum": [
+                  "agent",
+                  "julia"
+                ]
+              },
+              {
+                "type": "string",
+                "pattern": "^agent:[a-z0-9-]{1,32}$",
+                "description": "An agent by its name (GEUMUL_AGENT, or its Mycelium handle), here or over a link."
+              }
             ]
           },
           "at": {
             "type": "string",
             "description": "ISO 8601."
+          },
+          "thread": {
+            "$ref": "#/components/schemas/VersionThread"
           }
         },
         "required": [
@@ -1854,14 +3623,21 @@
                 },
                 "value": {
                   "description": "Any JSON value."
+                },
+                "remove": {
+                  "type": "boolean",
+                  "const": true,
+                  "description": "Take the key out of the file instead of writing a value (the studio's undo of a value the file didn't have). An edit has a value or this."
                 }
               },
               "required": [
-                "path",
-                "value"
+                "path"
               ],
               "additionalProperties": false
             }
+          },
+          "thread": {
+            "$ref": "#/components/schemas/VersionThread"
           }
         },
         "required": [
@@ -1890,6 +3666,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "file": {
+            "type": "string",
+            "description": "The scene file, from the project's top."
           }
         },
         "required": [
@@ -1904,7 +3684,8 @@
         "type": "object",
         "properties": {
           "v": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Its label: its place among the asset's versions, by time. Never stored: a version is its hash."
           },
           "hash": {
             "type": "string",
@@ -1925,10 +3706,16 @@
           },
           "from": {
             "type": "string",
-            "description": "disk, or v3 for a restore."
+            "description": "disk, or the label of the version a restore came from (v3)."
           },
           "note": {
             "type": "string"
+          },
+          "thread": {
+            "$ref": "#/components/schemas/VersionThread"
+          },
+          "git": {
+            "$ref": "#/components/schemas/VersionGit"
           }
         },
         "required": [
@@ -2041,7 +3828,7 @@
           },
           "versions": {
             "type": "integer",
-            "description": "How many it has had: v of the newest."
+            "description": "How many it has had: the newest's label."
           },
           "tags": {
             "type": "array",
@@ -2062,6 +3849,10 @@
           },
           "updatedBy": {
             "type": "string"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta",
+            "description": "Its metadata now: the newest version's."
           }
         },
         "required": [
@@ -2073,7 +3864,8 @@
           "removed",
           "createdAt",
           "updatedAt",
-          "updatedBy"
+          "updatedBy",
+          "meta"
         ],
         "additionalProperties": false,
         "description": "An asset as the log folds it."
@@ -2163,6 +3955,10 @@
                 "type": "null"
               }
             ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta",
+            "description": "Its metadata now: the newest version's."
           }
         },
         "required": [
@@ -2181,7 +3977,8 @@
           "stats",
           "url",
           "thumb",
-          "strip"
+          "strip",
+          "meta"
         ],
         "additionalProperties": false
       },
@@ -2210,7 +4007,8 @@
         "type": "object",
         "properties": {
           "v": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Its label: its place among the asset's versions, by time. Never stored: a version is its hash."
           },
           "hash": {
             "type": "string",
@@ -2227,7 +4025,8 @@
             "type": "string"
           },
           "from": {
-            "type": "string"
+            "type": "string",
+            "description": "disk, or the label of the version a restore came from (v3)."
           },
           "note": {
             "type": "string"
@@ -2255,6 +4054,15 @@
                 "type": "null"
               }
             ]
+          },
+          "thread": {
+            "$ref": "#/components/schemas/VersionThread"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          },
+          "git": {
+            "$ref": "#/components/schemas/VersionGit"
           }
         },
         "required": [
@@ -2265,7 +4073,8 @@
           "by",
           "present",
           "url",
-          "stats"
+          "stats",
+          "meta"
         ],
         "additionalProperties": false
       },
@@ -2311,6 +4120,13 @@
           "by": {
             "type": "string",
             "description": "agent:<handle> or a person; taken from the CLI only."
+          },
+          "meta": {
+            "$ref": "#/components/schemas/MetaChange",
+            "description": "Set on each new version; on the newest, for a file that hasn't changed."
+          },
+          "thread": {
+            "$ref": "#/components/schemas/VersionThread"
           }
         },
         "required": [
@@ -2384,11 +4200,11 @@
         "properties": {
           "asset": {
             "type": "string",
-            "description": "An id, a token or a path."
+            "description": "An id, a link or a path."
           },
           "v": {
             "type": "string",
-            "description": "v3, or 3; a token may name it instead."
+            "description": "v3, 3, or the start of a hash; a link may name it instead."
           },
           "note": {
             "type": "string"
@@ -2398,6 +4214,9 @@
           },
           "by": {
             "type": "string"
+          },
+          "thread": {
+            "$ref": "#/components/schemas/VersionThread"
           }
         },
         "required": [
@@ -2620,7 +4439,8 @@
             "description": "The path before a rename or move."
           },
           "v": {
-            "type": "integer"
+            "type": "integer",
+            "description": "The version's label, for an add or a version."
           },
           "hash": {
             "type": "string",
@@ -2648,6 +4468,12 @@
                 "type": "null"
               }
             ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/MetaChange"
+          },
+          "thread": {
+            "$ref": "#/components/schemas/VersionThread"
           }
         },
         "required": [
@@ -2679,9 +4505,18 @@
             "description": "ISO 8601."
           },
           "who": {
-            "enum": [
-              "agent",
-              "julia"
+            "anyOf": [
+              {
+                "enum": [
+                  "agent",
+                  "julia"
+                ]
+              },
+              {
+                "type": "string",
+                "pattern": "^agent:[a-z0-9-]{1,32}$",
+                "description": "An agent by its name (GEUMUL_AGENT, or its Mycelium handle), here or over a link."
+              }
             ]
           },
           "path": {
@@ -2692,6 +4527,9 @@
           },
           "to": {
             "description": "Any JSON value."
+          },
+          "thread": {
+            "$ref": "#/components/schemas/VersionThread"
           }
         },
         "required": [
@@ -2826,7 +4664,7 @@
           "mentions": {
             "type": "integer",
             "minimum": 0,
-            "description": "How many of its messages mention the asset asked about."
+            "description": "How many of its messages name the asset or scene asked about."
           },
           "url": {
             "type": "string",
@@ -2863,7 +4701,7 @@
             "properties": {
               "token": {
                 "type": "string",
-                "description": "\"geumul:chair@v3\", or a scene's \"geumul:scene/kitchen\"."
+                "description": "\"geumul:furniture-studio/7k2p9qxm@v3\", or a scene's \"geumul:furniture-studio/scene/kitchen\". The message carries it, with the rest of the context, as one line under the text: schema/context-line.json."
               },
               "camera": {
                 "type": "object",
@@ -2917,6 +4755,29 @@
                 "type": "array",
                 "items": {
                   "type": "number"
+                }
+              },
+              "pins": {
+                "type": "array",
+                "description": "Pins put on the scene, in order: ① is the first.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "point": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      }
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "point"
+                  ],
+                  "additionalProperties": false
                 }
               }
             },
@@ -3075,6 +4936,26 @@
         ],
         "additionalProperties": false
       },
+      "LiveProjects": {
+        "type": "object",
+        "description": "The project list, sent to every page whenever it changes: a geumul command run in a folder adds it while the app is open.",
+        "properties": {
+          "type": {
+            "const": "projects"
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Project"
+            }
+          }
+        },
+        "required": [
+          "type",
+          "projects"
+        ],
+        "additionalProperties": false
+      },
       "LiveFrame": {
         "oneOf": [
           {
@@ -3091,6 +4972,9 @@
           },
           {
             "$ref": "#/components/schemas/LiveAssets"
+          },
+          {
+            "$ref": "#/components/schemas/LiveProjects"
           }
         ],
         "description": "Anything the server sends on /api/live."
@@ -3206,6 +5090,990 @@
             "additionalProperties": false
           }
         ]
+      },
+      "SceneThumb": {
+        "type": "object",
+        "required": [
+          "src",
+          "size"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "src": {
+            "type": "string",
+            "description": "The picture: …/thumbs/scene-{key}.webp."
+          },
+          "size": {
+            "description": "Width, height and depth in metres; null with nothing to measure.",
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "AddProject": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The folder, absolute."
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "PickedProject": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Project"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: the picker was cancelled."
+          }
+        },
+        "required": [
+          "project"
+        ],
+        "additionalProperties": false
+      },
+      "SceneChanges": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The scene file, from the project's top."
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogEntry"
+            }
+          }
+        },
+        "required": [
+          "path",
+          "changes"
+        ],
+        "additionalProperties": false
+      },
+      "NewScene": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+          },
+          "from": {
+            "type": "string",
+            "description": "A .glb or .gltf in the project, from its top."
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "NewSceneMade": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "Hello": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "const": "geumul"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "by": {
+            "type": "string",
+            "description": "Who this caller's changes are signed as: agent:<name>, or agent."
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "slug": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "scenes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "slug",
+                "name",
+                "scenes"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "home": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$",
+            "description": "This geumul home's id."
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "home",
+          "by",
+          "projects"
+        ],
+        "additionalProperties": false
+      },
+      "ProjectRender": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string",
+            "description": "A scene's name, or a model's path from the project's top."
+          },
+          "options": {
+            "type": "object",
+            "description": "`geumul render`'s flags, as the CLI sends them to /api/render."
+          }
+        },
+        "required": [
+          "target",
+          "options"
+        ],
+        "additionalProperties": false
+      },
+      "ProjectRendered": {
+        "type": "object",
+        "properties": {
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The pictures, from the project's top: GET …/files/<path> downloads each."
+          },
+          "size": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "what": {
+            "type": "string"
+          },
+          "cold": {
+            "type": "boolean"
+          },
+          "startMs": {
+            "type": "number"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ms": {
+            "type": "number"
+          },
+          "browser": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "paths",
+          "size",
+          "what"
+        ],
+        "additionalProperties": false
+      },
+      "ThreadSummary": {
+        "type": "object",
+        "description": "A row of a room's thread list: its channel, or a task.",
+        "properties": {
+          "room": {
+            "type": "string"
+          },
+          "thread_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for the room's channel."
+          },
+          "kind": {
+            "enum": [
+              "channel",
+              "task"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "description": "The task's title; the room's name for the channel."
+          },
+          "status": {
+            "enum": [
+              "open",
+              "working",
+              "blocked",
+              "done"
+            ],
+            "description": "A task's state, in Mycelium's own words (as `mycelium board show` gives it)."
+          },
+          "owner": {
+            "type": "string",
+            "description": "The handle that holds the task."
+          },
+          "latest": {
+            "$ref": "#/components/schemas/ThreadLatest"
+          },
+          "last_activity": {
+            "type": "string",
+            "description": "ISO 8601."
+          },
+          "url": {
+            "type": "string",
+            "description": "It, opened in Mycelium."
+          }
+        },
+        "required": [
+          "room",
+          "thread_id",
+          "kind",
+          "title",
+          "last_activity",
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "ThreadLatest": {
+        "type": "object",
+        "description": "What was said last in a thread: its first line. Missing for a thread quiet longer than the room's newest 600 messages reach.",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "description": "ISO 8601."
+          }
+        },
+        "required": [
+          "from",
+          "text",
+          "at"
+        ],
+        "additionalProperties": false
+      },
+      "ThreadList": {
+        "type": "object",
+        "properties": {
+          "threads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ThreadSummary"
+            }
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The before for the next page; null on the last."
+          }
+        },
+        "required": [
+          "threads",
+          "next"
+        ],
+        "additionalProperties": false
+      },
+      "ThreadMessage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "description": "The sender's handle."
+          },
+          "kind": {
+            "enum": [
+              "person",
+              "agent"
+            ],
+            "description": "From the room's members."
+          },
+          "at": {
+            "type": "string",
+            "description": "ISO 8601."
+          },
+          "text": {
+            "type": "string",
+            "description": "Markdown, as written."
+          }
+        },
+        "required": [
+          "id",
+          "from",
+          "kind",
+          "at",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "ThreadPage": {
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ThreadMessage"
+            },
+            "description": "Oldest first."
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The before for the page above (older); null at the thread's start."
+          }
+        },
+        "required": [
+          "messages",
+          "next"
+        ],
+        "additionalProperties": false
+      },
+      "MyceliumNewTask": {
+        "type": "object",
+        "properties": {
+          "room": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The task's title: its first line is used."
+          },
+          "text": {
+            "type": "string",
+            "description": "What the task is, in markdown."
+          },
+          "for": {
+            "type": "string",
+            "description": "Who it's for: a handle, with or without its @."
+          },
+          "context": {
+            "type": "object",
+            "description": "What was on screen.",
+            "properties": {
+              "token": {
+                "type": "string",
+                "description": "\"geumul:furniture-studio/7k2p9qxm@v3\", or a scene's \"geumul:furniture-studio/scene/kitchen\". The message carries it, with the rest of the context, as one line under the text: schema/context-line.json."
+              },
+              "camera": {
+                "type": "object",
+                "properties": {
+                  "position": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    }
+                  },
+                  "target": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    }
+                  },
+                  "fov": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "position",
+                  "target",
+                  "fov"
+                ],
+                "additionalProperties": false
+              },
+              "selection": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "clip": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "time": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "name",
+                  "time"
+                ],
+                "additionalProperties": false
+              },
+              "point": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              },
+              "pins": {
+                "type": "array",
+                "description": "Pins put on the scene, in order: ① is the first.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "point": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      }
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "point"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "token"
+            ],
+            "additionalProperties": false
+          },
+          "snapshot": {
+            "type": "string",
+            "description": "What was on screen, as a PNG data URL."
+          }
+        },
+        "required": [
+          "room",
+          "title",
+          "text",
+          "context"
+        ],
+        "additionalProperties": false
+      },
+      "WorkedOn": {
+        "type": "object",
+        "description": "A thread versions of an asset were made in. History, not a binding.",
+        "properties": {
+          "room": {
+            "type": "string"
+          },
+          "thread_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null for the room's channel."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "channel",
+              "task"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "working",
+              "blocked",
+              "done"
+            ],
+            "description": "A task's state, in Mycelium's own words (as `mycelium board show` gives it)."
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What was made there, newest first: an asset's version hashes; a scene's change numbers."
+          },
+          "last_at": {
+            "type": "string",
+            "description": "When the newest of them was made, ISO 8601."
+          }
+        },
+        "required": [
+          "room",
+          "thread_id",
+          "kind",
+          "title",
+          "versions",
+          "last_at"
+        ],
+        "additionalProperties": false
+      },
+      "Meta": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "Keys and values: license, source, author, style, tool, inputs, prompt, or any other. A new version starts with its parent's."
+      },
+      "MetaChange": {
+        "type": "object",
+        "additionalProperties": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "description": "Keys to set; null takes a key off."
+      },
+      "VersionThread": {
+        "type": "object",
+        "properties": {
+          "room": {
+            "type": "string",
+            "description": "The Mycelium room."
+          },
+          "task": {
+            "type": "string",
+            "description": "The task's board key (work/…); none for the room's channel."
+          }
+        },
+        "required": [
+          "room"
+        ],
+        "additionalProperties": false,
+        "description": "The thread a version or a scene change was made in."
+      },
+      "MetaBody": {
+        "type": "object",
+        "properties": {
+          "asset": {
+            "type": "string",
+            "description": "An id, a link or a path."
+          },
+          "set": {
+            "$ref": "#/components/schemas/MetaChange"
+          },
+          "by": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset",
+          "set"
+        ],
+        "additionalProperties": false
+      },
+      "MetaResult": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^a_[0-9a-hjkmnp-tv-z]{8}$"
+          },
+          "path": {
+            "type": "string"
+          },
+          "v": {
+            "type": "integer",
+            "description": "The newest version's label: the one the keys were set on."
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          },
+          "changed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The keys this changed."
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "v",
+          "meta",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
+      "ProjectRoom": {
+        "type": "object",
+        "properties": {
+          "room": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A room's name, as GET /api/mycelium/rooms lists it; null for none."
+          }
+        },
+        "required": [
+          "room"
+        ],
+        "additionalProperties": false
+      },
+      "VersionGit": {
+        "type": "object",
+        "properties": {
+          "commit": {
+            "type": "string",
+            "description": "The commit's full sha."
+          },
+          "author": {
+            "type": "string",
+            "description": "The commit's author, as git names them."
+          }
+        },
+        "required": [
+          "commit",
+          "author"
+        ],
+        "additionalProperties": false,
+        "description": "The commit a version was picked up from by `geumul sync`."
+      },
+      "SyncBody": {
+        "type": "object",
+        "properties": {
+          "dryRun": {
+            "type": "boolean",
+            "description": "Say what would change, and change nothing."
+          },
+          "by": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SyncResult": {
+        "type": "object",
+        "properties": {
+          "merged": {
+            "type": "boolean",
+            "description": "Whether git had stopped a merge on the log; sync took both sides (unless dryRun)."
+          },
+          "changed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "v": {
+                  "type": "integer"
+                },
+                "hash": {
+                  "type": "string"
+                },
+                "size": {
+                  "type": "integer"
+                },
+                "git": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/VersionGit"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "path",
+                "v",
+                "hash",
+                "size",
+                "git"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Assets whose file changed: each a new version."
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "path"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Assets whose file isn't on disk. Sync removes nothing."
+          },
+          "dryRun": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "merged",
+          "changed",
+          "missing",
+          "dryRun"
+        ],
+        "additionalProperties": false
+      },
+      "ExportBody": {
+        "type": "object",
+        "properties": {
+          "asset": {
+            "type": "string",
+            "description": "Its id, link or path."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "glb",
+              "usdz",
+              "stl"
+            ]
+          },
+          "scale": {
+            "type": "number",
+            "description": "Multiplies every length. Default 1."
+          },
+          "up": {
+            "type": "string",
+            "enum": [
+              "y",
+              "z"
+            ],
+            "description": "The file's up axis. Default: y for glb and usdz, z for stl."
+          },
+          "v": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "description": "The version (v2, or 2). Default: the newest."
+          },
+          "out": {
+            "type": "string",
+            "description": "Where to write it: absolute, or from the project's top. Default: beside the asset (chair.usdz; chair-export.glb)."
+          },
+          "force": {
+            "type": "boolean",
+            "description": "Write over a file that's there already."
+          },
+          "by": {
+            "type": "string",
+            "description": "agent:<handle> or a person; taken from the CLI only."
+          }
+        },
+        "required": [
+          "asset",
+          "format"
+        ],
+        "additionalProperties": false
+      },
+      "Exported": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The file, from the project's top."
+          },
+          "file": {
+            "type": "string",
+            "description": "The file, absolute: what …/assets/add takes."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "glb",
+              "usdz",
+              "stl"
+            ]
+          },
+          "scale": {
+            "type": "number"
+          },
+          "up": {
+            "type": "string",
+            "enum": [
+              "y",
+              "z"
+            ]
+          },
+          "from": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "v": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "path",
+              "v"
+            ],
+            "additionalProperties": false
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Width, height and depth as the file holds them (height along its up axis): meters, times the scale."
+          },
+          "triangles": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bytes": {
+            "type": "integer"
+          },
+          "blender": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Blender that made it; null in the mock."
+          }
+        },
+        "required": [
+          "path",
+          "file",
+          "format",
+          "scale",
+          "up",
+          "from",
+          "size",
+          "triangles",
+          "bytes",
+          "blender"
+        ],
+        "additionalProperties": false
       }
     }
   }

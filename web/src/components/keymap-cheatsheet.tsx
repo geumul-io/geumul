@@ -80,8 +80,7 @@ export function KeymapCheatsheet({ open, onClose, scopes, mac, answered = () => 
         <header className="flex flex-col gap-1 border-b border-border px-5 py-3.5 pr-12">
           <DialogTitle className="text-ui font-semibold text-text">Keyboard shortcuts</DialogTitle>
           <DialogDescription className="text-micro text-muted-foreground">
-            Hold <Kbd size="xs">{mac ? "⌥" : "Alt"}</Kbd> to see each key on the thing it selects. Keys are inert while you&apos;re typing; <Kbd size="xs">Esc</Kbd> leaves the field.
-            The mouse: drag to orbit, right-drag to pan, wheel to zoom (and to slow or speed WASD).
+            Hold <Kbd size="xs">{mac ? "⌥" : "Alt"}</Kbd> to show each key on screen. Drag to orbit, right-drag to pan, scroll to zoom.
           </DialogDescription>
         </header>
         <div className="grid min-h-0 flex-1 gap-x-8 gap-y-5 overflow-y-auto p-5 sm:grid-cols-2">
@@ -102,7 +101,7 @@ export function KeymapCheatsheet({ open, onClose, scopes, mac, answered = () => 
           ))}
         </div>
         <footer className="border-t border-border px-5 py-2.5 text-micro text-faint">
-          Here: the keys of this page and the app. A changed key is kept in this browser (<code className="font-mono">geumul:keys</code>).
+          Shortcuts for this page and the app.
         </footer>
       </DialogContent>
     </Dialog>

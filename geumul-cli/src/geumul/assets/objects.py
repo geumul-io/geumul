@@ -20,8 +20,10 @@ import os
 import re
 import secrets
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import IO
 
 HASH = re.compile(r"^[0-9a-f]{64}$")
 CHUNK = 1 << 20
@@ -83,13 +85,25 @@ class Stored:
 def store_object(root: Path, file: Path) -> Stored:
     """Copies a file into the object store in one pass, hashing as it goes.
     Returns once the object is durable."""
+    with open(file, "rb") as src:
+        stored = store_stream(root, src)
+    assert stored is not None
+    return stored
+
+
+def store_stream(
+    root: Path, src: IO[bytes], keep: Callable[[str], bool] | None = None
+) -> Stored | None:
+    """Copies bytes read from ``src`` into the object store, as store_object
+    does. With ``keep``, they're stored only if it says yes to their hash (None
+    when it doesn't): for bytes read to find out what they are."""
     d = objects_dir(root)
     d.mkdir(parents=True, exist_ok=True)
     part = d / f".{secrets.token_hex(8)}.part"
     digest = hashlib.sha256()
     size = 0
     try:
-        with open(file, "rb") as src, open(part, "xb") as out:
+        with open(part, "xb") as out:
             while chunk := src.read(CHUNK):
                 digest.update(chunk)
                 size += len(chunk)
@@ -97,6 +111,8 @@ def store_object(root: Path, file: Path) -> Stored:
             out.flush()
             os.fsync(out.fileno())
         h = digest.hexdigest()
+        if keep is not None and not keep(h):
+            return None
         dest = object_path(root, h)
         dest.parent.mkdir(parents=True, exist_ok=True)
         try:

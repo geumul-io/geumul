@@ -1,0 +1,5 @@
+{
+  "geumul": 1,
+  "objects": { "arm": { "source": "arm_description/urdf/arm.urdf", "joints": { "shoulder": 120 } } },
+  "environment": { "hdri": "studio" }
+}

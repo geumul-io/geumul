@@ -17,19 +17,35 @@ import pytest
 
 from geumul.js import stringify
 from geumul.scene.paths import MISSING, format_path, get_at, parse_path, set_at
+from geumul.scene.robot import RobotFile, robot_file
 from geumul.scene.units import to_metres
 from geumul.scene.validate import ReadResult, read_scene, variant_scene
 
 REPO = Path(__file__).resolve().parents[2]
 FIXTURES = Path(__file__).parent / "fixtures" / "schema"
+ROBOT = Path(__file__).parent / "fixtures" / "robot"
+URDF = "arm_description/urdf/arm.urdf"
+MJCF = "arm_description/arm.xml"
 EXPECTED: dict[str, dict[str, Any]] = json.loads((FIXTURES / "expected.json").read_text())
 CASES = sorted(p.name for p in FIXTURES.glob("*.scene.json"))
 #: What the parity suite's schema project holds besides the cases themselves.
-FILES = {"models/chair.glb", "textures/swatch.png", "models/robot-arm.glb", "models/ball.glb"}
+FILES = {
+    "models/chair.glb",
+    "textures/swatch.png",
+    "models/robot-arm.glb",
+    "models/ball.glb",
+    URDF,
+    MJCF,
+}
 
 
 def exists(file: str) -> bool:
     return file in FILES
+
+
+def robots(file: str) -> RobotFile | None:
+    """The parity schema project's robot: the robot tests' arm."""
+    return robot_file(ROBOT, ROBOT / file) if file in (URDF, MJCF) else None
 
 
 def lines(file: str, result: ReadResult, level: str) -> list[str]:
@@ -42,13 +58,13 @@ def lines(file: str, result: ReadResult, level: str) -> list[str]:
 
 
 def test_every_case_is_here() -> None:
-    assert len(CASES) == 81
+    assert len(CASES) == 86
     assert sorted(EXPECTED) == CASES
 
 
 @pytest.mark.parametrize("case", CASES)
 def test_schema_case(case: str) -> None:
-    result = read_scene((FIXTURES / case).read_text(), exists=exists)
+    result = read_scene((FIXTURES / case).read_text(), exists=exists, robots=robots)
     want = EXPECTED[case]
     assert lines(case, result, "error") == want["errors"]
     if want["warnings"] is not None:  # inspect prints them only for a scene without errors

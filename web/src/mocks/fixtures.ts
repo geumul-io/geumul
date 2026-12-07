@@ -13,6 +13,8 @@
 // Everything is made from seeded randoms, so the mock is the same on every
 // start, with times counted back from when the server started.
 
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type { Project } from "@/lib/api";
 import type { LogEntry } from "../scene/changes.ts";
 import { ANIMATED, MODELS, SAMPLES, type SampleName } from "./samples.ts";
@@ -45,7 +47,7 @@ class Story {
   constructor(slug: string, opts: { name?: string; addedMinutesAgo: number; seed: number; missing?: boolean }) {
     this.r = rng(opts.seed);
     this.p = {
-      project: { slug, name: opts.name ?? slug, path: `${HOME}/${slug}`, addedAt: iso(opts.addedMinutesAgo), missing: opts.missing ?? false, scenes: [] },
+      project: { slug, name: opts.name ?? slug, path: `${HOME}/${slug}`, addedAt: iso(opts.addedMinutesAgo), missing: opts.missing ?? false, scenes: [], room: null },
       events: [],
       scenes: new Map(),
       samples: new Map(),
@@ -332,10 +334,60 @@ export interface MockWorld {
   projects: Map<string, MockProject>;
 }
 
-/** The mock's whole world, made fresh: the four stories, then the busy machine. */
-export function makeWorld(): MockWorld {
-  const list = [furnitureStudio(), pendantLamp(), scratch(), ...LOAD_PROJECTS.map(busyProject)];
+/**
+ * The mock's whole world, made fresh: the four stories, then the busy machine.
+ * `fresh` is a first launch instead: no project at all (GEUMUL_UI_MOCK_WORLD=fresh).
+ */
+export function makeWorld(kind: "stories" | "fresh" = "stories"): MockWorld {
+  const list = kind === "fresh" ? [] : [furnitureStudio(), pendantLamp(), scratch(), ...LOAD_PROJECTS.map(busyProject)];
+  // their Mycelium rooms (web/src/mocks/mycelium.ts): the furniture studio's talk is in furniture-kit
+  for (const p of list) if (p.project.slug === "furniture-studio" || p.project.slug === "pendant-lamp") p.project.room = "furniture-kit";
   return { projects: new Map(list.map((p) => [p.project.slug, p])) };
+}
+
+// ---------- projects added from the app ----------
+
+const slugify = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "project";
+
+/** Puts a project on the list for a folder, as geumul-cli's home.py does: the same folder answers its entry again. */
+export function addFolder(world: MockWorld, path: string, fill?: (s: Story) => void): MockProject {
+  const known = [...world.projects.values()].find((p) => p.project.path === path);
+  if (known) return known;
+  const name = path.split("/").filter(Boolean).pop() ?? "project";
+  let slug = slugify(name);
+  for (let n = 2; world.projects.has(slug); n++) slug = `${slugify(name)}-${n}`;
+  const s = new Story(slug, { name, addedMinutesAgo: 0, seed: world.projects.size + 7 });
+  s.p.project.path = path;
+  fill?.(s);
+  const p = s.done();
+  world.projects.set(slug, p);
+  return p;
+}
+
+/** What the folder picker picks in the mock: a folder on the desktop with a chair in it. */
+export const PICKED = "/home/julia/Desktop/chair";
+
+export function pickedFolder(world: MockWorld): MockProject {
+  return addFolder(world, PICKED, (s) => s.add("chair.glb", "chair", JULIA, 60 * 24 * 3));
+}
+
+/** geumul's example project, as POST /api/projects/example copies it: the files are the Python package's own. */
+function exampleDir(): string {
+  // from the checkout's top, wherever the mock runs from (the dev server, a test)
+  for (let d = process.cwd(); ; d = dirname(d)) {
+    const here = join(d, "geumul-cli", "src", "geumul", "example");
+    if (existsSync(here)) return here;
+    if (dirname(d) === d) throw new Error("no geumul-cli/src/geumul/example above the working folder");
+  }
+}
+export const EXAMPLE = "/home/julia/geumul-example";
+
+export function exampleFolder(world: MockWorld): MockProject {
+  const known = [...world.projects.values()].find((p) => p.project.path === EXAMPLE && !p.project.missing);
+  if (known) return known;
+  let path = EXAMPLE;
+  for (let n = 2; [...world.projects.values()].some((p) => p.project.path === path); n++) path = `${EXAMPLE}-${n}`;
+  return addFolder(world, path, (s) => s.scene("example", readFileSync(join(exampleDir(), "scenes", "example.scene.json"), "utf8")));
 }
 
 /** The projects as GET /api/projects lists them: in the order they were registered (geumul-cli's home.py). */

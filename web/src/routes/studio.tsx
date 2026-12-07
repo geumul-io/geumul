@@ -15,6 +15,7 @@
 // "camera") shared by the viewport, the outliner and properties.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { refOf } from "@/lib/context-line";
 import { useProvideScreenContext, type ScreenContext } from "@/lib/room-context";
 import { useParams, useSearchParams } from "react-router";
 import { Clapperboard, ListTree, ScrollText, SlidersHorizontal } from "lucide-react";
@@ -44,12 +45,17 @@ import {
 } from "@/lib/panel-layout";
 import { useStoredState } from "@/lib/stored-state";
 import { cn } from "@/lib/utils";
-import { groupExists, isGroupKey } from "@/studio/groups";
+import { groupExists, isGroupKey, objectsOf, stillHidden, toggleHidden } from "@/studio/groups";
 import { NotFoundPage } from "@/routes/not-found";
+import { NewModelVersion } from "@/studio/new-version";
 import { LogList, OutlinerList, PropertiesFor, SceneErrors } from "@/studio/panels";
+import type { JointDef } from "@/studio/joints";
 import type { SelectKey } from "@/studio/scene-view";
 import { useScene, type SceneState } from "@/studio/use-scene";
 import { Viewport } from "@/studio/viewport";
+import { FeedBar } from "@/studio/feed-bar";
+import { useFeed, type FeedState } from "@/studio/use-feed";
+import { handleEdit } from "@/studio/handles";
 import { useKeyAction, useKeyScope } from "@/components/keymap-provider";
 import { COMPACT_DOCK, EmptyShotDock, ShotDock, ShotPreview, ShotsSection, TrackProperties, hasShots, useShot, type Shot } from "@/motion/motion-studio";
 
@@ -60,6 +66,15 @@ interface Docks {
   outliner: boolean;
   properties: boolean;
   log: boolean;
+}
+
+const NO_HIDDEN: ReadonlySet<string> = new Set();
+const NO_ROBOTS: Record<string, JointDef[]> = {};
+
+/** A field that types text, whose own undo ⌘Z is (not a checkbox, a slider or a colour). */
+function typesText(el: Element | null): boolean {
+  if (el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && el.isContentEditable)) return true;
+  return el instanceof HTMLInputElement && ["text", "number", "search", "email", "url", "tel", "password", ""].includes(el.type);
 }
 
 export function StudioPage() {
@@ -85,6 +100,7 @@ function Studio({ project, scene }: { project: string; scene: string }) {
   }, []);
 
   const live = useScene(project, scene);
+  const feed = useFeed(project, scene, live.data?.units);
   // A shot is open when the path says so (?shot=01), in Edit, on a scene that has shots.
   const [search, setSearch] = useSearchParams();
   const shotOpen = hasShots(scene) && search.get("shot") === "01";
@@ -99,26 +115,46 @@ function Studio({ project, scene }: { project: string; scene: string }) {
   useKeyAction("selection.clear", () => setSelected(undefined), { enabled: selected !== undefined && !shotOpen });
   // A selection whose thing is gone (renamed or removed in the file) clears.
   const shownSelection = selected && live.data && (selected === "camera" || exists(live.data, selected)) ? selected : undefined;
-  // what the rooms window's message is about: this scene, what's selected, and the camera where it last stopped
+  // What the outliner's eyes hide, in this scene: for looking only, never saved in the file.
+  // each loaded robot's joints, as the viewport reports them: for this scene only
+  const [robotsIn, setRobotsIn] = useState<{ scene: string; robots: Record<string, JointDef[]> }>({ scene, robots: {} });
+  const robots = robotsIn.scene === scene ? robotsIn.robots : NO_ROBOTS;
+  const [hiddenIn, setHiddenIn] = useState<{ scene: string; names: ReadonlySet<string> }>({ scene, names: NO_HIDDEN });
+  const lookHidden = useMemo(
+    () => (hiddenIn.scene === scene && live.data ? stillHidden(live.data, hiddenIn.names) : NO_HIDDEN),
+    [hiddenIn, scene, live.data],
+  );
+  const setLookHidden = useCallback((names: ReadonlySet<string>) => setHiddenIn({ scene, names }), [scene]);
+  // ⌘Z / ⇧⌘Z: the file's values, step by step. In a text field they're the field's own.
+  useKeyAction("edit.undo", () => (typesText(document.activeElement) ? false : live.undo()), { enabled: live.canUndo });
+  useKeyAction("edit.redo", () => (typesText(document.activeElement) ? false : live.redo()), { enabled: live.canRedo });
+  // H hides the selection from view; on a hidden one, it shows it again.
+  const hideable = !!(shownSelection && live.data && objectsOf(live.data, shownSelection).length);
+  useKeyAction("view.hide", () => live.data && shownSelection && setLookHidden(toggleHidden(live.data, lookHidden, shownSelection)), { enabled: hideable && !shotOpen });
+  // what a message from the thread panel is about: this scene, what's selected, and the camera where it last stopped
   const camera = useRef<{ position: number[]; target: number[]; fov: number }>(undefined);
   const screen = useCallback(
     (): ScreenContext => ({
-      token: `geumul:scene/${scene}`,
+      token: refOf(project, { scene }),
       label: scene,
       ...(camera.current ? { camera: camera.current } : {}),
       ...(shownSelection ? { selection: [shownSelection] } : {}),
     }),
-    [scene, shownSelection],
+    [project, scene, shownSelection],
   );
   useProvideScreenContext(screen);
   const { preview, commit } = live;
   const io = useMemo(() => ({ preview, commit: (p: (string | number)[], v: unknown) => void commit(p, v) }), [preview, commit]);
 
+  // `/` filters the outliner
+  const filterRef = useRef<HTMLInputElement>(null);
+  useKeyAction("search.focus", () => filterRef.current?.focus());
+
   if (live.missing) return <NotFoundPage />;
 
   const outliner = (
     <Panel title="Outliner">
-      {live.data ? <OutlinerList data={live.data} selected={shownSelection} onSelect={setSelected} /> : <EmptyNote>Loading the scene…</EmptyNote>}
+      {live.data ? <OutlinerList data={live.data} selected={shownSelection} onSelect={setSelected} hidden={lookHidden} onHidden={setLookHidden} filterRef={filterRef} /> : <EmptyNote>Loading the scene…</EmptyNote>}
       {live.data && hasShots(scene) && <ShotsSection openShot={shotOpen} onOpen={openShot} />}
     </Panel>
   );
@@ -131,8 +167,13 @@ function Studio({ project, scene }: { project: string; scene: string }) {
           {live.writeError}
         </p>
       )}
+      {live.undoNote && (
+        <p role="status" className={cn("mx-3 mt-2 rounded-md px-2 py-1 text-micro", live.undoNote.startsWith("Can't") ? "border border-yellow/50 text-text" : "text-muted-foreground")}>
+          {live.undoNote}
+        </p>
+      )}
       {live.data ? (
-        <PropertiesFor data={live.data} raw={live.push?.raw} selected={shownSelection} io={io} />
+        <PropertiesFor data={live.data} raw={live.push?.raw} selected={shownSelection} io={io} robots={robots} />
       ) : (
         <div className="px-3 py-2">
           <EmptyNote>Loading the scene…</EmptyNote>
@@ -140,7 +181,7 @@ function Studio({ project, scene }: { project: string; scene: string }) {
       )}
     </Panel>
   );
-  const centre = <Centre log={docks.log} live={live} cameraRef={camera} selected={shownSelection} onSelect={setSelected} shot={shotOpen ? shot : undefined} animating={animating} onCloseAnimate={() => animate(false)} />;
+  const centre = <Centre log={docks.log} live={live} feed={feed} cameraRef={camera} selected={shownSelection} onSelect={setSelected} lookHidden={lookHidden} onRobots={(r) => setRobotsIn({ scene, robots: r })} shot={shotOpen ? shot : undefined} animating={animating} onCloseAnimate={() => animate(false)} />;
 
   return (
     <>
@@ -266,19 +307,26 @@ function WideLayout({ docks, outliner, properties, centre }: { docks: Docks; out
 function Centre({
   log,
   live,
+  feed,
   cameraRef,
   selected,
   onSelect,
+  lookHidden,
+  onRobots,
   shot,
   animating,
   onCloseAnimate,
 }: {
   log: boolean;
   live: SceneState;
+  feed: FeedState;
   /** Kept up to date with the camera, where it last stopped. */
   cameraRef: { current: { position: number[]; target: number[]; fov: number } | undefined };
   selected?: SelectKey;
   onSelect: (key: SelectKey | undefined) => void;
+  lookHidden: ReadonlySet<string>;
+  /** Each robot's joints, as the viewport reports them. */
+  onRobots: (robots: Record<string, JointDef[]>) => void;
   /** An open shot: the preview takes the viewport, and its dock takes the log's place, with the log as a tab. */
   shot?: Shot;
   /** Animate on a scene without shots: the viewport over an empty dock. */
@@ -302,10 +350,18 @@ function Centre({
       <ResizablePanel id={PANEL_VIEWPORT} minSize={VIEWPORT_PANEL.min} className="flex min-h-0 flex-col">
         <div className="relative min-h-0 flex-1">
           <SceneErrors errors={live.push?.errors ?? []} kept={!!live.push?.data} />
-          <Viewport data={live.data} files={live.push?.files} selected={selected} onSelect={onSelect} onCamera={(c) => {
+          <Viewport data={live.data} files={live.push?.files} pose={feed.pose} selected={selected} onSelect={onSelect} lookHidden={lookHidden}
+            onTransform={(name, tool, now, before) => {
+              const e = live.data && handleEdit(live.push?.raw, live.data.units, name, tool, now, before);
+              if (e) void live.commit(e.path, e.value);
+            }}
+            onRobots={onRobots}
+            onCamera={(c) => {
             cameraRef.current = c;
             live.reportCamera(c);
           }} />
+          <NewModelVersion project={live.push?.project} data={live.data} files={live.push?.files} onSelect={onSelect} />
+          <FeedBar feed={feed} />
         </div>
       </ResizablePanel>
       {animating ? (

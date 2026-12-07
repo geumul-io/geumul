@@ -161,7 +161,7 @@ def update(
     channel: str | None = typer.Option(None, "--channel", help="stable (the default) or nightly."),
     rollback: bool = typer.Option(False, "--rollback", help="Go back to the version before."),
 ) -> None:
-    """The newest release: checked against its checksums.txt, tried, then made current."""
+    """Update geumul to the newest release."""
     started = time.perf_counter()
     as_json = bool(ctx.obj.get("json"))
 
@@ -179,9 +179,7 @@ def update(
         assert info is not None  # refusal() said it is an install
         back = info.get("previous")
         if not back or not version_dir(back).is_dir():
-            raise UsageError(
-                f"there's no earlier version to go back to ({current} is the only one kept)"
-            )
+            raise UsageError(f"there's no earlier version installed to go back to, only {current}")
         swap_current(back)
         write_install({**info, "version": back, "previous": current})
         say({"version": back, "previous": current, "rolledBack": True}, back)

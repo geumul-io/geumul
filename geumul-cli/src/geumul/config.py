@@ -16,7 +16,8 @@
 
     [user]      name        who you are in the asset log; default: the login name
     [server]    public_url  the base for links geumul prints; default http://127.0.0.1:5180
-    [mycelium]  enabled, cli, room, backlinks: read and checked, not used yet
+    [mycelium]  enabled, cli: the rooms window's relay; room: the project's room (the project's
+                config only); backlinks: read and checked, not used yet
     [tools]     blender     the Blender to use; `geumul install` records the one it finds
     [update]    check       the daily "a newer release is out" line; channel stable|nightly
 
@@ -78,10 +79,14 @@ class ServerConfig(BaseModel):
 
 
 class MyceliumSection(BaseModel):
-    enabled: StrictBool | None = Field(None, description="link assets with Mycelium (not used yet)")
-    cli: StrictStr | None = Field(None, description="the mycelium command (not used yet)")
+    enabled: StrictBool | None = Field(
+        None, description="false turns off the rooms window's link to Mycelium"
+    )
+    cli: StrictStr | None = Field(
+        None, description="the mycelium command the rooms window posts through"
+    )
     room: StrictStr | None = Field(
-        None, description="the Mycelium room for this project (not used yet)"
+        None, description="the Mycelium room for this project: set it in the project's config"
     )
     backlinks: StrictBool | None = Field(
         None, description="show Mycelium threads that mention an asset (not used yet)"

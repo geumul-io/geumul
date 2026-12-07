@@ -1,5 +1,5 @@
 import type { ApiAsset } from "@/lib/assets";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { project, renderApp, scenePush } from "@/test/render-app";
@@ -12,10 +12,10 @@ afterEach(() => {
 /** The title bar, once the page (a lazy one, for the studio) has drawn it. */
 function apiAsset(id: string, path: string, o: { at?: string; versions?: number; by?: string; note?: string; thumb?: string | null; disk?: ApiAsset["disk"]; strip?: ApiAsset["strip"]; tags?: string[]; clips?: ApiAsset["stats"] extends infer S ? S extends { clips: infer C } ? C : never : never } = {}): ApiAsset {
   const v = o.versions ?? 1;
-  const head = { v, hash: id.padEnd(64, "0"), size: 40960, at: o.at ?? "2026-12-06T09:00:00Z", by: o.by ?? "julia", note: o.note };
+  const head = { v, hash: id.slice(2).replace(/[^0-9a-f]/g, "f").padEnd(64, "0"), size: 40960, at: o.at ?? "2026-12-06T09:00:00Z", by: o.by ?? "julia", note: o.note };
   return {
     id, path, name: path.split("/").pop()!, format: path.split(".").pop()!, head, versions: v, tags: o.tags ?? [], removed: false,
-    createdAt: head.at, updatedAt: head.at, updatedBy: head.by, disk: o.disk ?? "ok",
+    createdAt: head.at, updatedAt: head.at, updatedBy: head.by, meta: {}, disk: o.disk ?? "ok",
     stats: { clips: o.clips ?? [], triangles: 1200, vertices: 800, size: [1, 1, 1], materials: 1, textures: 0 },
     url: `/api/projects/shelf/assets/${id}/v/${v}`, thumb: o.thumb === undefined ? `/api/projects/shelf/thumbs/${head.hash}.webp` : o.thumb,
     strip: o.strip ?? null,
@@ -54,16 +54,27 @@ describe("the shell", () => {
 describe("Home", () => {
   it("has an empty state when no project is registered", async () => {
     renderApp("/");
-    expect(await screen.findByText("No projects yet")).toBeInTheDocument();
+    expect(await screen.findByText("Start with a folder")).toBeInTheDocument();
     // no inbox: Pick and asks belong to Mycelium, not geumul
     expect(screen.queryByText(/waiting for you/i)).not.toBeInTheDocument();
-    expect(screen.getByText("Recent models")).toBeInTheDocument();
+    // a first launch is only where to start: no empty lists of models and scenes
+    expect(screen.queryByText("Recent models")).not.toBeInTheDocument();
   });
 
   it("lists the registered projects, and counts them in the status bar", async () => {
     renderApp("/", { projects: [project("shelf", { scenes: ["logo", "hero"] }), project("lamp")] });
     expect(await screen.findByText("/work/shelf")).toBeInTheDocument();
     expect(screen.getByText("2 projects · 2 scenes")).toBeInTheDocument();
+  });
+
+  it("shows a project a command added while the page was open, with no reload", async () => {
+    const { server } = renderApp("/");
+    expect(await screen.findByText("Start with a folder")).toBeInTheDocument();
+    // `geumul app` run in a folder in another terminal: the server pushes the new list
+    act(() => server.push({ type: "projects", projects: [project("3d-playground", { scenes: ["desk"] })] }));
+    expect(await screen.findByText("/work/3d-playground")).toBeInTheDocument();
+    expect(screen.getByText("1 project · 1 scene")).toBeInTheDocument();
+    expect(screen.queryByText("Start with a folder")).not.toBeInTheDocument();
   });
 });
 
@@ -122,14 +133,14 @@ describe("the rail", () => {
     expect(router.state.location.pathname).toBe("/p/shelf");
   });
 
-  it("puts a missing project under Missing, greyed, with Forget in its menu", async () => {
+  it("puts a missing project under Missing, greyed, with Remove from geumul in its menu", async () => {
     renderApp("/", { projects: [project("shelf"), project("gone", { missing: true })] });
     const nav = await projectsNav();
     expect(await within(nav).findByText("Missing")).toBeInTheDocument();
     const gone = within(nav).getByRole("link", { name: /gone/ });
     expect(gone).toHaveAttribute("aria-disabled", "true");
     await userEvent.pointer({ keys: "[MouseRight]", target: gone });
-    expect(await screen.findByRole("menuitem", { name: /Forget/ })).toBeInTheDocument();
+    expect(await screen.findByRole("menuitem", { name: /Remove from geumul/ })).toBeInTheDocument();
   });
 
   it("files a project in a new folder from its menu, and keeps it there", async () => {
@@ -149,7 +160,7 @@ describe("the rail", () => {
     await projectsNav();
     await userEvent.keyboard("{Alt>}b{/Alt}");
     expect(localStorage.getItem("geumul:rail-open")).toBe("false");
-    expect(await screen.findByRole("button", { name: /Expand the rail/ })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /Expand the sidebar/ })).toBeInTheDocument();
   });
 });
 
@@ -171,19 +182,39 @@ describe("the studio", () => {
   it("shows the scene in the crumb and what's in it, with no mode bar", async () => {
     const { server } = studio();
     const outliner = within(await screen.findByRole("navigation", { name: "Scene contents" }));
-    expect(outliner.getByRole("button", { name: /cube/ })).toBeInTheDocument();
+    expect(outliner.getByRole("button", { name: /^cube/ })).toBeInTheDocument();
     expect(outliner.getByRole("button", { name: /key/ })).toBeInTheDocument();
     expect(server.sent).toContainEqual({ type: "watch", project: "shelf", scene: "logo" });
     expect(banner().getByText("logo")).toBeInTheDocument();
     expect(banner().queryByRole("navigation", { name: "Mode" })).not.toBeInTheDocument();
     expect(screen.getByText("Select something to edit it.")).toBeInTheDocument();
-    expect(screen.getByText("Changes from you and the agent will show here.")).toBeInTheDocument();
+    expect(screen.getByText("No changes yet")).toBeInTheDocument();
     expect(document.title).toBe("logo · geumul");
+  });
+
+  it("says when a version of one of the scene's models lands, and Select picks its object", async () => {
+    const text = LOGO.replace('"cube": {', '"desk": { "source": "../models/desk.glb" },\n    "cube": {');
+    const files = { "../models/desk.glb": { url: "/api/projects/shelf/files/models/desk.glb", mtime: 1 } };
+    const assets = { shelf: [apiAsset("a_00000003", "models/desk.glb", { versions: 2 })] };
+    const { server } = renderApp("/studio/shelf/logo", { projects: [project("shelf", { scenes: ["logo"] })], assets, scenes: { "shelf/logo": scenePush("shelf", "logo", text, { files }) } });
+    const outliner = within(await screen.findByRole("navigation", { name: "Scene contents" }));
+    await waitFor(() => expect(outliner.getByRole("button", { name: /^desk/ })).toBeInTheDocument());
+    // nothing until a version lands
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(screen.queryByRole("button", { name: "Select" })).not.toBeInTheDocument();
+
+    const head = { ...assets.shelf[0].head, v: 3, hash: "c".repeat(64), by: "agent:design", at: "2026-12-07T09:00:00Z" };
+    assets.shelf = [{ ...assets.shelf[0], head, versions: 3 }];
+    act(() => server.push({ type: "assets", project: "shelf", ids: ["a_00000003"] }));
+    const notice = await screen.findByText("desk.glb v3 by @design");
+    await userEvent.click(within(notice.parentElement!).getByRole("button", { name: "Select" }));
+    expect(outliner.getByRole("button", { name: /^desk/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByText("desk.glb v3 by @design")).not.toBeInTheDocument();
   });
 
   it("edits the selected object's values, keeping the file's units", async () => {
     const { server } = studio();
-    await userEvent.click(await screen.findByRole("button", { name: /cube/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /^cube/ }));
     const y = screen.getByRole("spinbutton", { name: "objects.cube.at.1" });
     // In the file's units (cm), whatever the value was written in.
     expect(y).toHaveValue(10);
@@ -203,6 +234,47 @@ describe("the studio", () => {
     expect(screen.getByRole("slider", { name: "materials.clay.roughness" }).closest("label")).toHaveAttribute("title", "materials.clay.roughness");
   });
 
+  it("undoes and redoes what Julia wrote, and won't undo over the agent's change", async () => {
+    const { server } = studio();
+    await userEvent.click(await screen.findByRole("button", { name: /^cube/ }));
+    const y = screen.getByRole("spinbutton", { name: "objects.cube.at.1" });
+    await userEvent.clear(y);
+    await userEvent.type(y, "25{Enter}", { skipClick: true });
+    await waitFor(() => expect(server.writes).toHaveLength(1));
+    // Out of the field: in it, ⌘Z is the field's own.
+    act(() => y.blur());
+    // ⌘Z (Ctrl+Z here) writes back what the file had, as it had it.
+    await userEvent.keyboard("{Control>}z{/Control}");
+    await waitFor(() => expect(server.writes).toHaveLength(2));
+    expect(server.writes[1].body).toEqual({ edits: [{ path: "objects.cube.at.1", value: "10cm" }] });
+    expect(screen.getByRole("status")).toHaveTextContent("Undid objects.cube.at.1.");
+    // ⇧⌘Z puts it back.
+    await userEvent.keyboard("{Control>}{Shift>}z{/Shift}{/Control}");
+    await waitFor(() => expect(server.writes).toHaveLength(3));
+    expect(server.writes[2].body).toEqual({ edits: [{ path: "objects.cube.at.1", value: "25cm" }] });
+    // The file comes back with Julia's value, as the server pushes after each write.
+    server.push(scenePush("shelf", "logo", LOGO.replace('"10cm"', '"25cm"'), { version: 2, changed: ["objects.cube.at.1"] }));
+    // Then the agent moves the cube; undo says it can't, and writes nothing.
+    server.push(scenePush("shelf", "logo", LOGO.replace('"10cm"', '"40cm"'), { version: 3, changed: ["objects.cube.at.1"] }));
+    await waitFor(() => expect(screen.getByRole("spinbutton", { name: "objects.cube.at.1" })).toHaveValue(40));
+    await userEvent.keyboard("{Control>}z{/Control}");
+    expect(await screen.findByRole("status")).toHaveTextContent("Can't undo objects.cube.at.1. It changed since.");
+    expect(server.writes).toHaveLength(3);
+    // In a field that types, ⌘Z is the field's: a new edit there isn't undone by it.
+    const x = screen.getByRole("spinbutton", { name: "objects.cube.at.0" });
+    await userEvent.clear(x);
+    await userEvent.type(x, "7{Enter}", { skipClick: true });
+    await waitFor(() => expect(server.writes).toHaveLength(4));
+    act(() => x.focus());
+    await userEvent.keyboard("{Control>}z{/Control}");
+    expect(server.writes).toHaveLength(4);
+    // Out of it, the same key undoes that edit.
+    act(() => x.blur());
+    await userEvent.keyboard("{Control>}z{/Control}");
+    await waitFor(() => expect(server.writes).toHaveLength(5));
+    expect(server.writes[4].body).toEqual({ edits: [{ path: "objects.cube.at.0", value: 0 }] });
+  });
+
   it("follows the agent's changes, and lists them in words", async () => {
     const { server } = studio();
     await userEvent.click(await screen.findByRole("button", { name: /key/ }));
@@ -218,15 +290,19 @@ describe("the studio", () => {
     const log = within(screen.getByRole("list", { name: "Changes" }));
     expect(log.getByText("agent")).toBeInTheDocument();
     expect(log.getByText("lights.key.intensity 3 → 5")).toBeInTheDocument();
+    // The same lines again as a log message (the server sends both after a write): shown once.
+    server.push({ type: "log", project: "shelf", scene: "logo", entries: [{ who: "agent", path: "lights.key.intensity", from: 3, to: 5, at: "2026-12-05T14:03:00Z" }] });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(log.getAllByText("lights.key.intensity 3 → 5")).toHaveLength(1);
   });
 
   it("keeps the last good scene, and says what's wrong, when the file breaks", async () => {
     const { server } = studio();
-    await screen.findByRole("button", { name: /cube/ });
+    await screen.findByRole("button", { name: /^cube/ });
     server.push({ ...scenes["shelf/logo"], version: 2, errors: ["scenes/logo.scene.json: line 8, column 66: expected a value"] });
     expect(await screen.findByRole("alert")).toHaveTextContent("showing the last version that read");
     expect(screen.getByRole("alert")).toHaveTextContent("line 8, column 66: expected a value");
-    expect(screen.getByRole("button", { name: /cube/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^cube/ })).toBeInTheDocument();
   });
 
   it("is not found when the scene isn't there", async () => {
@@ -238,15 +314,15 @@ describe("the studio", () => {
     const { router } = studio();
     await screen.findByRole("navigation", { name: "Scene contents" });
     await router.navigate("/activity");
-    await screen.findByText("Nothing has happened yet");
-    expect(document.title).toBe("geumul");
+    // "No changes yet" is also the studio's own empty change list, so wait for the title itself.
+    await waitFor(() => expect(document.title).toBe("geumul"));
   });
 
   it("says so when the browser can't draw 3D", async () => {
     // jsdom has no WebGL, which is the case this covers.
     vi.spyOn(console, "error").mockImplementation(() => {});
     studio();
-    expect(await screen.findByText(/can't show 3D here/)).toBeInTheDocument();
+    expect(await screen.findByText(/can't show 3D/)).toBeInTheDocument();
   });
 
   it("ignores the old mode keys: Edit is the only mode", async () => {
@@ -258,9 +334,9 @@ describe("the studio", () => {
 
   it("hides a dock from its toggle", async () => {
     studio();
-    await screen.findByText("Changes from you and the agent will show here.");
+    await screen.findByText("No changes yet");
     await userEvent.click(screen.getByRole("button", { name: "Hide the log" }));
-    expect(screen.queryByText("Changes from you and the agent will show here.")).not.toBeInTheDocument();
+    expect(screen.queryByText("No changes yet")).not.toBeInTheDocument();
   });
 
   it("has no modes: a path under a scene is not found", async () => {
@@ -270,6 +346,67 @@ describe("the studio", () => {
 });
 
 describe("other pages", () => {
+  it("opens a reference from a Mycelium link: a model in the viewer at its version, a scene in the studio", async () => {
+    const shelfAssets = { shelf: [apiAsset("a_00000003", "models/desk.glb", { versions: 3 })] };
+    const projects = [project("older"), project("shelf", { scenes: ["desk"] })];
+    // as Mycelium's [links] puts it in the address: everything after "geumul:", encoded
+    let { router } = renderApp(`/a/${encodeURIComponent("shelf/00000003@v2")}`, { projects, assets: shelfAssets });
+    await waitFor(() => expect(router.state.location.pathname).toBe("/view/shelf"));
+    expect(router.state.location.search).toBe("?asset=a_00000003&v=2");
+    // a version by its hash, as links name it now: the viewer at that version's label
+    ({ router } = renderApp(`/a/${encodeURIComponent("shelf/00000003@20000000")}`, { projects, assets: shelfAssets }));
+    await waitFor(() => expect(router.state.location.search).toBe("?asset=a_00000003&v=2"));
+    // from before the project was named: looked for in every project
+    ({ router } = renderApp(`/a/00000003`, { projects, assets: shelfAssets }));
+    await waitFor(() => expect(router.state.location.search).toBe("?asset=a_00000003"));
+    // as a browser hands it over, with its "/" decoded
+    ({ router } = renderApp("/a/shelf/scene/desk", { projects }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/studio/shelf/desk"));
+    ({ router } = renderApp(`/a/${encodeURIComponent("scene/desk")}`, { projects }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/studio/shelf/desk"));
+  });
+
+  it("offers a version that lands while the asset is open, and shows it on Show", async () => {
+    const assets = { shelf: [apiAsset("a_00000003", "models/desk.glb", { versions: 2 })] };
+    const { server } = renderApp("/view/shelf?asset=a_00000003", { projects: [project("shelf")], assets });
+    await waitFor(() => expect(banner().getByRole("button", { name: /^v2/ })).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Show" })).not.toBeInTheDocument();
+
+    // @design adds v3: the view stays on v2 and says so
+    const head = { ...assets.shelf[0].head, v: 3, hash: "c".repeat(64), by: "agent:design" };
+    assets.shelf = [{ ...assets.shelf[0], head, versions: 3 }];
+    act(() => server.push({ type: "assets", project: "shelf", ids: ["a_00000003"] }));
+    const notice = await screen.findByText("v3 by @design");
+    expect(banner().getByRole("button", { name: /^v2/ })).toBeInTheDocument();
+
+    await userEvent.click(within(notice.parentElement!).getByRole("button", { name: "Show" }));
+    await waitFor(() => expect(banner().getByRole("button", { name: /^v3/ })).toBeInTheDocument());
+    expect(screen.queryByText("v3 by @design")).not.toBeInTheDocument();
+  });
+
+  it("closes the new-version notice without changing the version", async () => {
+    const assets = { shelf: [apiAsset("a_00000003", "models/desk.glb", { versions: 2 })] };
+    const { server } = renderApp("/view/shelf?asset=a_00000003", { projects: [project("shelf")], assets });
+    await waitFor(() => expect(banner().getByRole("button", { name: /^v2/ })).toBeInTheDocument());
+    assets.shelf = [{ ...assets.shelf[0], head: { ...assets.shelf[0].head, v: 3, hash: "c".repeat(64) }, versions: 3 }];
+    act(() => server.push({ type: "assets", project: "shelf", ids: ["a_00000003"] }));
+    // the person's own version, from a pull
+    const notice = await screen.findByText("v3 by you");
+    await userEvent.click(within(notice.parentElement!).getByRole("button", { name: "Close" }));
+    expect(screen.queryByText("v3 by you")).not.toBeInTheDocument();
+    expect(banner().getByRole("button", { name: /^v2/ })).toBeInTheDocument();
+  });
+
+  it("says plainly when a link isn't here", async () => {
+    renderApp(`/a/${encodeURIComponent("elsewhere/00000003@v2")}`, { projects: [project("shelf")] });
+    expect(await screen.findByText("Nothing here is geumul:elsewhere/00000003@v2")).toBeInTheDocument();
+    // bytes no version here has
+    renderApp(`/a/${encodeURIComponent("shelf/00000003@99999999")}`, { projects: [project("shelf")], assets: { shelf: [apiAsset("a_00000003", "models/desk.glb", { versions: 3 })] } });
+    expect(await screen.findByText("Nothing here is geumul:shelf/00000003@99999999")).toBeInTheDocument();
+    renderApp("/a/chair", { projects: [project("shelf")] });
+    expect(await screen.findByText("That isn't a geumul link.")).toBeInTheDocument();
+  });
+
   it("the Scenes page says what each scene is: its file, what's in it, its checks and its last edit (dev:mock's furniture studio)", async () => {
     localStorage.removeItem("geumul:scenes-layout");
     renderApp("/p/furniture-studio/scenes", { mock: true });
@@ -290,8 +427,8 @@ describe("other pages", () => {
     localStorage.removeItem("geumul:scenes-layout");
   });
 
-  it("a project's Home is every change as a feed of cards by day; a version opens the window comparing it with the one before (dev:mock's furniture studio)", async () => {
-    renderApp("/p/furniture-studio", { mock: true });
+  it("a project's Home is every change as a feed of cards by day; a version opens its page comparing it with the one before, Space the quick look (dev:mock's furniture studio)", async () => {
+    const { router } = renderApp("/p/furniture-studio", { mock: true });
     // the rail fetches every project's assets too: on a loaded runner that's more than findBy's 1s
     const today = await screen.findByRole("region", { name: "Today" }, { timeout: 5000 });
     // @design's v3 of the chair is its own card, with its note
@@ -300,10 +437,21 @@ describe("other pages", () => {
       expect(found).toBeDefined();
       return found!;
     });
-    await userEvent.click(within(card).getByRole("button", { name: /one wide rail.*Compare v2 with v3$/ }));
+    const compare = within(card).getByRole("link", { name: /one wide rail.*Compare v2 with v3$/ });
+    // Space on it: the quick look, comparing
+    await userEvent.hover(compare);
+    await userEvent.keyboard(" ");
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByRole("button", { name: /End compare/ })).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // a click: its full page, comparing; Back to the feed
+    await userEvent.click(compare);
+    expect(router.state.location.pathname).toBe("/view/furniture-studio");
+    expect(router.state.location.search).toMatch(/&v=3&compare=2$/);
+    expect(await screen.findByRole("button", { name: /End compare/ }, { timeout: 5000 })).toBeInTheDocument();
+    await router.navigate(-1);
+    await screen.findByRole("region", { name: "Today" }, { timeout: 5000 });
     // a scene's edits are a card with the change list
     const scene = screen.getAllByRole("article").find((x) => /julia\s*changed\s*showroom/.test(x.textContent ?? ""))!;
     expect(within(scene).getByText("objects.chair.rotate")).toBeInTheDocument();
@@ -312,17 +460,18 @@ describe("other pages", () => {
     const lines = screen.getAllByRole("article").map((x) => x.textContent ?? "");
     expect(lines.some((t) => /julia\s*tagged\s*chair\.glb/.test(t))).toBe(true);
     expect(lines.some((t) => /changed\s*showroom/.test(t))).toBe(false);
-  });
+    // three pages and a dialog: ~2.3s alone, and past the 5s default on a loaded CI runner (#116's check)
+  }, 15_000);
 
   it("/library shows the busy machine's ~2,400 assets newest first, by day, a page at a time, with a search (dev:mock)", async () => {
     renderApp("/library", { mock: true });
     const search = await screen.findByPlaceholderText("Search names, paths, tags, clips");
     expect(await screen.findByText(/^2,\d{3} assets$/, {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Today" })).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: /^Preview / })).toHaveLength(60);
+    expect(screen.getAllByRole("link", { name: /^Open / })).toHaveLength(60);
     expect(screen.getByText(/^2,\d{3} more$/)).toBeInTheDocument();
     // versions stay inside an asset: some have dozens, none is a row of its own
-    expect(screen.getAllByRole("button", { name: /^v\d\d of \d\d/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: /^v\d\d of \d\d/ }).length).toBeGreaterThan(0);
     search.focus();
     await userEvent.type(search, "desk-lamp", { skipClick: true });
     expect(await screen.findByText("desk-lamp.glb")).toBeInTheDocument();
@@ -341,7 +490,7 @@ describe("other pages", () => {
     await userEvent.type(search, "pick", { skipClick: true });
     // the robot arms have a Pick clip, whatever they're called
     expect((await screen.findAllByText(/robot-arm-\w+\.glb/)).length).toBeGreaterThan(0);
-    const names = screen.getAllByRole("button", { name: /^Preview / }).map((b) => b.getAttribute("aria-label")!);
+    const names = screen.getAllByRole("link", { name: /^Open / }).map((b) => b.getAttribute("aria-label")!);
     expect(names.some((n) => !n.includes("pick"))).toBe(true);
   }, 15_000);
 
@@ -354,7 +503,7 @@ describe("other pages", () => {
     expect(await screen.findByText("chair.glb")).toBeInTheDocument();
     expect(screen.getByText("3 assets")).toBeInTheDocument();
     expect(screen.getByText("changed on disk")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^v3 of 3/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^v3 of 3/ })).toBeInTheDocument();
     expect(screen.getByText(/@design ·/)).toBeInTheDocument();
     await userEvent.selectOptions(screen.getByLabelText("Made by"), "@design");
     expect(screen.getByText("1 of 3")).toBeInTheDocument();
@@ -364,46 +513,89 @@ describe("other pages", () => {
     expect(screen.getByText("lamp.glb")).toBeInTheDocument();
   });
 
-  it("opens an asset in a preview window whose arrows step through the gallery as it's filtered", async () => {
+  it("opens a model's full page on a click, and Back finds the library as it was left", async () => {
+    const { router } = renderApp("/library", { projects: [project("shelf")], assets: { shelf: [
+      apiAsset("a_00000001", "models/chair.glb", { at: "2026-12-06T09:00:00Z" }),
+      apiAsset("a_00000002", "models/lamp.glb", { at: "2026-12-06T08:00:00Z" }),
+    ] } });
+    const search = await screen.findByPlaceholderText("Search names, paths, tags, clips");
+    search.focus();
+    await userEvent.type(search, "chair", { skipClick: true });
+    await waitFor(() => expect(screen.queryByText("lamp.glb")).toBeNull());
+    await userEvent.click(screen.getByRole("link", { name: "Open chair.glb" }));
+    expect(router.state.location.pathname).toBe("/view/shelf");
+    expect(router.state.location.search).toBe("?asset=a_00000001");
+    await waitFor(() => expect(document.querySelector("[data-viewer-canvas]")).not.toBeNull());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await router.navigate(-1);
+    expect(await screen.findByPlaceholderText("Search names, paths, tags, clips")).toHaveValue("chair");
+    expect(screen.getByText("chair.glb")).toBeInTheDocument();
+    expect(screen.queryByText("lamp.glb")).toBeNull();
+  });
+
+  it("opens the quick look with Space on the card under the pointer, whose arrows step through the gallery as it's filtered", async () => {
     renderApp("/library", { projects: [project("shelf")], assets: { shelf: [
       apiAsset("a_00000001", "models/chair.glb", { at: "2026-12-06T09:00:00Z" }),
       apiAsset("a_00000002", "models/lamp.glb", { at: "2026-12-06T08:00:00Z" }),
     ] } });
-    await userEvent.click(await screen.findByRole("button", { name: "Preview chair.glb" }));
+    // nothing under the pointer: Space does nothing
+    await screen.findByRole("link", { name: "Open chair.glb" });
+    await userEvent.keyboard(" ");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await userEvent.hover(screen.getByRole("link", { name: "Open chair.glb" }));
+    await userEvent.keyboard(" ");
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("heading", { name: /^chair\.glb/ })).toBeInTheDocument();
-    // the window is the viewer: the model live, its tools and its versions, with nowhere else to go
+    // the window is the viewer: the model live, its tools and its versions, and Open for its full page
     expect(await within(dialog).findByRole("button", { name: "Frame the model" })).toBeInTheDocument();
     expect(dialog.querySelector("[data-viewer-canvas]")).not.toBeNull();
     expect(within(dialog).getByRole("tab", { name: /Versions/ })).toBeInTheDocument();
-    expect(within(dialog).queryByRole("link", { name: /viewer/i })).toBeNull();
-    expect(within(dialog).getByText("1 of 2")).toBeInTheDocument();
-    await userEvent.click(within(dialog).getByRole("button", { name: "Next asset" }));
-    expect(await within(dialog).findByRole("heading", { name: /^lamp\.glb/ })).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "Open" })).toHaveAttribute("href", expect.stringMatching(/^\/view\/shelf\?asset=a_00000001&v=\d+$/));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // and on the card focused from the keyboard, without the pointer
+    await userEvent.unhover(screen.getByRole("link", { name: "Open chair.glb" }));
+    screen.getByRole("link", { name: "Open lamp.glb" }).focus();
+    await userEvent.keyboard(" ");
+    expect(within(await screen.findByRole("dialog")).getByRole("heading", { name: /^lamp\.glb/ })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // a focused card wins over the pointer; with no card focused, the pointer's
+    (document.activeElement as HTMLElement | null)?.blur();
+    await userEvent.hover(screen.getByRole("link", { name: "Open chair.glb" }));
+    await userEvent.keyboard(" ");
+    const again = await screen.findByRole("dialog");
+    expect(within(again).getByText("1 of 2")).toBeInTheDocument();
+    await userEvent.click(within(again).getByRole("button", { name: "Next asset" }));
+    expect(await within(again).findByRole("heading", { name: /^lamp\.glb/ })).toBeInTheDocument();
     // ← and → step too, wrapping at the ends; one viewer at a time
     await userEvent.keyboard("{ArrowRight}");
-    expect(await within(dialog).findByRole("heading", { name: /^chair\.glb/ })).toBeInTheDocument();
-    await waitFor(() => expect(dialog.querySelectorAll("[data-viewer-canvas]")).toHaveLength(1));
+    expect(await within(again).findByRole("heading", { name: /^chair\.glb/ })).toBeInTheDocument();
+    await waitFor(() => expect(again.querySelectorAll("[data-viewer-canvas]")).toHaveLength(1));
   });
 
-  it("says why a card has no picture: a format geumul doesn't picture, or bytes on another machine", async () => {
+  it("says why a card has no picture: a format geumul doesn't picture, Blender missing, or bytes on another machine", async () => {
     renderApp("/library", { projects: [project("shelf")], assets: { shelf: [
       apiAsset("a_00000001", "models/rig.fbx", { thumb: null }),
       apiAsset("a_00000002", "models/chair.glb", { thumb: null }),
+      apiAsset("a_00000003", "models/part.stl", { thumb: null }),
+      apiAsset("a_00000004", "models/rig.blend", { thumb: null }),
     ] } });
-    const fbx = await screen.findByRole("button", { name: "Preview rig.fbx" });
-    expect(fbx).toHaveTextContent("fbxno preview for this format");
-    expect(screen.getByRole("button", { name: "Preview chair.glb" })).toHaveTextContent("glbnot on this machine");
+    const fbx = await screen.findByRole("link", { name: "Open rig.fbx" });
+    expect(fbx).toHaveTextContent("fbxneeds Blender");
+    expect(screen.getByRole("link", { name: "Open chair.glb" })).toHaveTextContent("glbnot on this machine");
+    expect(screen.getByRole("link", { name: "Open part.stl" })).toHaveTextContent("stlnot on this machine");
+    expect(screen.getByRole("link", { name: "Open rig.blend" })).toHaveTextContent("blendno preview for this format");
   });
 
-  it("opens the window on an asset's versions from its card's versions line", async () => {
-    renderApp("/library", { projects: [project("shelf")], assets: { shelf: [apiAsset("a_00000001", "models/chair.glb", { versions: 3 })] } });
-    await userEvent.click(await screen.findByRole("button", { name: /^v3 of 3/ }));
-    const dialog = await screen.findByRole("dialog");
-    expect(await within(dialog).findByRole("tab", { name: /Versions/, selected: true })).toBeInTheDocument();
+  it("opens the full page on its versions from a card's versions line", async () => {
+    const { router } = renderApp("/library", { projects: [project("shelf")], assets: { shelf: [apiAsset("a_00000001", "models/chair.glb", { versions: 3 })] } });
+    await userEvent.click(await screen.findByRole("link", { name: /^v3 of 3/ }));
+    expect(router.state.location.search).toBe("?asset=a_00000001&tab=versions");
+    expect(await screen.findByRole("tab", { name: /Versions/, selected: true })).toBeInTheDocument();
   });
 
-  it("selects several assets to copy their tokens", async () => {
+  it("selects several assets to copy their links", async () => {
     const writeText = vi.fn(async () => {});
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
     renderApp("/library", { projects: [project("shelf")], assets: { shelf: [
@@ -414,8 +606,8 @@ describe("other pages", () => {
     await userEvent.click(screen.getByRole("checkbox", { name: "Select lamp.glb" }));
     const bar = screen.getByRole("toolbar", { name: "Selected assets" });
     expect(within(bar).getByText("2 selected")).toBeInTheDocument();
-    await userEvent.click(within(bar).getByRole("button", { name: /Copy tokens/ }));
-    expect(writeText).toHaveBeenCalledWith("geumul:00000001@v3\ngeumul:00000002@v1");
+    await userEvent.click(within(bar).getByRole("button", { name: /Copy links/ }));
+    expect(writeText).toHaveBeenCalledWith("geumul:shelf/00000001@00000001\ngeumul:shelf/00000002@00000002");
   });
 
   it("a project's Library is its assets only, and where says so", async () => {
@@ -426,7 +618,7 @@ describe("other pages", () => {
     expect(await screen.findByText("chair.glb")).toBeInTheDocument();
     expect(screen.queryByText("lamp.glb")).toBeNull();
     expect(screen.getByLabelText("In")).toHaveValue("project:shelf");
-    expect(screen.getByRole("button", { name: "1 version" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "1 version" })).toBeInTheDocument();
   });
 
   it("plays a real model's clip strip on hover, once it has loaded, over the clip's length", async () => {
@@ -443,7 +635,7 @@ describe("other pages", () => {
     renderApp("/library", { projects: [project("shelf")], assets: { shelf: [
       apiAsset("a_00000005", "rigs/arm.glb", { clips: [{ name: "Idle", duration: 4, channels: 6 }, { name: "Wave", duration: 2, channels: 6 }], strip: { src, frames: 24, clip: "Wave", duration: 2 } }),
     ] } });
-    const card = await screen.findByRole("button", { name: "Preview arm.glb" });
+    const card = await screen.findByRole("link", { name: "Open arm.glb" });
     expect(card.querySelector("[data-strip]")).toBeNull();
     await userEvent.hover(card.firstElementChild!);
     const strip = await waitFor(() => {
@@ -495,6 +687,50 @@ describe("other pages", () => {
     expect(screen.queryByText("Render a sheet")).toBeNull();
   });
 
+  it("a model's page exports it, renders its sheet and makes a scene from it, on the CLI's routes (dev:mock)", async () => {
+    const { router } = renderApp("/view/furniture-studio?file=models/chair.glb", { mock: true });
+    const actions = await screen.findByRole("button", { name: /^Export…/ }, { timeout: 5000 });
+
+    // Export…: the version on show, as USDZ by default; STL switches the up axis to Z
+    await userEvent.click(actions);
+    let dialog = await screen.findByRole("dialog", { name: "Export chair.glb v3" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "STL" }));
+    expect(within(dialog).getByRole("button", { name: "Z" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Export" }));
+    dialog = await screen.findByRole("dialog", { name: "Exported chair.glb v3" });
+    expect(within(dialog).getByText("models/chair.stl")).toBeInTheDocument();
+    expect(within(dialog).getByText(/^STL, Z up, 48 × 92 × 48 cm, /)).toBeInTheDocument();
+    // added as an asset: a link to its page
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add as an asset" }));
+    expect(await within(dialog).findByRole("link", { name: "Open v1" })).toHaveAttribute("href", expect.stringMatching(/^\/view\/furniture-studio\?asset=a_/));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+
+    // the same file again: refused, then written over when asked
+    await userEvent.click(screen.getByRole("button", { name: /^Export…/ }));
+    dialog = await screen.findByRole("dialog", { name: "Export chair.glb v3" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "STL" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Export" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("models/chair.stl is there already.");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Write over it" }));
+    await screen.findByRole("dialog", { name: "Exported chair.glb v3" });
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+
+    // Render a sheet: the picture, and where it is
+    await userEvent.click(screen.getByRole("button", { name: /^Render a sheet/ }));
+    dialog = await screen.findByRole("dialog", { name: "Sheet of chair.glb" });
+    expect(await within(dialog).findByRole("img", { name: /^chair\.glb from the front, right, top/ })).toHaveAttribute("src", expect.stringMatching(/^\/api\/projects\/furniture-studio\/files\/\.geumul\/renders\/chair\.sheet\.png\?v=/));
+    expect(within(dialog).getByRole("link", { name: "Download" })).toHaveAttribute("download", "chair.sheet.png");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    // Make a scene from it: named after the model, opened in the studio
+    await userEvent.click(screen.getByRole("button", { name: /^Make a scene from it/ }));
+    dialog = await screen.findByRole("dialog", { name: "Make a scene from chair.glb" });
+    expect(within(dialog).getByRole("textbox")).toHaveValue("chair");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Make scene" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/studio/furniture-studio/chair"));
+  }, 20_000);
+
   it("/library says how to add assets when a project has none", async () => {
     renderApp("/library", { projects: [project("shelf")] });
     expect(await screen.findByText("No assets yet")).toBeInTheDocument();
@@ -545,7 +781,8 @@ describe("the command palette", () => {
     await userEvent.keyboard("{Control>}k{/Control}");
     const dialog = await palette();
     await userEvent.click(within(dialog).getByRole("combobox"));
-    await userEvent.paste("v1 is up, see geumul:00000009@v1 before the review");
+    // either form: with its project, as the app now writes it
+    await userEvent.paste("v1 is up, see geumul:shelf/00000009@v1 before the review");
     const jump = within(dialog).getByText("wood.png at v1");
     // shown, not merely mounted: cmdk hides a group none of whose rows match
     expect(jump.closest("[hidden]")).toBeNull();
@@ -580,12 +817,41 @@ describe("the command palette", () => {
     expect(screen.getByRole("button", { name: "Stop filtering by #wood" })).toBeInTheDocument();
   });
 
+  it("puts the viewer's tools on a rail whose buttons do what their keys do, and show them", async () => {
+    renderApp("/view/shelf?asset=a_00000001", { projects: [project("shelf")], assets: { shelf: [apiAsset("a_00000001", "models/chair.glb", { at: "2026-12-06T09:00:00Z" })] } });
+    const rail = await screen.findByRole("toolbar", { name: "Viewer" });
+    // each button shows its key
+    const measure = within(rail).getByRole("button", { name: /^Measure/ });
+    expect(measure).toHaveTextContent("M");
+    expect(within(rail).getByRole("button", { name: "Frame the model" })).toHaveTextContent("F");
+    // the button and its key run the same action: one turns measuring on, the other off
+    await userEvent.click(measure);
+    expect(measure).toHaveAttribute("aria-pressed", "true");
+    await userEvent.keyboard("m");
+    expect(measure).toHaveAttribute("aria-pressed", "false");
+    // the look opens to the side: a shading, X-ray (as X does) and a background
+    await userEvent.click(within(rail).getByRole("button", { name: "Look" }));
+    await userEvent.click(within(rail).getByRole("menuitemcheckbox", { name: "Wireframe" }));
+    expect(within(rail).getByRole("menuitemcheckbox", { name: "Wireframe" })).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(within(rail).getByRole("menuitemcheckbox", { name: /X-ray/ }));
+    expect(within(rail).getByRole("menuitemcheckbox", { name: /X-ray/ })).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(within(rail).getByRole("menuitemcheckbox", { name: "Dark" }));
+    expect(within(rail).getByRole("menuitemcheckbox", { name: "Dark" })).toHaveAttribute("aria-checked", "true");
+    await userEvent.keyboard("{Escape}");
+    expect(within(rail).queryByRole("menuitemcheckbox", { name: "Wireframe" })).toBeNull();
+    // and it folds to one button
+    await userEvent.click(within(rail).getByRole("button", { name: "Hide the toolbar" }));
+    expect(screen.queryByRole("toolbar", { name: "Viewer" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Show the toolbar" }));
+    expect(screen.getByRole("toolbar", { name: "Viewer" })).toBeInTheDocument();
+  });
+
   it("offers the open asset's versions and its token while the viewer has it", async () => {
     renderApp("/view/shelf?asset=a_00000009", { projects: [project("shelf")], assets: { shelf: shelf() } });
     expect(await screen.findByRole("img", { name: "v2" })).toBeInTheDocument();
     await userEvent.keyboard("{Control>}k{/Control}");
     const dialog = await palette();
-    expect(within(dialog).getByText("Copy geumul:00000009@v2")).toBeInTheDocument();
+    expect(within(dialog).getByText("Copy geumul:shelf/00000009@20000000")).toBeInTheDocument();
     await userEvent.keyboard("version v1");
     await userEvent.click(within(dialog).getByText("v1"));
     expect(await screen.findByRole("img", { name: "v1" })).toBeInTheDocument();

@@ -5,7 +5,8 @@
 
 import { formatPath, type Path } from "./paths.ts";
 
-export type Who = "agent" | "julia";
+/** The person, an agent with no name, or an agent by name, here or over a link: `agent:lead`. */
+export type Who = "agent" | "julia" | `agent:${string}`;
 
 export interface Change {
   path: string;
@@ -17,6 +18,8 @@ export interface LogEntry extends Change {
   who: Who;
   /** ISO 8601. */
   at: string;
+  /** The Mycelium thread the change was made in, when the agent said (`geumul set --thread`). */
+  thread?: { room: string; task?: string };
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -54,5 +57,5 @@ export function describeChange(c: Change): string {
   return `${c.path} ${showValue(c.from)} → ${showValue(c.to)}`;
 }
 
-/** Who as a person reads it: Julia, or the agent. */
-export const whoName = (who: Who) => (who === "julia" ? "Julia" : "agent");
+/** Who as a person reads it: Julia, the agent, or an agent by its name (`agent:lead` is lead). */
+export const whoName = (who: Who) => (who === "julia" ? "Julia" : who.startsWith("agent:") && who.length > 6 ? who.slice(6) : "agent");

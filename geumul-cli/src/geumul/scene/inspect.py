@@ -23,8 +23,10 @@ from geumul.scene.gltf import (
     euler_xyz,
     expand_by_box,
     expand_by_corners,
+    multiply,
     read_gltf,
 )
+from geumul.scene.robot import Z_UP, RobotError, is_robot, posed, robot_file, robot_values
 from geumul.scene.units import LENGTH_UNITS, is_length_unit
 from geumul.scene.validate import group_path
 
@@ -161,15 +163,42 @@ def _round(n: float) -> str:
     return js_str(fixed(n, 3))
 
 
-def inspect_model(file: str, cwd: str) -> InspectReport:
+def _read_model(file: str, root: Path | None) -> tuple[dict[str, Any], str]:
+    """The model described as read_gltf describes a GLB, and what its first line says of how it
+    was read: STL and OBJ here, FBX and USD from the GLB Blender makes (assets/display.py)."""
+    from geumul.assets.derived import CONVERTED, MESH
+
+    if MESH.search(file):
+        from geumul.scene.meshes import read_mesh
+
+        g = read_mesh(file, root=root or Path(file).parent)
+        if file.lower().endswith(".stl"):
+            return g, "STL · z-up, shown y-up · read as metres"
+        return g, "OBJ · y-up · read as metres"
+    if CONVERTED.search(file):
+        from geumul.assets.display import FORMATS, display_file
+
+        shown = display_file(root or Path(file).parent, Path(file))
+        g = read_gltf(shown)
+        g = {**g, "file": file, "bytes": os.path.getsize(file)}
+        ext = os.path.splitext(file)[1].lower()
+        return g, f"{FORMATS.get(ext, ext)} · read in Blender as glTF · y-up · metres"
     g = read_gltf(file)
+    return g, f"glTF {g['version']}"
+
+
+def inspect_model(file: str, cwd: str, root: Path | None = None) -> InspectReport:
+    g, read_as = _read_model(file, root)
+    gltf = read_as.startswith("glTF ")
     box = {"min": g["min"], "max": g["max"]}
     # glTF is in metres; sizes read best in the unit that fits the model.
     biggest = max(size_of(box))
     unit = "m" if biggest >= 1 else "cm" if biggest >= 0.01 else "mm"
     objects = sum(1 for n in g["nodes"] if n["triangles"] is not None)
+    head = f"{read_as} · y-up · metres" if gltf else read_as
+    where = os.path.relpath(file, cwd) or os.path.basename(file)
     lines = [
-        f"{os.path.relpath(file, cwd) or os.path.basename(file)}  · glTF {g['version']} · {size_text(g['bytes'])} · y-up · metres",
+        f"{where}  · {head.split(' · ', 1)[0]} · {size_text(g['bytes'])} · {head.split(' · ', 1)[1]}",
         f"size       {dims(box, unit)}  (w × h × d)   origin: {origin(box, unit)}",
         f"triangles  {num(g['triangles'])}   vertices {num(g['vertices'])}   objects {objects}   "
         f"materials {len(g['materials'])}   textures {len(g['textures'])}{_tex_sizes(g)}",
@@ -189,7 +218,127 @@ def inspect_model(file: str, cwd: str) -> InspectReport:
         lines += ["materials", *material_rows(g)]
     if g["extensionsUsed"]:
         lines.append(f"extensions  {', '.join(g['extensionsUsed'])}")
-    return InspectReport("\n".join(lines), {"kind": "model", **g, "size": size_of(box)})
+    data = {"kind": "model", **g, "size": size_of(box)}
+    if not gltf:
+        data["format"] = os.path.splitext(file)[1].lstrip(".").lower()
+    return InspectReport("\n".join(lines), data)
+
+
+def _pose_rows(rf: Any, frames: dict[str, Any], unit: str, indent: str = "  ") -> list[list[str]]:
+    """Each end link's place and turn: where a gripper or a tool is."""
+    from geumul.scene.gltf import transform_point
+    from geumul.scene.robot import euler_of
+
+    return [
+        [
+            f"{indent}{link}",
+            f"at {point(transform_point(frames[link], [0, 0, 0]), unit)} {unit}",
+            f"rotate ({', '.join(js_str(fixed(a, 1)) for a in euler_of(frames[link]))})°",
+        ]
+        for link in rf.robot.tips
+        if link in frames
+    ]
+
+
+def _joint_rows(rf: Any, values: dict[str, float], unit: str) -> list[list[str]]:
+    from geumul.scene.robot import MOVING, limits, pose_values, shown
+
+    now = pose_values(rf.robot, values)
+    rows = []
+    for j in rf.robot.joints.values():
+        if j.implied:
+            continue
+        if j.type not in MOVING:
+            rows.append([j.name, j.type, "", "", ""])
+            continue
+        rows.append(
+            [
+                j.name,
+                j.type,
+                shown(j, now[j.name], unit),
+                limits(j, unit),
+                f"follows {j.mimic[0]}"
+                if j.mimic
+                else f"axis ({', '.join(_round(a) for a in j.axis)})",
+            ]
+        )
+    return rows
+
+
+def _joint_data(rf: Any, values: dict[str, float]) -> list[dict[str, Any]]:
+    from geumul.scene.robot import pose_values
+
+    now = pose_values(rf.robot, values)
+    out = []
+    for j in rf.robot.joints.values():
+        if j.implied:
+            continue
+        d: dict[str, Any] = {"name": j.name, "type": j.type, "parent": j.parent, "child": j.child}
+        if j.type in ("revolute", "continuous", "prismatic"):
+            # degrees for a turning joint, metres for a sliding one, as a scene writes them
+            conv = math.degrees if j.angular else float
+            d["value"] = conv(now[j.name])
+            if j.lower is not None and j.upper is not None:
+                d["limits"] = [conv(j.lower), conv(j.upper)]
+            d["axis"] = j.axis
+        if j.mimic:
+            d["mimic"] = {"joint": j.mimic[0], "multiplier": j.mimic[1], "offset": j.mimic[2]}
+        out.append(d)
+    return out
+
+
+def _tip_data(rf: Any, frames: dict[str, Any]) -> list[dict[str, Any]]:
+    from geumul.scene.gltf import transform_point
+    from geumul.scene.robot import euler_of
+
+    return [
+        {"link": t, "at": transform_point(frames[t], [0, 0, 0]), "rotate": euler_of(frames[t])}
+        for t in rf.robot.tips
+        if t in frames
+    ]
+
+
+def inspect_robot(file: str, cwd: str, root: Path) -> InspectReport:
+    """A robot on its own, at rest: its joints and limits, and where its end links are."""
+    from geumul.scene.robot import posed, robot_file
+
+    rf = robot_file(root, Path(file))
+    p = posed(rf, {})
+    size = size_of(p.box)
+    biggest = max(size)
+    unit = "m" if biggest >= 1 else "cm" if biggest >= 0.01 else "mm"
+    moving = len(rf.robot.movable)
+    lines = [
+        f"{os.path.relpath(file, cwd) or os.path.basename(file)}  · {rf.robot.kind} robot {rf.robot.name} · "
+        f"{size_text(os.path.getsize(file))} · z-up, turned to y-up · metres",
+        f"size       {dims(p.box, unit)}  (w × h × d) at rest",
+        f"triangles  {num(p.triangles)}   links {len(rf.robot.links)}   joints {sum(not j.implied for j in rf.robot.joints.values())} ({moving} move)   "
+        f"meshes {len(rf.robot.meshes)}",
+    ]
+    warns = [
+        *rf.warnings,
+        *(
+            f"mesh {m}: its size isn't counted (geumul reads STL, OBJ and glTF)"
+            for m in p.uncounted
+        ),
+    ]
+    if warns:
+        lines += ["", *(f"warn  {w}" for w in warns)]
+    lines += ["", "joints", *table(_joint_rows(rf, {}, unit))]
+    lines += ["end links at rest", *table(_pose_rows(rf, p.links, unit, ""))]
+    data = {
+        "kind": "robot",
+        "file": os.path.relpath(file, cwd),
+        "name": rf.robot.name,
+        "size": size,
+        "triangles": p.triangles,
+        "links": rf.robot.links,
+        "joints": _joint_data(rf, {}),
+        "ends": _tip_data(rf, p.links),
+        "meshes": rf.robot.meshes,
+        "warnings": warns,
+    }
+    return InspectReport("\n".join(lines), data)
 
 
 def _tex_sizes(g: dict[str, Any]) -> str:
@@ -330,6 +479,7 @@ def inspect_scene(root: Path, ref: SceneRef) -> InspectReport:
     rows: list[list[str]] = []
     counted: list[tuple[str | None, float, bool]] = []  # each object's group, triangles, visible
     models: list[tuple[str, dict[str, Any]]] = []
+    robots: list[tuple[str, Any, dict[str, float], Any]] = []
     object_data: list[dict[str, Any]] = []
 
     for name, o in s["objects"].items():
@@ -345,6 +495,20 @@ def inspect_scene(root: Path, ref: SceneRef) -> InspectReport:
             mat = mat or "default clay"
         elif not o.get("source"):
             what = "script, left out"  # a build made by a script, which v0 leaves out (the check warned)
+        elif is_robot(o["source"]):
+            what = o["source"]
+            file = next((f["file"] for f in loaded.files if f["ref"] == o["source"]), None)
+            try:
+                if file is None:
+                    raise RobotError("it's outside the project")
+                rf = robot_file(root, file)
+                values = robot_values(rf, o.get("joints") or {}, unit)
+                p = posed(rf, values, multiply(m, Z_UP))
+                expand_by_box(box, p.box)
+                tris = p.triangles
+                robots.append((name, rf, values, p))
+            except (RobotError, OSError) as e:
+                warns.append(f"objects.{name}: couldn't read {o['source']}: {e}")
         else:
             what = o["source"]
             file = next((f["file"] for f in loaded.files if f["ref"] == o["source"]), None)
@@ -392,6 +556,10 @@ def inspect_scene(root: Path, ref: SceneRef) -> InspectReport:
         entry["visible"] = o["visible"]
         if "group" in o:
             entry["group"] = o["group"]
+        if robots and robots[-1][0] == name:
+            _, rf, values, p = robots[-1]
+            entry["joints"] = _joint_data(rf, values)
+            entry["ends"] = _tip_data(rf, p.links)
         counted.append((o.get("group"), tris, o["visible"]))
         object_data.append(entry)
 
@@ -453,6 +621,9 @@ def inspect_scene(root: Path, ref: SceneRef) -> InspectReport:
     for name, info in models:
         if len(info["nodes"]) > 1:
             lines += [f"  {name} holds", *model_tree(info, unit, "    ")]
+    for name, rf, values, p in robots:
+        lines += [f"  {name} joints", *table(_joint_rows(rf, values, unit), "    ")]
+        lines += [f"  {name} end links", *table(_pose_rows(rf, p.links, unit, ""), "    ")]
     if materials:
         lines += ["materials", *table(materials)]
     for _, info in models:

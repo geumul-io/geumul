@@ -71,3 +71,50 @@ export function groupTree(data: Scene): GroupNode | null {
 export function groupExists(data: Scene, key: SelectKey): boolean {
   return membersOf(data, key).length > 0;
 }
+
+// ── Hiding, for looking only ────────────────────────────────────────────────
+// Julia (165d8485): hide a floor or a room to see inside. The eye in the
+// outliner hides objects from the studio's view and nothing else: the file's
+// `visible` (what renders) is untouched, so agents' renders don't change.
+
+/** The objects a key stands for, as their names: an object's own, or a group's. */
+export function objectsOf(data: Scene, key: SelectKey): string[] {
+  if (isGroupKey(key)) return membersOf(data, key);
+  if (key.startsWith("objects.")) {
+    const name = key.slice("objects.".length);
+    return name in data.objects ? [name] : [];
+  }
+  return [];
+}
+
+/** The eye: hide what `key` holds, or, if all of it is hidden already, show it again. */
+export function toggleHidden(data: Scene, hidden: ReadonlySet<string>, key: SelectKey): ReadonlySet<string> {
+  const names = objectsOf(data, key);
+  if (!names.length) return hidden;
+  const next = new Set(hidden);
+  const allHidden = names.every((n) => hidden.has(n));
+  for (const n of names) {
+    if (allHidden) next.delete(n);
+    else next.add(n);
+  }
+  return next;
+}
+
+/** Alt-click on the eye: show only what `key` holds; again, show everything. */
+export function soloHidden(data: Scene, hidden: ReadonlySet<string>, key: SelectKey): ReadonlySet<string> {
+  const keep = new Set(objectsOf(data, key));
+  if (!keep.size) return hidden;
+  const others = Object.keys(data.objects).filter((n) => !keep.has(n));
+  const already = others.length === hidden.size && others.every((n) => hidden.has(n));
+  return already ? new Set() : new Set(others);
+}
+
+/** Whether anything `key` holds can be seen in the studio: saved as visible, and not hidden here. */
+export function shownIn(data: Scene, hidden: ReadonlySet<string>, key: SelectKey): boolean {
+  return objectsOf(data, key).some((n) => data.objects[n].visible && !hidden.has(n));
+}
+
+/** The hidden names that still name an object (a rename or a removal drops one). */
+export function stillHidden(data: Scene, hidden: ReadonlySet<string>): ReadonlySet<string> {
+  return [...hidden].every((n) => n in data.objects) ? hidden : new Set([...hidden].filter((n) => n in data.objects));
+}

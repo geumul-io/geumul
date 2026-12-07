@@ -2,9 +2,12 @@
 // camera, its full name and file, what's in it (objects, lights, variants,
 // size), whether it reads cleanly, and the last change to it, by whom and when.
 // Cards for a few scenes; a list for many, which is easier to scan.
+// Scenes are grouped by name (lib/scene-groups.ts): campus-hq-floor-1 under
+// campus-hq. The list is a tree, each group folds; the cards come in a section
+// per family.
 
-import { AlertTriangle, CheckCircle2, Clapperboard, LayoutGrid, List, Play, XCircle } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { AlertTriangle, CheckCircle2, ChevronRight, Clapperboard, LayoutGrid, List, Play, XCircle } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { describeChange, whoName } from "@/scene/changes.ts";
 import type { ScenePush } from "@/scene/live.ts";
@@ -12,7 +15,9 @@ import { isLengthUnit, LENGTH_UNITS } from "@/scene/units.ts";
 import { Button } from "@/components/ui/button";
 import { ago } from "@/lib/asset-model";
 import { studioPath } from "@/lib/paths";
+import { sceneRows, sceneTree, type SceneNode } from "@/lib/scene-groups";
 import { sceneThumb, type SceneThumb } from "@/lib/scene-thumbs";
+import { useStoredState } from "@/lib/stored-state";
 import { cn } from "@/lib/utils";
 import { hasShots } from "@/motion/data";
 
@@ -60,6 +65,11 @@ export function SceneList({ project, names }: { project: string; names: string[]
     setLayout(l);
     localStorage.setItem(LAYOUT_KEY, l);
   };
+  const tree = useMemo(() => sceneTree(names), [names]);
+  // The groups folded, kept for this project in this browser.
+  const [foldedList, setFolded] = useStoredState<string[]>(`geumul:scenes-folded:${project}`, []);
+  const folded = useMemo(() => new Set(Array.isArray(foldedList) ? foldedList : []), [foldedList]);
+  const fold = (name: string) => setFolded((was) => (Array.isArray(was) && was.includes(name) ? was.filter((n) => n !== name) : [...(Array.isArray(was) ? was : []), name]));
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -78,24 +88,95 @@ export function SceneList({ project, names }: { project: string; names: string[]
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
         {layout === "grid" ? (
-          <ul className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-3">
-            {names.map((n) => (
-              <li key={n}>
-                <SceneCard project={project} name={n} got={scenes.get(n)} />
-              </li>
+          <div className="flex flex-col gap-5">
+            {sections(sceneRows(tree, folded)).map((family) => (
+              <section key={family[0].name} aria-label={family[0].inside ? family[0].name : undefined} className="flex flex-col gap-2">
+                {family[0].inside > 0 && <FoldButton node={family[0]} folded={folded.has(family[0].name)} onFold={fold} heading />}
+                <ul className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-3">
+                  {family.map((n) => (
+                    <li key={n.name}>
+                      <SceneCard project={project} node={n} got={scenes.get(n.name)} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
             ))}
-          </ul>
+          </div>
         ) : (
-          <ul className="flex flex-col overflow-hidden rounded-lg border border-border bg-surface">
-            {names.map((n) => (
-              <li key={n} className="border-b border-border last:border-b-0">
-                <SceneRow project={project} name={n} got={scenes.get(n)} />
+          <ul className="flex flex-col overflow-hidden rounded-lg border border-border bg-surface" aria-label="Scenes">
+            {sceneRows(tree, folded).map((n) => (
+              <li key={n.name} className="flex items-stretch border-b border-border transition-colors last:border-b-0 hover:bg-hairline" style={{ paddingLeft: `${n.depth * 1.5}rem` }}>
+                <div className="flex w-6 flex-shrink-0 items-center justify-center">
+                  {n.inside > 0 && <FoldButton node={n} folded={folded.has(n.name)} onFold={fold} />}
+                </div>
+                <SceneRow project={project} node={n} got={scenes.get(n.name)} />
               </li>
             ))}
           </ul>
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * The cards' sections, from the rows in reading order: a scene with others
+ * under it heads one, with the scenes directly under it that have none of
+ * their own (a building and its floors); scenes on their own at the top, side
+ * by side, share one without a heading.
+ */
+function sections(rows: SceneNode[]): SceneNode[][] {
+  const out: SceneNode[][] = [];
+  const headed = new Map<string, SceneNode[]>();
+  for (const n of rows) {
+    const under = n.prefix ? headed.get(n.prefix.slice(0, -1)) : undefined;
+    if (n.inside) {
+      const section = [n];
+      out.push(section);
+      headed.set(n.name, section);
+    } else if (under) under.push(n);
+    else {
+      const last = out.at(-1);
+      if (last && !last[0].inside) last.push(n);
+      else out.push([n]);
+    }
+  }
+  return out;
+}
+
+/** Folds or opens the scenes under one: a chevron in the list, the family's heading over the cards. */
+function FoldButton({ node, folded, onFold, heading }: { node: SceneNode; folded: boolean; onFold: (name: string) => void; heading?: boolean }) {
+  const label = `${folded ? "Show" : "Hide"} the ${plural(node.inside, "scene")} under ${node.name}`;
+  return (
+    <button
+      type="button"
+      aria-expanded={!folded}
+      aria-label={heading ? undefined : label}
+      title={label}
+      onClick={() => onFold(node.name)}
+      className={cn("inline-flex items-center gap-1.5 rounded text-faint hover:text-text focus-visible:outline-2 focus-visible:outline-accent", heading ? "self-start px-0.5 text-label" : "size-5 justify-center")}
+    >
+      <ChevronRight className={cn("size-3.5 transition-transform motion-reduce:transition-none", !folded && "rotate-90")} />
+      {heading && (
+        <>
+          <span className="text-text">
+            {node.prefix && <span className="text-faint">{node.prefix}</span>}
+            {node.name.slice(node.prefix.length)}
+          </span>
+          <span className="tabular text-micro">{node.inside.toLocaleString()} under it</span>
+        </>
+      )}
+    </button>
+  );
+}
+
+/** A scene's name, its parent's part faint: campus-hq-<b>floor-1</b>. */
+function SceneName({ node }: { node: SceneNode }) {
+  return (
+    <span className="text-label break-words text-text">
+      {node.prefix && <span className="text-faint">{node.prefix}</span>}
+      {node.name.slice(node.prefix.length)}
+    </span>
   );
 }
 
@@ -156,7 +237,7 @@ function Checks({ push }: { push: ScenePush }) {
 
 function LastEdit({ push }: { push: ScenePush }) {
   const last = push.log.at(-1);
-  if (!last) return <span className="text-micro text-faint">No edits logged yet</span>;
+  if (!last) return <span className="text-micro text-faint">No changes yet</span>;
   return (
     <span className="flex min-w-0 items-baseline gap-1.5 text-micro">
       <span className={cn("flex-shrink-0", last.who === "julia" ? "text-accent" : "text-muted-foreground")}>{whoName(last.who)}</span>
@@ -234,7 +315,8 @@ function Details({ name, got, size }: { name: string; got?: Got; size?: SceneThu
   );
 }
 
-function SceneCard({ project, name, got }: { project: string; name: string; got?: Got }) {
+function SceneCard({ project, node, got }: { project: string; node: SceneNode; got?: Got }) {
+  const name = node.name;
   const [size, setSize] = useState<SceneThumb["size"]>();
   const push = got && "push" in got ? got.push : undefined;
   return (
@@ -244,7 +326,7 @@ function SceneCard({ project, name, got }: { project: string; name: string; got?
     >
       <Thumb push={push} onSize={setSize} className="aspect-[4/3] w-full border-b border-border" />
       <div className="flex min-w-0 flex-col gap-1 px-3 py-2.5">
-        <span className="text-label break-words text-text">{name}</span>
+        <SceneName node={node} />
         {push && <span className="truncate font-mono text-micro text-faint">{push.file}</span>}
         <Details name={name} got={got} size={size} />
       </div>
@@ -252,15 +334,16 @@ function SceneCard({ project, name, got }: { project: string; name: string; got?
   );
 }
 
-function SceneRow({ project, name, got }: { project: string; name: string; got?: Got }) {
+function SceneRow({ project, node, got }: { project: string; node: SceneNode; got?: Got }) {
+  const name = node.name;
   const [size, setSize] = useState<SceneThumb["size"]>();
   const push = got && "push" in got ? got.push : undefined;
   return (
-    <Link to={studioPath(project, name)} className="flex items-center gap-3 px-3 py-2 transition-colors hover:bg-hairline">
+    <Link to={studioPath(project, name)} className="flex min-w-0 flex-1 items-center gap-3 py-2 pr-3">
       <Thumb push={push} onSize={setSize} className="h-14 w-[4.5rem] flex-shrink-0 rounded border border-border" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex items-baseline gap-2">
-          <span className="text-label break-words text-text">{name}</span>
+          <SceneName node={node} />
           {push && <span className="hidden truncate font-mono text-micro text-faint md:inline">{push.file}</span>}
         </span>
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">

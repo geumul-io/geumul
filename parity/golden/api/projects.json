@@ -14,6 +14,7 @@
         "missing": false,
         "scenes": [
           "beyond-hdri-missing",
+          "beyond-joint-limit",
           "beyond-length-underflow",
           "beyond-material-missing",
           "beyond-source-missing",
@@ -48,6 +49,8 @@
           "invalid-group-trailing-slash",
           "invalid-hdri",
           "invalid-intensity-negative",
+          "invalid-joint-value",
+          "invalid-joints-not-robot",
           "invalid-length-plus",
           "invalid-length-unit",
           "invalid-light-no-type",
@@ -96,12 +99,15 @@
           "valid-length-strings",
           "valid-metallic-between",
           "valid-minimal",
+          "valid-mjcf-joints",
+          "valid-robot-joints",
           "valid-scale-number",
           "valid-script-build",
           "valid-units-ft",
           "valid-unknown-fields",
           "valid-variant-empty"
-        ]
+        ],
+        "room": null
       },
       {
         "slug": "parity-project",
@@ -116,7 +122,8 @@
           "example",
           "lineup",
           "logo"
-        ]
+        ],
+        "room": null
       }
     ]
   }

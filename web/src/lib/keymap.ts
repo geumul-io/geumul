@@ -5,7 +5,7 @@
 // table (the camera, views, look, model, animation and studio keys Julia
 // approved in room message 3c55b9e8); scopes are global, viewer, studio and
 // preview, and a binding may be live in several; `hold` bindings (WASD, Q/E,
-// Shift) are held rather than pressed and match the physical key; `planned`
+// PageUp/PageDown, Shift) are held rather than pressed and match the physical key; `planned`
 // bindings reserve a key for a feature that doesn't exist yet, out of the
 // cheatsheet and the palette until it does; a Shift+digit chord is
 // `shift+1`, whatever the layout types; no desktop-app keys or hint labels.
@@ -29,7 +29,7 @@
  *  binding names physical keys in lower case ("w") and is held whatever
  *  modifiers are down, so Shift can make WASD faster. */
 
-export type KeyScope = "global" | "viewer" | "studio" | "preview";
+export type KeyScope = "global" | "viewer" | "studio" | "preview" | "library";
 
 export interface Binding {
   /** Action id a component registers a handler for. */
@@ -76,7 +76,7 @@ export const KEYMAP: Binding[] = [
   { id: "search.focus", keys: ["/"], label: "Search this page", group: "Help", scope: "global" },
 
   // ── Navigate ──────────────────────────────────────────────────────────────
-  { id: "rail.toggle", keys: ["alt+b"], label: "Collapse / expand the rail", group: "Navigate", scope: "global" },
+  { id: "rail.toggle", keys: ["alt+b"], label: "Collapse / expand the sidebar", group: "Navigate", scope: "global" },
   {
     id: "projects.digit",
     keys: PROJECT_DIGIT_KEYS,
@@ -89,61 +89,70 @@ export const KEYMAP: Binding[] = [
   },
   { id: "projects.next", keys: ["alt+BracketRight"], label: "Next project", group: "Navigate", scope: "global" },
   { id: "projects.prev", keys: ["alt+BracketLeft"], label: "Previous project", group: "Navigate", scope: "global" },
-  { id: "view.home", keys: ["alt+h"], label: "The project's home", group: "Navigate", scope: "global" },
-  { id: "view.library", keys: ["alt+l"], label: "The project's Library", group: "Navigate", scope: "global" },
-  { id: "view.scenes", keys: ["alt+s"], label: "The project's scenes", group: "Navigate", scope: "global" },
-  { id: "view.shots", keys: ["alt+t"], label: "The project's shots", group: "Navigate", scope: "global" },
+  { id: "view.home", keys: ["alt+h"], label: "Project home", group: "Navigate", scope: "global" },
+  { id: "view.library", keys: ["alt+l"], label: "Project library", group: "Navigate", scope: "global" },
+  { id: "view.scenes", keys: ["alt+s"], label: "Project scenes", group: "Navigate", scope: "global" },
+  { id: "view.shots", keys: ["alt+t"], label: "Project shots", group: "Navigate", scope: "global" },
 
-  // ⌘/, as Mycelium's agent screen opens it; only where there's something to talk about.
-  { id: "rooms.window", keys: ["mod+Slash"], label: "Talk about this in Mycelium", group: "Navigate", scope: "global" },
+  // ⌘/ shows and hides the thread panel, as Mycelium's agent screen opens with it; only where there's something to talk about.
+  { id: "rooms.window", keys: ["mod+Slash"], label: "Show or hide threads", group: "Navigate", scope: "global" },
 
   // ── Camera: the viewer and the studio ──────────────────────────────────────
-  { id: "camera.move", keys: ["w", "a", "s", "d"], every: true, hold: true, label: "Move: forward, left, back, right", group: "Camera", scope: VIEWS, palette: false },
-  { id: "camera.rise", keys: ["q", "e"], every: true, hold: true, label: "Down, up", group: "Camera", scope: VIEWS, palette: false },
+  { id: "camera.move", keys: ["w", "a", "s", "d"], every: true, hold: true, label: "Move", group: "Camera", scope: VIEWS, palette: false },
+  // Julia (165d8485): Q/E turn, as in a game; straight down and up moves to PageDown/PageUp (fn+↓ ↑ on a Mac laptop)
+  { id: "camera.turn", keys: ["q", "e"], every: true, hold: true, label: "Turn", group: "Camera", scope: VIEWS, palette: false },
+  { id: "camera.rise", keys: ["PageDown", "PageUp"], every: true, hold: true, label: "Down / up", group: "Camera", scope: VIEWS, palette: false },
   { id: "camera.faster", keys: ["Shift"], hold: true, label: "Hold to move faster", group: "Camera", scope: VIEWS, palette: false },
-  { id: "camera.walk", keys: ["o"], label: "Walk: look with the mouse (Esc to stop)", group: "Camera", scope: VIEWS },
-  { id: "camera.frame", keys: ["f"], label: "Frame the selection, or the model", group: "Camera", scope: VIEWS },
+  { id: "camera.walk", keys: ["o"], label: "Walk", group: "Camera", scope: VIEWS },
+  { id: "camera.frame", keys: ["f"], label: "Frame selection", group: "Camera", scope: VIEWS },
   // Julia, via lead (bfbf3dfc): a smooth move that frames the thing and orbits about it; in the studio it selects it too
-  { id: "camera.focus", keys: ["dblclick"], mouse: true, label: "Double-click a part or an object: focus it", group: "Camera", scope: VIEWS, palette: false },
+  { id: "camera.focus", keys: ["dblclick"], mouse: true, label: "Focus", group: "Camera", scope: VIEWS, palette: false },
   { id: "camera.frameAll", keys: ["Home"], label: "Frame everything", group: "Camera", scope: VIEWS },
   { id: "camera.scene", keys: ["0"], label: "Look through the scene's camera", group: "Camera", scope: "studio" },
 
   // ── Views ─────────────────────────────────────────────────────────────────
   { id: "camera.view", keys: ["1", "2", "3", "4"], every: true, label: "Front, right, top, iso", group: "Views", scope: VIEWS, palette: false },
-  { id: "camera.viewOpposite", keys: ["shift+1", "shift+2", "shift+3", "shift+4"], every: true, label: "The same, from the other side", group: "Views", scope: VIEWS, palette: false },
+  { id: "camera.viewOpposite", keys: ["shift+1", "shift+2", "shift+3", "shift+4"], every: true, label: "Opposite view", group: "Views", scope: VIEWS, palette: false },
   { id: "camera.ortho", keys: ["5"], label: "Perspective / orthographic", group: "Views", scope: VIEWS },
 
   // ── Look ──────────────────────────────────────────────────────────────────
   { id: "look.style", keys: ["z"], label: "Shaded, wireframe, normals, UV", group: "Look", scope: "viewer" },
   { id: "look.grid", keys: ["g"], label: "Show / hide the grid", group: "Look", scope: "viewer" },
-  { id: "look.xray", keys: ["x"], label: "X-ray: see through every surface", group: "Look", scope: VIEWS },
-  { id: "look.background", keys: ["b"], label: "Background: the theme's, light, dark", group: "Look", scope: VIEWS },
+  { id: "look.xray", keys: ["x"], label: "X-ray", group: "Look", scope: VIEWS },
+  { id: "look.background", keys: ["b"], label: "Background", group: "Look", scope: VIEWS },
 
   // ── Model ─────────────────────────────────────────────────────────────────
   { id: "version.prev", keys: ["["], label: "Previous version", group: "Model", scope: "viewer" },
   { id: "version.next", keys: ["]"], label: "Next version", group: "Model", scope: "viewer" },
-  { id: "version.compare", keys: ["c"], label: "Compare with the version before", group: "Model", scope: "viewer" },
+  { id: "version.compare", keys: ["c"], label: "Compare with previous version", group: "Model", scope: "viewer" },
   { id: "tool.measure", keys: ["m"], label: "Measure", group: "Model", scope: "viewer" },
-  { id: "panel.inspect", keys: ["i"], label: "The Inspect panel", group: "Model", scope: "viewer" },
+  { id: "panel.inspect", keys: ["i"], label: "Inspect", group: "Model", scope: "viewer" },
 
   // ── Animation: the viewer's clips, the motion studio's shot ─────────────────
   { id: "anim.play", keys: ["Space"], label: "Play / pause", group: "Animation", scope: VIEWS },
   // ← → too in the motion studio, as before; the preview's ← → step through assets.
-  { id: "anim.stepBack", keys: [",", "ArrowLeft"], label: "A frame back", group: "Animation", scope: "studio" },
-  { id: "anim.stepForward", keys: [".", "ArrowRight"], label: "A frame on", group: "Animation", scope: "studio" },
-  { id: "anim.frameBack", keys: [","], label: "A frame back", group: "Animation", scope: "viewer" },
-  { id: "anim.frameForward", keys: ["."], label: "A frame on", group: "Animation", scope: "viewer" },
+  { id: "anim.stepBack", keys: [",", "ArrowLeft"], label: "Previous frame", group: "Animation", scope: "studio" },
+  { id: "anim.stepForward", keys: [".", "ArrowRight"], label: "Next frame", group: "Animation", scope: "studio" },
+  { id: "anim.frameBack", keys: [","], label: "Previous frame", group: "Animation", scope: "viewer" },
+  { id: "anim.frameForward", keys: ["."], label: "Next frame", group: "Animation", scope: "viewer" },
   { id: "anim.clipPrev", keys: ["j"], label: "Previous clip", group: "Animation", scope: "viewer" },
   { id: "anim.clipNext", keys: ["l"], label: "Next clip", group: "Animation", scope: "viewer" },
 
   // ── Studio ────────────────────────────────────────────────────────────────
   // T R Y, a row of their own: W E R (Unity) and G R S (Blender) both clash with WASD.
-  { id: "tool.move", keys: ["t"], label: "Move tool", group: "Studio", scope: "studio", planned: true },
-  { id: "tool.rotate", keys: ["r"], label: "Rotate tool", group: "Studio", scope: "studio", planned: true },
-  { id: "tool.scale", keys: ["y"], label: "Scale tool", group: "Studio", scope: "studio", planned: true },
+  { id: "tool.move", keys: ["t"], label: "Move handles", group: "Studio", scope: "studio" },
+  { id: "tool.rotate", keys: ["r"], label: "Rotate handles", group: "Studio", scope: "studio" },
+  { id: "tool.scale", keys: ["y"], label: "Scale handles", group: "Studio", scope: "studio" },
   { id: "selection.clear", keys: ["Escape"], label: "Select nothing", group: "Studio", scope: "studio", palette: false },
+  // lead (1cd36e60): every value written in the studio is a step; the eyes aren't (they're the view's)
+  { id: "edit.undo", keys: ["mod+z"], label: "Undo your last change", group: "Studio", scope: "studio" },
+  { id: "edit.redo", keys: ["mod+shift+z", "mod+y"], label: "Redo", group: "Studio", scope: "studio" },
+  // Julia (165d8485): hide a floor or a room to look inside; the view only, never the file
+  { id: "view.hide", keys: ["h"], label: "Hide / show selection", group: "Studio", scope: "studio" },
 
   // ── Preview window ────────────────────────────────────────────────────────
+  // as in Finder: Space on the card under the pointer (or focused) opens the quick look
+  { id: "library.quicklook", keys: ["Space"], label: "Quick look", group: "Preview", scope: "library" },
   { id: "preview.prev", keys: ["ArrowLeft"], label: "Previous asset", group: "Preview", scope: "preview" },
   { id: "preview.next", keys: ["ArrowRight"], label: "Next asset", group: "Preview", scope: "preview" },
 ];
@@ -183,6 +192,8 @@ export function eventToChord(e: KeyboardEvent, mac: boolean): string {
   if (mac ? e.metaKey : e.ctrlKey) parts.push("mod");
   if (mac ? e.ctrlKey : e.metaKey) parts.push("foreign");
   if (e.altKey) parts.push("alt");
+  // With ⌘/Ctrl or ⌥, Shift is part of the chord: ⇧⌘Z (redo) isn't ⌘Z.
+  if (parts.length > 0 && e.shiftKey) parts.push("shift");
   if (parts.length > 0) parts.push(physicalKey(e.code, e.key));
   // Shift with a digit types !, @, # or something else by layout: the digit is what's meant.
   else if (e.shiftKey && /^Digit[0-9]$/.test(e.code)) parts.push("shift", e.code.slice(5));
@@ -200,6 +211,8 @@ const CHORD_LABELS: Record<string, string> = {
   ArrowRight: "→",
   ArrowUp: "↑",
   ArrowDown: "↓",
+  PageUp: "PgUp",
+  PageDown: "PgDn",
   dblclick: "Double-click",
 };
 

@@ -1,18 +1,19 @@
 ---
 name: geumul
-description: Build, light, render and keep 3D assets from the command line with geumul. Use when a task involves 3D models (GLB/glTF), scene files (*.scene.json), rendering a picture of a model or scene to look at, or keeping versions of 3D assets, textures and other project files.
+description: Build, light, render and version 3D assets from the command line with geumul. Use when a task involves 3D models (GLB/glTF, STL, OBJ, FBX, USD/USDZ), scene files (*.scene.json), rendering a picture of a model or scene to look at, or versioning 3D assets, textures and other project files.
 ---
 
 # geumul
 
 geumul is a 3D pipeline for coding agents. Scenes are text files you edit;
 each command does one step; every picture comes back as a file path you can
-open and look at. Julia (the person) watches the same scenes live in the
-studio (`geumul app`), so your edits show up on her screen as you make them.
+open and look at. The person you're working with watches the same scenes live in
+the studio (`geumul app`), so your edits show up on their screen as you make
+them.
 
 ## How every command talks
 
-- **stdout is the result and nothing else**: a path, a token, or with
+- **stdout is the result and nothing else**: a path, a link, or with
   `--json` one JSON object. Parse it; never parse stderr.
 - **stderr** has one timing line, `[geumul] <command> · 42ms · …`, then
   `[geumul] warn: …` and `[geumul] note: …` lines. A failure is one
@@ -30,42 +31,199 @@ geumul render shelf                           # a PNG from the scene's camera; p
 geumul render shelf --sheet                   # front, right, top, iso, light and dark, one scale
 geumul render models/chair.glb --view iso     # a model on its own
 geumul inspect shelf                          # the scene as text: warnings, objects, sizes, materials
-geumul changes shelf --since 10m              # who changed what (you, or Julia in the studio)
+geumul changes shelf --since 10m              # who changed what (you, or the person in the studio)
 ```
 
+`render` and `inspect` take a model as GLB, glTF, STL or OBJ, or as FBX or USD
+(.usd, .usda, .usdc, .usdz), which they read through Blender (see the toolkit,
+below). An STL is read Z-up and shown Y-up; STL and OBJ don't say their units,
+so they're read as metres, and `inspect` warns when that makes a model over
+100 m across (an STL saved in millimetres). An OBJ's colors and textures come from the
+.mtl files it names (`mtllib`), read only from inside the project.
+
+A robot comes from a URDF (`.urdf`) or a MuJoCo model (MJCF: a `.xml` whose top
+element is `<mujoco>`). `geumul new cell --from arm.urdf` starts a scene with it,
+and its object takes `joints`, by joint name:
+
+```bash
+geumul inspect arm_description/urdf/arm.urdf   # joints, their limits, where the end links are at rest
+geumul set cell 'objects.arm.joints.shoulder=40' 'objects.arm.joints.elbow=0.4rad' 'objects.arm.joints.slide=5cm'
+geumul inspect cell                            # each robot's joint values, and its end links in the scene
+```
+
+A turning joint (revolute, continuous) takes degrees, or a string such as
+`"0.4rad"`; a sliding one (prismatic) takes a length, like `at`. A joint left
+out rests at 0, or at its nearest limit. `set` refuses a value past a limit, a
+joint the robot doesn't have, a fixed joint and a mimic (set the joint it
+follows), one line each. Its meshes (STL, OBJ, DAE, glTF) are found from the
+`.urdf`'s folder, or as `package://name/…` in a folder called `name` at or
+above it, never outside the project. A URDF is z-up; geumul stands it up y.
+
+In an MJCF model a hinge is a turning joint and a slide a sliding one, with its
+`range` in the model's `<compiler angle>` (degrees unless it says radian); ball
+and free joints are drawn at rest. A joint with no name is named after its body.
+Geoms in groups 0 to 2 are drawn, as MuJoCo shows them; meshes are found from
+`<compiler meshdir>`. `inspect` warns about what it doesn't read (`<include>`,
+equality constraints, an endless plane).
+
 Open the PNG `render` prints and look at it before deciding what to change.
-`set` keeps the file's comments and refuses a value that would break the
+`set` leaves the file's comments in place and refuses a value that would break the
 scene, with one error line per problem. `geumul render --help` lists every
-render option (`--variants`, `--turntable`, `--camera studio` for Julia's
+render option (`--variants`, `--turntable`, `--camera studio` for the studio's
 current view, `--clean`, `--size`).
+
+## Moving a scene from a running program
+
+A simulation can drive a scene's objects without changing its file. Pipe it
+into `geumul feed`, one JSON frame a line:
+
+```sh
+my-sim | geumul feed yard --stdin            # prints the run's id when the input ends
+```
+
+```json
+{"t": 12.5, "objects": {"cart": {"at": [1.2, 0, 0.4], "rot": [0, 90, 0]}}}
+```
+
+- `t` is seconds on your program's clock, and never goes down.
+- `at` is in the scene's `units`.
+- `rot` is three numbers in degrees, X then Y then Z, as the scene's `rotate`, or
+  four numbers, a quaternion in the order `[x, y, z, w]`.
+- Both are in the scene's own frame: Y is up, with no conversion. Most
+  simulators are Z-up, so turn your positions and rotations into Y-up before
+  you send them.
+- A robot (an object from a `.urdf`) also takes `"joints": {"shoulder": 40}`,
+  in the same units and limits as the scene's `joints`: degrees, a string such
+  as `"0.4rad"`, or a length in the scene's units for a joint that slides.
+- A frame may name only some objects, or some joints; the others stay where
+  they were.
+- A name the scene doesn't have, a joint past its limit, or a `t` that goes
+  back stops the feed with the line number and exit 2.
+
+The open studio shows the objects move, and puts them back when the feed ends.
+Each run is recorded in `.geumul/feeds/`, out of git, and the studio can replay
+it with a timeline.
+
+```sh
+geumul render yard --at 12.5                  # the newest run at 12.5 s
+geumul render yard --at 12.5 --run 2026-12-07T04-31-05Z
+geumul runs yard                              # the runs, newest first
+geumul runs yard --rm 2026-12-07T04-31-05Z    # remove one; --all removes every run
+```
+
+Runs are only removed by `geumul runs --rm` or `--all`.
 
 ## Assets and versions
 
-Files in the project can be kept with every version, in plain files under
+Files in the project can be saved with every version, in plain files under
 `.geumul/` (no database):
 
 ```bash
 geumul add models/ 'textures/*.png' --tag chair --note "first pass"
 geumul assets chair --format glb --animated   # id, version, path, size, clips, tags, "changed on disk"
-geumul versions models/chair.glb              # v1, v2, … who, when, the note
+geumul versions models/chair.glb              # v1, v2, … who, when, the note, the thread it was made in
 geumul restore models/chair.glb v1            # v1's bytes back, recorded as a new version
-geumul tag models/chair.glb hero              # and untag; mv and rm keep the history
+geumul tag models/chair.glb hero              # and untag; the history stays through mv and rm
 ```
 
 A file changed on disk shows as *changed on disk* until `geumul add` records
-it. Nothing is versioned by itself.
+it. Nothing is versioned by itself. After a `git pull`, or after editing files
+outside geumul, `geumul sync` makes a new version of every asset whose file
+changed; a version from a commit names the commit and its author.
+`geumul sync --dry-run` says what it would do.
+
+A version is its bytes' hash. v1, v2, v3 are labels counted by time, so they
+can change when versions made on two branches are merged: name a version in a
+message by its link (below), not its label.
+
+**Metadata.** Each asset has keys and values for you to fill in and correct, and
+a new version starts with its parent's, so set them once:
+
+```bash
+geumul add tag.glb --meta license=CC-BY-4.0 --meta source=https://… --meta tool=image-to-3d
+geumul meta tag.glb                           # its keys, then what geumul reads from the file (dimensions in meters, triangles, clips)
+geumul meta tag.glb style="low poly" prompt=  # set on the newest version; key= takes a key off
+```
+
+Use these keys where they fit: `license`, `source` (a URL or where it came
+from), `author`, `style`, and for how a version was made, `tool`, `inputs`
+(the files it was made from) and `prompt`. Any other lowercase key works too.
+
+**The thread.** When you make a version while working on a Mycelium task,
+pass the task's key from your wake, so the asset remembers where it was worked
+on: `geumul add tag.glb --thread work/make-cisco-asset-tag`, and the same for a
+scene, `geumul set office lights.key.intensity=4 --thread work/office` (or set
+`GEUMUL_THREAD`; `--thread channel` for the room's channel). The room comes
+from `MYCELIUM_ROOM_ID`.
+
+If git stops a merge on `.geumul/assets.jsonl`, run `geumul sync`: it takes
+both sides, as every line from both sides belongs in the log. Then
+`git add .geumul/assets.jsonl` and finish the merge.
 
 ## Naming an asset in a message
 
-Every asset has an opaque id, `a_7k2p9qxm`. Its **token** is `geumul:7k2p9qxm`,
-or `geumul:7k2p9qxm@v3` for one version. Put the token in a Mycelium message
+Every asset has an opaque id, `a_7k2p9qxm`. Its **link** names it in its
+project, `geumul:shelf/7k2p9qxm`, or `geumul:shelf/7k2p9qxm@3fa9c1d2` for one version
+(the start of its hash; older messages say `@v3`, the 3rd by time);
+a scene's is `geumul:shelf/scene/desk`. Older messages say `geumul:7k2p9qxm`,
+without the project. Put the link in a message or note (including Mycelium)
 when you mean that asset, so the link survives renames:
 
 ```bash
-geumul ref models/chair.glb --version         # geumul:7k2p9qxm@v2
+geumul ref models/chair.glb --version         # geumul:shelf/7k2p9qxm@3fa9c1d2, the newest
+geumul ref models/chair.glb --version v1      # v1's link
 ```
 
-Any command that names an asset takes its path, its id or its token.
+Any command that names an asset takes its path, its id or its link, in either form.
+
+A message sent from the app ends with a line saying what the person was looking at:
+the link, the scene's change number, what was selected, then the camera and
+the point they clicked. `change 12` means the scene had 12 changes then; see
+what changed since with `geumul changes desk --after 12`.
+
+## Converting, cleaning and decimating models
+
+`geumul toolkit` runs Blender for a few model chores. Each one writes a .glb and
+adds it as a version, with a note saying what was done ("Decimated to 30%"):
+
+```bash
+geumul toolkit convert models/chair.fbx                  # FBX, OBJ, STL, PLY, USD, DAE, Alembic → models/chair.glb
+geumul toolkit clean models/chair.glb                    # merge duplicate points, fix normals, remove loose parts, apply scale
+geumul toolkit clean models/chair.glb --no-scale         # each step can be switched off
+geumul toolkit decimate models/chair.glb --ratio 0.3     # or --triangles 5000
+```
+
+clean and decimate start from the asset's newest version, so they refuse when
+its file has changes no version holds (`geumul add` it first, or `--force`).
+The note names only what changed; when nothing did, no version is added.
+Decimating a model with only a few hundred triangles often breaks its shape:
+it warns, and `geumul render` shows you. `--json` gives the exact settings and
+the triangles before and after. They
+need Blender: `geumul install --blender` downloads 4.5 LTS. Blender 5 reads no
+DAE files. The same Blender shows FBX and USD models in the studio, their
+thumbnails, `render` and `inspect`; without it, those say how to get it.
+
+## Working on someone else's geumul
+
+A person can let you work on their project, live in their studio, over a
+link: an SSH forward they run that puts their geumul on your machine's
+127.0.0.1 (`ssh -N -R 5180:127.0.0.1:5180 <your-machine>`). There's no key.
+Add it once, then put `--remote <name>` before a command:
+
+```bash
+geumul remote add julia http://127.0.0.1:5180 --project logo   # checks it answers, lists their projects
+geumul remote ls julia                                         # their projects and scenes
+geumul remote show julia showroom                              # read a scene file before you set
+geumul --remote julia set showroom lights.key.intensity=4
+geumul --remote julia add models/chair.glb                     # uploads it, at the same path there
+geumul --remote julia render showroom                          # renders there; the PNG lands here
+```
+
+`set`, `new`, `add`, `render`, `changes`, `assets`, `versions`, `feed` and
+`runs` run there.
+Nothing else does, by design. Every change is signed with your name
+(GEUMUL_AGENT, or your Mycelium handle), so they see who made it. Without
+`--remote`, geumul never uses theirs, even though it's on your 127.0.0.1.
 
 ## Setup and health
 

@@ -22,6 +22,7 @@
         "createdAt": "<time>",
         "updatedAt": "<time>",
         "updatedBy": "agent:tester",
+        "meta": {},
         "name": "geumul-logo.glb",
         "format": "glb",
         "disk": "ok",
@@ -60,6 +61,7 @@
         "createdAt": "<time>",
         "updatedAt": "<time>",
         "updatedBy": "agent:tester",
+        "meta": {},
         "name": "chair.glb",
         "format": "glb",
         "disk": "ok",
@@ -80,6 +82,6 @@
         "thumb": "/api/projects/parity-project/thumbs/689543445c56b21ee9676230215ef8206d8e80c7f2f6f827ee9f0cb33681ef73.webp?r=3"
       }
     ],
-    "offset": 2550
+    "offset": 2564
   }
 }

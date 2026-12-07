@@ -189,7 +189,9 @@ def _blender_step(want: bool, yes: bool) -> Step:
 def _project_step(cwd: Path) -> Step:
     root = project_root(cwd)
     if root is None:
-        return Step("project", "skipped", f"{cwd} isn't in a git repository")
+        return Step(
+            "project", "skipped", f"{cwd} isn't in a project (no git repository or .geumul folder)"
+        )
     entry = register_project(cwd)
     if entry is None:
         return Step("project", "skipped", f"{root} couldn't be added")
@@ -226,7 +228,7 @@ def install(
     no_skill: bool = typer.Option(False, "--no-skill", help="Don't link the agent skill."),
     no_doctor: bool = typer.Option(False, "--no-doctor", help="Don't run doctor at the end."),
 ) -> None:
-    """Set this machine up: settings, the headless Chromium, Blender, this project, the agent skill."""
+    """Set up geumul on this machine."""
     started = time.perf_counter()
     as_json = bool(ctx.obj.get("json"))
     steps: list[Step] = []
@@ -298,7 +300,7 @@ def uninstall(
         False, "--purge", help="Also remove ~/.geumul's settings and project list."
     ),
 ) -> None:
-    """Remove geumul. Keeps ~/.geumul's settings and project list (--purge takes them too) and every project's .geumul/ folder."""
+    """Remove geumul. Your projects stay. --purge also removes your settings and project list."""
     started = time.perf_counter()
     as_json = bool(ctx.obj.get("json"))
     home = geumul_home()
@@ -377,8 +379,8 @@ def uninstall(
         out(json.dumps({"removed": removed, "kept": kept}, ensure_ascii=False))
     else:
         for r in removed:
-            out(f"removed  {r}")
+            out(f"removed      {r}")
         for k in kept:
-            out(f"kept     {k}")
+            out(f"not removed  {k}")
     timing("uninstall", started, f"{len(removed)} removed")
     raise typer.Exit(OK)
