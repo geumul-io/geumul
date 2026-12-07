@@ -81,12 +81,13 @@ from geumul.home import (
     FolderRefused,
     add_example,
     add_folder,
+    find_project,
     forget_project,
     home_id,
     list_projects,
     project_item,
     read_registry,
-    register_project,
+    unlisted_project,
 )
 from geumul.js import js_round, stringify
 from geumul.linked import render_target
@@ -815,7 +816,7 @@ async def start_app_server(
             or not _truthy(options)
         ):
             return json_reply(400, {"error": "send { root, target, cwd, options }"})
-        project = register_project(root_)
+        project = unlisted_project(root_)
         if not project:
             return json_reply(
                 422, {"error": f"{root_} isn't in a project (no git repository above it)"}
@@ -973,7 +974,7 @@ async def start_app_server(
             slug, rel = decode_uri_component(slug_part), decode_uri_component(rel_part)
         except URIError:
             return send(400)
-        project = next((p for p in read_registry() if p["slug"] == slug), None)
+        project = find_project(slug)
         if not project:
             return json_reply(404, {"error": f'no project "{slug}"'})
         segments = rel.split("/")

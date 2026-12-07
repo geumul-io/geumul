@@ -35,6 +35,7 @@ from geumul.commands import (
     shots,
     update,
 )
+from geumul.commands import project as project_command
 from geumul.commands import remote as remote_command
 from geumul.commands import toolkit as toolkit_command
 from geumul.error_handler import exit_code, format_error
@@ -109,20 +110,6 @@ def main(
         )
     if remote_name and ctx.invoked_subcommand == "remote":
         raise UsageError(f"`geumul {ctx.invoked_subcommand}` doesn't run on a remote")
-    if ctx.invoked_subcommand and ctx.invoked_subcommand != "help" and not remote.ACTIVE:
-        _register_here()
-
-
-def _register_here() -> None:
-    """Every command adds the repository it runs in to the project list, as the
-    TypeScript CLI's main does (so the studio lists it). Never fails the command."""
-    from geumul.home import register_project
-    from geumul.output import warn
-
-    try:
-        register_project(os.getcwd())
-    except Exception as e:  # noqa: BLE001
-        warn(f"couldn't add this project to the project list: {e}")
 
 
 app.command(name="doctor")(doctor.doctor)
@@ -157,6 +144,7 @@ for _name in ("new", "set", "changes"):
 app.command(name="shot")(shots.shot)
 # The USD spike (0.1.4): shown with GEUMUL_USD=1.
 app.command(name="convert", hidden=os.environ.get("GEUMUL_USD", "") in ("", "0"))(scenes.convert)
+app.add_typer(project_command.app, name="project")
 app.add_typer(remote_command.app, name="remote")
 app.add_typer(toolkit_command.app, name="toolkit")
 

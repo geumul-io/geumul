@@ -1,5 +1,6 @@
 // The projects as the rail lists them, and as the Library's "where" offers
-// them: the registered projects. Each knows when it last changed (its newest asset version,
+// them: the registered projects whose folder is still there (#156: a gone one is
+// hidden; `geumul project rm --gone` clears them). Each knows when it last changed (its newest asset version,
 // else when it was registered) and what its views hold.
 
 import { useMemo } from "react";
@@ -31,6 +32,7 @@ export function usePlaces(): { places: Place[]; active: string | null; assets: A
       else byPlace.set(a.place, [a]);
     }
     return (projects ?? [])
+      .filter((p) => !p.missing)
       .map((p): Place => {
         const own = byPlace.get(p.slug) ?? [];
         const newest = own.reduce((t, a) => Math.max(t, a.head.at), 0);
