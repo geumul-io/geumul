@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { KeymapProvider } from "./keymap-provider";
 import { SceneList } from "./scene-list";
 
 const NAMES = ["campus-hq-floor-1", "campus-hq-floor-2", "campus-hq", "campus", "office"];
@@ -16,7 +17,9 @@ const show = (layout: "list" | "grid") => {
   localStorage.setItem("geumul:scenes-layout", layout);
   return render(
     <MemoryRouter>
-      <SceneList project="eai" names={NAMES} />
+      <KeymapProvider>
+        <SceneList project="eai" names={NAMES} />
+      </KeymapProvider>
     </MemoryRouter>,
   );
 };
@@ -38,5 +41,18 @@ describe("the Scenes list, grouped by name", () => {
     const hq = screen.getByRole("region", { name: "campus-hq" });
     expect(within(hq).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/studio/eai/campus-hq", "/studio/eai/campus-hq-floor-1", "/studio/eai/campus-hq-floor-2"]);
     expect(within(hq).getByRole("button", { expanded: true })).toHaveTextContent("campus-hq2 under it");
+  });
+
+  it("opens folded groups while searching, so every match shows, and folds them again once it's cleared", async () => {
+    show("list");
+    await userEvent.click(screen.getByRole("button", { name: "Hide the 2 scenes under campus-hq" }));
+    const search = screen.getByRole("searchbox", { name: "Search scenes" });
+    await userEvent.type(search, "floor");
+    expect(rows()).toEqual(["/studio/eai/campus-hq-floor-1", "/studio/eai/campus-hq-floor-2"]);
+    expect(screen.getByText("2 of 5 scenes")).toBeInTheDocument();
+    await userEvent.type(search, " 2");
+    expect(rows()).toEqual(["/studio/eai/campus-hq-floor-2"]);
+    await userEvent.clear(search);
+    expect(rows()).toEqual(["/studio/eai/campus", "/studio/eai/campus-hq", "/studio/eai/office"]);
   });
 });
