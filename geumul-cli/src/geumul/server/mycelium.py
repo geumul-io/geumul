@@ -300,8 +300,8 @@ class Relay:
         latest: dict[str | None, dict[str, Any]] = {}
         cursor: str | None = None
         for _ in range(LATEST_PAGES):
-            argv = ["room", "search", "", "--room", room, "--limit", str(LIMIT)]
-            got = await _json(*argv, *(["--cursor", cursor] if cursor else []))
+            argv = ["room", "search", "--room", room, "--limit", str(LIMIT)]
+            got = await _json(*argv, *(["--cursor", cursor] if cursor else []), "--", "")
             if not isinstance(got, dict):
                 break
             for h in got.get("hits") or []:
@@ -325,8 +325,8 @@ class Relay:
         found: set[str | None] = set()
         cursor: str | None = None
         for _ in range(2):
-            argv = ["room", "search", q, "--room", room, "--limit", str(LIMIT)]
-            got = await _json(*argv, *(["--cursor", cursor] if cursor else []))
+            argv = ["room", "search", "--room", room, "--limit", str(LIMIT)]
+            got = await _json(*argv, *(["--cursor", cursor] if cursor else []), "--", q)
             if not isinstance(got, dict):
                 break
             for h in got.get("hits") or []:
@@ -399,7 +399,7 @@ class Relay:
         kinds = await self._kind_of(room)
         if thread == "channel":
             query = "in:channel" + (f" before:{before}" if before else "")
-            got = await _json("room", "search", query, "--room", room, "--limit", str(limit))
+            got = await _json("room", "search", "--room", room, "--limit", str(limit), "--", query)
             raw = [
                 h["message"]
                 for h in (got.get("hits") or [] if isinstance(got, dict) else [])
@@ -408,9 +408,9 @@ class Relay:
             total = int(got.get("total") or 0) if isinstance(got, dict) else 0
             more = total > len(raw)
         else:
-            argv = ["board", "messages", thread, "--room", room, "--limit", str(limit)]
+            argv = ["board", "messages", "--room", room, "--limit", str(limit)]
             code, out, err = await _run(
-                ["--json", *argv, *(["--before", before] if before else [])]
+                ["--json", *argv, *(["--before", before] if before else []), "--", thread]
             )
             if code != 0:
                 raise RelayError(404, _said(err) or f'no thread "{thread}" in {room}')
@@ -454,9 +454,11 @@ class Relay:
         if snapshot:
             parts.append(await self._upload(room, snapshot))
         owner = _handle(who)
-        argv = ["--json", "board", "new", title.strip().split("\n", 1)[0], "--room", room]
+        argv = ["--json", "board", "new", "--room", room]
         argv += ["--body", "\n".join(parts).lstrip("\n")]
         argv += ["--assign", f"@{owner}"] if owner else []
+        # options first, then `--`: a title starting with "-" is a title, not a flag
+        argv += ["--", title.strip().split("\n", 1)[0]]
         code, out, err = await _run(argv)
         self._tasks.pop(room, None)
         self._latest.pop(room, None)
@@ -488,7 +490,7 @@ class Relay:
         hit = self._titles.get((room, thread))
         if hit and now - hit[0] < 60:
             return hit[1], hit[2]
-        code, out, _ = await _run(["--json", "board", "show", thread, "--room", room])
+        code, out, _ = await _run(["--json", "board", "show", "--room", room, "--", thread])
         if code != 0:
             return None
         try:
@@ -621,7 +623,7 @@ class Relay:
             parts.append(await self._upload(room, snapshot))
         content = "\n".join(parts)
         argv = (
-            ["--json", "board", "send", thread, "--room", room, "--body", content]
+            ["--json", "board", "send", "--room", room, "--body", content, "--", thread]
             if thread
             else ["--json", "room", "send", "--room", room, "--body", content]
         )

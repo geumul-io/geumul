@@ -212,7 +212,9 @@ def test_posts_as_the_person_with_what_was_on_screen(calls: Callable[[], list[li
         body = {"room": "geumul", "thread": "t_chair", "text": "here", "context": {"token": TOKEN}}
         r = await s.post(post, data=json.dumps(body), headers=js)
         assert (await r.json())["url"] == "http://localhost:3000/rooms/geumul/board/t_chair#m-sent"
-        assert sent(calls())[-1][1:4] == ["board", "send", "t_chair"]
+        last = sent(calls())[-1]
+        # the thread id after `--`: an id starting with "-" is never read as a flag
+        assert last[1:3] == ["board", "send"] and last[-2:] == ["--", "t_chair"]
 
         before = len(sent(calls()))
         for wrong, status in (
@@ -486,7 +488,7 @@ def test_a_new_task_as_the_person_with_what_was_on_screen(
             "url": "http://localhost:3000/rooms/geumul/board/t_new",
         }
         (made,) = [c for c in calls() if c[1:3] == ["board", "new"]]
-        assert made[3] == "Thinner back rail"
+        assert made[-2:] == ["--", "Thinner back rail"]
         assert made[made.index("--assign") + 1] == "@design"
         text = made[made.index("--body") + 1]
         assert text.startswith("the back reads heavy\n\n↳ geumul:7k2p9qxm@v3")
@@ -540,3 +542,22 @@ def test_a_kept_list_is_served_at_once_while_a_fresh_one_is_asked_for(
         assert asked == [1, 2, 3, 4]
 
     asyncio.run(go())
+
+
+def test_a_title_or_thread_starting_with_a_dash_is_never_a_flag(
+    calls: Callable[[], list[list[str]]],
+) -> None:
+    async def t(server: AppServer, s: aiohttp.ClientSession, page: dict[str, str]) -> None:
+        base = f"{server.url}api/mycelium/rooms/geumul/threads"
+        assert (await s.get(f"{base}/--help/messages", headers=page)).status == 404
+        assert (await s.get(f"{base}?q=--help", headers=page)).status == 200
+        js = {"Content-Type": "application/json", **page}
+        body = {"room": "geumul", "title": "--help", "text": "", "context": {"token": TOKEN}}
+        r = await s.post(f"{server.url}api/mycelium/tasks", data=json.dumps(body), headers=js)
+        assert (await r.json())["title"] == "--help"
+        # each reached the CLI after `--`, where it can only be what it is
+        for verb, value in (("messages", "--help"), ("search", "--help"), ("new", "--help")):
+            (c,) = [c for c in calls() if c[2:3] == [verb] and value in c]
+            assert c[c.index("--") + 1] == value
+
+    run(t)

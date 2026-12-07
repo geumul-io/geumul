@@ -140,6 +140,10 @@ def main(argv: list[str]) -> int:
     if os.environ.get("FAKE_MYCELIUM_FAIL") == "1":
         return fail("Cannot reach the Mycelium hub at http://127.0.0.1:3718")
     args = [a for a in argv if a != "--json"]
+    # what follows `--` is the positional (a thread, a title, a query), as the real CLI reads it
+    if "--" in args:
+        at = args.index("--")
+        args = args[:2] + args[at + 1 :] + args[2:at]
     room = opt(args, "--room")
     match args[:2]:
         case ["ui", "status"]:
@@ -178,7 +182,7 @@ def main(argv: list[str]) -> int:
                 )
             )
         case ["room", "search"] if "--ref" not in args:
-            q = args[2] if len(args) > 2 else ""
+            q = args[2] if len(args) > 2 and not args[2].startswith("--") else ""
             ms = said(room)
             if q.startswith("in:channel"):
                 ms = [m for m in ms if m["episode"].endswith(":live")]
