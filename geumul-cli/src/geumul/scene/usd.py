@@ -46,7 +46,9 @@ SECTIONS = {"objects": "Objects", "materials": "Looks", "lights": "Lights"}
 #: Sections that are variant sets in the scene file, not values in the base.
 LAYERED = ("variants", "shots")
 
-PRIMITIVE_TYPES = {"box": "Cube", "sphere": "Sphere", "cylinder": "Cylinder", "cone": "Cone", "plane": "Plane"}  # fmt: skip
+PRIMITIVE_TYPES = {"box": "Cube", "sphere": "Sphere", "cylinder": "Cylinder", "cone": "Cone", "plane": "Plane", "torus": "Mesh"}  # fmt: skip
+#: A torus's rings around its tube and segments along it, as the studio draws it (three's TorusGeometry).
+TORUS_SEGMENTS = (24, 64)
 
 
 def enabled() -> bool:
@@ -132,6 +134,43 @@ def _close(a: Any, b: Any) -> bool:
     if hasattr(a, "__len__") and hasattr(b, "__len__") and not isinstance(a, str):
         return len(a) == len(b) and all(_close(x, y) for x, y in zip(a, b, strict=True))
     return a == b
+
+
+def torus_mesh(radius: float, tube: float) -> dict[str, Any]:
+    """A torus as a mesh, the way three's TorusGeometry builds it, so other tools see the shape the
+    studio draws: a ring of ``radius`` around +Z, its tube ``tube`` thick, in quads, with normals and
+    texture coordinates at each point."""
+    radial, tubular = TORUS_SEGMENTS
+    points, normals, st = [], [], []
+    for j in range(radial + 1):
+        v = j / radial * 2 * math.pi
+        for i in range(tubular + 1):
+            u = i / tubular * 2 * math.pi
+            x = (radius + tube * math.cos(v)) * math.cos(u)
+            y = (radius + tube * math.cos(v)) * math.sin(u)
+            z = tube * math.sin(v)
+            points.append((x, y, z))
+            cx, cy = radius * math.cos(u), radius * math.sin(u)
+            n = math.hypot(x - cx, y - cy, z) or 1.0
+            normals.append(((x - cx) / n, (y - cy) / n, z / n))
+            st.append((i / tubular, j / radial))
+    indices = []
+    for j in range(1, radial + 1):
+        for i in range(1, tubular + 1):
+            a = (tubular + 1) * j + i - 1
+            b = (tubular + 1) * (j - 1) + i - 1
+            c = (tubular + 1) * (j - 1) + i
+            d = (tubular + 1) * j + i
+            indices += [a, b, c, d]  # three's two triangles (a, b, d) and (b, c, d), as one quad
+    reach = radius + tube
+    return {
+        "points": points,
+        "normals": normals,
+        "st": st,
+        "counts": [4] * (radial * tubular),
+        "indices": indices,
+        "extent": [(-reach, -reach, -tube), (reach, reach, tube)],
+    }
 
 
 _IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -332,6 +371,26 @@ class Writer:
                 self._set(prim, "width", ft.Double, w)
                 self._set(prim, "length", ft.Double, length)
                 self._set(prim, "axis", ft.Token, "Y")
+            elif kind == "torus":
+                radius = _length(build.get("radius", 0.5), u)
+                tube = _length(build.get("tube", 0.15), u)
+                mesh = torus_mesh(radius, tube)
+                self._set(prim, "points", ft.Point3fArray, mesh["points"])
+                self._set(prim, "extent", ft.Float3Array, mesh["extent"])
+                if self.time == self.Usd.TimeCode.Default():
+                    self._set(prim, "faceVertexCounts", ft.IntArray, mesh["counts"])
+                    self._set(prim, "faceVertexIndices", ft.IntArray, mesh["indices"])
+                    self._set(prim, "subdivisionScheme", ft.Token, "none")
+                mesh_ = self.UsdGeom.Mesh(prim)
+                mesh_.CreateNormalsAttr().Set(mesh["normals"], self.time)
+                mesh_.SetNormalsInterpolation(self.UsdGeom.Tokens.vertex)
+                st = self.UsdGeom.PrimvarsAPI(prim).CreatePrimvar(
+                    "st", ft.TexCoord2fArray, self.UsdGeom.Tokens.vertex
+                )
+                st.Set(mesh["st"], self.time)
+                # which torus it is, for a reader that finds the mesh changed elsewhere
+                self._set(prim, "geumul:torus:radius", ft.Double, radius)
+                self._set(prim, "geumul:torus:tube", ft.Double, tube)
         except (ValueError, TypeError):
             pass  # a value geumul refuses when it checks the scene; the written part says what it was
 
@@ -913,6 +972,12 @@ class _Probe:
             return {"primitive": t.lower(), "radius": a("radius") or 1, "height": a("height") or 2}
         if t == "Plane":
             return {"primitive": "plane", "size": [a("width") or 2, a("length") or 2]}
+        if t == "Mesh" and prim.HasAttribute("geumul:torus:radius"):
+            return {
+                "primitive": "torus",
+                "radius": a("geumul:torus:radius"),
+                "tube": a("geumul:torus:tube"),
+            }
         return None
 
     def material(self, prim: Any) -> tuple[str, dict[str, Any]]:
@@ -1084,12 +1149,53 @@ def write_scene_raw(
         elif part[0] in SECTIONS and isinstance(value, dict):
             write = {"objects": w.object, "materials": w.material, "lights": w.light}[str(part[0])]
             write(str(part[1]), value, True)
+    for section in {str(p[0]) for p in parts if p and p[0] in SECTIONS}:
+        _keep_order(stage, after, section)
     base.Save()
     # a variant written over the base depends on the base, so it's written again with it
     if layered or any(k in after for k in LAYERED):
         top = Sdf.Layer.FindOrOpen(str(scene_file))
         write_layered(top, after, base_file)
         top.Save()
+
+
+def _keep_order(stage: Any, raw: dict[str, Any], section: str) -> None:
+    """Puts a section's prims in the base layer in the scene's order, as a JSON file keeps its keys:
+    a part written afresh (a rename) is made last among its siblings, and goes back to its place.
+    An object's groups take the place of their first object. Prims geumul didn't write keep theirs, after."""
+    _, Sdf, _, _, _, _ = _pxr()
+    names = raw.get(section)
+    if not isinstance(names, dict):
+        return
+    w = Writer(stage, raw)
+    top = f"/World/{SECTIONS[section]}"
+    order: dict[str, list[str]] = {}
+    for name in names:
+        path = w.part_path(section, str(name))  # type: ignore[arg-type]
+        parent, *rest = [top, *path[len(top) + 1 :].split("/")]
+        for child in rest:
+            seen = order.setdefault(parent, [])
+            if child not in seen:
+                seen.append(child)
+            parent = f"{parent}/{child}"
+    layer = stage.GetRootLayer()
+    for parent, wanted in order.items():
+        spec = layer.GetPrimAtPath(parent)
+        if spec is None:
+            continue
+        now = [c.name for c in spec.nameChildren]
+        goal = [n for n in wanted if n in now] + [n for n in now if n not in wanted]
+        for i, child in enumerate(goal):
+            if now[i] == child:
+                continue
+            # two moves: Sdf won't move a prim onto its own path, even to reorder it
+            moving = Sdf.Path(f"{parent}/geumul_moving")
+            edit = Sdf.BatchNamespaceEdit()
+            edit.Add(Sdf.NamespaceEdit(Sdf.Path(f"{parent}/{child}"), moving))
+            edit.Add(Sdf.NamespaceEdit(moving, Sdf.Path(f"{parent}/{child}"), i))
+            layer.Apply(edit)
+            now.remove(child)
+            now.insert(i, child)
 
 
 def write_base_world(w: Writer, raw: dict[str, Any]) -> None:
