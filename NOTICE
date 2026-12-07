@@ -210,6 +210,12 @@ renamed and otherwise unchanged:
   web/public/hdri/warehouse.hdr   Empty Warehouse 01, by Sergej Majboroda
                                   (polyhaven.com/a/empty_warehouse_01)
 
+web/public/hdri/studio.exr is an image of three.js's RoomEnvironment
+(examples/jsm/environments/RoomEnvironment.js, https://threejs.org), MIT licensed,
+Copyright 2010-2026 three.js authors: the room the studio lights scenes with, drawn
+by three.js and saved by scripts/studio_hdri.py, so a scene exported as .usdz
+(geumul export <scene> --usdz) is lit the same way in other tools.
+
 web/src/components/ui/button.tsx is the shadcn/ui button
 (https://ui.shadcn.com), MIT licensed, as Mycelium ships it.
 
