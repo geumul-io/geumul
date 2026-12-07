@@ -194,9 +194,9 @@ geumul render arm --shot push-in          # a shot's keys on one sheet: arm.push
 geumul render arm --shot push-in --at 2.5 # one frame of it, from the shot's camera
 geumul render arm --shot push-in --video --draft   # the shot as an MP4, half size, added as a
                                           # version of renders/arm/push-in.mp4; --from 1 --to 3 for part of it
-geumul render "↳ geumul:shop/7k2p9qxm@3fa9c1d2 · view from 1.2,0.9,2 to 0,0.4,0 at 45°"
-                                          # what a message's sender saw: that version, from that camera
-geumul ref "↳ geumul:shop/7k2p9qxm@3fa9c1d2 · …"   # what a message's link names: the asset, its version and who made it
+geumul render 28853885                    # what a message's sender saw (by its id, or its context block):
+                                          # that version, from that camera
+geumul ref 28853885                       # what a message names: the asset, its version and who made it
 geumul inspect arm                        # the scene as text: warnings, objects, sizes, materials, lights
 geumul inspect robot-arm.glb              # a model, the same way
 geumul inspect arm.urdf                   # a robot (URDF or MuJoCo .xml): joints, limits, end links at rest

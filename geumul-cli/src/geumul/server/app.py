@@ -719,9 +719,11 @@ async def start_app_server(
                 return json_reply(400, {"error": str(e)})
             except ValueError:
                 return json_reply(400, {"error": "the body isn't JSON"})
+            # the page's address, for the app's link to where the message was sent from
+            app = req.headers.get("origin") if origin_ok(req) else None
             if route == "POST /api/mycelium/tasks":
-                return json_reply(200, await relay.new_task(body))
-            return json_reply(200, await relay.post(body))
+                return json_reply(200, await relay.new_task(body, app))
+            return json_reply(200, await relay.post(body, app))
         except RelayError as e:
             return json_reply(e.status, {"error": str(e)})
 

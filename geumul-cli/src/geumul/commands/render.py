@@ -39,7 +39,7 @@ from geumul.scene.validate import SHOT_NAME, SHOT_WORDS
 from geumul.server.client import call, call_lines, choose_server, port_from
 
 RENDER_USAGE = """geumul render <scene|model|robot> [options]
-geumul render "<the line under a message: ↳ geumul:…>"   that view of that version
+geumul render <a message's id, or its context block>   that view of that version
   a model: .glb, .gltf, .stl, .obj, or .fbx, .usd, .usdz (read in Blender); a robot: .urdf
   --view front|back|left|right|top|iso|3/4|<az>,<el>   repeatable; default: the scene's
                            camera.at (and camera.target) when it has one, else its view
@@ -418,9 +418,9 @@ def render(
 ) -> None:
     """Render a scene or model to a PNG.
 
-    Prints the PNG's path. Given the line under a message (↳ geumul:… · view
-    from … to … at …°), renders what it names from that view: a model at the
-    linked version, posed at the clip and time the line gives.
+    Prints the PNG's path. Given a message's id, or the context block it carries
+    (or an older message's ↳ geumul:… line), renders what it names from its view:
+    a model at the linked version, posed at the clip and time it gives.
     """
     started = time.perf_counter()
     positional = list(args or [])
