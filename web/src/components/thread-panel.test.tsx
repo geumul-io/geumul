@@ -15,25 +15,31 @@ const viewer = () => waitFor(() => expect(document.querySelector("[data-viewer-c
 const panel = () => screen.findByRole("region", { name: "Threads" });
 
 describe("the thread panel", () => {
-  it("sits beside a model, lists where it was worked on, and opens on the latest", async () => {
+  it("sits beside a model, opens on the latest thread it was worked on in, and its name switches threads", async () => {
     localStorage.clear();
     renderApp(CHAIR, { mock: true });
     await viewer();
     const p = await panel();
-    const worked = await within(p).findByText("Worked on in");
-    const rows = within(worked.parentElement!.parentElement!).getAllByRole("button");
+    // the latest thread, read in place, its name in the header
+    expect(await within(p).findByText(/one wide rail, bevelled seat/)).toBeInTheDocument();
+    expect(within(p).getByRole("textbox", { name: "Message Chair: a back that reads at a glance" })).toBeInTheDocument();
+    await userEvent.click(within(p).getByRole("button", { name: "Thread: Chair: a back that reads at a glance. Switch thread" }));
+    // the model's threads first, with what was made there; the open one marked
+    const filter = await screen.findByRole("textbox", { name: "Filter threads" });
+    const list = filter.parentElement!.parentElement!;
+    const mine = within(list).getByText("This model").parentElement!.parentElement!;
+    const rows = within(list).getAllByRole("button").filter((b) => /Made v/.test(b.textContent ?? ""));
     expect(rows.map((b) => b.textContent)).toEqual([
       expect.stringContaining("Chair: a back that reads at a glanceMade v3"),
       expect.stringContaining("Felt colors across the kitMade v2"),
       expect.stringContaining("#furniture-kitMade v1"),
     ]);
+    expect(mine).toBeInTheDocument();
     expect(rows[0]).toHaveAttribute("aria-current", "true");
-    // the latest thread, read in place
-    expect(await within(p).findByText(/one wide rail, bevelled seat/)).toBeInTheDocument();
-    expect(within(p).getByRole("textbox", { name: "Message Chair: a back that reads at a glance" })).toBeInTheDocument();
     // another thread it was worked on in
     await userEvent.click(rows[1]);
     expect(await within(p).findByText(/the chair's felt and the stool's should match/)).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Filter threads" })).toBeNull();
   });
 
   it("links the project's files that messages name, and folds long messages with Show more", async () => {
@@ -87,22 +93,25 @@ describe("the thread panel", () => {
     expect(await within(p).findByText(/can the back rail go thinner\?/)).toBeInTheDocument();
   });
 
-  it("finds any thread in the room, newest first, and reads it in place", async () => {
+  it("lists every thread in the room, newest first, filters them, and reads one in place", async () => {
     localStorage.clear();
     renderApp(LAMP, { mock: true });
     await viewer();
     const p = await panel();
-    await userEvent.click(within(p).getByRole("button", { name: "Find thread" }));
-    const search = await within(p).findByRole("textbox", { name: "Find thread" });
-    expect(await within(p).findByText("Desk lamp: a brass stem")).toBeInTheDocument();
-    await userEvent.type(search, "felt");
-    await waitFor(() => expect(within(p).queryByText("Desk lamp: a brass stem")).toBeNull());
-    await userEvent.click(await within(p).findByRole("button", { name: /Felt colors across the kit/ }));
+    await userEvent.click(await within(p).findByRole("button", { name: /Switch thread$/ }));
+    const filter = await screen.findByRole("textbox", { name: "Filter threads" });
+    const list = filter.parentElement!.parentElement!;
+    expect(await within(list).findByText("Desk lamp: a brass stem")).toBeInTheDocument();
+    await userEvent.type(filter, "felt");
+    await waitFor(() => expect(within(list).queryByText("Desk lamp: a brass stem")).toBeNull());
+    await userEvent.click(await within(list).findByRole("button", { name: /Felt colors across the kit/ }));
     expect(await within(p).findByText(/the chair's felt and the stool's should match/)).toBeInTheDocument();
     expect(within(p).getByRole("textbox", { name: "Message Felt colors across the kit" })).toBeInTheDocument();
-    // back to the search
-    await userEvent.click(within(p).getAllByRole("button", { name: "Find thread" })[0]);
-    expect(await within(p).findByRole("textbox", { name: "Find thread" })).toBeInTheDocument();
+    // the box's "To" opens the same list, with New task at its foot
+    await userEvent.click(within(p).getByRole("button", { name: /^Felt colors across the kit$/ }));
+    const again = (await screen.findByRole("textbox", { name: "Filter threads" })).parentElement!.parentElement!;
+    await userEvent.click(within(again).getByRole("button", { name: "New task" }));
+    expect(await within(p).findByRole("textbox", { name: "Title" })).toBeInTheDocument();
   });
 
   it("starts a task from the asset, and opens it", async () => {

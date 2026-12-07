@@ -2,10 +2,11 @@
 // the project's Mycelium room, drawn the way Mycelium draws it.
 //
 // It opens on the thread where the asset was last worked on (the thread its
-// newest version was made in, from .geumul), with the other threads it was
-// worked on in listed above. Find thread browses every thread in the room,
-// newest first; any thread opens here, to read and to send into. New task
-// starts one. History, not a binding: a thread is listed under an asset only
+// newest version was made in, from .geumul). The open thread's name, in the
+// header, switches threads, as a channel picker does (Julia picked it,
+// 546584de): the threads it was worked on in first, then every thread in the
+// room, newest first, with a filter. Any thread opens here, to read and to
+// send into. New task starts one. History, not a binding: a thread is listed under an asset only
 // because a version of it was made there.
 //
 // What's sent carries the view (the asset, its version, the camera) as a chip
@@ -13,10 +14,11 @@
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link } from "react-router";
-import { ArrowLeft, Camera, ChevronDown, ChevronUp, Crosshair, ExternalLink, Hash, Loader2, MessageSquare, Plus, Search, Send, X } from "lucide-react";
+import { ArrowLeft, Check, Camera, ChevronDown, ChevronUp, Crosshair, ExternalLink, Hash, Loader2, MessageSquare, Plus, Send, X } from "lucide-react";
 import { assetPage } from "@/components/asset-preview";
 import { CandidateList, type Candidate } from "@/components/composer-hints";
 import { RoomAvatar } from "@/components/ui/room-avatar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip } from "@/components/ui/tooltip";
 import { TOKEN_IN_TEXT } from "@/lib/context-line";
 import { linkIndex, linkPieces, type LinkIndex } from "@/lib/message-links";
@@ -31,7 +33,7 @@ import { cn } from "@/lib/utils";
 /** A thread to open: enough to name it before its summary arrives. */
 type Open = Pick<ThreadSummary, "room" | "thread_id" | "kind" | "title" | "status"> & { url?: string };
 
-type Page = { at: "thread"; thread: Open | null; from?: "find" } | { at: "find" } | { at: "new" };
+type Page = { at: "thread"; thread: Open | null } | { at: "new" };
 
 // ── Mycelium's look ─────────────────────────────────────────────────────────
 
@@ -188,6 +190,8 @@ export function ThreadPanel({ room, project, subject, versionOf, versions = "", 
   const links = useLinkIndex(project);
   const { workedOn, again: workedAgain } = useWorkedOn(subject, versions);
   const [page, setPage] = useState<Page>({ at: "thread", thread: null });
+  // the header's thread list, open; the box's "To" opens it too
+  const [switching, setSwitching] = useState(false);
 
   const channel: Open = useMemo(() => ({ room, thread_id: null, kind: "channel", title: room }), [room]);
   const latest = workedOn?.find((w) => w.room === room) ?? null;
@@ -196,33 +200,24 @@ export function ThreadPanel({ room, project, subject, versionOf, versions = "", 
   return (
     <Links.Provider value={links}>
       <section aria-label="Threads" className="flex h-full min-h-0 flex-col bg-bg">
-        {page.at === "find" ? (
-          <FindThread room={room} back={() => setPage({ at: "thread", thread: null })} onOpen={(t) => setPage({ at: "thread", thread: t, from: "find" })} onClose={onClose} />
-        ) : page.at === "new" ? (
+        {page.at === "new" ? (
           <NewTaskForm room={room} back={() => setPage({ at: "thread", thread: null })} onMade={(t) => { workedAgain(); setPage({ at: "thread", thread: t }); }} onClose={onClose} />
         ) : (
           <>
-            <header className="flex h-10 flex-none items-center gap-2 border-b border-border px-3">
-              {page.from === "find" ? (
-                <button type="button" onClick={() => setPage({ at: "find" })} className="flex items-center gap-1 text-micro text-muted-foreground hover:text-text">
-                  <ArrowLeft className="size-3.5" />Find thread
-                </button>
-              ) : (
-                <>
-                  <MessageSquare className="size-4 text-muted-foreground" />
-                  <span className="text-label text-text">Threads</span>
-                </>
-              )}
-              <span className="ml-auto flex items-center gap-1">
-                <Tooltip content="Find thread"><button type="button" aria-label="Find thread" onClick={() => setPage({ at: "find" })} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-hairline hover:text-text"><Search className="size-4" /></button></Tooltip>
+            <header className="flex h-10 flex-none items-center gap-1 border-b border-border px-2">
+              <ThreadSwitcher room={room} open={open} workedOn={workedOn} versionOf={versionOf} shown={switching} setShown={setSwitching}
+                onOpen={(t) => setPage({ at: "thread", thread: t })} onNew={() => setPage({ at: "new" })} />
+              <span className="ml-auto flex flex-none items-center gap-1">
+                {open?.url && (
+                  <Tooltip content="Open in Mycelium">
+                    <a href={open.url} target="_blank" rel="noreferrer" aria-label="Open in Mycelium" className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-hairline hover:text-text"><ExternalLink className="size-3.5" /></a>
+                  </Tooltip>
+                )}
                 <Tooltip content="New task"><button type="button" aria-label="New task" onClick={() => setPage({ at: "new" })} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-hairline hover:text-text"><Plus className="size-4" /></button></Tooltip>
                 <Tooltip content="Close"><button type="button" aria-label="Close" onClick={onClose} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-hairline hover:text-text"><X className="size-4" /></button></Tooltip>
               </span>
             </header>
-            {page.from !== "find" && workedOn && workedOn.length > 0 && (
-              <WorkedOnList list={workedOn} open={open} versionOf={versionOf} onOpen={(t) => setPage({ at: "thread", thread: t })} />
-            )}
-            {open ? <ThreadView key={`${open.room}|${open.thread_id}`} thread={open} onPosted={workedAgain} onFind={() => setPage({ at: "find" })} /> : <Loading />}
+            {open ? <ThreadView key={`${open.room}|${open.thread_id}`} thread={open} onPosted={workedAgain} onSwitch={() => setSwitching(true)} /> : <Loading />}
           </>
         )}
       </section>
@@ -309,33 +304,8 @@ function made(hashes: string[], versionOf?: (hash: string) => number | undefined
   return ns.length <= 3 ? `Made ${ns.map((n) => `v${n}`).join(", ")}` : `Made ${ns.length} versions`;
 }
 
-/** The threads its versions were made in, newest first: the open one marked. */
-function WorkedOnList({ list, open, versionOf, onOpen }: { list: WorkedOn[]; open: Open | null; versionOf?: (hash: string) => number | undefined; onOpen: (t: Open) => void }) {
-  return (
-    <div className="flex-none border-b border-border pb-1">
-      <Heading>Worked on in</Heading>
-      <ul className="max-h-40 overflow-y-auto">
-        {list.map((w) => {
-          const on = open !== null && sameThread(w, open);
-          return (
-            <li key={`${w.room}|${w.thread_id}`}>
-              <button type="button" onClick={() => onOpen(fromWorked(w))} aria-current={on || undefined}
-                className={cn("flex w-full items-center gap-2 px-4 py-1 text-left hover:bg-hairline", on && "bg-hairline")}>
-                <StatusWord status={w.status} />
-                <span className="min-w-0 flex-1 truncate text-label text-text">{w.kind === "channel" ? `#${w.title}` : w.title}</span>
-                <span className="flex-none text-micro text-accent">{made(w.versions, versionOf)}</span>
-                <span className="w-8 flex-none text-right text-micro text-faint">{age(w.last_at)}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
-}
-
 /** One thread, read in place, and the box that sends into it. */
-function ThreadView({ thread, onPosted, onFind }: { thread: Open; onPosted: () => void; onFind: () => void }) {
+function ThreadView({ thread, onPosted, onSwitch }: { thread: Open; onPosted: () => void; onSwitch: () => void }) {
   const { messages, error, older, again } = useThreadMessages(thread);
   const scroller = useRef<HTMLOListElement>(null);
   const pinned = useRef(true);
@@ -346,15 +316,6 @@ function ThreadView({ thread, onPosted, onFind }: { thread: Open; onPosted: () =
   }, [messages]);
   return (
     <>
-      <div className="flex flex-none items-center gap-2 border-b border-border px-4 py-1.5">
-        <StatusWord status={thread.status} />
-        <span className="min-w-0 flex-1 truncate text-label font-medium text-text">{thread.kind === "channel" ? `#${thread.title}` : thread.title}</span>
-        {thread.url && (
-          <Tooltip content="Open in Mycelium">
-            <a href={thread.url} target="_blank" rel="noreferrer" aria-label="Open in Mycelium" className="text-muted-foreground hover:text-text"><ExternalLink className="size-3.5" /></a>
-          </Tooltip>
-        )}
-      </div>
       <ol ref={scroller} onScroll={(e) => { const el = e.currentTarget; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}
         className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto py-2">
         {older && (
@@ -367,7 +328,7 @@ function ThreadView({ thread, onPosted, onFind }: { thread: Open; onPosted: () =
       </ol>
       <Composer
         to={thread}
-        onFind={onFind}
+        onSwitch={onSwitch}
         onSent={() => {
           pinned.current = true;
           again();
@@ -399,7 +360,7 @@ function mentionAt(text: string, caret: number): { start: number; query: string 
   return m ? { start: caret - m[2].length - 1, query: m[2].toLowerCase() } : null;
 }
 
-function Composer({ to, onFind, onSent }: { to: Open; onFind: () => void; onSent: () => void }) {
+function Composer({ to, onSwitch, onSent }: { to: Open; onSwitch: () => void; onSent: () => void }) {
   const [text, setText] = useState("");
   const [caret, setCaret] = useState(0);
   const [highlight, setHighlight] = useState(0);
@@ -485,7 +446,7 @@ function Composer({ to, onFind, onSent }: { to: Open; onFind: () => void; onSent
     <div className="flex-none border-t border-border p-3 pt-2">
       <div className="mb-1.5 flex items-center gap-1.5 px-1 text-micro text-muted-foreground">
         <span>To</span>
-        <button type="button" onClick={onFind} className="flex min-w-0 items-center gap-1 rounded-md border border-border bg-surface px-1.5 py-0.5 text-text hover:bg-hairline">
+        <button type="button" onClick={onSwitch} className="flex min-w-0 items-center gap-1 rounded-md border border-border bg-surface px-1.5 py-0.5 text-text hover:bg-hairline">
           {to.kind === "channel" ? <Hash className="size-3 flex-none" /> : <MessageSquare className="size-3 flex-none" />}
           <span className="truncate">{name}</span>
           <ChevronDown className="size-3 flex-none text-faint" />
@@ -527,80 +488,102 @@ function Composer({ to, onFind, onSent }: { to: Open; onFind: () => void; onSent
   );
 }
 
-// ── Find thread ─────────────────────────────────────────────────────────────
+// ── The thread switcher ─────────────────────────────────────────────────────
 
-const FILTERS = [
-  { id: "all", label: "All" },
-  { id: "open", label: "Open" },
-  { id: "done", label: "Done" },
-] as const;
+const threadName = (t: Pick<Open, "kind" | "title">) => (t.kind === "channel" ? `#${t.title}` : t.title);
 
-function FindThread({ room, back, onOpen, onClose }: { room: string; back: () => void; onOpen: (t: Open) => void; onClose: () => void }) {
-  const [q, setQ] = useState("");
+/**
+ * The open thread's name, which opens the list of threads to switch to: the ones the asset was worked on in
+ * ("This model", with the versions made there), then the room's others, newest first, then New task. A filter
+ * narrows both.
+ */
+function ThreadSwitcher({ room, open, workedOn, versionOf, shown, setShown, onOpen, onNew }: {
+  room: string; open: Open | null; workedOn?: WorkedOn[]; versionOf?: (hash: string) => number | undefined;
+  shown: boolean; setShown: (on: boolean) => void; onOpen: (t: Open) => void; onNew: () => void;
+}) {
+  const pick = (t: Open) => {
+    setShown(false);
+    onOpen(t);
+  };
+  return (
+    <Popover open={shown} onOpenChange={setShown}>
+      <PopoverTrigger aria-label={open ? `Thread: ${threadName(open)}. Switch thread` : "Switch thread"}
+        className="flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-left hover:bg-hairline data-[popup-open]:bg-hairline">
+        {open ? (
+          <>
+            {open.status ? <StatusWord status={open.status} /> : <Hash className="size-3.5 flex-none text-muted-foreground" />}
+            <span className="min-w-0 truncate text-label font-medium text-text">{threadName(open)}</span>
+          </>
+        ) : (
+          <span className="text-label text-muted-foreground">Threads</span>
+        )}
+        <ChevronDown className="size-3.5 flex-none text-muted-foreground" />
+      </PopoverTrigger>
+      <PopoverContent align="start" sideOffset={4} className="flex max-h-[min(30rem,70vh)] w-[min(22rem,calc(100vw-1rem))] flex-col p-0">
+        <SwitcherList room={room} open={open} workedOn={workedOn ?? []} versionOf={versionOf} onOpen={pick} onNew={() => { setShown(false); onNew(); }} />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function SwitcherList({ room, open, workedOn, versionOf, onOpen, onNew }: {
+  room: string; open: Open | null; workedOn: WorkedOn[]; versionOf?: (hash: string) => number | undefined; onOpen: (t: Open) => void; onNew: () => void;
+}) {
   const [typed, setTyped] = useState("");
-  const [status, setStatus] = useState<"all" | "open" | "done">("all");
+  const [q, setQ] = useState("");
   // ask once typing pauses
   useEffect(() => {
     const id = window.setTimeout(() => setQ(typed.trim()), 250);
     return () => window.clearTimeout(id);
   }, [typed]);
-  const { threads, error, more } = useRoomThreads(room, q, status);
-  const channel = threads?.find((t) => t.kind === "channel");
-  const tasks = threads?.filter((t) => t.kind === "task") ?? [];
+  const { threads, error, more } = useRoomThreads(room, q, "all");
+  const needle = typed.trim().toLowerCase();
+  const mine = workedOn.filter((w) => w.room === room && (!needle || threadName(w).toLowerCase().includes(needle)));
+  const others = (threads ?? []).filter((t) => !mine.some((w) => sameThread(w, t)) && !workedOn.some((w) => sameThread(w, t)));
+  const row = "flex w-full items-center gap-2 px-3 py-1 text-left hover:bg-hairline";
   return (
     <>
-      <header className="flex h-10 flex-none items-center gap-2 border-b border-border px-3">
-        <button type="button" onClick={back} className="flex items-center gap-1 text-micro text-muted-foreground hover:text-text"><ArrowLeft className="size-3.5" />Threads</button>
-        <span className="text-faint">/</span>
-        <span className="text-label text-text">Find thread</span>
-        <button type="button" aria-label="Close" onClick={onClose} className="ml-auto grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-hairline hover:text-text"><X className="size-4" /></button>
-      </header>
-      <div className="flex-none px-4 pt-3">
-        <label className="flex items-center gap-2 rounded-lg border border-border bg-surface px-2.5 py-1.5 focus-within:border-border2">
-          <Search className="size-3.5 flex-none text-muted-foreground" />
-          <input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Find thread" aria-label="Find thread"
-            className="min-w-0 flex-1 bg-transparent text-label text-text outline-none placeholder:text-faint" />
-        </label>
-        <div role="radiogroup" aria-label="Status" className="mt-2 flex gap-1.5 text-micro">
-          {FILTERS.map((f) => (
-            <button key={f.id} type="button" role="radio" aria-checked={status === f.id} onClick={() => setStatus(f.id)}
-              className={cn("rounded-full border px-2 py-0.5", status === f.id ? "border-border2 bg-hairline text-text" : "border-border text-muted-foreground hover:text-text")}>{f.label}</button>
-          ))}
-        </div>
+      <div className="flex-none p-2 pb-1">
+        <input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Filter threads" aria-label="Filter threads"
+          className="w-full rounded-md border border-border bg-surface px-2 py-1 text-label text-text outline-none placeholder:text-faint focus:border-border2" />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto pb-2">
+      <div className="min-h-0 flex-1 overflow-y-auto pb-1">
+        {mine.length > 0 && (
+          <>
+            <Heading>This model</Heading>
+            {mine.map((w) => {
+              const on = open !== null && sameThread(w, open);
+              return (
+                <button key={`${w.room}|${w.thread_id}`} type="button" onClick={() => onOpen(fromWorked(w))} aria-current={on || undefined} className={cn(row, on && "bg-hairline")}>
+                  <StatusWord status={w.status} />
+                  <span className="min-w-0 flex-1 truncate text-label text-text">{threadName(w)}</span>
+                  <span className="flex-none text-micro text-accent">{made(w.versions, versionOf)}</span>
+                  {on ? <Check className="size-3.5 flex-none text-accent" /> : <span className="w-8 flex-none text-right text-micro text-faint">{age(w.last_at)}</span>}
+                </button>
+              );
+            })}
+          </>
+        )}
+        <Heading>{mine.length ? `Other threads in ${room}` : `Threads in ${room}`}</Heading>
         {threads === undefined ? <Loading />
-          : error && !threads.length ? <p className="px-4 pt-3 text-micro text-faint">Mycelium didn&apos;t answer.</p>
-          : (
-            <>
-              {channel && (
-                <>
-                  <Heading>Channel</Heading>
-                  <ThreadRow t={channel} onOpen={onOpen} />
-                </>
-              )}
-              <Heading right={tasks.length || undefined}>Tasks</Heading>
-              {tasks.length === 0 ? <p className="px-4 text-micro text-faint">No tasks yet</p> : tasks.map((t) => <ThreadRow key={t.thread_id} t={t} onOpen={onOpen} />)}
-              {more && <button type="button" onClick={more} className="px-4 pt-2 text-micro text-accent hover:underline">More</button>}
-            </>
-          )}
+          : error && !threads.length ? <p className="px-3 py-1 text-micro text-faint">Mycelium didn&apos;t answer.</p>
+          : others.length === 0 ? <p className="px-3 py-1 text-micro text-faint">{q ? "No threads match" : "No other threads yet"}</p>
+          : others.map((t) => {
+            const on = open !== null && sameThread(t, open);
+            return (
+              <button key={`${t.room}|${t.thread_id}`} type="button" onClick={() => onOpen(t)} aria-current={on || undefined} className={cn(row, on && "bg-hairline")}>
+                <StatusWord status={t.status} />
+                <span className="min-w-0 flex-1 truncate text-label text-text">{threadName(t)}</span>
+                {on ? <Check className="size-3.5 flex-none text-accent" /> : <span className="w-8 flex-none text-right text-micro text-faint">{age(t.last_activity)}</span>}
+              </button>
+            );
+          })}
+        {more && <button type="button" onClick={more} className="px-3 pt-1 text-micro text-accent hover:underline">More</button>}
       </div>
+      <button type="button" onClick={onNew} className="flex flex-none items-center gap-2 border-t border-border px-3 py-2 text-label text-accent hover:bg-hairline">
+        <Plus className="size-3.5" />New task
+      </button>
     </>
-  );
-}
-
-function ThreadRow({ t, onOpen }: { t: ThreadSummary; onOpen: (t: Open) => void }) {
-  return (
-    <button type="button" onClick={() => onOpen(t)} className="flex w-full items-center gap-2 px-4 py-1.5 text-left hover:bg-hairline">
-      <StatusWord status={t.status} />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-label text-text">{t.kind === "channel" ? `#${t.title}` : t.title}</span>
-        <span className="block truncate text-micro text-faint">
-          {t.latest ? <><span className="text-muted-foreground">{t.latest.from}</span> {t.latest.text}</> : "No messages yet"}
-        </span>
-      </span>
-      <span className="w-8 flex-none text-right text-micro text-faint">{age(t.last_activity)}</span>
-    </button>
   );
 }
 
