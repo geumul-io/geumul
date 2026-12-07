@@ -91,6 +91,18 @@ export function makeMycelium(): MyceliumState {
   say("furniture-kit", "coder", 600, `the seat's bevel is in ${tok(chair, 2)}; the rail is next`, "t_chair");
   say("furniture-kit", "design", 12, `v3 is up: one wide rail, bevelled seat, teal felt. ${tok(chair, 3)}`, "t_chair");
   say("furniture-kit", "julia", 11, `yes, that's it. tagging ${tok(chair, 3)} hero`, "t_chair");
+  // a long one, naming the project's files as agents do: paths, bare names, in backticks and not
+  say("furniture-kit", "coder", 10, [
+    "checked v3 in the showroom before the render:",
+    "- `scenes/showroom.scene.json` places the chair at the origin, turned 20°, so the wide rail faces the camera",
+    "- desk-lamp.glb sits 55 cm to its right; at that distance the brass stem reads against the rail, which is what we wanted",
+    "- models/vase.glb is unchanged",
+    "- the seat's bevel catches the key light from the left, so the teal felt reads lighter than in the swatch",
+    "- the shadow under the seat is soft enough at this light size; no change there",
+    "- the rail's top edge has a 2 mm round, which shows at the catalogue size",
+    "- nothing in the scene moved, so the showroom camera still frames all three",
+    "next: the render, from the showroom camera.",
+  ].join("\n"), "t_chair");
   say("furniture-kit", "coder", 9, `rendered the catalogue shot from it: ${tok(hero, 2)}, ${tok(chair, 3)} in the showroom camera`, "t_chair");
   say("furniture-kit", "design", 380, `the chair's felt and the stool's should match: ${tok(chair, 2)}`, "t_felt");
   say("furniture-kit", "julia", 200, `who has ${tok(chair)}? the catalogue needs it by Friday`);

@@ -640,7 +640,6 @@ function useViewerKeys({ leader, model, setV, count, compare, startCompare, endC
   // held: the rig reads which are down each frame; registering says the viewer takes them
   useKeyAction("camera.move", () => {}, { enabled: model });
   useKeyAction("camera.rise", () => {}, { enabled: model });
-  useKeyAction("camera.turn", () => {}, { enabled: model });
   useKeyAction("camera.faster", () => {}, { enabled: model });
   useKeyAction("camera.walk", () => m()?.walk(), { enabled: model });
   useKeyAction("camera.frame", () => m()?.frame(), { enabled: model });

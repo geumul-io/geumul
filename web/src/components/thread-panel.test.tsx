@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderApp } from "@/test/render-app";
@@ -35,6 +35,40 @@ describe("the thread panel", () => {
     await userEvent.click(rows[1]);
     expect(await within(p).findByText(/the chair's felt and the stool's should match/)).toBeInTheDocument();
   });
+
+  it("links the project's files that messages name, and folds long messages with Show more", async () => {
+    localStorage.clear();
+    // jsdom lays nothing out: a long message is a tall one
+    const tall = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return (this.textContent?.length ?? 0) > 400 ? 400 : 20;
+    });
+    try {
+      renderApp(CHAIR, { mock: true });
+      await viewer();
+      const p = await panel();
+      const long = (await within(p).findByText(/checked v3 in the showroom/)).closest("li")!;
+      // a scene's file, in backticks, opens the studio; a bare file name and a path, the model's page
+      expect(await within(long).findByRole("link", { name: "scenes/showroom.scene.json" })).toHaveAttribute("href", "/studio/furniture-studio/showroom");
+      // still a code span (backticks were drawn as a mention, and **bold** as code, before)
+      expect(within(long).getByRole("link", { name: "scenes/showroom.scene.json" }).closest("code")).not.toBeNull();
+      expect(within(long).getByRole("link", { name: "desk-lamp.glb" }).getAttribute("href")).toMatch(/^\/view\/furniture-studio\?asset=/);
+      expect(within(long).getByRole("link", { name: "models/vase.glb" }).getAttribute("href")).toMatch(/^\/view\/furniture-studio\?asset=/);
+      // folded, and unfolds in place
+      await userEvent.click(within(long).getByRole("button", { name: /Show more/ }));
+      expect(within(long).getByRole("button", { name: /Show less/ })).toBeInTheDocument();
+      // short ones don't fold
+      const short = within(p).getByText(/yes, that's it/).closest("li")!;
+      expect(within(short).queryByRole("button", { name: /Show more/ })).toBeNull();
+      // the latest message starts open
+      const box = within(p).getByRole("textbox", { name: "Message Chair: a back that reads at a glance" });
+      box.focus();
+      await userEvent.type(box, `${"the back rail, measured again. ".repeat(16)}{Enter}`, { skipClick: true });
+      const mine = (await within(p).findAllByText(/the back rail, measured again/)).at(-1)!.closest("li")!;
+      expect(within(mine).getByRole("button", { name: /Show less/ })).toBeInTheDocument();
+    } finally {
+      tall.mockRestore();
+    }
+  }, 15_000);
 
   it("sends into the open thread with the view, and completes @mentions", async () => {
     localStorage.clear();
