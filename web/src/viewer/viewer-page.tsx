@@ -131,6 +131,15 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
   }, [held]);
   const getLeader = useCallback(() => leader.current, []);
   const version = versions.find((x) => x.v === v) ?? asset.head;
+  // A version that lands while the asset is open is offered, never shown on its own.
+  // `seen` is the newest version when the person last chose what to look at.
+  const [seen, setSeen] = useState(asset.head.hash);
+  const [chosen, setChosen] = useState(v);
+  if (chosen !== v) {
+    setChosen(v);
+    setSeen(asset.head.hash);
+  }
+  const landed = asset.head.hash !== seen && version.hash !== asset.head.hash ? asset.head : undefined;
   const modelName = asset.path.split("/").pop() ?? asset.path;
   const other = compare ? versions.find((x) => x.v === compare) : undefined;
 
@@ -246,6 +255,7 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
                 <X className="size-3.5" />End compare
               </button>
             )}
+            {landed && <NewVersion ver={landed} onShow={() => setV(landed.v)} onClose={() => setSeen(landed.hash)} />}
             {note && <div role="status" className="absolute bottom-3 left-3 max-w-md rounded-md border border-border bg-bg px-3 py-2 text-label shadow-md">{note}</div>}
           </div>
         </ResizablePanel>
@@ -437,6 +447,23 @@ function VersionLabel({ ver }: { ver: Version }) {
 // ---------- versions ----------
 
 /** Every version, newest first, on a rail: click one to view it, or compare it with the one you're on. */
+/** A version that landed while the asset was open: "v5 by @design", and Show. */
+function NewVersion({ ver, onShow, onClose }: { ver: Version; onShow: () => void; onClose: () => void }) {
+  return (
+    <div role="status" className="absolute top-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-md border border-accent bg-bg/95 py-1 pr-1 pl-3 text-label shadow-md backdrop-blur">
+      <span>
+        v{ver.v} by {ver.agent ? `@${ver.by}` : "you"}
+      </span>
+      <button type="button" onClick={onShow} className="h-7 rounded bg-accent px-2.5 font-medium text-accent-foreground hover:opacity-90">
+        Show
+      </button>
+      <button type="button" onClick={onClose} aria-label="Close" className="grid size-7 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-text">
+        <X className="size-3.5" />
+      </button>
+    </div>
+  );
+}
+
 function Versions({ versions, loading, v, setV, compare, setCompare }: {
   versions: Version[]; loading: boolean; v: number; setV: (v: number) => void; compare?: number; setCompare: (v?: number) => void;
 }) {
