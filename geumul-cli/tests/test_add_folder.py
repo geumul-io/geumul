@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Julia Valenti
 
-"""The app's first launch (lead, 272d4c33): a project's top folder is its git
-top level, else the nearest folder with a .geumul/; adding a folder, by path or
-by the machine's own picker, and copying the example."""
+"""The app's first launch (lead, 272d4c33; #155): a project's top folder is the
+nearest folder with a .geumul/ in it or the git top level, whichever is nearer;
+adding a folder, by path or by the machine's own picker, and copying the example."""
 
 from __future__ import annotations
 
@@ -24,21 +24,18 @@ from geumul.server.picker import NoPicker, Picker, PickerBusy, picker_command
 # ── which folder is a project's top ───────────────────────────────────────────
 
 
-def test_a_git_repository_is_a_project_and_wins_over_a_geumul_folder(tmp_path: Path) -> None:
+def test_a_git_repository_is_a_project(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
-    (repo / "sub" / ".geumul").mkdir(parents=True)
-    (repo / "sub" / "deep").mkdir()
+    (repo / "sub" / "deep").mkdir(parents=True)
     assert project_root(repo / "sub" / "deep") == repo
 
 
-def test_a_folder_with_its_own_settings_in_a_repository_is_a_project(tmp_path: Path) -> None:
-    # issue #155: a project in a repository's subfolder, with its .geumul/config.toml
+def test_a_geumul_folder_in_a_repository_is_a_project_of_its_own(tmp_path: Path) -> None:
+    # issue #155: a project in a repository's subfolder; the nearer .geumul/ wins over the git top
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
-    (repo / ".geumul").mkdir()
     (repo / "geumul" / ".geumul").mkdir(parents=True)
-    (repo / "geumul" / ".geumul" / "config.toml").write_text("")
     (repo / "geumul" / "scenes").mkdir()
     assert project_root(repo / "geumul" / "scenes") == repo / "geumul"
     assert project_root(repo / "geumul") == repo / "geumul"
