@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "studio",
+  "description": "The studio's Settings page in the main window, granted Start at Login by name, as Mycelium's own UI is (Tauri refuses a remote origin any command no capability names). Each answers only while the page is the studio this app shows, by exact origin (studio_only).",
+  "windows": ["main"],
+  "remote": {
+    "urls": ["http://127.0.0.1:*", "http://localhost:*"]
+  },
+  "permissions": ["allow-get-autostart", "allow-set-autostart"]
+}

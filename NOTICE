@@ -24,6 +24,7 @@ changed. Unless it says otherwise, each was taken at mycelium-io/mycelium
   web/src/components/ui/tooltip.tsx
   web/src/lib/avatar-color.ts
   web/src/lib/custom-themes.ts
+  web/src/lib/desktop.ts                (changed: the update, IPC and the machine; Start at Login)
   web/src/lib/panel-layout.ts           (rewritten: geumul's panels)
   web/src/lib/theme-contrast.ts
   web/src/lib/theme-contrast.test.ts
@@ -130,10 +131,11 @@ The settings page is from mycelium-frontend/src/components/settings/, under
 the same license and the same rule, taken at commit
 93221371832170920781a47403ca10b991c03564 (2026-12-07). They are:
 
-  web/src/routes/settings.tsx                (from settings-screen.tsx: one page, Keys)
-  web/src/settings/settings-ui.tsx           (the page frame, a section and a row)
+  web/src/routes/settings.tsx                (from settings-screen.tsx: Keys, and the app's page)
+  web/src/settings/settings-ui.tsx           (the page frame, a section, a row and a switch)
   web/src/settings/keys-page.tsx             (the camera style first; geumul's keymap;
                                               no desktop app, tips or Messages)
+  web/src/settings/app-page.tsx              (from app-connection.tsx: Start at Login alone)
 
 Sending in the thread panel, and its loading rows, are from
 mycelium-frontend/src/, under the same license and the same rule, taken at

@@ -2,16 +2,18 @@
 // Copyright 2026 Mycelium Contributors
 //
 // From mycelium-frontend/src/components/settings/settings-screen.tsx. Changed
-// for geumul: one page so far, Keys, at /settings/keys; no profile, room, hub
-// or desktop-app pages.
+// for geumul: Keys, at /settings/keys, and inside the desktop app its own page
+// (/settings/app, Start at Login); no profile, room or hub pages.
 
 import type { ReactNode } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { useKeyOverrides } from "@/components/keymap-provider";
+import { appInvoke, desktopMachine } from "@/lib/desktop";
+import { AppPage } from "@/settings/app-page";
 import { KeysPage } from "@/settings/keys-page";
 import { cn } from "@/lib/utils";
 
-const PAGES = ["keys"] as const;
+const PAGES = ["keys", "app"] as const;
 type Page = (typeof PAGES)[number];
 
 function RailGroup({ title, children }: { title: string; children: ReactNode }) {
@@ -45,15 +47,25 @@ function RailLink({ page, label, active, changed }: { page: Page; label: string;
 export function SettingsScreen() {
   const { page } = useParams();
   const [overrides] = useKeyOverrides();
-  if (!PAGES.includes(page as Page)) return <Navigate to="/settings/keys" replace />;
+  // the app's own page, inside the app only
+  const inApp = appInvoke() !== null;
+  if (!PAGES.includes(page as Page) || (page === "app" && !inApp)) return <Navigate to="/settings/keys" replace />;
   return (
     <div className="flex h-full min-h-0 flex-col md:flex-row">
       <nav aria-label="Settings" className="flex-shrink-0 overflow-x-auto border-b border-border px-3 py-4 md:w-56 md:overflow-y-auto md:border-b-0 md:border-r">
         <RailGroup title="This browser">
           <RailLink page="keys" label="Keys" active={page === "keys"} changed={Object.keys(overrides).length} />
         </RailGroup>
+        {inApp && (
+          <RailGroup title={`This ${desktopMachine()}`}>
+            <RailLink page="app" label="Geumul app" active={page === "app"} />
+          </RailGroup>
+        )}
       </nav>
-      <div className="min-h-0 flex-1 overflow-y-auto">{page === "keys" && <KeysPage />}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {page === "keys" && <KeysPage />}
+        {page === "app" && <AppPage />}
+      </div>
     </div>
   );
 }

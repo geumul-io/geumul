@@ -2,7 +2,7 @@
 // Copyright 2026 Mycelium Contributors
 //
 // From mycelium-frontend/src/components/settings/settings-ui.tsx. Changed for
-// geumul: only the page frame, a section and a row, as the Keys page uses them.
+// geumul: only the page frame, a section, a row and a switch.
 
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
@@ -48,5 +48,18 @@ export function Row({ id, label, help, changed = false, children }: { id?: strin
         {children && <div className="flex flex-shrink-0 items-center gap-2">{children}</div>}
       </div>
     </div>
+  );
+}
+
+/** On or off, as a switch. */
+export function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (next: boolean) => void; label: string; disabled?: boolean }) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)}
+      className={cn(
+        "relative h-5 w-9 flex-shrink-0 rounded-full border transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-40",
+        checked ? "border-accent bg-accent" : "border-border2 bg-surface",
+      )}>
+      <span className={cn("absolute top-0.5 size-3.5 rounded-full transition-all", checked ? "left-[18px] bg-bg" : "left-0.5 bg-muted-foreground")} />
+    </button>
   );
 }

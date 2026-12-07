@@ -46,6 +46,7 @@ import { usePlaces } from "@/lib/places";
 import { THREADS_LAST, THREADS_OPEN } from "@/lib/threads";
 import { readScreenContext, useScreenContextVersion } from "@/lib/room-context";
 import { useStoredState } from "@/lib/stored-state";
+import { updateLink, useDesktopUpdate } from "@/lib/desktop";
 import { useCollapsibleRail } from "@/lib/use-collapsible-rail";
 import { useNarrowerThan, useSheetLayout } from "@/lib/use-viewport";
 
@@ -154,6 +155,7 @@ function Frame() {
               <span className="hidden sm:inline">Search</span>
               <Kbd size="xs" tone="muted">{PALETTE_KEY}</Kbd>
             </button>
+            <UpdateAppButton />
             <Tooltip content="Settings">
               <Link to="/settings/keys" aria-label="Settings"
                 className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-surface hover:text-text">
@@ -234,6 +236,26 @@ function Frame() {
         <KeymapHelpButton />
       </footer>
     </div>
+  );
+}
+
+/**
+ * Inside the desktop app, once it has found a newer version it hasn't
+ * installed: beside Settings (Julia, 32aa5771), as Mycelium's, since an app
+ * left open for days would otherwise only say so on its next launch. Opens the
+ * app's own question about updating, never the download itself.
+ */
+function UpdateAppButton() {
+  const version = useDesktopUpdate();
+  if (!version) return null;
+  return (
+    <Tooltip content={`Geumul ${version} is available. It restarts to finish.`}>
+      <a href={updateLink()} className="mr-1 flex h-6 items-center gap-1.5 rounded-md px-2 text-label text-muted-foreground hover:bg-surface hover:text-text">
+        <span aria-hidden className="inline-block size-1.5 rounded-full bg-accent" />
+        <span className="hidden sm:inline">Update available</span>
+        <span className="sm:hidden">Update</span>
+      </a>
+    </Tooltip>
   );
 }
 
