@@ -32,6 +32,7 @@ from geumul.commands import (
     update,
 )
 from geumul.commands import remote as remote_command
+from geumul.commands import toolkit as toolkit_command
 from geumul.error_handler import exit_code, format_error
 from geumul.exceptions import GeumulError, UsageError
 from geumul.output import err
@@ -145,6 +146,7 @@ app.command(name="render")(render.render)
 for _name in ("new", "set", "changes"):
     app.command(name=_name)(getattr(scenes, _name))
 app.add_typer(remote_command.app, name="remote")
+app.add_typer(toolkit_command.app, name="toolkit")
 
 
 def run(argv: list[str] | None = None) -> int:

@@ -105,6 +105,24 @@ the link, the scene's change number, what was selected, then the camera and
 the point they clicked. `change 12` means the scene had 12 changes then; see
 what changed since with `geumul changes desk --after 12`.
 
+## Converting, cleaning and decimating models
+
+`geumul toolkit` runs Blender for a few model chores. Each one writes a .glb and
+adds it as a version, with a note saying what was done ("Decimated to 30%"):
+
+```bash
+geumul toolkit convert models/chair.fbx                  # FBX, OBJ, STL, PLY, USD, DAE, Alembic → models/chair.glb
+geumul toolkit clean models/chair.glb                    # merge duplicate points, fix normals, remove loose parts, apply scale
+geumul toolkit clean models/chair.glb --no-scale         # each step can be switched off
+geumul toolkit decimate models/chair.glb --ratio 0.3     # or --triangles 5000
+```
+
+clean and decimate start from the asset's newest version, so they refuse when
+its file has changes no version holds (`geumul add` it first, or `--force`).
+`--json` gives the exact settings and the triangles before and after. They
+need Blender: `geumul install --blender` downloads 4.5 LTS. Blender 5 reads no
+DAE files.
+
 ## Working on someone else's geumul
 
 A person can let you work on their project, live in their studio, over a
