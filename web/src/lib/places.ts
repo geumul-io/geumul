@@ -6,7 +6,6 @@ import { useMemo } from "react";
 import { useLocation } from "react-router";
 import type { Project } from "@/lib/api";
 import { useAssets, type Asset } from "@/lib/asset-model";
-import { hasShots } from "@/motion/data";
 import { useProjects } from "@/lib/projects";
 import type { ProjectView } from "@/lib/paths";
 
@@ -43,7 +42,7 @@ export function usePlaces(): { places: Place[]; active: string | null; assets: A
             home: own.reduce((n, a) => n + a.count, 0),
             library: own.length,
             scenes: p.scenes.length,
-            shots: p.scenes.filter(hasShots).length,
+            shots: Object.values(p.shots ?? {}).reduce((n, list) => n + list.length, 0),
           },
         };
       })

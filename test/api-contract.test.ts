@@ -229,6 +229,12 @@ describe("the mock against the spec", () => {
     expect(problems).toEqual([]);
   });
 
+  it("lists each scene's shots with its project, as the server does", async () => {
+    mock();
+    const { projects } = (await (await f("/api/projects")).json()) as { projects: { slug: string; shots: Record<string, unknown> }[] };
+    expect(projects.find((p) => p.slug === "furniture-studio")?.shots).toEqual({ showroom: [{ name: "turntable", duration: 6 }] });
+  });
+
   it("covers every JSON route in the spec", () => {
     const listed = new Set(routes(mock(), true).map((r) => `${r.method} ${r.path}`));
     // The CLI's own routes are never the page's, so the mock hasn't them: checked against the server below.

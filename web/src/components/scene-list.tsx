@@ -22,7 +22,6 @@ import { sceneThumb, type SceneThumb } from "@/lib/scene-thumbs";
 import { sceneMatches, wordsOf } from "@/lib/search";
 import { useStoredState } from "@/lib/stored-state";
 import { cn } from "@/lib/utils";
-import { hasShots } from "@/motion/data";
 
 type Layout = "grid" | "list";
 const LAYOUT_KEY = "geumul:scenes-layout";
@@ -329,16 +328,18 @@ function Thumb({ push, onSize, className }: { push?: ScenePush; onSize?: (s: Sce
   );
 }
 
-function ShotBadge({ name }: { name: string }) {
-  if (!hasShots(name)) return null;
+/** How many shots the scene has, when it has any. */
+function ShotBadge({ push }: { push: ScenePush }) {
+  const n = Object.keys(push.data?.shots ?? {}).length;
+  if (!n) return null;
   return (
     <span className="flex flex-shrink-0 items-center gap-0.5 rounded bg-accent-soft px-1 text-[11px] text-accent">
-      <Play className="size-2.5 fill-current" />1 shot
+      <Play className="size-2.5 fill-current" />{n === 1 ? "1 shot" : `${n} shots`}
     </span>
   );
 }
 
-function Details({ name, got, size }: { name: string; got?: Got; size?: SceneThumb["size"] }): ReactNode {
+function Details({ got, size }: { got?: Got; size?: SceneThumb["size"] }): ReactNode {
   if (!got) return <span className="text-micro text-faint">Reading…</span>;
   if ("error" in got) return <span className="text-micro text-red">Couldn&apos;t read it ({got.error})</span>;
   return (
@@ -346,7 +347,7 @@ function Details({ name, got, size }: { name: string; got?: Got; size?: SceneThu
       <Contents push={got.push} size={size} />
       <span className="flex items-center gap-2">
         <Checks push={got.push} />
-        <ShotBadge name={name} />
+        <ShotBadge push={got.push} />
       </span>
       <LastEdit push={got.push} />
     </>
@@ -366,7 +367,7 @@ function SceneCard({ project, node, got }: { project: string; node: SceneNode; g
       <div className="flex min-w-0 flex-col gap-1 px-3 py-2.5">
         <SceneName node={node} />
         {push && <span className="truncate font-mono text-micro text-faint">{push.file}</span>}
-        <Details name={name} got={got} size={size} />
+        <Details got={got} size={size} />
       </div>
     </Link>
   );
@@ -385,7 +386,7 @@ function SceneRow({ project, node, got }: { project: string; node: SceneNode; go
           {push && <span className="hidden truncate font-mono text-micro text-faint md:inline">{push.file}</span>}
         </span>
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
-          <Details name={name} got={got} size={size} />
+          <Details got={got} size={size} />
         </div>
       </div>
     </Link>
