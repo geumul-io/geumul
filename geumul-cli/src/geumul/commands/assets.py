@@ -730,26 +730,43 @@ def untag(
 def mv(
     ctx: typer.Context,
     args: list[str] | None = typer.Argument(
-        None, help="The asset, then where it goes (a path or a folder)."
+        None, help="What moves (files, folders or assets), then where it goes."
     ),
     port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
-    """Rename or move an asset."""
+    """Rename or move files, folders and assets.
+
+    An asset moved stays the same asset, with its versions. Every scene that names a file that
+    moves is changed to name it where it is now, as a change in that scene's log. Several things,
+    or a destination that is a folder or ends in /, go into that folder under their own names.
+    Prints each new path.
+    """
     started = time.perf_counter()
     args = args or []
-    if len(args) != 2:
+    if len(args) < 2:
         raise UsageError(
-            "mv needs an asset and where it goes, such as `geumul mv models/chair.glb models/old/`"
+            "mv needs what moves and where it goes, such as `geumul mv models/chair.glb models/old/`"
         )
-    asset, to = args
+    *given, to = args
     assert project is not None
     dest = os.path.abspath(to) + (os.sep if re.search(r"[/\\]$", to) else "")
-    result = _write("mv", {"asset": _asset_arg(asset, "mv"), "to": dest}, project, port=port)
-    out_json(result) if ctx.obj.get("json") else out(
-        str(project.joinpath(*result["path"].split("/")))
+    sources = [_asset_arg(g, "mv") for g in given]
+    result = _write("mv", {"assets": sources, "to": dest}, project, port=port)
+    if ctx.obj.get("json"):
+        out_json(result)
+    else:
+        for m in result.get("moved", [result]):
+            out(str(project.joinpath(*m["path"].split("/"))))
+        for s in result.get("scenes", []):
+            note(f"changed {s['file']}: {s['changes']} path{'' if s['changes'] == 1 else 's'}")
+    moved = result.get("moved", [result])
+    timing(
+        "mv",
+        started,
+        f"{moved[0]['from']} → {moved[0]['path']}"
+        + (f" and {len(moved) - 1} more" if len(moved) > 1 else ""),
     )
-    timing("mv", started, f"{result['from']} → {result['path']}")
     _done()
 
 

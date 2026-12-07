@@ -229,6 +229,7 @@ geumul ref models/chair.glb --version      # geumul:shelf/7k2p9qxm@3fa9c1d2, a l
 geumul restore models/chair.glb v1         # v1's bytes back, recorded as a new version
 geumul tag models/chair.glb hero           # add a tag (`geumul untag` removes it)
 geumul mv models/chair.glb models/old/     # move a file; its versions move too
+geumul mv models/props models/furniture/  # a folder, or several files; scenes naming them change too
 geumul rm models/chair.glb                 # stop tracking; the file and its versions stay
 geumul rm models/chair.glb --delete        # delete the working file too; its versions still stay
 geumul gc                                  # delete stored bytes that no version names
