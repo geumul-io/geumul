@@ -57,8 +57,8 @@ function isStudio(v: ViewJob["view"]): v is StudioCamera {
 
 function frameFor(job: ViewJob, v: SceneView): Framed | null {
   if (isStudio(job.view)) {
-    const target = new THREE.Vector3(...job.view.target);
-    return { target: job.view.target, distance: new THREE.Vector3(...job.view.position).distanceTo(target) };
+    const at = job.view.target ?? (new THREE.Box3().setFromPoints(worldPoints(v.root)).getCenter(new THREE.Vector3()).toArray() as [number, number, number]);
+    return { target: at, distance: new THREE.Vector3(...job.view.position).distanceTo(new THREE.Vector3(...at)) };
   }
   const f = fitPoints(worldPoints(v.root), viewDirection(job.view), job.fov, job.size[0] / job.size[1], job.fit);
   return f && { target: f.target.toArray() as [number, number, number], distance: f.distance };
@@ -94,7 +94,7 @@ async function renderView(job: ViewJob, pose?: (v: SceneView) => void): Promise<
     camera.fov = job.view.fov;
     camera.position.set(...job.view.position);
     camera.up.set(0, 1, 0);
-    camera.lookAt(...job.view.target);
+    camera.lookAt(...(job.view.target ?? framed.target));
     camera.near = framed.distance / 100;
     camera.far = framed.distance * 100;
     camera.updateProjectionMatrix();

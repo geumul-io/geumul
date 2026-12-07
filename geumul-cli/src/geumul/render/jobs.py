@@ -344,6 +344,14 @@ async def render_strip(
     return value, base64.b64decode(value["image"])
 
 
+def _own_camera(cam: dict[str, Any]) -> dict[str, Any] | None:
+    """The scene's camera where camera.at stands it, as the page takes a studio
+    camera; without a target, the page looks at the middle of the scene."""
+    if "at" not in cam:
+        return None
+    return _drop_none({"position": cam["at"], "target": cam.get("target"), "fov": cam["fov"]})
+
+
 def _drop_none(d: dict[str, Any]) -> dict[str, Any]:
     """What JSON.stringify sends of an object with undefined values: without them."""
     return {k: v for k, v in d.items() if v is not None}
@@ -513,19 +521,26 @@ async def render(
             )
             return [write(f"{out(f'{name}.sheet')}.png", composed)], f"sheet {'+'.join(sheet)}"
 
-        # With no --view, the scene's own camera.
+        # With no --view, the scene's own camera: where camera.at stands it, else its view.
+        own = _own_camera(scene.data["camera"]) if camera == "scene" and not views else None
         shown: list[Any] = (
-            ["studio"] if camera == "studio" else views or [scene.data["camera"]["view"]]
+            ["studio"]
+            if camera == "studio"
+            else ["camera"]
+            if own
+            else views or [scene.data["camera"]["view"]]
         )
         paths = []
         for v in shown:
-            r = await page.render(
-                job(scene, studio_camera if v == "studio" else v, opts.get("theme", "dark"))
-            )
+            placed = studio_camera if v == "studio" else own if v == "camera" else v
+            r = await page.render(job(scene, placed, opts.get("theme", "dark")))
             note(r)
-            label = ("view" if look else "studio") if v == "studio" else file_label(v)
+            label = ("view" if look else "studio") if v == "studio" else v if v == "camera" else file_label(v)  # fmt: skip
             paths.append(write(f"{out(f'{name}.{label}')}.png", r["png"]))
-        return paths, ", ".join(cam_words if v == "studio" else view_label(v) for v in shown)
+        said = {"studio": cam_words, "camera": "the scene's camera"}
+        return paths, ", ".join(
+            said[v] if isinstance(v, str) and v in said else view_label(v) for v in shown
+        )
 
     (paths, what), cold, start_ms = await engine.run(work)
     return {

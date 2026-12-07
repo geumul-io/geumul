@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-shot-track-empty.scene.json",
+    "errors": [
+      "invalid-shot-track-empty.scene.json shots.move.tracks[\"camera.fov\"]: must be a list of keys, such as [{ \"t\": 0, \"value\": [0, 1, 3] }]"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-shot-track-empty.scene.json",
+    "[geumul] error: invalid-shot-track-empty.scene.json shots.move.tracks[\"camera.fov\"]: must be a list of keys, such as [{ \"t\": 0, \"value\": [0, 1, 3] }]"
+  ]
+}

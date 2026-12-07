@@ -1,0 +1,7 @@
+{
+  "exit": 2,
+  "stdout": null,
+  "stderr": [
+    "[geumul] error: scenes/dolly.scene.json shots.push-in.tracks[\"objects.nope.at\"]: no object named \"nope\" in the scene"
+  ]
+}

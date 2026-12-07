@@ -246,9 +246,27 @@ def set(  # noqa: A001 - the command's name
             edits.append(parse_assignment(a))
         except ValueError as e:
             raise UsageError(str(e)) from None
+    write_edits(ctx, project, name, edits, port, made_in, started, "set")
+
+
+def write_edits(
+    ctx: typer.Context,
+    project: Path | None,
+    name: str | None,
+    edits: list[Edit],
+    port: str | None,
+    made_in: dict[str, str] | None,
+    started: float,
+    command: str,
+    said: str | None = None,
+) -> None:
+    """Writes edits to a scene as ``set`` does: on the remote, through the
+    geumul server here, or into the file under the lock. Prints the file (with
+    --json, its changes and warnings) and the timing line; ``said`` names what
+    was done, in place of the changes."""
     if remote.ACTIVE and name:
         c = remote.client()
-        answer = c.set(name, [{"path": e.path, "value": e.value} for e in edits])
+        answer = c.set(name, [_wire(e) for e in edits])
         changes, warnings = answer.get("changes", []), answer.get("warnings", [])
         shown = c.where(
             answer.get("file") or f"scenes/{name.removesuffix(SCENE_SUFFIX)}{SCENE_SUFFIX}"
@@ -257,14 +275,12 @@ def set(  # noqa: A001 - the command's name
             out_json({"path": shown, "changes": changes, "warnings": warnings})
         else:
             out(shown)
-        n = len(changes)
-        said = "no change" if n == 0 else describe_change(changes[0]) if n == 1 else f"{n} changes"
-        timing("set", started, said, remote.ACTIVE.name)
+        timing(command, started, said or _said(changes), remote.ACTIVE.name)
         for w in warnings:
             warn(w)
         raise typer.Exit(OK)
     assert project is not None
-    ref = _scene_arg(project, name, "set")
+    ref = _scene_arg(project, name, command)
     said_note, answer = _set_through_server(project, ref, edits, port, made_in)
     if answer is not None:
         changes, warnings = answer.get("changes", []), answer.get("warnings", [])
@@ -282,14 +298,22 @@ def set(  # noqa: A001 - the command's name
         out_json({"path": str(ref.file), "changes": changes, "warnings": warnings})
     else:
         out(str(ref.file))
-    n = len(changes)
-    said = "no change" if n == 0 else describe_change(changes[0]) if n == 1 else f"{n} changes"
-    timing("set", started, said, ref.rel)
+    timing(command, started, said or _said(changes), ref.rel)
     if said_note:
         note(said_note)
     for w in warnings:
         warn(w)
     raise typer.Exit(OK)
+
+
+def _wire(e: Edit) -> dict[str, Any]:
+    """An edit as the server takes it: a value, or the key taken out."""
+    return {"path": e.path, "remove": True} if e.remove else {"path": e.path, "value": e.value}
+
+
+def _said(changes: list[dict[str, Any]]) -> str:
+    n = len(changes)
+    return "no change" if n == 0 else describe_change(changes[0]) if n == 1 else f"{n} changes"
 
 
 def _set_through_server(
@@ -316,7 +340,7 @@ def _set_through_server(
         chosen.port,
         f"/api/projects/{encode_uri_component(proj['slug'])}/scenes/{encode_uri_component(ref.name)}/set",
         {
-            "edits": [{"path": e.path, "value": e.value} for e in edits],
+            "edits": [_wire(e) for e in edits],
             **({"thread": thread} if thread else {}),
         },
     )

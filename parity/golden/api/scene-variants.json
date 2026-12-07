@@ -184,6 +184,7 @@
         ],
         "background": "transparent"
       },
+      "shots": {},
       "variants": {
         "red": {
           "materials": {

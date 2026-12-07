@@ -1,0 +1,22 @@
+{
+  "exit": 0,
+  "stdout": {
+    "paths": [
+      "<project>/.geumul/renders/dolly.camera.png"
+    ],
+    "cold": "<volatile>",
+    "startMs": "<volatile>",
+    "size": [
+      300,
+      300
+    ],
+    "what": "the scene's camera",
+    "warnings": [],
+    "ms": "<volatile>",
+    "browser": "<volatile>",
+    "serverStarted": "<volatile>"
+  },
+  "stderr": [
+    "[geumul] render · <n>ms · warm · preview · 300x300 · the scene's camera · dolly"
+  ]
+}

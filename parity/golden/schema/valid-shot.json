@@ -1,0 +1,103 @@
+{
+  "exit": 0,
+  "stdout": {
+    "kind": "scene",
+    "file": "valid-shot.scene.json",
+    "units": "m",
+    "size": [
+      0.4,
+      0.8,
+      0.4
+    ],
+    "triangles": 12,
+    "warnings": [],
+    "objects": [
+      {
+        "name": "chair",
+        "build": {
+          "primitive": "box",
+          "size": [
+            0.4,
+            0.8,
+            0.4
+          ]
+        },
+        "triangles": 12,
+        "size": [
+          0.4,
+          0.8,
+          0.4
+        ],
+        "at": [
+          0,
+          0,
+          0
+        ],
+        "rotate": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "visible": true
+      }
+    ],
+    "materials": {},
+    "lights": {
+      "key": {
+        "type": "point",
+        "color": "#ffffff",
+        "intensity": 50,
+        "at": [
+          0,
+          2,
+          0
+        ],
+        "direction": [
+          -0.4,
+          -1,
+          -0.3
+        ],
+        "angle": 30,
+        "shadow": false
+      }
+    },
+    "camera": {
+      "view": "iso",
+      "fit": 0.8,
+      "fov": 40,
+      "size": [
+        1600,
+        1200
+      ],
+      "background": "transparent",
+      "at": [
+        0,
+        1,
+        3
+      ],
+      "target": [
+        0,
+        0.4,
+        0
+      ]
+    },
+    "look": {
+      "toneMapping": "pbr-neutral",
+      "exposure": 0
+    },
+    "environment": {
+      "hdri": "studio",
+      "intensity": 1,
+      "rotate": 0
+    },
+    "variants": []
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · valid-shot.scene.json"
+  ]
+}
