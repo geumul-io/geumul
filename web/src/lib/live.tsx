@@ -17,9 +17,11 @@ interface Live {
   /** Sends if the socket is open; returns whether it did. */
   send: (message: unknown) => boolean;
   subscribe: (listener: Listener) => () => void;
+  /** When the socket last opened (performance.now()): what was fetched before it may have missed a push. */
+  since: number;
 }
 
-const LiveContext = createContext<Live>({ status: "connecting", send: () => false, subscribe: () => () => {} });
+const LiveContext = createContext<Live>({ status: "connecting", send: () => false, subscribe: () => () => {}, since: 0 });
 
 /** Reconnect delays, in ms; the last one repeats. */
 const BACKOFF = [500, 1000, 2000, 5000];
@@ -41,6 +43,7 @@ export function LiveProvider({
   connect?: (url: string) => WebSocket;
 }) {
   const [status, setStatus] = useState<ServerStatus>("connecting");
+  const [since, setSince] = useState(0);
   const socketRef = useRef<WebSocket | null>(null);
   const listeners = useRef(new Set<Listener>());
 
@@ -61,6 +64,7 @@ export function LiveProvider({
       socket.onopen = () => {
         attempt = 0;
         socketRef.current = socket;
+        setSince(performance.now());
         setStatus("live");
       };
       socket.onmessage = (event: MessageEvent) => {
@@ -107,7 +111,7 @@ export function LiveProvider({
     listeners.current.add(listener);
     return () => void listeners.current.delete(listener);
   }, []);
-  const value = useMemo(() => ({ status, send, subscribe }), [status, send, subscribe]);
+  const value = useMemo(() => ({ status, send, subscribe, since }), [status, send, subscribe, since]);
 
   return <LiveContext.Provider value={value}>{children}</LiveContext.Provider>;
 }

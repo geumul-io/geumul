@@ -100,6 +100,8 @@ interface Entry {
   rows?: ApiAsset[];
   error?: string;
   loading: boolean;
+  /** When its fetch started (performance.now()). */
+  fetched?: number;
 }
 
 let cache = new Map<string, Entry>();
@@ -122,9 +124,10 @@ const bump = () => {
 function load(slug: string) {
   const old = cache.get(slug);
   if (old?.loading) return;
-  cache.set(slug, { ...old, loading: true });
+  const fetched = performance.now();
+  cache.set(slug, { ...old, loading: true, fetched });
   fetchAssets(slug).then(
-    (rows) => cache.set(slug, { rows, loading: false }),
+    (rows) => cache.set(slug, { rows, loading: false, fetched }),
     (e: Error) => cache.set(slug, { ...cache.get(slug), error: e.message, loading: false }),
   ).finally(bump);
 }
@@ -149,7 +152,7 @@ export function useProjectAssets(slugs: string[]): { bySlug: Map<string, ApiAsse
     for (const s of key ? key.split("\n") : []) if (!cache.has(s)) load(s);
   }, [key]);
 
-  const { status, send, subscribe } = useLive();
+  const { status, send, subscribe, since } = useLive();
   useEffect(
     () =>
       subscribe((m) => {
@@ -161,10 +164,12 @@ export function useProjectAssets(slugs: string[]): { bySlug: Map<string, ApiAsse
   useEffect(() => {
     if (status !== "live" || !watching) return;
     send({ type: "watch-assets", projects: "*" });
-    // back after a drop: what changed meanwhile wasn't pushed
-    for (const s of cache.keys()) if (cache.get(s)?.rows) load(s);
+    // A list fetched before the socket opened (back after a drop, or loaded before the first
+    // connection) may have missed a change: fetch it again, once. Not every list on every
+    // mount: each page part that reads assets mounting would fetch every project again.
+    for (const [s, e] of cache) if (e.rows && (e.fetched ?? 0) < since) load(s);
     return () => void send({ type: "unwatch-assets" });
-  }, [status, send, watching]);
+  }, [status, send, watching, since]);
 
   return useMemo(() => {
     void snap;
