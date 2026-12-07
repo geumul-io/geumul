@@ -32,6 +32,19 @@ def test_a_git_repository_is_a_project_and_wins_over_a_geumul_folder(tmp_path: P
     assert project_root(repo / "sub" / "deep") == repo
 
 
+def test_a_folder_with_its_own_settings_in_a_repository_is_a_project(tmp_path: Path) -> None:
+    # issue #155: a project in a repository's subfolder, with its .geumul/config.toml
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    (repo / ".geumul").mkdir()
+    (repo / "geumul" / ".geumul").mkdir(parents=True)
+    (repo / "geumul" / ".geumul" / "config.toml").write_text("")
+    (repo / "geumul" / "scenes").mkdir()
+    assert project_root(repo / "geumul" / "scenes") == repo / "geumul"
+    assert project_root(repo / "geumul") == repo / "geumul"
+    assert project_root(repo) == repo
+
+
 def test_without_git_the_nearest_folder_with_a_geumul_folder_is(home: Path) -> None:
     chair = home / "Desktop" / "chair"
     (chair / ".geumul").mkdir(parents=True)

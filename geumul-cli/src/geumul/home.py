@@ -79,15 +79,19 @@ def home_id() -> str:
 
 
 def project_root(start: Path | str) -> Path | None:
-    """A project's top folder, for ``start`` in it: the git top level, else the
-    nearest folder with a ``.geumul/`` in it (one added from the app, which has no
-    git), else None. geumul's own folder (``~/.geumul``) doesn't make the home
-    folder a project. Like the TypeScript's path.resolve, symlinks are kept as
-    they are (on a Mac, /tmp stays /tmp, not /private/tmp), so both register the
-    same path."""
+    """A project's top folder, for ``start`` in it: the nearest folder with its own
+    project settings (``.geumul/config.toml``, a project in a repository's subfolder),
+    else the git top level, else the nearest folder with a ``.geumul/`` in it (one
+    added from the app, which has no git), else None. A ``.geumul/`` without settings
+    inside a repository is the repository's (thumbnails, renders), so it doesn't split
+    it. geumul's own folder (``~/.geumul``) doesn't make the home folder a project.
+    Like the TypeScript's path.resolve, symlinks are kept as they are (on a Mac, /tmp
+    stays /tmp, not /private/tmp), so both register the same path."""
     current = Path(os.path.abspath(start))
     marked: Path | None = None
     while True:
+        if _marks_project(current) and (current / ".geumul" / "config.toml").is_file():
+            return current
         if (current / ".git").exists():
             return current
         if marked is None and _marks_project(current):
