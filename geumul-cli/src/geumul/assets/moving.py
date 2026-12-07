@@ -57,6 +57,8 @@ def move(store: AssetStore, sources: list[str], to: str, by: str) -> dict[str, A
     for given in sources:
         src = _source(store, given)
         dest = store.rel(to_abs / posixpath.basename(src)) if into else store.rel(to_abs)
+        if posixpath.dirname(dest):
+            _folder_path(store, posixpath.dirname(dest))  # not through a link out
         moves.append((src, dest))
     scenes_before = find_scenes(root)
     moves += _usd_folders(store, moves, scenes_before)
@@ -142,10 +144,27 @@ def folders(store: AssetStore) -> list[dict[str, Any]]:
     return out
 
 
+def _folder_path(store: AssetStore, path: str) -> tuple[str, Path]:
+    """A folder the app names, from the top, and where it really is: inside the
+    project, not Geumul's or git's own, and not reached through a link out."""
+    rel = store.rel(store.root / path)  # refuses .., an absolute path, .geumul/ and .git/
+    full = store.abs(rel)
+    # the deepest part that exists, links followed: a new folder is made there
+    there = full
+    while not os.path.lexists(there):
+        there = there.parent
+    top = store.root.resolve()
+    real = there.resolve()
+    if real != top and top not in real.parents:
+        raise AssetError(f"{rel} is outside the project ({store.root})")
+    if real != top and real.relative_to(top).parts[0] in (".geumul", ".git"):
+        raise AssetError(f"{rel} is Geumul's or git's own")
+    return rel, full
+
+
 def make_folder(store: AssetStore, path: str) -> dict[str, Any]:
     """A new, empty folder, from the top."""
-    rel = store.rel(store.root / path)
-    full = store.abs(rel)
+    rel, full = _folder_path(store, path)
     if os.path.lexists(full):
         raise AssetError(f"{rel} already exists")
     if any(p.startswith(".") for p in rel.split("/")):
@@ -156,9 +175,8 @@ def make_folder(store: AssetStore, path: str) -> dict[str, Any]:
 
 def remove_folder(store: AssetStore, path: str) -> dict[str, Any]:
     """Deletes a folder, only an empty one: Geumul never deletes files by deleting a folder."""
-    rel = store.rel(store.root / path)
-    full = store.abs(rel)
-    if not full.is_dir():
+    rel, full = _folder_path(store, path)
+    if full.is_symlink() or not full.is_dir():
         raise AssetError(f"{rel} isn't a folder")
     if any(os.scandir(full)):
         raise AssetError(f"{rel} isn't empty")

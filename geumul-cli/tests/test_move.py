@@ -203,3 +203,59 @@ def test_the_app_s_folder_operations(lineup: Path) -> None:
     assert perform(store, "rmdir", {"path": "models/props"}, "julia")[0] == {"path": "models/props"}
     with pytest.raises(AssetError, match="already exists"):
         perform(store, "mkdir", {"path": "models"}, "julia")
+
+
+@pytest.mark.parametrize("op", ["mkdir", "rmdir"])
+@pytest.mark.parametrize(
+    ("path", "says"),
+    [
+        ("../outside", "outside the project"),
+        ("/tmp/outside", "outside the project"),
+        ("models/../../outside", "outside the project"),
+        (".geumul/x", "Geumul's or git's own"),
+        (".git/x", "Geumul's or git's own"),
+        ("out/x", "outside the project"),  # out links outside
+        ("geu/x", "Geumul's or git's own"),  # geu links to .geumul
+    ],
+)
+def test_the_app_s_folder_operations_stay_in_the_project(
+    lineup: Path, tmp_path_factory: pytest.TempPathFactory, op: str, path: str, says: str
+) -> None:
+    from geumul.assets.ops import perform
+
+    outside = tmp_path_factory.mktemp("outside")
+    (outside / "x").mkdir()
+    (lineup / "out").symlink_to(outside, target_is_directory=True)
+    (lineup / ".geumul").mkdir(exist_ok=True)
+    (lineup / ".geumul/x").mkdir(exist_ok=True)
+    (lineup / "geu").symlink_to(lineup / ".geumul", target_is_directory=True)
+    with pytest.raises(AssetError, match=says):
+        perform(AssetStore(lineup), op, {"path": path}, "julia")
+    assert (outside / "x").is_dir() and not (outside / "y").exists()
+    assert (lineup / ".geumul/x").is_dir()
+
+
+def test_rmdir_refuses_a_link_and_a_file(
+    lineup: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    from geumul.assets.ops import perform
+
+    empty = lineup / "models/empty"
+    empty.mkdir()
+    (lineup / "models/link").symlink_to(empty, target_is_directory=True)
+    store = AssetStore(lineup)
+    with pytest.raises(AssetError, match="isn't a folder"):
+        perform(store, "rmdir", {"path": "models/link"}, "julia")
+    with pytest.raises(AssetError, match="isn't a folder"):
+        perform(store, "rmdir", {"path": "models/ball.glb"}, "julia")
+    assert empty.is_dir() and (lineup / "models/ball.glb").exists()
+
+
+def test_a_move_doesn_t_go_out_through_a_link(
+    lineup: Path, tmp_path_factory: pytest.TempPathFactory, geumul
+) -> None:
+    outside = tmp_path_factory.mktemp("outside")
+    (lineup / "out").symlink_to(outside, target_is_directory=True)
+    code, _, err = geumul("mv", "models/ball.glb", "out/")
+    assert code != 0 and "outside the project" in err
+    assert (lineup / "models/ball.glb").exists() and not (outside / "ball.glb").exists()
