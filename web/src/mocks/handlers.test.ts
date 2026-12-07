@@ -187,7 +187,7 @@ describe("Mycelium", () => {
       "factory-sim | channel | #factory-sim | 0",
       "furniture-kit | channel | #furniture-kit | 3",
       "furniture-kit | task | Chair: a back that reads at a glance | 6",
-      "furniture-kit | task | Felt colours across the kit | 1",
+      "furniture-kit | task | Felt colors across the kit | 1",
       "geumul | board | Showroom scene: which chair? | 2",
       "geumul | channel | #geumul | 2",
     ]);
