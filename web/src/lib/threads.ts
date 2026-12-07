@@ -155,11 +155,11 @@ export function useThreadMessages(t: { room: string; thread_id: string | null } 
   return { messages: cur?.messages, error: cur?.error, older, again: useCallback(() => setN((x) => x + 1), []) };
 }
 
-/** The threads an asset or scene was worked on in, newest first; undefined while it asks. */
-export function useWorkedOn(ref: string | null): { workedOn?: WorkedOn[]; again: () => void } {
+/** The threads an asset or scene was worked on in, newest first; undefined while it asks. A change in `stamp` (its versions) asks again. */
+export function useWorkedOn(ref: string | null, stamp = ""): { workedOn?: WorkedOn[]; again: () => void } {
   const [n, setN] = useState(0);
   const [got, setGot] = useState<{ key: string; list: WorkedOn[] }>();
-  const key = `${ref}|${n}`;
+  const key = `${ref}|${n}|${stamp}`;
   useEffect(() => {
     if (!ref) return;
     const abort = new AbortController();

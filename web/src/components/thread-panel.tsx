@@ -109,11 +109,13 @@ export interface ThreadPanelProps {
   subject: string;
   /** A version's number from its hash, for "Made v3". */
   versionOf?: (hash: string) => number | undefined;
+  /** The asset's versions as they are now, in any stable form: a new one asks "Worked on in" again. */
+  versions?: string;
   onClose: () => void;
 }
 
-export function ThreadPanel({ room, subject, versionOf, onClose }: ThreadPanelProps) {
-  const { workedOn, again: workedAgain } = useWorkedOn(subject);
+export function ThreadPanel({ room, subject, versionOf, versions = "", onClose }: ThreadPanelProps) {
+  const { workedOn, again: workedAgain } = useWorkedOn(subject, versions);
   const [page, setPage] = useState<Page>({ at: "thread", thread: null });
 
   const channel: Open = useMemo(() => ({ room, thread_id: null, kind: "channel", title: room }), [room]);
@@ -189,7 +191,7 @@ export function RoomAsk({ project, onClose }: { project: string; onClose: () => 
         {rooms === undefined ? (
           <Loading />
         ) : rooms === null ? (
-          <p className="mt-2 text-label text-muted-foreground">{error ?? "No Mycelium here"}</p>
+          <p className="mt-2 text-label text-muted-foreground">{error ?? "Mycelium isn't running"}</p>
         ) : rooms.length === 0 ? (
           <p className="mt-2 text-label text-muted-foreground">No rooms yet</p>
         ) : (
