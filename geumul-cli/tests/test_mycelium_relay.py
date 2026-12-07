@@ -332,3 +332,211 @@ def test_a_post_about_a_scene_says_its_change_number(
             assert text.splitlines()[-1] == line
 
     run(t)
+
+
+def test_a_rooms_threads_the_channel_then_every_task_newest_first(
+    calls: Callable[[], list[list[str]]],
+) -> None:
+    async def t(server: AppServer, s: aiohttp.ClientSession, page: dict[str, str]) -> None:
+        base = f"{server.url}api/mycelium/rooms/geumul/threads"
+        got = await (await s.get(base, headers=page)).json()
+        rows = got["threads"]
+        assert [r["thread_id"] for r in rows] == [None, "t_chair", "t_lamp", "t_floor"]
+        assert got["next"] is None
+        channel, chair, lamp, floor = rows
+        assert channel == {
+            "room": "geumul",
+            "thread_id": None,
+            "kind": "channel",
+            "title": "geumul",
+            "latest": {"from": "julia", "text": "morning all", "at": "2026-12-06T06:10:00Z"},
+            "last_activity": "2026-12-06T06:10:00Z",
+            "url": "http://localhost:3000/rooms/geumul",
+        }
+        assert chair == {
+            "room": "geumul",
+            "thread_id": "t_chair",
+            "kind": "task",
+            "title": "Chair: a thinner back rail",
+            "status": "working",
+            "owner": "coder",
+            "latest": {
+                "from": "lead",
+                "text": "v3 is up: one wide rail",
+                "at": "2026-12-06T06:00:00Z",
+            },
+            "last_activity": "2026-12-06T06:00:00Z",
+            "url": "http://localhost:3000/rooms/geumul/board/t_chair",
+        }
+        assert (lamp["status"], floor["status"]) == ("done", "blocked")
+        # a thread nothing was said in lately: its row's own change time
+        assert "latest" not in floor and floor["last_activity"] == "2026-12-04T09:00:00+00:00"
+
+        # done or not, with no channel
+        done = await (await s.get(f"{base}?status=done", headers=page)).json()
+        assert [r["thread_id"] for r in done["threads"]] == ["t_lamp"]
+        open_ = await (await s.get(f"{base}?status=open", headers=page)).json()
+        assert [r["thread_id"] for r in open_["threads"]] == ["t_chair", "t_floor"]
+
+        # what was said, or the title
+        said = await (await s.get(f"{base}?q=thin", headers=page)).json()
+        assert [r["thread_id"] for r in said["threads"]] == ["t_chair"]
+        titled = await (await s.get(f"{base}?q=showroom", headers=page)).json()
+        assert [r["thread_id"] for r in titled["threads"]] == ["t_floor"]
+        swatches = await (await s.get(f"{base}?q=swatches", headers=page)).json()
+        assert [r["thread_id"] for r in swatches["threads"]] == [None]
+
+        # a page at a time: the channel heads only the first
+        first = await (await s.get(f"{base}?limit=2", headers=page)).json()
+        assert [r["thread_id"] for r in first["threads"]] == [None, "t_chair"]
+        assert first["next"] == "2026-12-06T06:00:00Z"
+        rest = await (await s.get(f"{base}?limit=2&before={first['next']}", headers=page)).json()
+        assert [r["thread_id"] for r in rest["threads"]] == ["t_lamp", "t_floor"]
+        assert rest["next"] is None
+
+        assert (await s.get(f"{base}?status=mine", headers=page)).status == 400
+        assert (await s.get(f"{base}?limit=0", headers=page)).status == 400
+        nowhere = await s.get(f"{server.url}api/mycelium/rooms/nowhere/threads", headers=page)
+        assert nowhere.status == 404
+
+    run(t)
+
+
+def test_reading_a_thread_a_page_at_a_time_oldest_first(
+    calls: Callable[[], list[list[str]]],
+) -> None:
+    async def t(server: AppServer, s: aiohttp.ClientSession, page: dict[str, str]) -> None:
+        base = f"{server.url}api/mycelium/rooms/geumul/threads"
+        got = await (await s.get(f"{base}/t_chair/messages", headers=page)).json()
+        assert got == {
+            "messages": [
+                {
+                    "id": "k1",
+                    "from": "coder",
+                    "kind": "agent",
+                    "at": "2026-12-06T05:10:00Z",
+                    "text": "on it",
+                },
+                {
+                    "id": "k2",
+                    "from": "julia",
+                    "kind": "person",
+                    "at": "2026-12-06T05:30:00Z",
+                    "text": "\n\ncan we thin the back?",
+                },
+                {
+                    "id": "k3",
+                    "from": "lead",
+                    "kind": "agent",
+                    "at": "2026-12-06T06:00:00Z",
+                    "text": "v3 is up: one wide rail",
+                },
+            ],
+            "next": None,
+        }
+        newest = await (await s.get(f"{base}/t_chair/messages?limit=2", headers=page)).json()
+        assert [m["id"] for m in newest["messages"]] == ["k2", "k3"]
+        assert newest["next"] == "2026-12-06T05:30:00Z"
+        older = await (
+            await s.get(f"{base}/t_chair/messages?limit=2&before={newest['next']}", headers=page)
+        ).json()
+        assert [m["id"] for m in older["messages"]] == ["k1"]
+        assert older["next"] is None
+
+        channel = await (await s.get(f"{base}/channel/messages?limit=2", headers=page)).json()
+        assert [m["id"] for m in channel["messages"]] == ["c2", "c3"]
+        assert channel["next"] == "2026-12-06T05:20:00Z"
+        before = await (
+            await s.get(f"{base}/channel/messages?before={channel['next']}", headers=page)
+        ).json()
+        assert [m["id"] for m in before["messages"]] == ["c1"]
+        assert before["next"] is None
+
+        assert (await s.get(f"{base}/t_gone/messages", headers=page)).status == 404
+
+    run(t)
+
+
+def test_a_new_task_as_the_person_with_what_was_on_screen(
+    calls: Callable[[], list[list[str]]],
+) -> None:
+    async def t(server: AppServer, s: aiohttp.ClientSession, page: dict[str, str]) -> None:
+        url = f"{server.url}api/mycelium/tasks"
+        js = {"Content-Type": "application/json", **page}
+        snapshot = "data:image/png;base64," + base64.b64encode(PNG).decode()
+        body = {
+            "room": "geumul",
+            "title": "Thinner back rail",
+            "text": "the back reads heavy",
+            "for": "@design",
+            "context": {"token": f"{TOKEN}@v3", "selection": ["back"]},
+            "snapshot": snapshot,
+        }
+        r = await s.post(url, data=json.dumps(body), headers=js)
+        assert r.status == 200
+        got = await r.json()
+        assert got == {
+            "room": "geumul",
+            "thread_id": "t_new",
+            "kind": "task",
+            "title": "Thinner back rail",
+            "status": "working",
+            "owner": "design",
+            "last_activity": "2026-12-06T07:00:00+00:00",
+            "url": "http://localhost:3000/rooms/geumul/board/t_new",
+        }
+        (made,) = [c for c in calls() if c[1:3] == ["board", "new"]]
+        assert made[3] == "Thinner back rail"
+        assert made[made.index("--assign") + 1] == "@design"
+        text = made[made.index("--body") + 1]
+        assert text.startswith("the back reads heavy\n\n↳ geumul:7k2p9qxm@v3")
+        assert "[[uploads/geumul-view-" in text
+        # as whoever the CLI is: never --as
+        assert "--as" not in made and "--handle" not in made
+
+        # only the app's own page makes one
+        cli = await s.post(url, data=json.dumps(body), headers={"Content-Type": "application/json"})
+        assert cli.status == 403
+        for bad in (
+            {**body, "title": " "},
+            {**body, "for": "not a handle"},
+            {**body, "context": {}},
+        ):
+            assert (await s.post(url, data=json.dumps(bad), headers=js)).status == 400
+        elsewhere = await s.post(url, data=json.dumps({**body, "room": "nowhere"}), headers=js)
+        assert elsewhere.status == 404
+
+    run(t)
+
+
+def test_a_kept_list_is_served_at_once_while_a_fresh_one_is_asked_for(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from geumul.server import mycelium
+
+    asked: list[int] = []
+
+    async def fetch(room: str) -> int:
+        asked.append(len(asked) + 1)
+        return len(asked)
+
+    async def go() -> None:
+        relay = mycelium.Relay()
+        cache: dict[str, tuple[float, object]] = {}
+        assert await relay._kept(cache, "geumul", fetch) == 1  # nothing kept: waits for it
+        assert await relay._kept(cache, "geumul", fetch) == 1  # fresh: no ask
+        monkeypatch.setattr(mycelium, "LIST_S", 0.0)
+        assert await relay._kept(cache, "geumul", fetch) == 1  # stale: served, and asked again
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        assert asked == [1, 2]
+        assert await relay._kept(cache, "geumul", fetch) == 2  # and asked again
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        assert asked == [1, 2, 3]
+        monkeypatch.setattr(mycelium, "STALE_S", 0.0)
+        assert await relay._kept(cache, "geumul", fetch) == 4  # too old to serve: waits
+        await asyncio.sleep(0)
+        assert asked == [1, 2, 3, 4]
+
+    asyncio.run(go())

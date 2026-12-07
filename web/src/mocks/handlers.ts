@@ -25,11 +25,11 @@ import { applySceneEdits, type Edit } from "../scene/edit.ts";
 import { parsePath } from "../scene/paths.ts";
 import type { ScenePush } from "../scene/live.ts";
 import { readScene } from "../scene/validate.ts";
-import type { PostBody } from "@/lib/mycelium";
+import type { NewTaskBody, PostBody } from "@/lib/mycelium";
 import { PROJECT as DIRECTED, cue } from "./director.ts";
 import { EXAMPLE, PENDANT, exampleFolder, makeWorld, pickedFolder, addFolder, projectList, type MockWorld } from "./fixtures.ts";
 import { channel, publish } from "./live.ts";
-import { makeMycelium, post, rooms, threads, type MyceliumState } from "./mycelium.ts";
+import { makeMycelium, newTask, post, roomThreads, rooms, threadMessages, threads, type MyceliumState } from "./mycelium.ts";
 import { MockError, fold, list, logBytes, perform, resolve, sampleOf, versions, type MockProject, type MockScene } from "./store.ts";
 
 /** Set on every response the mock answered, so it can be told from a real one (shotkit's probe reads it). */
@@ -361,6 +361,21 @@ export async function handleMock(req: Request): Promise<Response | null> {
 
 async function myceliumRoute(req: Request, method: string, rest: string[], q: URLSearchParams, state: MyceliumState): Promise<Response> {
   if (rest.join("/") === "rooms" && method === "GET") return json(rooms(state));
+  // a room's threads, and one thread a page at a time
+  if (rest[0] === "rooms" && rest[2] === "threads" && method === "GET" && (rest.length === 3 || (rest.length === 5 && rest[4] === "messages"))) {
+    const room = decodeURIComponent(rest[1]);
+    const got = rest.length === 3 ? roomThreads(state, room, q) : threadMessages(state, room, decodeURIComponent(rest[3]), q);
+    return "error" in got ? json({ error: got.error }, got.status) : json(got);
+  }
+  if (rest.join("/") === "tasks" && method === "POST") {
+    const b = await body(req);
+    if (b instanceof Response) return b;
+    const ctx = b.context as { token?: unknown } | undefined;
+    if (typeof b.room !== "string" || typeof b.title !== "string" || !b.title.trim() || typeof b.text !== "string" || typeof ctx?.token !== "string") return json({ error: "send { room, title, text, context: { token } }" }, 400);
+    if (b.for !== undefined && (typeof b.for !== "string" || !/^@?[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(b.for))) return json({ error: "for is a handle, such as @design" }, 400);
+    if (!state.rooms.has(b.room)) return notFound(`no room "${b.room}"`);
+    return json(newTask(state, b as unknown as NewTaskBody));
+  }
   if (rest.join("/") === "threads" && method === "GET") {
     const ref = q.get("ref");
     if (!ref || !parseRef(ref)) return json({ error: "send ?ref=geumul:<project>/<id> or geumul:<project>/scene/<name>" }, 400);

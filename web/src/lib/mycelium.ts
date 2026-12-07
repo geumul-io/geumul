@@ -1,10 +1,14 @@
 // What geumul asks of Mycelium, through the geumul server: the rooms, the
 // places an asset is discussed, and posting a message with the context it's
-// about. geumul writes; Mycelium renders: nothing here reads a message.
+// about; and, for the thread panel, a room's threads, one thread a page at a
+// time, and a new task.
 //
 //   GET  /api/mycelium/rooms              → MyceliumRoom[]
 //   GET  /api/mycelium/threads?ref=<tok>  → Thread[]
 //   POST /api/mycelium/post               PostBody → Posted
+//   GET  /api/mycelium/rooms/:room/threads                      → ThreadList
+//   GET  /api/mycelium/rooms/:room/threads/:thread|channel/messages → ThreadPage
+//   POST /api/mycelium/tasks              NewTaskBody → ThreadSummary
 //
 // A 404 (or 503) from rooms means there's no Mycelium on this machine, and
 // the rooms window says so, without a composer. Until the server has these
@@ -72,6 +76,65 @@ export interface Posted {
   message_id: string;
   /** The message, opened in Mycelium. */
   url: string;
+}
+
+/** A task's state, in Mycelium's own words (as `mycelium board show` gives it). */
+export type TaskStatus = "open" | "working" | "blocked" | "done";
+
+/** A row of a room's thread list (GET /api/mycelium/rooms/:room/threads): its channel, or a task. */
+export interface ThreadSummary {
+  room: string;
+  /** Null for the room's channel. */
+  thread_id: string | null;
+  kind: "channel" | "task";
+  /** The task's title; the room's name for the channel. */
+  title: string;
+  status?: TaskStatus;
+  /** The handle that holds the task. */
+  owner?: string;
+  /** What was said last: its first line. Missing for a thread quiet a long while. */
+  latest?: { from: string; text: string; at: string };
+  /** ISO 8601. */
+  last_activity: string;
+  /** It, opened in Mycelium. */
+  url: string;
+}
+
+export interface ThreadList {
+  threads: ThreadSummary[];
+  /** The `before` for the next page; null on the last. */
+  next: string | null;
+}
+
+/** A message in a thread (GET /api/mycelium/rooms/:room/threads/:thread|channel/messages). */
+export interface ThreadMessage {
+  id: string;
+  /** The sender's handle. */
+  from: string;
+  kind: "person" | "agent";
+  /** ISO 8601. */
+  at: string;
+  /** Markdown, as written. */
+  text: string;
+}
+
+export interface ThreadPage {
+  /** Oldest first. */
+  messages: ThreadMessage[];
+  /** The `before` for the page above (older); null at the thread's start. */
+  next: string | null;
+}
+
+/** POST /api/mycelium/tasks: a new task, as the person. */
+export interface NewTaskBody {
+  room: string;
+  title: string;
+  text: string;
+  /** Who it's for: a handle, with or without its @. */
+  for?: string;
+  context: PostContext;
+  /** What was on screen, as a PNG data URL. */
+  snapshot?: string;
 }
 
 async function getJson<T>(url: string): Promise<T | null> {
