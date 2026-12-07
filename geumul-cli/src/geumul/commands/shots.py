@@ -27,9 +27,9 @@ from geumul import remote
 from geumul.cli_options import emits_json, in_project
 from geumul.commands.assets import THREAD_OPTION, thread_arg
 from geumul.commands.scenes import _scene_arg, write_edits
-from geumul.context_line import context_in
 from geumul.exceptions import UsageError
 from geumul.js import js_str
+from geumul.linked import read_link
 from geumul.output import OK, out, out_json, timing
 from geumul.scene.edit import Edit, json_parse
 from geumul.scene.files import SCENE_SUFFIX, is_usd
@@ -137,12 +137,14 @@ def _with_key(keys: Any, t: float, value: Any) -> list[Any]:
 
 
 def _camera_from(where: str, name: str, port: str | None) -> tuple[dict[str, Any], str]:
-    """The camera --from names, in metres: the studio's, or a message's ↳ line's view."""
+    """The camera --from names, in metres: the studio's, or a message's view."""
     if where != "studio":
-        line = context_in(where)
+        line = read_link(where)
         cam = line.get("camera") if line else None
         if not cam or None in (*cam["position"], *cam["target"], cam["fov"]):
-            raise UsageError('--from is studio, or a message\'s line with its view ("↳ geumul:… · view from … to … at 35°")')  # fmt: skip
+            raise UsageError(
+                "--from is studio, or a message (its id, or its context block) with a view"
+            )
         return cam, "the message's view"
     if remote.ACTIVE:
         return remote.client().camera(name), "the studio's camera"
@@ -180,7 +182,7 @@ def shot(
         None, "--fps", help="A new shot's frames a second (24 if not given)."
     ),
     from_: str | None = typer.Option(
-        None, "--from", help="key's value from studio (its camera now), or from a message's ↳ line."
+        None, "--from", help="key's value from studio (its camera now), or from a message's view."
     ),
     thread: str | None = THREAD_OPTION,
     port: str | None = typer.Option(None, "--port", hidden=True, help="The Geumul server's port."),

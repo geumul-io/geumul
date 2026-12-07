@@ -166,7 +166,26 @@ describe("the thread panel", { timeout: 15_000 }, () => {
     await waitFor(() => expect(box).toHaveValue(""));
     // the message as the thread has it, once read
     await waitFor(() => expect(within(p).queryByTestId("pending-message")).toBeNull());
-    expect(within(p).getByText(/can the back rail go thinner\?/)).toBeInTheDocument();
+    const sent = within(p).getByText(/can the back rail go thinner\?/).closest("li")!;
+    // what was on screen went with it, as Mycelium's block: a chip, never text
+    expect(within(sent).getByTestId("message-context")).toHaveTextContent("geumulchair.glb");
+    expect(sent).not.toHaveTextContent("mycelium-context");
+  });
+
+  it("shows what a message was sent from as Mycelium's chip: the block as sent, and a way there", async () => {
+    localStorage.clear();
+    renderApp(CHAIR, { mock: true });
+    await viewer();
+    const p = await panel();
+    const said = (await within(p).findByText(/round it a touch more/)).closest("li")!;
+    expect(said).not.toHaveTextContent("agents:");
+    const chip = within(said).getByTestId("message-context");
+    expect(chip).toHaveTextContent("geumulshowroom");
+    expect(within(chip).getByRole("link", { name: "Go to showroom" })).toHaveAttribute("href", "/a/furniture-studio/scene/showroom");
+    await userEvent.click(within(chip).getByRole("button", { name: "Show the context sent with this message" }));
+    const raw = await screen.findByText(/ref: geumul:furniture-studio\/scene\/showroom/);
+    expect(raw).toHaveTextContent("selected: chair");
+    expect(screen.getByRole("button", { name: "Copy" })).toBeInTheDocument();
   });
 
   it("puts whoever you messaged last first in the @ list, keeps a draft, and recalls what was sent with Up", async () => {

@@ -86,7 +86,7 @@ geumul shot shelf add push-in --duration 8          # [--fps 24]
 geumul shot shelf push-in key camera.at 0           # no value: the scene's camera.at now
 geumul shot shelf push-in key camera.at 8 '[0.4,0.5,0.8]'
 geumul shot shelf push-in key camera 4 --from studio   # at, target and fov: the person's studio camera
-geumul shot shelf push-in key camera 4 --from "<a message's ↳ line with a view>"
+geumul shot shelf push-in key camera 4 --from <a message's id, with a view>
 geumul shot shelf push-in key objects.lamp.visible 3 false
 geumul shot shelf                                   # its shots;  geumul shot shelf push-in: tracks and keys
 geumul shot shelf push-in unkey camera.at 8         # one key; without a time, the whole track
@@ -231,19 +231,23 @@ geumul ref models/chair.glb --version v1      # v1's link
 
 Any command that names an asset takes its path, its id or its link, in either form.
 
-A message sent from the app ends with a line saying what the person was looking at:
-the link, the scene's change number, what was selected, then the camera and
-the point they clicked. `change 12` means the scene had 12 changes then; see
-what changed since with `geumul changes desk --after 12`.
+A message sent from the app ends with a `mycelium-context` block saying what
+the person was looking at: the link (`ref:`), the scene's change number, what
+was selected, then the camera and the point they clicked. `change: 12` means
+the scene had 12 changes then; see what changed since with
+`geumul changes desk --after 12`.
 
-**When a wake brings a `geumul:` link, run these two first**, with the whole
-↳ line, quoted, as the message wrote it (from any folder: the link names its
-project). Messages from the app say so on the line under it:
+**When a wake brings a `geumul:` link, run these two first**, with the
+message's id (from any folder: the link names its project). They read the
+message from your room, block and all:
 
 ```bash
-geumul ref "↳ geumul:shelf/7k2p9qxm@3fa9c1d2 · clip Wave at 0.5 s · view from 1.2,0.9,2 to 0,0.4,0 at 45°"
-geumul render "↳ geumul:shelf/7k2p9qxm@3fa9c1d2 · clip Wave at 0.5 s · view from 1.2,0.9,2 to 0,0.4,0 at 45°"
+geumul ref 28853885
+geumul render 28853885
 ```
+
+They also take the block itself, quoted, and the `↳ geumul:… · view …` line
+older messages carry instead.
 
 `ref` says what the link names: for a model, its path, the version ("v4 of 6
 by design 2h ago") with its note, the newest version if that's a later one,
@@ -307,6 +311,7 @@ geumul doctor                                 # what geumul needs, and whether i
 geumul config --sources                       # settings, and where each came from
 geumul update                                 # a newer release, verified; --rollback undoes it
 geumul project ls                             # the projects the studio shows; add, rm <name>, rm --gone
+geumul find kitchen                           # which project a scene or asset is in, and its file
 ```
 
 Commands work in any project folder without putting it on the studio's
@@ -314,6 +319,12 @@ project list, so a scratch copy you render in doesn't show up for the person.
 `geumul app` run in a project, `geumul project add` and the app's Add a
 folder… put one there. `geumul ref` names an unlisted project by its folder's
 name, so a link made in your clone of `furniture-studio` opens in theirs.
+
+When you work in a git worktree of the person's project, the studio sees it:
+their project's page says "N scenes in another checkout of this repository"
+and offers to add it. A separate clone isn't tied to their repository that
+way. When they should see your copy, run `geumul project add` in it and say
+so.
 
 If a render fails with "no browser", run `geumul install --yes`, which fetches
 the headless Chromium geumul renders with.

@@ -4,6 +4,7 @@
 // at /library is the same gallery across all of them, and /activity the same
 // feed.
 
+import { CheckoutsNotice } from "@/components/checkouts-notice";
 import { useMemo } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { Clapperboard, Film } from "lucide-react";
@@ -45,6 +46,7 @@ export function ProjectPage() {
           {view === "library" && <FolderCrumbs />}
         </Crumb>
       </ShellSlot>
+      {(view === "home" || view === "scenes") && <CheckoutsNotice project={place.place} />}
       {view === "library" && <ProjectLibrary place={place} assets={assets} places={places} loading={loading} errors={errors} />}
       {view === "scenes" && <Scenes place={place} />}
       {view === "shots" && <Shots place={place} />}

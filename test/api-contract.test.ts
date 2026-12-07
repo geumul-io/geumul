@@ -89,6 +89,8 @@ function routes(p: Params, writes: boolean): Route[] {
     { path: "/api/projects/{slug}/scenes/{scene}", method: "get", url: `/api/projects/${s}/scenes/${p.scene}` },
     { path: "/api/projects/{slug}/scenes/{scene}", method: "get", url: `/api/projects/${s}/scenes/no-such-scene`, status: 404 },
     { path: "/api/projects/{slug}/scenes/{scene}/thumb", method: "get", url: `/api/projects/${s}/scenes/no-such-scene/thumb`, status: 404 },
+    { path: "/api/projects/{slug}/checkouts", method: "get", url: `/api/projects/${s}/checkouts` },
+    { path: "/api/projects/{slug}/checkouts", method: "get", url: "/api/projects/no-such-project/checkouts", status: 404 },
     { path: "/api/projects/{slug}/assets", method: "get", url: `/api/projects/${s}/assets` },
     { path: "/api/projects/{slug}/assets", method: "get", url: `/api/projects/${s}/assets?tag=${p.tag}&animated=0` },
     { path: "/api/projects/{slug}/assets", method: "get", url: `/api/projects/${s}/assets?animated=maybe`, status: 400 },
@@ -251,13 +253,14 @@ describe("the mock against the spec", () => {
     const json = Object.entries(SPEC.paths).flatMap(([p, ops]) =>
       Object.entries(ops as Record<string, unknown>).filter(([, op]) => statusSchema(op, 200) && !cli(op)).map(([m]) => `${m} ${p}`),
     );
-    // Without a case: forget drops a story, the theme is a 204, the picker opens a window on the machine,
-    // and the example writes into the real home folder (the mock's are checked below).
+    // Without a case: forget drops a story, the theme is a 204, the picker and reveal open a window on
+    // the machine, and the example writes into the real home folder (the mock's are checked below).
     expect(json.filter((r) => !listed.has(r)).sort()).toEqual([
       "get /api/theme",
       "post /api/projects/example",
       "post /api/projects/pick",
       "post /api/projects/{slug}/forget",
+      "post /api/reveal",
     ]);
   });
 
