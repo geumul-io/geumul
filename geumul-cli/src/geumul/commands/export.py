@@ -7,6 +7,11 @@ made in Blender (geumul/toolkit/export.py), with its scale and up axis said outr
 It goes through the geumul server's POST /api/projects/:slug/assets/export when one can be
 had, the route the model page's Export… uses, else runs here. --add then adds the file, as
 `geumul add` does: a new asset, or the next version of the one at that path.
+
+``geumul export <scene> --usdz`` (with GEUMUL_USD=1, the 0.1.4 USD work) packages a whole
+scene as one .usdz other tools open (scene/usd_export.py): each GLB model's .usdz is made
+here first, as `export <model> --format usdz --add` makes it, unless the one beside it was
+made from the model's newest version already.
 """
 
 from __future__ import annotations
@@ -40,8 +45,23 @@ def _size(size: list[float] | None, scale: float) -> str:
 @emits_json()
 def export(
     ctx: typer.Context,
-    asset: str = typer.Argument(..., help="The asset: its id, link or path. A .glb."),
-    fmt: str = typer.Option(..., "--format", "-f", help="glb, usdz or stl."),
+    asset: str = typer.Argument(
+        ..., help="The asset: its id, link or path. A .glb. With --usdz, a scene."
+    ),
+    fmt: str | None = typer.Option(None, "--format", "-f", help="glb, usdz or stl."),
+    usdz: bool = typer.Option(
+        False,
+        "--usdz",
+        help="A scene as one .usdz, with its models and environment: a still unless --shot names one.",
+    ),
+    shot: str | None = typer.Option(
+        None,
+        "--shot",
+        help="With --usdz: a shot, baked in a frame at a time. Default: none, a still.",
+    ),
+    variant: str | None = typer.Option(
+        None, "--variant", help="With --usdz: the variant it shows. Default: none."
+    ),
     scale: float = typer.Option(
         1.0, "--scale", help="Multiplies every length, such as 1000 for an STL in millimeters."
     ),
@@ -75,6 +95,23 @@ def export(
     """
     started = time.perf_counter()
     assert project is not None
+    if usdz:
+        if fmt is not None or scale != 1.0 or up is not None or version or add or note:
+            given = next(
+                f
+                for f, on in (
+                    ("--format", fmt is not None), ("--scale", scale != 1.0), ("--up", up),
+                    ("--version", version), ("--add", add), ("--note", note),
+                )
+                if on
+            )  # fmt: skip
+            raise UsageError(f"{given} is for a model's export; --usdz exports a scene")
+        _scene_usdz(ctx, project, asset, shot, variant, out_path, force, thread, port, started)
+        return
+    if shot is not None or variant is not None:
+        raise UsageError(f"--{'shot' if shot is not None else 'variant'} is for a scene's --usdz")
+    if fmt is None:
+        raise UsageError("export needs --format glb, usdz or stl (or --usdz, for a scene)")
     fmt = fmt.lower().lstrip(".")
     if fmt not in FORMATS:
         raise UsageError(f"--format is glb, usdz or stl, not {fmt}")
@@ -130,4 +167,132 @@ def export(
         }
         out(f"{a['id']}  v{a['v']}  {a['path']}  {words[a['result']]}")
     timing("export", started, done["path"], said)
+    _done()
+
+
+def _scene_usdz(
+    ctx: typer.Context,
+    project: Path,
+    name: str,
+    shot: str | None,
+    variant: str | None,
+    out_path: str | None,
+    force: bool,
+    thread: str | None,
+    port: str | None,
+    started: float,
+) -> None:
+    """A scene as one .usdz: its GLB models' .usdz first (made, and added as versions, when
+    the newest isn't made from the model's newest version), then the package."""
+    import os
+
+    from geumul.assets.store import AssetError, AssetStore
+    from geumul.output import note as say
+    from geumul.output import warn
+    from geumul.scene import usd, usd_export
+    from geumul.scene.files import load_scene, problem_line, resolve_ref, resolve_scene
+    from geumul.scene.validate import BUILT_IN_HDRIS
+
+    if not usd.enabled():
+        raise UsageError("export --usdz is part of the USD work: set GEUMUL_USD=1 to try it")
+    ref = resolve_scene(project, name, Path.cwd())
+    if ref is None:
+        raise UsageError(f'no scene "{name}" in this project')
+    loaded = load_scene(project, ref)
+    # errors refuse, one line each; warnings (a field geumul ignores) don't, as for a render
+    errors = [p for p in loaded.problems if p["level"] == "error"]
+    if errors:
+        raise UsageError("\n".join(problem_line(ref, p) for p in errors))
+    raw = loaded.raw
+    shots: dict[str, Any] = raw["shots"] if isinstance(raw.get("shots"), dict) else {}
+    try:
+        scene = usd_export.chosen(raw, variant)
+    except ValueError as e:
+        raise UsageError(str(e)) from None
+    if shot is not None and shot not in shots:
+        raise UsageError(f'{ref.file.name} has no shot "{shot}" (its shots: {", ".join(shots) or "none"})')  # fmt: skip
+
+    dest = Path(out_path).absolute() if out_path else ref.file.with_name(f"{ref.name}.usdz")
+    if dest.suffix.lower() != ".usdz":
+        raise UsageError(f"--usdz writes a .usdz file, not {dest.name}")
+    if dest.exists() and not force:
+        raise UsageError(f"{os.path.relpath(dest)} is there already. Pass --force to write over it, or --out to write elsewhere")  # fmt: skip
+
+    # each GLB model's .usdz, beside it: made from the model's newest version
+    Usd, UsdGeom = usd_export._pxr_module("Usd"), usd_export._pxr_module("UsdGeom")
+
+    store = AssetStore(project)
+    made_in = thread_arg(thread)
+    models: dict[str, usd_export.Model] = {}
+    for obj, src in usd_export.glb_sources(scene).items():
+        if src in models:
+            continue
+        file = resolve_ref(project, ref.file, src)
+        if file is None or not file.is_file():
+            warn(f"{obj}: its model {src} isn't there, so it's left out")
+            continue
+        rel = os.path.relpath(file, project).replace(os.sep, "/")
+        try:
+            a = store.resolve(rel)
+        except AssetError:
+            warn(f"{obj}: {rel} isn't an asset (`geumul add` it), so it's left out")
+            continue
+        usdz_file = file.with_suffix(".usdz")
+        made_from = f"Exported from {file.name} v{a.head['v']}"
+        try:
+            have = store.resolve(os.path.relpath(usdz_file, project).replace(os.sep, "/"))
+            fresh = usdz_file.is_file() and have.head.get("note") == made_from
+        except AssetError:
+            fresh = False
+        if not fresh:
+            done = _write("export", {"asset": a.id, "format": "usdz", "scale": 1, "up": "y", "force": True}, project, port=port)  # fmt: skip
+            body: dict[str, Any] = {"files": [done["file"]], "note": made_from, "tags": []}
+            if made_in:
+                body["thread"] = made_in
+            added = _write("add", body, project, port=port)["assets"][0]
+            say(f"{rel}: made {added['path']} v{added['v']} in Blender")
+        stage = Usd.Stage.Open(str(usdz_file), Usd.Stage.LoadNone)
+        models[src] = usd_export.Model(usdz_file, UsdGeom.GetStageMetersPerUnit(stage))
+
+    # the environment's image
+    env: dict[str, Any] = scene["environment"] if isinstance(scene.get("environment"), dict) else {}
+    hdri_name = env.get("hdri", "studio") if env else "studio"
+    hdri: Path | None = None
+    if hdri_name in BUILT_IN_HDRIS and hdri_name != "none":
+        from geumul.setup.layout import web_dir
+
+        # the studio's own is a room three.js draws, saved as an image for this (scripts/studio_hdri.py)
+        hdri = web_dir() / "hdri" / ("studio.exr" if hdri_name == "studio" else f"{hdri_name}.hdr")
+    elif isinstance(hdri_name, str) and hdri_name != "none":
+        hdri = resolve_ref(project, ref.file, hdri_name)
+    if hdri is not None and not hdri.is_file():
+        warn(f"the environment's image {hdri_name} isn't there, so the package has none")
+        hdri = None
+
+    try:
+        built = usd_export.build(raw, dest, models=models, hdri=hdri, shot=shot, variant=variant)
+    except ValueError as e:
+        raise UsageError(str(e)) from None
+    problems = usd_export.check(dest)
+    rel_out = os.path.relpath(dest)
+    if ctx.obj.get("json"):
+        out_json({"usdz": str(dest), **{k: v for k, v in built.__dict__.items() if k != "file"}, "file": str(dest), "problems": problems})  # fmt: skip
+    else:
+        out(str(dest))
+    for line in built.left_out:
+        warn(f"not in it: {line}")
+    for line in problems:
+        warn(f"usdchecker: {line}")
+
+    def n(count: int, word: str) -> str:
+        return f"{count} {word}{'' if count == 1 else 's'}"
+
+    said = [n(built.objects, "object"), n(len(built.models), "model")]
+    if built.hdri:
+        said.append(f"environment {built.hdri}")
+    if built.shot:
+        said.append(f"shot {built.shot}, {n(built.frames, 'frame')}")
+    if built.variant:
+        said.append(f"variant {built.variant}")
+    timing("export", started, rel_out, " · ".join(said))
     _done()

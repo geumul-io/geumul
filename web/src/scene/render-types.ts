@@ -142,4 +142,6 @@ export interface RenderPage {
   videoStart(job: VideoJob): Promise<void>;
   /** Closes the video: the MP4. */
   videoEnd(): Promise<VideoResult>;
+  /** The built-in `studio` environment as an equirect image: width × width/2 linear RGB floats, top row first, base64. */
+  studioEnvironment(width: number): Promise<string>;
 }

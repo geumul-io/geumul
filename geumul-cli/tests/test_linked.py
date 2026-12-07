@@ -24,6 +24,8 @@ MODELS = Path(__file__).parents[2] / "parity" / "project" / "models"
 @pytest.fixture
 def chair(project: Path, geumul: Run) -> dict[str, str]:
     """models/chair.glb at v1 (the robot arm's bytes, with a note) and v2 (the chair's), tagged and with meta."""
+    # On this machine's list, so a link to it is found from any folder.
+    assert geumul("project", "add")[0] == 0
     (project / "models").mkdir()
     shutil.copy(MODELS / "robot-arm.glb", project / "models/chair.glb")
     assert geumul("add", "models/chair.glb", "--note", "first cut")[0] == 0
@@ -86,6 +88,10 @@ def test_ref_reads_the_whole_line_from_anywhere(
     # a project this machine doesn't have
     code, _, err = geumul("ref", chair["v1"].replace("proj/", "nope/"))
     assert code != 0 and 'no project "nope" on this machine' in err
+    # nor one only made links in, never added
+    assert geumul("project", "rm", "proj")[0] == 0
+    code, _, err = geumul("ref", line)
+    assert code != 0 and 'no project "proj" on this machine' in err
 
 
 def test_ref_still_makes_links(chair: dict[str, str], geumul: Run) -> None:

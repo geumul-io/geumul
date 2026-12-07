@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from geumul.home import read_registry
+from geumul.home import find_project
 from geumul.scene.changes import diff_scenes
 from geumul.scene.edit import Edit
 from geumul.scene.files import (
@@ -86,7 +86,7 @@ class SceneHub:
         self.poll_s = poll_s
 
     def _project(self, slug: str) -> Path:
-        p = next((x for x in read_registry() if x["slug"] == slug), None)
+        p = find_project(slug)
         if not p:
             raise SceneNotFound(f'no project "{slug}"')
         return Path(p["path"])

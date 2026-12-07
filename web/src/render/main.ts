@@ -14,6 +14,7 @@ import "@/styles/geumul.css";
 import { GIFEncoder, applyPalette, quantize } from "gifenc";
 import { BufferTarget, canEncodeVideo, Mp4OutputFormat, Output, QUALITY_HIGH, VideoSample, VideoSampleSource } from "mediabunny";
 import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import type { ComposeJob, Framed, GifJob, RenderPage, StripJob, StripResult, StudioCamera, VideoJob, VideoResult, ViewJob, ViewResult } from "@/scene/render-types.ts";
 import { fitPoints, placeCamera, viewDirection, worldPoints } from "@/studio/framing";
 import { FloorGrid } from "@/studio/grid";
@@ -476,6 +477,60 @@ async function render(job: ViewJob): Promise<ViewResult> {
   }
 }
 
-const page: RenderPage = { frame, render, compose, gif, strip, videoStart, videoEnd };
+/**
+ * The built-in `studio` environment (three's RoomEnvironment, as light-rig.ts lights the studio
+ * with) as an equirectangular image, for a file other tools read: `width` × width/2 pixels of
+ * linear RGB floats, top row first, base64. The same mapping three reads an .hdr with, so the
+ * file lights a scene as the studio's room does. scripts/studio_hdri.py writes it out.
+ */
+async function studioEnvironment(width: number): Promise<string> {
+  const height = width / 2;
+  const room = new RoomEnvironment();
+  const cube = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType });
+  const camera = new THREE.CubeCamera(0.1, 100, cube);
+  camera.update(renderer, room);
+  const target = new THREE.WebGLRenderTarget(width, height, { type: THREE.FloatType });
+  const unwrap = new THREE.ShaderMaterial({
+    uniforms: { cube: { value: cube.texture } },
+    vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+    // three's equirectUv, turned round: u = atan(z, x) / 2π + 0.5, v = asin(y) / π + 0.5
+    fragmentShader: `
+      uniform samplerCube cube;
+      varying vec2 vUv;
+      void main() {
+        float phi = (vUv.x - 0.5) * 6.283185307179586;
+        float theta = (vUv.y - 0.5) * 3.141592653589793;
+        vec3 dir = vec3(cos(theta) * cos(phi), sin(theta), cos(theta) * sin(phi));
+        gl_FragColor = vec4(textureCube(cube, dir).rgb, 1.0);
+      }`,
+  });
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), unwrap);
+  const flat = new THREE.Scene().add(quad);
+  const was = renderer.getRenderTarget();
+  renderer.setRenderTarget(target);
+  renderer.render(flat, new THREE.Camera());
+  const px = new Float32Array(width * height * 4);
+  renderer.readRenderTargetPixels(target, 0, 0, width, height, px);
+  renderer.setRenderTarget(was);
+  room.dispose();
+  cube.dispose();
+  target.dispose();
+  unwrap.dispose();
+  quad.geometry.dispose();
+  // RGB, rows from the top (GL reads from the bottom)
+  const rgb = new Float32Array(width * height * 3);
+  for (let y = 0; y < height; y++) {
+    const from = (height - 1 - y) * width * 4;
+    for (let x = 0; x < width; x++) {
+      rgb.set(px.subarray(from + x * 4, from + x * 4 + 3), (y * width + x) * 3);
+    }
+  }
+  const bytes = new Uint8Array(rgb.buffer);
+  let text = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(text);
+}
+
+const page: RenderPage = { frame, render, compose, gif, strip, videoStart, videoEnd, studioEnvironment };
 (window as unknown as { geumul: RenderPage }).geumul = page;
 document.body.dataset.ready = "true";

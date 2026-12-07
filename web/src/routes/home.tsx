@@ -13,12 +13,12 @@ import { Crumb } from "@/components/title-bar";
 import { ShellSlot } from "@/components/shell-slots";
 import { RoomAvatar } from "@/components/ui/room-avatar";
 import { sceneCount, useProjects } from "@/lib/projects";
-import { cn } from "@/lib/utils";
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 export function HomePage() {
-  const { projects } = useProjects();
+  // a project whose folder is gone isn't listed (#156)
+  const projects = useProjects().projects?.filter((p) => !p.missing);
   const { assets, loading } = useAssets();
   // each asset's newest version, newest first: the list gives heads
   const changes = assets.slice(0, 6).map((a) => ({ a, v: a.head }));
@@ -91,12 +91,11 @@ export function HomePage() {
               {projects && projects.length > 0 && (
                 <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
                   {projects.map((p) => (
-                    <li key={p.slug} className={cn("flex items-start gap-3 px-4 py-3", p.missing && "opacity-60")}>
+                    <li key={p.slug} className="flex items-start gap-3 px-4 py-3">
                       <RoomAvatar name={p.name} className="size-8 rounded-md" />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-baseline gap-2">
                           <span className="font-medium text-text">{p.name}</span>
-                          {p.missing && <span className="text-micro text-faint">missing</span>}
                         </div>
                         <div className="truncate font-mono text-micro text-faint">{p.path}</div>
                         {p.scenes.length === 0 ? (
