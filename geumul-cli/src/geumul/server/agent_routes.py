@@ -34,6 +34,7 @@ from urllib.parse import parse_qs
 
 from aiohttp import web
 
+from geumul.assets.derived import MODEL
 from geumul.assets.ops import BadOp, perform
 from geumul.assets.store import AssetError, AssetStore
 from geumul.exceptions import UsageError
@@ -162,7 +163,7 @@ class AgentRoutes:
             target, options = body.get("target"), body.get("options")
             if not isinstance(target, str) or not isinstance(options, dict):
                 return json_reply(400, {"error": "send { target, options }"})
-            if re.search(r"\.(glb|gltf)$", target, re.I) and not _rel_ok(target):
+            if MODEL.search(target) and not _rel_ok(target):
                 return json_reply(422, {"error": f"{target} isn't a path inside the project"})
             done = await self.render(project, target, str(root), options)
             if done.status != 200:
