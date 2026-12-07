@@ -137,6 +137,7 @@
       }
     },
     "changes": [],
-    "warnings": []
+    "warnings": [],
+    "file": "scenes/example.scene.json"
   }
 }

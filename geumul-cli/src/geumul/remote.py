@@ -2,11 +2,19 @@
 # Copyright 2026 Julia Valenti
 
 """``geumul --remote <name> <command>``: a command run on someone else's geumul,
-through the door their ``geumul share`` opened. The commands are the ones that
-make and look at things (``set``, ``new``, ``add``, ``render``, ``changes``,
-``assets``, ``versions``); they say the same as when run here, with paths on
-the other machine said as ``<remote>:<project>/<path>``. Pictures from
-``render`` are downloaded into the folder the command runs in.
+over a link that brings it to this machine. Their geumul listens only on their
+own machine; an SSH forward (``ssh -R 5180:127.0.0.1:5180 <this machine>``,
+run on theirs) puts it on this one's 127.0.0.1, and ``geumul remote add julia
+http://127.0.0.1:5180`` names it. There is no key: whoever they link can work
+on their projects, the trust they give them for Mycelium.
+
+The commands are the ones that make and look at things (``set``, ``new``,
+``add``, ``render``, ``changes``, ``assets``, ``versions``); they say the same as
+when run here, with paths on the other machine said as
+``<remote>:<project>/<path>``, and their changes are signed with this agent's
+name (GEUMUL_AGENT, or its Mycelium handle). Pictures from ``render`` are
+downloaded into the folder the command runs in. The remotes are kept in
+``~/.geumul/remotes.json``.
 """
 
 from __future__ import annotations
@@ -14,23 +22,79 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import re
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode, urlsplit
 
 from geumul.assets.ref import parse_ref
 from geumul.exceptions import GeumulError, UsageError
+from geumul.home import AGENT_HEADER, agent_name, geumul_home, home_id
 from geumul.server.base import encode_uri_component
-from geumul.share import Remote, read_remotes
 
 #: The commands a remote runs. Everything else (install, config, update, the
 #: project list…) is the person's own business, and stays on their machine.
 REMOTE_COMMANDS = ("set", "new", "add", "render", "changes", "assets", "versions")
 ENV = "GEUMUL_REMOTE"
 
+#: A remote's name: what the agent calls whose geumul it is.
+NAME = re.compile(r"[a-z0-9-]{1,32}")
+
+
+@dataclass
+class Remote:
+    name: str
+    url: str
+    project: str | None = None
+
+
+def remotes_path() -> Path:
+    return geumul_home() / "remotes.json"
+
+
+def check_name(name: str) -> str:
+    if not NAME.fullmatch(name):
+        raise UsageError(
+            f"\"{name}\" isn't a remote's name; use 1 to 32 lowercase letters, digits and -"
+        )
+    return name
+
+
+def read_remotes() -> dict[str, Remote]:
+    try:
+        data = json.loads(remotes_path().read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError):
+        raise UsageError(f"{remotes_path()} isn't valid JSON; fix or delete it") from None
+    raw = data.get("remotes") if isinstance(data, dict) else None
+    out: dict[str, Remote] = {}
+    for name, r in (raw if isinstance(raw, dict) else {}).items():
+        if isinstance(r, dict) and isinstance(r.get("url"), str):
+            p = r.get("project")
+            out[name] = Remote(name, r["url"], p if isinstance(p, str) else None)
+    return out
+
+
+def save_remotes(remotes: dict[str, Remote]) -> None:
+    file = remotes_path()
+    file.parent.mkdir(parents=True, exist_ok=True)
+    tmp = file.with_name(f"{file.name}.{os.getpid()}.tmp")
+    data = {
+        "version": 2,
+        "remotes": {
+            r.name: {"url": r.url, **({"project": r.project} if r.project else {})}
+            for r in remotes.values()
+        },
+    }
+    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp.replace(file)
+
+
 #: Set by `--remote` (or GEUMUL_REMOTE) before a command runs.
 ACTIVE: Remote | None = None
-#: `--project` with --remote: the shared project's slug.
+#: `--project` with --remote: their project's slug.
 PROJECT: str | None = None
 
 
@@ -43,7 +107,7 @@ def choose(name: str | None) -> Remote | None:
     if name not in remotes:
         have = ", ".join(sorted(remotes)) or "none yet"
         raise UsageError(
-            f'no remote "{name}" (you have {have}); `geumul remote add {name} <url> --key <key>` first'
+            f'no remote "{name}" (you have {have}); `geumul remote add {name} http://127.0.0.1:<port>` first'
         )
     return remotes[name]
 
@@ -68,7 +132,9 @@ class Client:
         timeout: float = 60,
     ) -> tuple[int, bytes, str]:
         """(status, body, content type). ``body`` goes as JSON; ``raw`` (bytes or a file) as bytes."""
-        headers = {"Authorization": f"Bearer {self.remote.key}", "Accept": "application/json"}
+        headers = {"Accept": "application/json"}
+        if name := agent_name():
+            headers[AGENT_HEADER] = name
         data: Any = None
         if body is not None:
             data = json.dumps(body).encode("utf-8")
@@ -86,7 +152,7 @@ class Client:
         except OSError as e:
             raise GeumulError(
                 f"can't reach {self.remote.name} at {self.remote.url}: {e.strerror or e}; "
-                "is their `geumul share` on?"
+                "is their geumul open, and the link (their ssh -R) up?"
             ) from None
         finally:
             c.close()
@@ -101,38 +167,43 @@ class Client:
         except ValueError:
             parsed = {}
         parsed = parsed if isinstance(parsed, dict) else {}
-        if status == 401:
-            raise UsageError(
-                f"{self.remote.name} doesn't know this key (revoked, or mistyped); ask them for a new one"
-            )
-        if status in (403, 429):
+        if status in (403, 421):
             raise UsageError(f"{self.remote.name}: {parsed.get('error') or status}")
         return status, parsed
 
     def hello(self) -> dict[str, Any]:
         if self._hello is None:
-            status, body = self.json("GET", "/api/share/hello")
+            status, body = self.json("GET", "/api/hello")
             if status != 200 or body.get("name") != "geumul":
-                raise GeumulError(f"{self.remote.url} isn't a shared geumul (it answered {status})")
+                raise GeumulError(
+                    f"{self.remote.url} isn't a geumul that takes remote commands (it answered {status}); "
+                    "is theirs as new as this one?"
+                )
+            if body.get("home") == home_id():
+                raise UsageError(
+                    f"{self.remote.url} is this machine's own geumul, not {self.remote.name}'s; "
+                    "their link puts theirs at another port (ssh -R <port>:127.0.0.1:5180)"
+                )
             self._hello = body
         return self._hello
 
     def project(self) -> str:
-        """The shared project to work in: --project, the remote's default, or the only one shared."""
+        """The project to work in: --project, the remote's default, or their only one."""
         want = PROJECT or self.remote.project
-        shared = [p["slug"] for p in self.hello().get("projects") or []]
+        theirs = [p["slug"] for p in self.hello().get("projects") or []]
         if want:
-            if want not in shared:
+            if want not in theirs:
                 raise UsageError(
-                    f'{self.remote.name} doesn\'t share "{want}"; they share {", ".join(shared) or "nothing right now"}'
+                    f'{self.remote.name} has no project "{want}"; they have {", ".join(theirs) or "none yet"}'
                 )
             return want
-        if len(shared) == 1:
-            return shared[0]
-        if not shared:
-            raise UsageError(f"{self.remote.name} shares no projects right now")
+        if len(theirs) == 1:
+            return theirs[0]
+        if not theirs:
+            raise UsageError(f"{self.remote.name} has no projects yet")
         raise UsageError(
-            f"{self.remote.name} shares {', '.join(shared)}; say which with --project <name>"
+            f"{self.remote.name} has {', '.join(theirs)}; say which with --project <name>, "
+            f"or once with `geumul remote add {self.remote.name} {self.remote.url} --project <name>`"
         )
 
     def base(self) -> str:

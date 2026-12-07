@@ -7,14 +7,14 @@
         "path": "materials.brass.roughness",
         "from": 0.3,
         "to": 0.25,
-        "who": "agent",
+        "who": "agent:tester",
         "at": "<time>"
       },
       {
         "path": "lights.key.intensity",
         "from": 3,
         "to": 4,
-        "who": "agent",
+        "who": "agent:tester",
         "at": "<time>"
       }
     ]

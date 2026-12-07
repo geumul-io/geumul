@@ -203,7 +203,7 @@ def in_project(
 
             try:
                 if remote.ACTIVE:
-                    # On a remote, --project names its shared project; here is only where files come from.
+                    # On a remote, --project names their project; here is only where files come from.
                     remote.PROJECT = kwargs.get(param)
                     kwargs[param] = (
                         caller.project_folder(None) if folder else caller.project(None).value

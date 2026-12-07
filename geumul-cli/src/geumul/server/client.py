@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from geumul.exceptions import UsageError
-from geumul.home import geumul_home
+from geumul.home import AGENT_HEADER, agent_name, geumul_home
 from geumul.output import warn
 from geumul.server.base import DEFAULT_PORT, HOST, find_running_server, source_stamp
 from geumul.setup.layout import web_dir
@@ -51,12 +51,14 @@ def write_locally() -> bool:
 
 
 def call(port: int, route: str, body: Any) -> tuple[int, Any]:
-    """A JSON POST to the server, as the CLI (no Origin): (status, parsed body)."""
+    """A JSON POST to the server, as the CLI (no Origin), signed with the agent's
+    name if it has one: (status, parsed body)."""
+    headers = {"Content-Type": "application/json"}
+    if name := agent_name():
+        headers[AGENT_HEADER] = name
     c = http.client.HTTPConnection(HOST, port, timeout=15 * 60)
     try:
-        c.request(
-            "POST", route, json.dumps(body).encode("utf-8"), {"Content-Type": "application/json"}
-        )
+        c.request("POST", route, json.dumps(body).encode("utf-8"), headers)
         r = c.getresponse()
         data = r.read()
     finally:
