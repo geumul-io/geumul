@@ -5,8 +5,11 @@
 // mycelium 3b7a7013), read for assets: the Library, across every project or
 // in one. Thumbnails newest first, grouped by day, each saying who made its
 // newest version, when, its size, and where it stands among its versions.
-// Clicking one opens the preview window, whose arrows step through the
-// gallery as it's filtered. Several can be selected to act on together.
+// Clicking one opens its full page (the viewer, with its versions and
+// threads); Space opens the quick look on the card under the pointer or
+// focused, whose arrows step through the gallery as it's filtered. Back from a
+// full page finds the gallery as it was left: its search, how far it was
+// drawn, and where it was scrolled. Several can be selected to act on together.
 //
 // It draws the newest {@link PAGE} assets and adds the next page as you scroll
 // near the end; the filters still search all of them, and the count says how
@@ -19,12 +22,12 @@
 // folder's); a tag from ?tag= shows as a chip; ?q= fills the search. The
 // selection copies tokens or downloads, rather than deleting.
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { Box, Check, Copy, Download, Search, SearchX, X } from "lucide-react";
 import { AssetPreviewDialog, type Preview } from "@/components/asset-preview";
 import { AssetThumb } from "@/components/asset-thumb";
-import { useKeyAction } from "@/components/keymap-provider";
+import { useKeyAction, useKeyScope } from "@/components/keymap-provider";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -73,11 +76,31 @@ interface Props {
   empty: React.ReactNode;
 }
 
+/** Where a gallery was left, by history entry: Back from a model's page returns to it. */
+interface Left {
+  filter: AssetFilter;
+  count: number;
+  top: number;
+}
+const leftKey = (entry: string) => `geumul:library:${entry}`;
+function readLeft(entry: string): Left | null {
+  try {
+    const raw = sessionStorage.getItem(leftKey(entry));
+    return raw ? (JSON.parse(raw) as Left) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function AssetGallery({ assets, places, where, loading, empty }: Props) {
   const navigate = useNavigate();
+  // by history entry and page: a tab's first entry is always "default", whichever page it is
+  const at = useLocation();
+  const entry = `${at.key}|${at.pathname}${at.search}`;
+  const [left] = useState(() => readLeft(entry));
   const { layout } = useProjectFolders();
-  const [filter, setFilterState] = useState<AssetFilter>(NO_FILTER);
-  const [count, setCount] = useState(PAGE);
+  const [filter, setFilterState] = useState<AssetFilter>(left?.filter ?? NO_FILTER);
+  const [count, setCount] = useState(left?.count ?? PAGE);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [preview, setPreview] = useState<Preview | null>(null);
   const [copied, setCopied] = useState(false);
@@ -90,7 +113,7 @@ export function AssetGallery({ assets, places, where, loading, empty }: Props) {
   // ?tag=hero and ?q=walk (the palette's tags, a shared link) set the filter each time they change.
   const [params] = useSearchParams();
   const asked = `${params.get("tag") ?? ""}\n${params.get("q") ?? ""}`;
-  const [applied, setApplied] = useState<string>();
+  const [applied, setApplied] = useState<string | undefined>(left ? asked : undefined);
   if (applied !== asked) {
     setApplied(asked);
     setFilterState((f) => ({ ...f, tag: params.get("tag") || null, query: params.get("q") ?? f.query }));
@@ -121,6 +144,66 @@ export function AssetGallery({ assets, places, where, loading, empty }: Props) {
     seen.observe(el);
     return () => seen.disconnect();
   }, [more, drawn.length]);
+  // Remember where it's left, for Back: on each scroll and as it goes. The
+  // scroll is read as it happens: by the time the page goes, its scroller is
+  // out of the document and reads 0.
+  const state = useRef({ filter, count, top: left?.top ?? 0 });
+  useEffect(() => {
+    state.current = { ...state.current, filter, count };
+  }, [filter, count]);
+  useEffect(() => {
+    const el = viewport.current;
+    const save = () => {
+      try {
+        sessionStorage.setItem(leftKey(entry), JSON.stringify(state.current satisfies Left));
+      } catch {
+        // storage full or off: Back starts at the top
+      }
+    };
+    const scrolled = () => {
+      state.current = { ...state.current, top: el?.scrollTop ?? 0 };
+      save();
+    };
+    el?.addEventListener("scroll", scrolled, { passive: true });
+    return () => {
+      el?.removeEventListener("scroll", scrolled);
+      save();
+    };
+  }, [entry]);
+  // ...and back there once the cards it showed are drawn again (the assets arrive project by project)
+  const restored = useRef(!left?.top);
+  useLayoutEffect(() => {
+    const el = viewport.current;
+    if (restored.current || !el || drawn.length === 0) return;
+    if (el.scrollHeight - el.clientHeight < left!.top && (loading || drawn.length < left!.count)) return;
+    restored.current = true;
+    // The page settles for a moment after it comes back (cards not yet drawn
+    // count at a guessed height, the asset list refreshes), so hold the place
+    // while its size changes, until the person scrolls themselves.
+    const top = left!.top;
+    const hold = () => {
+      el.scrollTop = top;
+    };
+    const content = el.firstElementChild;
+    const sizes = typeof ResizeObserver === "undefined" || !content ? null : new ResizeObserver(hold);
+    if (content) sizes?.observe(content);
+    const stop = () => {
+      sizes?.disconnect();
+      for (const ev of ["wheel", "touchstart", "keydown", "pointerdown"]) el.removeEventListener(ev, stop);
+    };
+    for (const ev of ["wheel", "touchstart", "keydown", "pointerdown"]) el.addEventListener(ev, stop, { passive: true });
+    hold();
+    window.setTimeout(stop, 2000);
+  }, [drawn.length, left, loading]);
+
+  // Space: the quick look, on the card under the pointer, or the one focused
+  useKeyScope("library");
+  const pointed = useRef<Asset | null>(null);
+  useKeyAction("library.quicklook", () => {
+    if (preview || !pointed.current) return false;
+    setPreview({ asset: pointed.current });
+  });
+
   const posters = useMemo(() => postersIn(inScope), [inScope]);
   const keyOf = (a: Asset) => `${a.slug}/${a.id}`;
   const chosen = shown.filter((a) => selected.has(keyOf(a)));
@@ -270,7 +353,8 @@ export function AssetGallery({ assets, places, where, loading, empty }: Props) {
                       selected={selected.has(keyOf(a))}
                       selecting={selected.size > 0}
                       onSelect={(on) => toggle(keyOf(a), on)}
-                      onOpen={(tab) => setPreview({ asset: a, tab })}
+                      onPoint={(on) => (pointed.current = on ? a : pointed.current === a ? null : pointed.current)}
+                      onQuickLook={() => setPreview({ asset: a })}
                       inProject={where !== "any" && "project" in where}
                     />
                   ))}
@@ -292,9 +376,9 @@ export function AssetGallery({ assets, places, where, loading, empty }: Props) {
 }
 
 /**
- * One asset's card: its picture (click for the preview window), its name, who
- * made its newest version, when and how big, and a link into the viewer that
- * says where it stands among its versions.
+ * One asset's card: its picture (a click opens its full page, or the preview
+ * window when given `onOpen`), its name, who made its newest version, when and
+ * how big, and a link to its versions that says where it stands among them.
  */
 export function AssetCard({
   a,
@@ -302,6 +386,8 @@ export function AssetCard({
   selecting = false,
   onSelect,
   onOpen,
+  onPoint,
+  onQuickLook,
   inProject = false,
   as: Tag = "li",
 }: {
@@ -312,6 +398,10 @@ export function AssetCard({
   onSelect?: (on: boolean) => void;
   /** Open the preview window (on its Versions, from the versions line); without it the card links to the viewer's page. */
   onOpen?: (tab?: "versions") => void;
+  /** The pointer or the focus came onto the card (true) or left it: the card Space opens. */
+  onPoint?: (on: boolean) => void;
+  /** Space on the card's links (the keymap leaves Space on a link to the browser). */
+  onQuickLook?: () => void;
   /** Drawn in its project's own Library, so it needn't say which. */
   inProject?: boolean;
   as?: "li" | "div";
@@ -343,6 +433,15 @@ export function AssetCard({
   const pictureClass = "relative flex h-[7.5rem] items-center justify-center overflow-hidden bg-viewport-bg outline-none focus-visible:ring-2 focus-visible:ring-accent/40";
   return (
     <Tag
+      onPointerEnter={onPoint && (() => onPoint(true))}
+      onPointerLeave={onPoint && (() => onPoint(false))}
+      onFocus={onPoint && (() => onPoint(true))}
+      onKeyDown={onQuickLook && ((e: React.KeyboardEvent) => {
+        if (e.key !== " " || (e.target as HTMLElement).tagName !== "A") return;
+        e.preventDefault();
+        onQuickLook();
+      })}
+      onBlur={onPoint && ((e: React.FocusEvent) => !e.currentTarget.contains(e.relatedTarget as Node | null) && onPoint(false))}
       className={cn(
         // A card off screen skips layout and paint; `auto` keeps each card's
         // last drawn size once it has one.
@@ -356,7 +455,7 @@ export function AssetCard({
           {picture}
         </button>
       ) : (
-        <Link to={a.to} aria-label={`Open ${a.name}`} className={pictureClass}>
+        <Link to={pageOf(a)} aria-label={`Open ${a.name}`} className={pictureClass}>
           {picture}
         </Link>
       )}
@@ -389,7 +488,7 @@ export function AssetCard({
             {!inProject && <span className="text-faint"> · {a.project}</span>}
           </button>
         ) : (
-          <Link to={a.to} title={`Open (${a.project})`} className="truncate text-left text-micro text-accent hover:underline">
+          <Link to={versionsTo(a)} title="Versions" className="truncate text-left text-micro text-accent hover:underline">
             {versionsLabel(a)}
             {!inProject && <span className="text-faint"> · {a.project}</span>}
           </Link>
@@ -398,6 +497,10 @@ export function AssetCard({
     </Tag>
   );
 }
+
+/** An asset's full page, and the same opened on its Versions. */
+const pageOf = (a: Asset) => a.to || `/view/${encodeURIComponent(a.slug)}?asset=${encodeURIComponent(a.id)}`;
+const versionsTo = (a: Asset) => `${pageOf(a)}${pageOf(a).includes("?") ? "&" : "?"}tab=versions`;
 
 /** No assets yet: how to add some. */
 export function NoAssets({ errors = [], where }: { errors?: string[]; where?: string }) {

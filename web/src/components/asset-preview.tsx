@@ -15,6 +15,7 @@
 
 import { lazy, Suspense, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Download } from "lucide-react";
+import { Link } from "react-router";
 import { AssetThumb } from "@/components/asset-thumb";
 import { buttonVariants } from "@/components/ui/button";
 import { useKeyAction, useKeyForwarding, useKeyScope } from "@/components/keymap-provider";
@@ -135,7 +136,7 @@ export function AssetPreviewDialog({
   );
 }
 
-/** The window's title row: the asset, the version on show (a click opens Versions), and its download. */
+/** The window's title row: the asset, the version on show (a click opens Versions), its full page, and its download. */
 function Header({ asset, version, count, onVersions }: { asset: Asset; version: Version; count: number; onVersions?: () => void }): ReactNode {
   const who = version.agent ? `@${version.by}` : version.by;
   return (
@@ -160,6 +161,11 @@ function Header({ asset, version, count, onVersions }: { asset: Asset; version: 
           {version.note && ` · ${version.note}`}
         </DialogDescription>
       </div>
+      {asset.to && (
+        <Link to={`${asset.to}${asset.to.includes("?") ? "&" : "?"}v=${version.v}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+          Open
+        </Link>
+      )}
       {version.src && (
         <a href={version.src} download={asset.path.split("/").pop()} className={buttonVariants({ variant: "ghost", size: "sm" })}>
           <Download className="size-3.5" /> Download

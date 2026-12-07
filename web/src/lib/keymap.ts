@@ -29,7 +29,7 @@
  *  binding names physical keys in lower case ("w") and is held whatever
  *  modifiers are down, so Shift can make WASD faster. */
 
-export type KeyScope = "global" | "viewer" | "studio" | "preview";
+export type KeyScope = "global" | "viewer" | "studio" | "preview" | "library";
 
 export interface Binding {
   /** Action id a component registers a handler for. */
@@ -151,6 +151,8 @@ export const KEYMAP: Binding[] = [
   { id: "view.hide", keys: ["h"], label: "Hide / show selection", group: "Studio", scope: "studio" },
 
   // ── Preview window ────────────────────────────────────────────────────────
+  // as in Finder: Space on the card under the pointer (or focused) opens the quick look
+  { id: "library.quicklook", keys: ["Space"], label: "Quick look", group: "Preview", scope: "library" },
   { id: "preview.prev", keys: ["ArrowLeft"], label: "Previous asset", group: "Preview", scope: "preview" },
   { id: "preview.next", keys: ["ArrowRight"], label: "Next asset", group: "Preview", scope: "preview" },
 ];

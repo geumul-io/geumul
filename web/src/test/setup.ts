@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom/vitest";
+import { afterEach } from "vitest";
 
 // jsdom has neither. The panels and the studio measure themselves with
 // ResizeObserver; the theme and the layout ask matchMedia.
@@ -27,3 +28,7 @@ if (!Element.prototype.scrollIntoView) {
 
 // base-ui waits on a closing popup's animations; jsdom runs none.
 if (!Element.prototype.getAnimations) Element.prototype.getAnimations = () => [];
+
+// The library remembers where it was left per history entry, and a test's
+// first entry is always "default": each test starts from a fresh tab.
+afterEach(() => sessionStorage.clear());
