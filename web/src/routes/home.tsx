@@ -35,7 +35,7 @@ export function HomePage() {
   const { assets, loading } = useAssets();
   // a click opens a model's full page; Space, its quick look
   const quick = useQuickLook();
-  const live = useMemo(() => (projects ?? []).filter((p) => !p.missing), [projects]);
+  const live = useMemo(() => projects ?? [], [projects]);
   const activity = useActivity(
     useMemo(() => live.map((p) => p.slug), [live]),
     `${headsOf(assets)}\n${editedKey(live)}`,
