@@ -29,7 +29,9 @@ use std::io::Write as _;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
+#[cfg(target_os = "macos")]
+use tauri::menu::{CheckMenuItem, Submenu};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Url, Webview, WebviewUrl, WebviewWindowBuilder, WindowEvent, Wry};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt as _};
@@ -45,7 +47,6 @@ struct Shell {
 
 struct TrayItems {
     status: MenuItem<Wry>,
-    autostart: CheckMenuItem<Wry>,
     updates: MenuItem<Wry>,
 }
 
@@ -147,7 +148,7 @@ pub(crate) fn on_state(app: &AppHandle, snapshot: &Snapshot) {
 
 fn tray_status(s: &Snapshot) -> String {
     match s.phase {
-        "ready" => format!("● {}", s.url.as_deref().unwrap_or("Running")),
+        "ready" => "● Geumul is running".into(),
         "installing" => "○ Fetching the browser…".into(),
         "starting" => "○ Starting…".into(),
         _ => "○ Stopped".into(),
@@ -188,8 +189,17 @@ fn set_autostart_to(app: &AppHandle, on: bool) -> bool {
     let launcher = app.autolaunch();
     let _ = if on { launcher.enable() } else { launcher.disable() };
     let now = launcher.is_enabled().unwrap_or(on);
-    if let Some(items) = app.state::<Shell>().tray.lock().unwrap().as_ref() {
-        let _ = items.autostart.set_checked(now);
+    // the macOS app menu's tick, where there is one
+    if let Some(item) = app
+        .menu()
+        .and_then(|menu| menu.items().ok())
+        .into_iter()
+        .flatten()
+        .filter_map(|item| item.as_submenu().cloned())
+        .find_map(|sub| sub.get("autostart"))
+        .and_then(|item| item.as_check_menuitem().cloned())
+    {
+        let _ = item.set_checked(now);
     }
     now
 }
@@ -211,7 +221,7 @@ fn set_autostart(app: AppHandle, webview: Webview, on: bool) -> Result<bool, Str
 pub(crate) fn set_update_status(app: &AppHandle, status: Option<&str>) {
     if let Some(items) = app.state::<Shell>().tray.lock().unwrap().as_ref() {
         let idle = match updates::available() {
-            Some(version) => format!("Update to geumul {version}…"),
+            Some(version) => format!("Update to Geumul {version}…"),
             None => "Check for Updates…".to_string(),
         };
         let _ = items.updates.set_text(status.map(str::to_string).unwrap_or(idle));
@@ -240,47 +250,30 @@ fn update_retry(app: AppHandle, webview: Webview) -> Result<(), String> {
 /// The menus' Developer Console item.
 const DEVTOOLS: &str = "devtools";
 
+/// The tray, as Mycelium's (Julia, ef02f28c): whether it's running, Open,
+/// Settings… and Check for Updates…, Quit. Start at Login and the logs are on
+/// the loading page, and on a Mac in the app menu too.
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
+    // Clickable: it opens the window, which says why when something stopped.
     let status = MenuItem::with_id(app, "status", tray_status(&Snapshot::default()), true, None::<&str>)?;
-    let open = MenuItem::with_id(app, "open", "Open geumul", true, Some("CmdOrCtrl+O"))?;
-    let autostart = CheckMenuItem::with_id(
-        app,
-        "autostart",
-        "Start at Login",
-        true,
-        app.autolaunch().is_enabled().unwrap_or(false),
-        None::<&str>,
-    )?;
-    // Where to look when it won't start: the app's log, geumul's folder, and
-    // the window's own console.
-    let logs = Submenu::with_id_and_items(
-        app,
-        "logs",
-        "Logs",
-        true,
-        &[
-            &MenuItem::with_id(app, "log", "App log", true, None::<&str>)?,
-            &MenuItem::with_id(app, "folder", "Open the geumul folder", true, None::<&str>)?,
-            &PredefinedMenuItem::separator(app)?,
-            &MenuItem::with_id(app, DEVTOOLS, "Developer Console", true, None::<&str>)?,
-        ],
-    )?;
+    let open = MenuItem::with_id(app, "open", "Open Geumul", true, Some("CmdOrCtrl+O"))?;
+    let settings = MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?;
     let updates = MenuItem::with_id(app, "updates", "Check for Updates…", true, None::<&str>)?;
-    let quit_item = MenuItem::with_id(app, "quit", "Quit geumul", true, Some("CmdOrCtrl+Q"))?;
+    let quit_item = MenuItem::with_id(app, "quit", "Quit Geumul", true, Some("CmdOrCtrl+Q"))?;
     let menu = Menu::with_items(
         app,
         &[
             &status,
             &PredefinedMenuItem::separator(app)?,
             &open,
-            &autostart,
-            &logs,
+            &PredefinedMenuItem::separator(app)?,
+            &settings,
             &updates,
             &PredefinedMenuItem::separator(app)?,
             &quit_item,
         ],
     )?;
-    let mut tray = TrayIconBuilder::with_id("geumul").tooltip("geumul").menu(&menu).show_menu_on_left_click(true);
+    let mut tray = TrayIconBuilder::with_id("geumul").tooltip("Geumul").menu(&menu).show_menu_on_left_click(true);
     // A template image: one colour with transparency, which macOS tints to
     // match the menu bar like its own icons. Linux doesn't tint, so it gets
     // the app's own icon.
@@ -291,7 +284,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         tray = tray.icon(tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png"))?);
     }
     tray.build(app)?;
-    *app.state::<Shell>().tray.lock().unwrap() = Some(TrayItems { status, autostart, updates });
+    *app.state::<Shell>().tray.lock().unwrap() = Some(TrayItems { status, updates });
     Ok(())
 }
 
@@ -323,6 +316,7 @@ fn on_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
             }
         }
         "updates" => updates::check(app.clone(), updates::Check::Asked),
+        "settings" => open_settings(app),
         "quit" => quit(app),
         DEVTOOLS => {
             if let Some(window) = front_window(app) {
@@ -338,12 +332,79 @@ fn on_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
     }
 }
 
-/// The macOS app menu: the standard one, with View's zoom items (⌘0, ⌘=, ⌘−)
-/// and the Developer Console (⌥⌘I). Linux gets no menu bar; the tray has
-/// everything, and a script in the window takes the zoom keys.
+/// Settings…: the studio's Settings page in the main window, once the studio
+/// is up; before that, the window, which says how starting is going.
+fn open_settings(app: &AppHandle) {
+    show_main(app);
+    if let Some(url) = app.state::<Supervisor>().snapshot().url {
+        if let Ok(page) = Url::parse(&url).and_then(|u| u.join("/settings")) {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.navigate(page);
+            }
+        }
+    }
+}
+
+// ── links ───────────────────────────────────────────────────────────────────
+
+/// A link to the app itself, as the studio's page follows one: `geumul://update`
+/// (the page's Update available) and `geumul://settings`. Not a `geumul:` ref,
+/// which has no `//`.
+fn app_link(url: &Url) -> Option<&str> {
+    if url.scheme() == "geumul" {
+        url.host_str()
+    } else {
+        None
+    }
+}
+
+fn handle_link(app: &AppHandle, link: &str) {
+    match link {
+        // Check for Updates…, which asks before anything downloads: a page
+        // can't restart the app.
+        "update" => updates::check(app.clone(), updates::Check::Asked),
+        "settings" => open_settings(app),
+        _ => {}
+    }
+}
+
+/// The macOS app menu: the standard one, with Check for Updates…, Settings…
+/// (⌘,), Start at Login and the logs where a Mac app keeps them, View's zoom
+/// items (⌘0, ⌘=, ⌘−) and the Developer Console (⌥⌘I). Linux gets no menu
+/// bar; the tray and the loading page have the rest, and a script in the
+/// window takes the zoom keys.
 #[cfg(target_os = "macos")]
 fn app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let menu = Menu::default(app)?;
+    if let Some(app_submenu) = menu.items()?.into_iter().next().and_then(|first| first.as_submenu().cloned()) {
+        let updates = MenuItem::with_id(app, "updates", "Check for Updates…", true, None::<&str>)?;
+        let settings = MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?;
+        let autostart = CheckMenuItem::with_id(
+            app,
+            "autostart",
+            "Start at Login",
+            true,
+            app.autolaunch().is_enabled().unwrap_or(false),
+            None::<&str>,
+        )?;
+        // Where to look when it won't start: the app's log and Geumul's folder.
+        let logs = Submenu::with_id_and_items(
+            app,
+            "logs",
+            "Logs",
+            true,
+            &[
+                &MenuItem::with_id(app, "log", "App log", true, None::<&str>)?,
+                &MenuItem::with_id(app, "folder", "Open the Geumul folder", true, None::<&str>)?,
+            ],
+        )?;
+        // After "About Geumul" and its separator.
+        app_submenu.insert(&updates, 2)?;
+        app_submenu.insert(&settings, 3)?;
+        app_submenu.insert(&autostart, 4)?;
+        app_submenu.insert(&logs, 5)?;
+        app_submenu.insert(&PredefinedMenuItem::separator(app)?, 6)?;
+    }
     let actual = MenuItem::with_id(app, "zoom:reset", "Actual Size", true, Some("CmdOrCtrl+0"))?;
     let zoom_in = MenuItem::with_id(app, "zoom:in", "Zoom In", true, Some("CmdOrCtrl+="))?;
     let zoom_out = MenuItem::with_id(app, "zoom:out", "Zoom Out", true, Some("CmdOrCtrl+-"))?;
@@ -393,16 +454,18 @@ fn main_window(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
     #[cfg(not(target_os = "macos"))]
     let builder = builder.initialization_script(zoom::keys_script());
     builder
-        .title("geumul")
+        .title("Geumul")
         .inner_size(1400.0, 900.0)
         .min_inner_size(800.0, 560.0)
         // Tauri's own drop handler (for files dropped from Finder) takes every
         // drag in the window, so the studio's own drag and drop would never
         // see a drop. The studio listens for none of Tauri's drop events.
         .disable_drag_drop_handler()
-        // A new page starts at 100%: put it back at the window's zoom.
+        // A new page starts over: it's told again whether an update is
+        // available, and put back at the window's zoom.
         .on_page_load(|window, payload| {
             if payload.event() == tauri::webview::PageLoadEvent::Finished {
+                updates::announce(&window);
                 zoom::restore(window.app_handle());
             }
         })
@@ -411,6 +474,16 @@ fn main_window(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
         .on_navigation({
             let app = app.clone();
             move |url| {
+                // A `geumul://` link the page follows is the app's own:
+                // handled here and never loaded (WebKit can't load it, and
+                // macOS could hand it to another copy of the app).
+                if url.scheme() == "geumul" {
+                    if let Some(link) = app_link(url).map(str::to_string) {
+                        let app = app.clone();
+                        let _ = app.clone().run_on_main_thread(move || handle_link(&app, &link));
+                    }
+                    return false;
+                }
                 if !zoom::is_zoom_address(url) {
                     return true;
                 }
@@ -515,13 +588,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_tray_says_where_the_studio_is_once_its_up() {
+    fn the_tray_says_whether_geumul_is_running() {
         let mut s = Snapshot::default();
         assert_eq!(tray_status(&s), "○ Starting…");
         s.phase = "ready";
         s.url = Some("http://127.0.0.1:5180/".into());
-        assert_eq!(tray_status(&s), "● http://127.0.0.1:5180/");
+        assert_eq!(tray_status(&s), "● Geumul is running");
         s.phase = "stopped";
         assert_eq!(tray_status(&s), "○ Stopped");
+    }
+
+    #[test]
+    fn the_pages_links_to_the_app_are_its_own_and_a_ref_is_not() {
+        let link = |s: &str| Url::parse(s).ok().and_then(|u| app_link(&u).map(str::to_string));
+        assert_eq!(link("geumul://update").as_deref(), Some("update"));
+        assert_eq!(link("geumul://settings").as_deref(), Some("settings"));
+        // a geumul: ref names an asset, not the app
+        assert_eq!(link("geumul:furniture-studio/7k2p9qxm"), None);
+        assert_eq!(link("https://example.com/update"), None);
     }
 }

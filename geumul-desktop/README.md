@@ -1,11 +1,18 @@
-# geumul for macOS and Linux
+# Geumul for macOS and Linux
 
-A thin desktop shell over `geumul app`: it finds the geumul server already
+A thin desktop shell over `geumul app`: it finds the Geumul server already
 running, or starts one, and shows the studio in its own window. A menu-bar
-icon says whether the server is up, and has Open geumul, Start at Login, the
-app's log (`~/.geumul/logs/desktop.log`) and Quit. Closing the window leaves the
-app in the menu bar; quitting stops a server the app started, and leaves alone
-one it found running.
+icon, as Mycelium's, says whether Geumul is running, and has Open Geumul,
+Settings… (the studio's Settings page), Check for Updates… and Quit Geumul. On
+a Mac the app menu also has Start at Login and the logs: the app's log
+(`~/.geumul/logs/desktop.log`) and the Geumul folder; on Linux the loading
+page has them. Closing the window leaves the app in the menu bar; quitting
+stops a server the app started, and leaves alone one it found running.
+
+While the app knows of a newer version, the studio says **Update available**
+beside Settings. The app tells the page (`__geumulUpdate` and a
+`geumul:update` event, on every page load), and the badge's `geumul://update`
+link is Check for Updates…, which asks before it downloads.
 
 The first time, if no browser for `geumul render` is installed, the app fetches
 one (`geumul install`), as the CLI's installer does.
