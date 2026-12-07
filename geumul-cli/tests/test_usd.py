@@ -1,0 +1,134 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Julia Valenti
+
+"""Scenes as USD, the 0.1.4 spike (GEUMUL_USD=1): every scene reads back as it
+was written, `set` writes the base layer so variants still win, undo gives the
+file back, and a shot's keys are USD time samples."""
+
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("pxr")
+
+from pxr import Usd  # noqa: E402
+
+from geumul.scene import jsonc, usd  # noqa: E402
+from geumul.scene.files import find_scenes, load_scene, read_log  # noqa: E402
+
+REPO = Path(__file__).resolve().parents[2]
+SCENES = [
+    *sorted((REPO / "parity/project/scenes").glob("*.scene.json")),
+    *sorted((REPO / "parity/schema-cases").glob("valid-*.scene.json")),
+    # geumul refuses these, but they're files people write; they read back too
+    *sorted(
+        p
+        for p in (REPO / "parity/schema-cases").glob("beyond-*.scene.json")
+        if p.name
+        != "beyond-variant-unknown-object.scene.json"  # a variant over an object that isn't there
+    ),
+    REPO / "scenes/example.scene.json",
+    REPO / "scenes/logo.scene.json",
+]
+
+
+def parse(file: Path) -> dict:
+    return jsonc.parse(file.read_text(encoding="utf-8"), allow_trailing_comma=True)
+
+
+@pytest.fixture
+def lineup(project: Path, monkeypatch: pytest.MonkeyPatch, geumul) -> Path:
+    monkeypatch.setenv(usd.ENV, "1")
+    shutil.copytree(REPO / "parity/project/models", project / "models")
+    (project / "scenes").mkdir()
+    shutil.copy(REPO / "parity/project/scenes/lineup.scene.json", project / "scenes")
+    code, _, err = geumul("convert", "lineup")
+    assert code == 0, err
+    return project / "scenes/lineup.scene.usda"
+
+
+@pytest.mark.parametrize("file", SCENES, ids=lambda p: p.name)
+def test_a_scene_reads_back_as_written(file: Path, tmp_path: Path) -> None:
+    raw = parse(file)
+    target = tmp_path / ("s" + usd.SUFFIX)
+    usd.convert(raw, target)
+    assert json.dumps(usd.read(target)) == json.dumps(raw)  # values and key order
+
+
+def test_convert_leaves_the_json_and_the_usd_scene_replaces_it(lineup: Path, project: Path) -> None:
+    assert (project / "scenes/lineup.scene.json").exists()
+    assert (project / "scenes/lineup/base.usda").exists()
+    assert [s.rel for s in find_scenes(project)] == ["scenes/lineup.scene.usda"]
+
+
+def test_without_the_flag_usd_scenes_are_not_found(
+    lineup: Path, project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv(usd.ENV)
+    assert [s.rel for s in find_scenes(project)] == ["scenes/lineup.scene.json"]
+
+
+def _key(stage: Usd.Stage, variant: str) -> float:
+    stage.GetPrimAtPath("/World").GetVariantSet("variant").SetVariantSelection(variant)
+    return stage.GetPrimAtPath("/World/Lights/key").GetAttribute("inputs:intensity").Get()
+
+
+def test_set_writes_the_base_so_a_variant_still_wins(lineup: Path, geumul) -> None:
+    code, _, err = geumul("set", "lineup", "lights.key.intensity=5")
+    assert code == 0, err
+    stage = Usd.Stage.Open(str(lineup))
+    assert _key(stage, "") == 5
+    assert _key(stage, "red") == 5
+    assert _key(stage, "night") == pytest.approx(0.8)  # night's own value, not the set
+    assert usd.read(lineup)["variants"]["night"] == {"environment": {"intensity": 0.15}, "lights": {"key": {"intensity": 0.8}}}  # fmt: skip
+
+
+def test_set_changes_only_what_it_names_and_undo_gives_the_file_back(
+    lineup: Path, project: Path, geumul
+) -> None:
+    base = project / "scenes/lineup/base.usda"
+    before = base.read_text()
+    assert geumul("set", "lineup", "objects.ball.at=[1,2,3]")[0] == 0
+    changed = [line for line in base.read_text().splitlines() if line not in before.splitlines()]
+    assert len(changed) == 2  # the translate, and the object as written
+    assert any("xformOp:translate = (1, 2, 3)" in line for line in changed)
+    log = read_log(project, find_scenes(project)[0])
+    assert log[-1]["path"] == "objects.ball.at" and log[-1]["from"] == [0, 0, 0]
+    assert geumul("set", "lineup", "objects.ball.at=[0,0,0]")[0] == 0
+    assert base.read_text() == before
+
+
+def test_a_shot_key_is_a_time_sample(lineup: Path, geumul) -> None:
+    assert geumul("shot", "lineup", "add", "orbit", "--duration", "4")[0] == 0
+    assert geumul("shot", "lineup", "orbit", "key", "lights.key.intensity", "2", "1")[0] == 0
+    stage = Usd.Stage.Open(str(lineup))
+    stage.GetPrimAtPath("/World").GetVariantSet("shot").SetVariantSelection("orbit")
+    attr = stage.GetPrimAtPath("/World/Lights/key").GetAttribute("inputs:intensity")
+    assert attr.GetTimeSamples() == [2 * usd.TCPS]
+    assert usd.read(lineup)["shots"]["orbit"]["tracks"]["lights.key.intensity"] == [
+        {"t": 2.0, "value": 1}
+    ]
+
+
+def test_a_part_changed_in_another_tool_is_read_from_usd(lineup: Path, project: Path) -> None:
+    stage = Usd.Stage.Open(str(project / "scenes/lineup/base.usda"))
+    stage.GetPrimAtPath("/World/Lights/key").GetAttribute("inputs:intensity").Set(7.0)
+    stage.GetPrimAtPath("/World/Objects/block").GetAttribute("xformOp:translate").Set(
+        (1.0, 2.0, 3.0)
+    )
+    stage.GetRootLayer().Save()
+    raw = usd.read(lineup)
+    assert raw["lights"]["key"]["intensity"] == 7
+    assert raw["lights"]["key"]["direction"] == [-0.5, -1, -0.4]  # as written, though read from USD
+    assert raw["objects"]["block"]["at"] == [1, 2, 3]
+    assert raw["objects"]["block"]["build"] == {"primitive": "box", "size": [14, 14, 14]}
+
+
+def test_a_usd_scene_loads_for_the_studio(lineup: Path, project: Path) -> None:
+    loaded = load_scene(project, find_scenes(project)[0])
+    assert loaded.scene is not None, loaded.problems
+    assert loaded.raw == parse(project / "scenes/lineup.scene.json")

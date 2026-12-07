@@ -16,6 +16,7 @@ as ``geumul set`` makes one: numbered, signed, and shown on the studio at once.
 
 from __future__ import annotations
 
+import json
 import time
 from pathlib import Path
 from typing import Any
@@ -31,7 +32,7 @@ from geumul.exceptions import UsageError
 from geumul.js import js_str
 from geumul.output import OK, out, out_json, timing
 from geumul.scene.edit import Edit, json_parse
-from geumul.scene.files import SCENE_SUFFIX
+from geumul.scene.files import SCENE_SUFFIX, is_usd
 from geumul.scene.paths import MISSING, format_path, get_at, js_keys, parse_path
 from geumul.scene.units import LENGTH_UNITS
 from geumul.scene.validate import SHOT_NAME, SHOT_WORDS, read_scene
@@ -67,8 +68,13 @@ def _read(project: Path | None, name: str) -> tuple[str, dict[str, Any], dict[st
     else:
         assert project is not None
         ref = _scene_arg(project, name, "shot")
-        text = ref.file.read_text(encoding="utf-8")
         shown = str(ref.file)
+        if is_usd(ref.file):
+            from geumul.scene.usd import read
+
+            text = json.dumps(read(ref.file))
+        else:
+            text = ref.file.read_text(encoding="utf-8")
     result = read_scene(text)
     if not isinstance(result.raw, dict):
         raise UsageError(f"{shown} isn't a scene file yet; fix it with `geumul inspect {name}`")
