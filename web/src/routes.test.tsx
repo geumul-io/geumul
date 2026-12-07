@@ -473,13 +473,13 @@ describe("other pages", () => {
     const { router } = renderApp("/p/furniture-studio", { mock: true });
     // the rail fetches every project's assets too: on a loaded runner that's more than findBy's 1s
     const today = await screen.findByRole("region", { name: "Today" }, { timeout: 5000 });
-    // @design's v3 of the chair is its own card, with its note
-    const card = await waitFor(() => {
-      const found = within(today).getAllByRole("article").find((a) => /@design\s*made v3 of\s*chair\.glb/.test(a.textContent ?? ""));
-      expect(found).toBeDefined();
-      return found!;
-    });
-    const compare = within(card).getByRole("link", { name: /one wide rail.*Compare v2 with v3$/ });
+    // @design's v3 of the chair is its own card, with its note; its compare is a link once
+    // the project's assets are in, which can be after the feed
+    const compare = await waitFor(() => {
+      const card = within(today).getAllByRole("article").find((a) => /@design\s*made v3 of\s*chair\.glb/.test(a.textContent ?? ""));
+      expect(card).toBeDefined();
+      return within(card!).getByRole("link", { name: /one wide rail.*Compare v2 with v3$/ });
+    }, { timeout: 5000 });
     // Space on it: the quick look, comparing
     await userEvent.hover(compare);
     await userEvent.keyboard(" ");
