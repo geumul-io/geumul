@@ -103,15 +103,17 @@ def thread_arg(task: str | None) -> dict[str, str] | None:
     return {"room": room, **({} if task == "channel" else {"task": task})}
 
 
-def _store(root: Path) -> AssetStore:
+def _store(root: Path, merge_note: bool = True) -> AssetStore:
     """The project's assets, saying so when git stopped merging their log."""
     store = AssetStore(root)
-    if store.log.merging:
+    if merge_note and store.log.merging:
         warn(MERGING)
     return store
 
 
-def _write(op: str, body: dict[str, Any], root: Path, port: str | None = None) -> Any:
+def _write(
+    op: str, body: dict[str, Any], root: Path, port: str | None = None, merge_note: bool = True
+) -> Any:
     """A write: through the geumul server, its one writer, when one can be had;
     else here, under the assets lock."""
     by = _who(root)
@@ -136,7 +138,7 @@ def _write(op: str, body: dict[str, Any], root: Path, port: str | None = None) -
             if status in (400, 422):
                 raise UsageError(answer.get("error") or f"the geumul server refused it ({status})")
             raise GeumulError(f"the geumul server answered {status}: {answer.get('error') or ''}")
-    result, _ids = perform(_store(root), op, body, by)
+    result, _ids = perform(_store(root, merge_note), op, body, by)
     return result
 
 
@@ -195,6 +197,59 @@ def expand_files(
             found.append(p)  # named outright: always
     files = list(dict.fromkeys(found))
     return files, [s for s in dict.fromkeys(skipped) if s not in files]
+
+
+@in_project(folder=True)
+@emits_json()
+def sync(
+    ctx: typer.Context,
+    dry_run: bool = typer.Option(
+        False, "--dry-run", help="Say what would change, and change nothing."
+    ),
+    port: str | None = PORT_OPTION,
+    project: Path | None = None,
+) -> None:
+    """Make a new version of every asset whose file changed outside geumul, by a pull or by hand.
+
+    A version from a commit says the commit and its author. If git stopped a
+    merge on .geumul/assets.jsonl, sync takes both sides; then `git add` the log
+    and finish the merge. Prints one line per changed asset, then the files that
+    are gone (sync removes nothing).
+    """
+    started = time.perf_counter()
+    if remote.ACTIVE:
+        raise UsageError("sync runs in a project on this machine")
+    assert project is not None
+    result = _write("sync", {"dryRun": dry_run}, project, port=port, merge_note=False)
+    changed, missing = result["changed"], result["missing"]
+    if ctx.obj.get("json"):
+        out_json(result)
+    else:
+        if result["merged"]:
+            out(
+                ".geumul/assets.jsonl  took both sides of the merge"
+                if not dry_run
+                else ".geumul/assets.jsonl  would take both sides of the merge"
+            )
+        for c in changed:
+            g = c.get("git")
+            came = f", from {g['commit'][:7]} by {g['author']}" if g else ""
+            out(
+                f"{c['id']}  v{c['v']}  {c['path']}  {'would be a ' if dry_run else ''}new version{came}"
+            )
+        for m in missing:
+            out(f"{m['id']}  {m['path']}  isn't on disk")
+    parts = [
+        ("would take" if dry_run else "took") + " both sides of the log's merge"
+        if result["merged"]
+        else "",
+        ("would make " if dry_run else "") + count(len(changed), "new version") if changed else "",
+        f"{len(missing)} missing" if missing else "",
+    ]
+    timing("sync", started, ", ".join(p for p in parts if p) or "nothing changed")
+    if result["merged"] and not dry_run:
+        note("next: git add .geumul/assets.jsonl, then finish the merge")
+    _done()
 
 
 @in_project(folder=True)
@@ -346,7 +401,14 @@ def assets(
 
 def _version_line(v: dict[str, Any]) -> str:
     when = v["at"].replace("T", " ", 1)[:16]
-    came = f"  restored from {v['from']}" if v.get("from") and v["from"] != "disk" else ""
+    g = v.get("git")
+    came = (
+        f"  restored from {v['from']}"
+        if v.get("from") and v["from"] != "disk"
+        else f"  from {g['commit'][:7]} by {g['author']}"
+        if g
+        else ""
+    )
     said = f'  "{v["note"]}"' if v.get("note") else ""
     away = "" if v["present"] else "  bytes not on this machine"
     t = v.get("thread")

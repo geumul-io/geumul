@@ -26,9 +26,16 @@ from typing import Any, TypeVar
 
 from geumul.assets.derived import is_model, model_stats
 from geumul.assets.disk import DiskState, mtime_ms
-from geumul.assets.history import from_git, missing_note
-from geumul.assets.log import Asset, AssetLog, Event
-from geumul.assets.objects import geumul_dir, has_object, object_path, store_object, sweep
+from geumul.assets.history import commit_of, from_git, missing_note
+from geumul.assets.log import MARKERS, Asset, AssetLog, Event, log_path
+from geumul.assets.objects import (
+    geumul_dir,
+    has_object,
+    hash_file,
+    object_path,
+    store_object,
+    sweep,
+)
 from geumul.assets.ref import new_id, parse_ref, token_of
 from geumul.exceptions import UsageError
 from geumul.home import iso_now
@@ -100,7 +107,8 @@ def check_thread(thread: dict[str, str] | None) -> dict[str, str] | None:
 #: What to do when git stopped merging the log: every line from both sides belongs in it.
 MERGING = (
     ".geumul/assets.jsonl is in the middle of a git merge. geumul reads both sides' versions. "
-    "To finish: take both sides (delete only the <<<<<<<, ======= and >>>>>>> lines), then commit it."
+    "To finish: run `geumul sync` (or delete only the <<<<<<<, ======= and >>>>>>> lines), "
+    "then `git add .geumul/assets.jsonl` and commit."
 )
 
 
@@ -192,6 +200,89 @@ class AssetStore:
                 self.disk.save()
 
     # ── writes ───────────────────────────────────────────────────────────────
+
+    def sync(self, *, by: str, dry_run: bool = False) -> dict[str, Any]:
+        """Brings the log up to what's on disk: takes both sides of a merge that
+        stopped on it (dropping only git's marker lines), and makes a new version
+        of every asset whose working file differs from its newest version, saying
+        the commit it came from when git knows. Reports files that are gone;
+        it removes nothing."""
+
+        def run() -> dict[str, Any]:
+            merged = self.log.merging
+            if merged and not dry_run:
+                self._take_both_sides()
+            at = iso_now()
+            events: list[Event] = []
+            changed: list[dict[str, Any]] = []
+            missing: list[dict[str, Any]] = []
+            for a in self.log.in_use():
+                status, _ = self.disk.status(a)
+                if status == "missing":
+                    missing.append({"id": a.id, "path": a.path})
+                    continue
+                if status != "changed":
+                    continue
+                path = self.abs(a.path)
+                git = commit_of(self.root, a.path)
+                v = a.versions + 1 + sum(1 for e in events if e["id"] == a.id)
+                if dry_run:
+                    h, size = hash_file(path)
+                else:
+                    before = path.stat()
+                    stored = store_object(self.root, path)
+                    h, size = stored.hash, stored.size
+                    after = path.stat()
+                    if mtime_ms(after) == mtime_ms(before) and after.st_size == size:
+                        self.disk.remember(a.path, after, h)
+                    events.append(
+                        {
+                            "id": a.id,
+                            "op": "version",
+                            "at": at,
+                            "by": by,
+                            "hash": h,
+                            "size": size,
+                            "from": "disk",
+                            **({"git": git} if git else {}),
+                        }
+                    )
+                changed.append(
+                    {"id": a.id, "path": a.path, "v": v, "hash": h, "size": size, "git": git}
+                )
+            if events:
+                self.log.append(events)
+            return {"merged": merged, "changed": changed, "missing": missing, "dryRun": dry_run}
+
+        if dry_run:
+            self.log.refresh()
+            try:
+                return run()
+            finally:
+                self.disk.save()
+        return self._write(run)
+
+    def _take_both_sides(self) -> None:
+        """Rewrites the log without git's conflict markers: every line from both sides stays."""
+        f = log_path(self.root)
+        kept: list[bytes] = []
+        base = False
+        for x in f.read_bytes().splitlines(keepends=True):
+            if x.startswith(MARKERS):
+                # a diff3 conflict's base lines are on both sides already
+                base = x.startswith(b"|||||||")
+            elif not base:
+                kept.append(x)
+        if kept and not kept[-1].endswith(b"\n"):
+            kept[-1] += b"\n"
+        tmp = f.with_name(f"{f.name}.{os.getpid()}.{secrets.token_hex(3)}.tmp")
+        try:
+            tmp.write_bytes(b"".join(kept))
+            os.replace(tmp, f)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+        self.log.refresh()
 
     def add(
         self,
