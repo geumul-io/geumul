@@ -21,11 +21,6 @@ More at [geumul-io.github.io](https://geumul-io.github.io/).
 
 ## Quickstart
 
-<!-- REMOVE-AT-RELEASE: v0.1.0 -->
-> **Note:** `v0.1.0` isn't released yet. Until it is, this install fails; see
-> [Contributing](#contributing) to run from source.
-<!-- /REMOVE-AT-RELEASE -->
-
 Prebuilt standalone releases are available for **macOS (Apple silicon / arm64)**
 and **Linux (x86\_64 and arm64)**. There are no Intel Mac or Windows installers
 yet (to run from source, see [Contributing](#contributing)).
