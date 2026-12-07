@@ -190,7 +190,7 @@ def _scene_usdz(
     from geumul.output import note as say
     from geumul.output import warn
     from geumul.scene import usd, usd_export
-    from geumul.scene.files import load_scene, resolve_ref, resolve_scene
+    from geumul.scene.files import load_scene, problem_line, resolve_ref, resolve_scene
     from geumul.scene.validate import BUILT_IN_HDRIS
 
     if not usd.enabled():
@@ -199,8 +199,10 @@ def _scene_usdz(
     if ref is None:
         raise UsageError(f'no scene "{name}" in this project')
     loaded = load_scene(project, ref)
-    if loaded.problems:
-        raise UsageError(f"{ref.file.name} doesn't read: {loaded.problems[0]}")
+    # errors refuse, one line each; warnings (a field geumul ignores) don't, as for a render
+    errors = [p for p in loaded.problems if p["level"] == "error"]
+    if errors:
+        raise UsageError("\n".join(problem_line(ref, p) for p in errors))
     raw = loaded.raw
     shots: dict[str, Any] = raw["shots"] if isinstance(raw.get("shots"), dict) else {}
     try:

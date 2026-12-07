@@ -458,3 +458,25 @@ def test_a_plain_export_is_a_still_and_shot_bakes_one(example: Path, geumul) -> 
     assert code == 0, err
     assert "shot lift" in err and "not in it" not in err
     assert _samples(opened(example / "scenes/example.usdz")) == 97  # 4 s at 24 fps, both ends
+
+
+def test_a_scene_with_only_warnings_exports(example: Path, geumul) -> None:
+    file = example / "scenes/example.scene.json"
+    raw = parse(file)
+    raw["notes"] = "a field geumul ignores"  # inspect warns; nothing refuses
+    file.write_text(json.dumps(raw), encoding="utf-8")
+    code, _, err = geumul("export", "example", "--usdz")
+    assert code == 0, err
+
+
+def test_a_scene_with_errors_says_each_one(example: Path, geumul) -> None:
+    file = example / "scenes/example.scene.json"
+    raw = parse(file)
+    raw["camera"]["fov"] = "wide"
+    raw["camera"]["fit"] = 7
+    file.write_text(json.dumps(raw), encoding="utf-8")
+    code, _, err = geumul("export", "example", "--usdz")
+    assert code != 0
+    assert "scenes/example.scene.json camera.fov:" in err
+    assert "scenes/example.scene.json camera.fit:" in err
+    assert "{" not in err  # no raw dicts
