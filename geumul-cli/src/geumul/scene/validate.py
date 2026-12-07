@@ -55,7 +55,7 @@ VIEWS = ("front", "back", "left", "right", "top", "iso")
 PRIMITIVES = ("box", "sphere", "cylinder", "cone", "torus", "plane")
 #: An object's source: a model, or a robot (scene/robot.py).
 ROBOT_KINDS = (".urdf", ".xml")
-#: A USD file: shown in the studio through a GLB made of it in Blender.
+#: A USD file: shown in the studio as the USDZ usd-core flattens it into (assets/display.py).
 USD_KINDS = (".usd", ".usda", ".usdc", ".usdz")
 SOURCE_KINDS = (".glb", ".gltf", *USD_KINDS, *ROBOT_KINDS)
 #: A file a scene's object can take as its source (SOURCE_KINDS).

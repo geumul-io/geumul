@@ -30,7 +30,7 @@ const VIEWS = ["front", "back", "left", "right", "top", "iso"] as const;
 const PRIMITIVES = ["box", "sphere", "cylinder", "cone", "torus", "plane"] as const;
 /** An object's source: a model, or a robot (its joints are checked against the file by the server, geumul-cli's scene/robot.py). */
 export const ROBOT_KINDS = [".urdf", ".xml"];
-/** A USD file: the studio shows it through a GLB the server makes of it in Blender (`?as=glb`). */
+/** A USD file: the studio shows it through the USDZ the server flattens it into (`?as=usdz`), or Blender's GLB when three.js can't read that. */
 export const USD_KINDS = [".usd", ".usda", ".usdc", ".usdz"];
 const SOURCE_KINDS = [".glb", ".gltf", ...USD_KINDS, ...ROBOT_KINDS];
 const TOP_LEVEL = new Set(["geumul", "units", "up", "objects", "materials", "lights", "environment", "look", "camera", "shots", "variants", "checks", "$schema"]);
