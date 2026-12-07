@@ -271,6 +271,15 @@ CASES = [
     cli("ref-head", ["ref", "models/chair.glb", "--version", "--json"]),
     cli("ref-v1-url", ["ref", "models/chair.glb", "--version", "1", "--url", "--json"]),
     cli("ref-token", ["ref", "{token:models/chair.glb}@v2", "--json"]),
+    # a message's whole line, read: the version it names, the newest, and what the message saw
+    cli(
+        "ref-line",
+        [
+            "ref",
+            "↳ {token:models/chair.glb}@v1 · selected: seat · view from 0.6,0.5,0.9 to 0,0.25,0 at 45°",
+            "--json",
+        ],
+    ),
     cli(
         "ref-no-such-version",
         ["ref", "models/chair.glb", "--version", "9", "--json"],
@@ -298,6 +307,7 @@ CASES = [
     cli("gc", ["gc", "--json"]),
     cli("gc-again", ["gc", "--json"]),
     cli("new", ["new", "demo", "--json"]),
+    cli("ref-scene-line", ["ref", "↳ geumul:{slug}/scene/demo · change 0", "--json"]),
     cli(
         "new-from-model",
         ["new", "chair", "--from", "models/furniture/chair.glb", "--json"],
@@ -413,6 +423,44 @@ CASES = [
     cli(
         "render-model",
         ["render", "models/robot-arm.glb", "--size", "300", "--clean", "--json"],
+        images=True,
+    ),
+    # the view a message's line names: a model at an older version, and posed at a clip's time
+    cli(
+        "render-line-old-version",
+        [
+            "render",
+            "↳ {token:models/furniture/chair.glb}@v1 · view from 0.7,0.6,0.9 to 0,0.25,0 at 40°",
+            "--size",
+            "300",
+            "--clean",
+            "--json",
+        ],
+        images=True,
+    ),
+    cli(
+        "render-line-clip",
+        [
+            "render",
+            "↳ {token:models/robot-arm.glb} · clip Wave at 0.5 s · view from 0.6,0.7,1.2 to 0,0.35,0 at 45°",
+            "--size",
+            "300",
+            "--clean",
+            "--json",
+        ],
+        images=True,
+    ),
+    # a scene as the message saw it: rebuilt at its change, from its log
+    cli(
+        "render-line-scene-then",
+        [
+            "render",
+            "↳ geumul:{slug}/scene/example · change 0 · view from 2,1.5,2.5 to 0,0.3,0 at 40°",
+            "--size",
+            "300",
+            "--clean",
+            "--json",
+        ],
         images=True,
     ),
     cli(

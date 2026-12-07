@@ -48,6 +48,8 @@ export interface ViewJob {
   units: string;
   /** The picture's format: PNG unless asked (thumbnails are WebP). The result's `png` field holds it either way. */
   format?: "png" | "webp";
+  /** A model's clip at a time, in seconds (`render "<line>"` from the viewer, playing it). */
+  clip?: { name: string; time: number | null };
   /** A moment of a feed's run (`render --at`): the frames around `t`, posed with feed.ts's poseAt as the studio does. */
   pose?: { frames: FeedFrame[]; t: number };
 }
