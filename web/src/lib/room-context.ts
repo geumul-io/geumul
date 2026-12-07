@@ -62,6 +62,7 @@ export function describeContext(c: PostContext): string {
   const parts: string[] = [];
   if (c.camera) parts.push(`camera at (${c.camera.position.map((n) => n.toFixed(1)).join(", ")})`);
   if (c.clip) parts.push(`${c.clip.name} at ${c.clip.time.toFixed(2)} s`);
+  if (c.shot) parts.push(`shot ${c.shot.name} at ${c.shot.time.toFixed(2)} s`);
   if (c.selection?.length) parts.push(c.selection.length === 1 ? c.selection[0] : `${c.selection.length} selected`);
   if (c.point) parts.push(`point (${c.point.map((n) => n.toFixed(2)).join(", ")})`);
   return parts.join(" · ");

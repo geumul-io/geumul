@@ -53,6 +53,7 @@ glance in Mycelium:
 | `selected: chair` | What was selected. |
 | `pins: ① top rail` | Pins put on the scene, by their labels. |
 | `clip Wave at 0.5 s` | The animation clip playing, and where. |
+| `shot push-in at 2.5 s` | The scene's shot open in the studio, and where its playhead was. |
 | `view from … to … at 50°` | The camera: where it was, what it looked at, its field of view. |
 | `point …` | Where the person clicked. |
 | `pinned ① …` | Where each pin is. |

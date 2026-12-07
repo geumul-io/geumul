@@ -129,14 +129,12 @@ jobs:
           retention-days: 7
 
   # The desktop app (geumul-desktop/): its loading page builds, and its Rust
-  # crate builds, passes its tests and clippy, on both systems it ships for.
-  # On the Mac the .app is bundled too (unsigned: signing is the release's).
+  # crate builds, passes its tests and clippy. Linux only, as in Mycelium's
+  # ci.yml: macOS runs in desktop.yml, for a release, a run by hand, or a pull
+  # request that changes the app (Julia, 0b56aa4c). GitHub's macOS runners
+  # queue for long stretches, and no other pull request needs one.
   desktop:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-22.04, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-22.04
     defaults:
       run:
         working-directory: geumul-desktop
@@ -148,7 +146,6 @@ jobs:
           cache: npm
           cache-dependency-path: geumul-desktop/package-lock.json
       - name: Install Tauri's Linux build dependencies
-        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
@@ -161,6 +158,3 @@ jobs:
         working-directory: geumul-desktop/src-tauri
       - run: cargo test --locked
         working-directory: geumul-desktop/src-tauri
-      - name: Bundle the app
-        if: runner.os == 'macOS'
-        run: npx tauri build --debug --bundles app

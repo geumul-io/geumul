@@ -279,6 +279,8 @@ def lines(d: dict[str, Any], line: dict[str, Any], now_ms: float) -> list[str]:
         rows.append(("selected", ", ".join(line["selection"])))
     if line.get("clip"):
         rows.append(("clip", f"{line['clip']['name']} at {_n(line['clip']['time'])} s"))
+    if line.get("shot"):
+        rows.append(("shot", f"{line['shot']['name']} at {_n(line['shot']['time'])} s"))
     cam = line.get("camera")
     if cam:
         rows.append(
@@ -299,7 +301,9 @@ def _v(xs: list[Any]) -> str:
 def answer(d: dict[str, Any], line: dict[str, Any]) -> dict[str, Any]:
     """`ref --json` for a link: what it names, and what the message's line saw, when it has more than the link."""
     seen = {
-        k: line[k] for k in ("change", "selection", "pins", "clip", "camera", "point") if k in line
+        k: line[k]
+        for k in ("change", "selection", "pins", "clip", "shot", "camera", "point")
+        if k in line
     }
     return {**d, **({"line": seen} if seen else {})}
 
