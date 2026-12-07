@@ -41,13 +41,15 @@ if os.environ.get("FAKE_BLENDER_CRASH"):
     sys.exit(139)
 data = open(job["in"], "rb").read()
 open(job["out"], "wb").write(b"glTF" + job["op"].encode() + data[:64])
-done = {{"clean": {{"merge": {{"distance": job.get("merge"), "points": 12}}, "normals": True, "loose": {{"points": 3}}, "scale": True}},
+same = bool(os.environ.get("FAKE_BLENDER_NO_CHANGE"))
+done = {{"clean": {{"merge": {{"distance": job.get("merge"), "points": 0 if same else 12}}, "normals": {{"flipped": 0 if same else 2}}, "loose": {{"points": 0 if same else 3}}, "scale": {{"objects": 0 if same else 1}}}},
         "decimate": {{"ratio": job.get("ratio") or 0.25, **({{"triangles": job["triangles"]}} if job.get("triangles") else {{}})}},
         "convert": {{}}}}[job["op"]]
 if job["op"] == "clean" and job.get("merge") is None:
     del done["merge"]
-after = 1000 if job["op"] == "decimate" else 4000
-print("GEUMUL_RESULT " + json.dumps({{"op": job["op"], "done": done, "before": {{"triangles": 4000, "points": 2000}}, "after": {{"triangles": after, "points": 900}}, "blender": "4.5.17 LTS"}}))
+before = int(os.environ.get("FAKE_BLENDER_TRIANGLES") or 4000)
+after = before // 4 if job["op"] == "decimate" and not same else before
+print("GEUMUL_RESULT " + json.dumps({{"op": job["op"], "done": done, "before": {{"triangles": before, "points": 2000}}, "after": {{"triangles": after, "points": 900}}, "blender": "4.5.17 LTS"}}))
 """
 
 
@@ -283,15 +285,22 @@ def test_in_blender_convert_clean_and_decimate(project: Path, geumul: Any, b: Bl
 
     code, out, err = geumul("toolkit", "clean", "models/ball.fbx.glb")
     assert code == 0, err
+    cleaned = "nothing to clean" not in out
     code, out, err = geumul("toolkit", "decimate", "models/ball.fbx.glb", "--triangles", "1000")
     assert code == 0, err
     before, after = (int(x) for x in out.split("(")[1].split(" triangles")[0].split(" → "))
     assert after < before and 900 <= after <= 1100
     notes = [v.get("note") or "" for v in versions(geumul, "models/ball.fbx.glb")]
-    assert notes[1:] == [
-        "Merged duplicate points, fixed normals, removed loose parts and applied scale",
-        "Decimated to 1,000 triangles",
-    ]
+    assert notes[-1] == "Decimated to 1,000 triangles"
+    if cleaned:  # only the steps that changed something, from the four
+        words = notes[-2].lower().replace(" and ", ", ").split(", ")
+        steps = {"merged duplicate points", "fixed normals", "removed loose parts", "applied scale"}
+        assert words and set(words) <= steps, notes[-2]
+    # cleaned again, nothing is left to change: no version
+    n = len(notes)
+    code, out, err = geumul("toolkit", "clean", "models/ball.fbx.glb", "--no-scale")
+    assert code == 0, err
+    assert len(versions(geumul, "models/ball.fbx.glb")) in (n, n + 1)
 
     if five:
         (models / "old.dae").write_text("<COLLADA/>")
@@ -302,15 +311,24 @@ def test_in_blender_convert_clean_and_decimate(project: Path, geumul: Any, b: Bl
 def test_the_note_names_only_the_steps_that_ran() -> None:
     from geumul.toolkit import describe
 
-    def clean(**done: Any) -> str:
+    def clean(**done: Any) -> str | None:
         return describe({"op": "clean", "done": done})
 
-    assert clean(normals=True) == "Fixed normals"
-    assert clean(normals=True, scale=True) == "Fixed normals and applied scale"
+    # a step that ran but changed nothing isn't named (design, e8ae6942)
+    assert clean(normals={"flipped": 3}, loose={"points": 0}) == "Fixed normals"
+    assert clean(normals={"flipped": 3}, scale={"objects": 1}) == "Fixed normals and applied scale"
     assert (
-        clean(merge={"distance": 0.0001, "points": 4}, loose={"points": 0}, scale=True)
+        clean(merge={"distance": 0.0001, "points": 4}, loose={"points": 2}, scale={"objects": 2})
         == "Merged duplicate points, removed loose parts and applied scale"
     )
+    assert clean(merge={"points": 0}, normals={"flipped": 0}, scale={"objects": 0}) is None
+    same = {
+        "op": "decimate",
+        "done": {"ratio": 0.5},
+        "before": {"triangles": 8},
+        "after": {"triangles": 8},
+    }
+    assert describe(same) is None
     assert describe({"op": "decimate", "done": {"ratio": 0.3}}) == "Decimated to 30%"
     assert describe({"op": "decimate", "done": {"ratio": 0.255}}) == "Decimated to 26%"
     assert describe({"op": "decimate", "done": {"ratio": 0.08, "triangles": 12000}}) == (
@@ -318,3 +336,36 @@ def test_the_note_names_only_the_steps_that_ran() -> None:
     )
     for ext, name in ((".usdz", "USD"), (".abc", "Alembic"), (".dae", "DAE"), (".gltf", "glTF")):
         assert describe({"op": "convert"}, f"models/x{ext}") == f"Converted from {name}"
+
+
+def test_nothing_changed_is_no_version(
+    project: Path, geumul: Any, fake: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (project / "chair.glb").write_bytes(b"glTF v1")
+    assert geumul("add", "chair.glb")[0] == 0
+    monkeypatch.setenv("FAKE_BLENDER_NO_CHANGE", "1")
+    code, out, err = geumul("toolkit", "clean", "chair.glb")
+    assert code == 0, err
+    assert "unchanged  (nothing to clean)" in out
+    assert (project / "chair.glb").read_bytes() == b"glTF v1"
+    assert len(versions(geumul, "chair.glb")) == 1
+    code, out, err = geumul("--json", "toolkit", "decimate", "chair.glb", "--ratio", "0.5")
+    assert code == 0, err
+    assert json.loads(out)["note"] is None and json.loads(out)["asset"] is None
+    assert len(versions(geumul, "chair.glb")) == 1
+
+
+def test_decimating_a_small_model_warns_with_its_counts(
+    project: Path, geumul: Any, fake: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (project / "chair.glb").write_bytes(b"glTF v1")
+    assert geumul("add", "chair.glb")[0] == 0
+    monkeypatch.setenv("FAKE_BLENDER_TRIANGLES", "188")
+    code, out, err = geumul("toolkit", "decimate", "chair.glb", "--ratio", "0.3")
+    assert code == 0, err
+    assert "188 → 47 triangles" in out
+    assert "had only 188 triangles, now 47" in err
+    assert "geumul render chair.glb" in err and "geumul restore chair.glb v1" in err
+    monkeypatch.setenv("FAKE_BLENDER_TRIANGLES", "4000")
+    code, _, err = geumul("toolkit", "decimate", "chair.glb", "--ratio", "0.3")
+    assert code == 0 and "had only" not in err

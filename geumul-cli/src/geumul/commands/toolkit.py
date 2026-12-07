@@ -50,6 +50,9 @@ app = typer.Typer(
     no_args_is_help=True,
 )
 
+#: Below this many triangles, decimating tends to wreck a model's shape (design's chair: 188 → 55).
+FEW_TRIANGLES = 500
+
 NOTE_OPTION = typer.Option(
     None, "--note", help='The version\'s note. Default: what was done, such as "Decimated to 30%".'
 )
@@ -174,7 +177,7 @@ def convert(
         _replace(dest, made)
     rel = os.path.relpath(src, project).replace(os.sep, "/")
     settings = {"from": rel, "out": os.path.relpath(dest, project).replace(os.sep, "/")}
-    note = note or toolkit.describe(result, rel)
+    note = note or toolkit.describe(result, rel) or "Converted"
     _added(ctx, project, dest, result, settings, note, made_in, port, started, "convert")
 
 
@@ -216,14 +219,31 @@ def _rework(
         shutil.copyfile(object_path(store.root, head["hash"]), src)
         made = Path(tmp) / "out.glb"
         result = toolkit.run({**job, "op": command, "in": str(src), "out": str(made)})
+        said = toolkit.describe(result)
+        if said is None:
+            # nothing changed: no version, and the file stays as it was (design, e8ae6942)
+            if ctx.obj.get("json"):
+                out_json({"asset": None, "toolkit": {**result, "settings": job}, "note": None})
+            else:
+                out(f"{a.id}  v{a.versions}  {a.path}  unchanged  (nothing to {command})")
+            timing(f"toolkit {command}", started, a.path, "nothing to change")
+            _done()
         _replace(store.abs(a.path), made)
+    before = (result.get("before") or {}).get("triangles") or 0
+    if command == "decimate" and before < FEW_TRIANGLES:
+        after = (result.get("after") or {}).get("triangles") or 0
+        warn(
+            f"{a.path} had only {before} triangles, now {after}: decimating so few often breaks "
+            f"its shape. Look with `geumul render {a.path}`; `geumul restore {a.path} v{a.versions}` "
+            "puts the last one back"
+        )
     _added(
         ctx,
         project,
         store.abs(a.path),
         result,
         job,
-        note or toolkit.describe(result),
+        note or said,
         made_in,
         port,
         started,

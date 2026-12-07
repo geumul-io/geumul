@@ -114,24 +114,31 @@ def _sentence(steps: list[str]) -> str:
     return text[:1].upper() + text[1:]
 
 
-def describe(result: dict[str, Any], source: str | None = None) -> str:
-    """The version's note: only what happened, in plain words (design, 0dc30ef8). Who did it is
-    shown beside it; the exact settings are in --json, not here."""
+#: clean's steps, as the note names them, and what each counts when it changed something.
+CLEAN_STEPS = (
+    ("merged duplicate points", "merge", "points"),
+    ("fixed normals", "normals", "flipped"),
+    ("removed loose parts", "loose", "points"),
+    ("applied scale", "scale", "objects"),
+)
+
+
+def describe(result: dict[str, Any], source: str | None = None) -> str | None:
+    """The version's note: only what happened, in plain words (design, 0dc30ef8 and e8ae6942):
+    a clean names only the steps that changed something, and None means nothing changed. Who
+    did it is shown beside it; the exact settings are in --json, not here."""
     done, op = result.get("done") or {}, result["op"]
     if op == "convert":
         ext = Path(source or "").suffix.lower()
         return f"Converted from {FORMATS.get(ext, ext.lstrip('.').upper() or 'a file')}"
     if op == "decimate":
+        was, now = ((result.get(k) or {}).get("triangles") for k in ("before", "after"))
+        if was is not None and was == now:
+            return None
         if "triangles" in done:
             return f"Decimated to {int(done['triangles']):,} triangles"
         return f"Decimated to {round(float(done['ratio']) * 100):g}%"
-    steps = []
-    if done.get("merge"):
-        steps.append("merged duplicate points")
-    if done.get("normals"):
-        steps.append("fixed normals")
-    if done.get("loose") is not None:
-        steps.append("removed loose parts")
-    if done.get("scale"):
-        steps.append("applied scale")
-    return _sentence(steps) if steps else "Cleaned"
+    steps = [
+        step for step, key, count in CLEAN_STEPS if ((done.get(key) or {}).get(count) or 0) > 0
+    ]
+    return _sentence(steps) if steps else None

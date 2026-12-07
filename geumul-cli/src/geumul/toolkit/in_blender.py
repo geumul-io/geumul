@@ -90,38 +90,69 @@ def load(path: str) -> None:
         raise Refused(f"{os.path.basename(path)} has no meshes")
 
 
+def file_points(bm: Any) -> int:
+    """Points as a .glb holds them: a point is split wherever its normal or UV differs between
+    the faces that meet there (the glTF exporter's rule, near enough). So welding a seam the
+    exporter splits again doesn't count as merging anything."""
+    uvs = list(bm.loops.layers.uv.values())
+    keys = set()
+    for f in bm.faces:
+        for loop in f.loops:
+            n = loop.vert.normal if f.smooth else f.normal
+            keys.add(
+                (
+                    loop.vert.index,
+                    round(n.x, 4),
+                    round(n.y, 4),
+                    round(n.z, 4),
+                    *(round(c, 5) for uv in uvs for c in loop[uv].uv),
+                )
+            )
+    return len(keys) + sum(1 for v in bm.verts if not v.link_faces)
+
+
 def clean(job: dict[str, Any]) -> dict[str, Any]:
+    """Each step says what it changed, so the note names only those (design, e8ae6942)."""
     done: dict[str, Any] = {}
     if job.get("scale", True):
         # apply scale (not location or rotation): a shared mesh is made single-user first
-        for o in meshes():
-            if o.data.users > 1:
-                o.data = o.data.copy()
-        bpy.ops.object.select_all(action="DESELECT")
-        for o in meshes():
-            o.select_set(True)
-        bpy.context.view_layer.objects.active = meshes()[0]
-        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-        done["scale"] = True
-    merged = loose = 0
+        scaled = [o for o in meshes() if any(abs(c - 1) > 1e-6 for c in o.scale)]
+        if scaled:
+            for o in meshes():
+                if o.data.users > 1:
+                    o.data = o.data.copy()
+            bpy.ops.object.select_all(action="DESELECT")
+            for o in scaled:
+                o.select_set(True)
+            bpy.context.view_layer.objects.active = scaled[0]
+            bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+        done["scale"] = {"objects": len(scaled)}
+    merged = loose = flipped = 0
     for o in meshes():
         bm = bmesh.new()
         bm.from_mesh(o.data)
         if (dist := job.get("merge")) is not None:
-            before = len(bm.verts)
+            bm.verts.index_update()
+            before = file_points(bm)
             bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=float(dist))
-            merged += before - len(bm.verts)
+            bm.verts.index_update()
+            bm.normal_update()
+            merged += max(0, before - file_points(bm))
         if job.get("loose", True):
+            before = len(bm.verts)
             gone_edges = [e for e in bm.edges if not e.link_faces]
-            gone_verts = [v for v in bm.verts if not v.link_edges]
-            loose += len(gone_verts) + len({v for e in gone_edges for v in e.verts})
             if gone_edges:
                 bmesh.ops.delete(bm, geom=gone_edges, context="EDGES")
             gone_verts = [v for v in bm.verts if not v.link_edges]
             if gone_verts:
                 bmesh.ops.delete(bm, geom=gone_verts, context="VERTS")
+            loose += before - len(bm.verts)
         if job.get("normals", True) and bm.faces:
+            bm.faces.ensure_lookup_table()
+            was = [f.normal.copy() for f in bm.faces]
             bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+            bm.normal_update()
+            flipped += sum(1 for f, n in zip(bm.faces, was, strict=True) if f.normal.dot(n) < 0)
         bm.to_mesh(o.data)
         bm.free()
         o.data.update()
@@ -130,7 +161,7 @@ def clean(job: dict[str, Any]) -> dict[str, Any]:
     if job.get("loose", True):
         done["loose"] = {"points": loose}
     if job.get("normals", True):
-        done["normals"] = True
+        done["normals"] = {"flipped": flipped}
     return done
 
 

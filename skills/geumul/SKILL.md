@@ -119,7 +119,10 @@ geumul toolkit decimate models/chair.glb --ratio 0.3     # or --triangles 5000
 
 clean and decimate start from the asset's newest version, so they refuse when
 its file has changes no version holds (`geumul add` it first, or `--force`).
-`--json` gives the exact settings and the triangles before and after. They
+The note names only what changed; when nothing did, no version is added.
+Decimating a model with only a few hundred triangles often breaks its shape:
+it warns, and `geumul render` shows you. `--json` gives the exact settings and
+the triangles before and after. They
 need Blender: `geumul install --blender` downloads 4.5 LTS. Blender 5 reads no
 DAE files.
 
