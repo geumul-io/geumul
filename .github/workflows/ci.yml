@@ -74,7 +74,8 @@ jobs:
         working-directory: .
       - name: Install uv
         uses: ./.github/actions/setup-uv
-      - run: uv sync --frozen --python 3.12
+      # --extra usd: usd-core, for the USD scenes spike (tests/test_usd.py skips without it)
+      - run: uv sync --frozen --python 3.12 --extra usd
       - run: uv run ruff check src tests
       - run: uv run ruff format --check src tests
       - run: uv run ty check src

@@ -46,6 +46,11 @@ geumul = "geumul.cli:run"
 Homepage = "https://github.com/geumul-io/geumul"
 Repository = "https://github.com/geumul-io/geumul"
 
+[project.optional-dependencies]
+usd = [
+    "usd-core>=26.11",
+]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 

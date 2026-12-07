@@ -254,8 +254,12 @@ class SceneHub:
             "log": read_log(entry.root, entry.ref)[-LOG_TAIL:],
         }
         entry.push = push
+        from geumul.scene.files import is_usd
+        from geumul.scene.usd import base_path
+
         files = [
             entry.ref.file,
+            *([base_path(entry.ref.file)] if is_usd(entry.ref.file) else []),
             *(f["file"] for f in ((loaded or (shown[2] if shown else None)) or _NO_FILES).files),
             *(
                 m

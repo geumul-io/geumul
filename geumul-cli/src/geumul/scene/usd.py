@@ -1,0 +1,1136 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Julia Valenti
+
+"""Scenes as USD (the 0.1.4 spike, behind GEUMUL_USD=1): a scene written as
+``<name>.scene.usda`` plus its base layer ``<name>/base.usda``, read back as the
+same dict a ``.scene.json`` parses to, so everything after reading (checking,
+shots, the studio) is unchanged.
+
+The layout, and why:
+
+- ``base.usda`` holds the scene: ``/World`` with ``Objects``, ``Looks`` (materials),
+  ``Lights``, ``Environment`` (a dome light) and ``Camera``. ``geumul set`` writes here.
+- ``<name>.scene.usda`` references the base and holds only the variant sets
+  ``shot`` and ``variant``. In USD a file's own values beat its variants, so if
+  this file held plain values too, they would override every variant.
+- Each part (an object, a light, a material, the camera, the environment, the
+  rest of the scene on ``/World``) is a prim written with standard USD values that
+  other tools read. Its ``customData`` holds ``geumul.written``: the part as the
+  scene wrote it, as JSON. Reading takes it only when writing it again would give
+  the values the prim has now; otherwise the part was changed elsewhere, and is
+  read from its USD values.
+
+Needs Pixar's ``usd-core`` (``pip install geumul[usd]``).
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import re
+from pathlib import Path
+from typing import Any
+
+from geumul.scene.paths import MISSING, get_at, set_at
+from geumul.scene.paths import Path as KeyPath
+from geumul.scene.units import LENGTH_UNITS, is_number, to_metres
+
+SUFFIX = ".scene.usda"
+ENV = "GEUMUL_USD"
+#: Time codes per second for shots, written in the scene file.
+TCPS = 24.0
+
+#: Parts of a scene that are prims, by their section; anything else lives on /World.
+SECTIONS = {"objects": "Objects", "materials": "Looks", "lights": "Lights"}
+#: Sections that are variant sets in the scene file, not values in the base.
+LAYERED = ("variants", "shots")
+
+PRIMITIVE_TYPES = {"box": "Cube", "sphere": "Sphere", "cylinder": "Cylinder", "cone": "Cone", "plane": "Plane"}  # fmt: skip
+
+
+def enabled() -> bool:
+    return os.environ.get(ENV, "") not in ("", "0")
+
+
+def _pxr() -> Any:
+    try:
+        import pxr  # noqa: F401
+    except ImportError as e:  # pragma: no cover - the flag's own message
+        raise RuntimeError("USD scenes need usd-core: pip install 'geumul[usd]'") from e
+    from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdShade
+
+    return Gf, Sdf, Usd, UsdGeom, UsdLux, UsdShade
+
+
+def base_path(scene_file: Path) -> Path:
+    """``scenes/example.scene.usda`` → ``scenes/example/base.usda``."""
+    name = scene_file.name[: -len(SUFFIX)]
+    return scene_file.parent / name / "base.usda"
+
+
+# ── values ───────────────────────────────────────────────────────────────────
+
+
+def _dump(v: Any) -> str:
+    return json.dumps(v, ensure_ascii=False, separators=(",", ":"))
+
+
+def _length(v: Any, units: str) -> float:
+    """A length as a number in the file's units ("44cm" in a cm scene → 44)."""
+    if is_number(v):
+        return float(v)
+    m = to_metres(v, units)
+    if isinstance(m, str):
+        raise ValueError(m)
+    return m / LENGTH_UNITS[units]
+
+
+def _vec(v: Any, units: str | None = None, n: int = 3) -> tuple[float, ...]:
+    if is_number(v):
+        return (float(v),) * n
+    if not isinstance(v, list):
+        raise ValueError(f"expected {n} numbers")
+    return tuple(_length(x, units) if units else float(x) for x in v)
+
+
+def _srgb_to_linear(c: float) -> float:
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def _linear_to_srgb(c: float) -> float:
+    c = min(max(c, 0.0), 1.0)
+    return c * 12.92 if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055
+
+
+def _hex_to_linear(h: str) -> tuple[float, float, float]:
+    h = h.lstrip("#")
+    if len(h) == 3:
+        h = "".join(ch * 2 for ch in h)
+    r, g, b = (int(h[i : i + 2], 16) / 255 for i in (0, 2, 4))
+    return (_srgb_to_linear(r), _srgb_to_linear(g), _srgb_to_linear(b))
+
+
+def _linear_to_hex(c: Any) -> str:
+    return "#" + "".join(f"{round(_linear_to_srgb(float(x)) * 255):02x}" for x in c)
+
+
+def _clean(x: float) -> float | int:
+    """A float read from USD as the short number it was written as: float32 noise
+    dropped (0.85000002 → 0.85), and whole numbers as ints."""
+    for p in range(1, 18):
+        y = float(f"{x:.{p}g}")
+        if math.isclose(y, x, rel_tol=1e-6, abs_tol=1e-9):
+            return int(y) if y.is_integer() and abs(y) < 2**53 else y
+    return x
+
+
+def _close(a: Any, b: Any) -> bool:
+    """Two USD values the same, allowing for float32."""
+    if isinstance(a, int | float) and isinstance(b, int | float) and not isinstance(a, bool):
+        return math.isclose(float(a), float(b), rel_tol=1e-5, abs_tol=1e-6)
+    if hasattr(a, "__len__") and hasattr(b, "__len__") and not isinstance(a, str):
+        return len(a) == len(b) and all(_close(x, y) for x, y in zip(a, b, strict=True))
+    return a == b
+
+
+_IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def prim_name(name: str) -> str:
+    """A scene name as a USD prim name: "Floor 2" → "Floor_2"."""
+    if _IDENT.fullmatch(name):
+        return name
+    out = re.sub(r"[^A-Za-z0-9_]", "_", name)
+    return out if _IDENT.fullmatch(out) else f"_{out}"
+
+
+# ── writing ──────────────────────────────────────────────────────────────────
+
+
+class Writer:
+    """Writes a scene's parts into a stage, at its edit target (the base layer, a
+    variant, or a time in a shot). ``context`` is the whole scene as written, for
+    what a part depends on elsewhere (its units, a spot light's target)."""
+
+    def __init__(self, stage: Any, context: dict[str, Any], time: float | None = None) -> None:
+        self.Gf, self.Sdf, self.Usd, self.UsdGeom, self.UsdLux, self.UsdShade = _pxr()
+        self.stage = stage
+        self.ctx = context
+        self.units = context.get("units", "m") if isinstance(context.get("units"), str) else "m"
+        if self.units not in LENGTH_UNITS:
+            self.units = "m"
+        self.time = (
+            self.Usd.TimeCode(time * TCPS) if time is not None else self.Usd.TimeCode.Default()
+        )
+        #: The scene's top-level keys in order, written on /World so reading gives them back in order.
+        self.keys: list[str] | None = list(context) if isinstance(context, dict) else None
+
+    # paths
+
+    def object_path(self, name: str, obj: dict[str, Any] | None = None) -> str:
+        from geumul.scene.validate import group_path
+
+        group = (obj or {}).get("group")
+        parts = group_path(group) if isinstance(group, str) else []
+        return "/".join(["/World/Objects", *(prim_name(p) for p in parts if p), prim_name(name)])
+
+    def part_path(self, section: str, name: str) -> str:
+        if section == "objects":
+            obj = get_at(self.ctx, ["objects", name])
+            return self.object_path(name, obj if isinstance(obj, dict) else None)
+        return f"/World/{SECTIONS[section]}/{prim_name(name)}"
+
+    # the small things
+
+    def _set(self, prim: Any, name: str, type_: Any, value: Any) -> None:
+        attr = prim.GetAttribute(name) or prim.CreateAttribute(name, type_)
+        attr.Set(value, self.time)
+
+    def _written(self, prim: Any, key: str, value: Any) -> None:
+        if self.time != self.Usd.TimeCode.Default():
+            return
+        data = dict(prim.GetCustomDataByKey("geumul") or {})
+        data[key] = value
+        prim.SetCustomDataByKey("geumul", data)
+
+    XFORM_ORDER = ("xformOp:translate", "xformOp:orient", "xformOp:rotateXYZ", "xformOp:scale", "xformOp:scale:build")  # fmt: skip
+
+    def _xform(self, prim: Any, at: Any, rotate: Any, scale: Any, orient: Any = None) -> None:
+        ft = self.Sdf.ValueTypeNames
+        for name, type_, value in (
+            ("xformOp:translate", ft.Double3, self.Gf.Vec3d(*at) if at is not None else None),
+            ("xformOp:orient", ft.Quatd, orient),
+            (
+                "xformOp:rotateXYZ",
+                ft.Double3,
+                self.Gf.Vec3d(*rotate) if rotate is not None else None,
+            ),
+            ("xformOp:scale", ft.Double3, self.Gf.Vec3d(*scale) if scale is not None else None),
+        ):
+            if value is not None:
+                self._set(prim, name, type_, value)
+        self._order(prim)
+
+    def _order(self, prim: Any) -> None:
+        names = [n for n in self.XFORM_ORDER if prim.HasAttribute(n)]
+        attr = self.UsdGeom.Xformable(prim).GetXformOpOrderAttr()
+        if list(attr.Get() or []) != names:
+            self.UsdGeom.Xformable(prim).CreateXformOpOrderAttr().Set(names)
+
+    def _aim(self, at: tuple[float, ...], target: tuple[float, ...]) -> Any:
+        d = self.Gf.Vec3d(*target) - self.Gf.Vec3d(*at)
+        return self._towards(d)
+
+    def _towards(self, d: Any) -> Any:
+        """The rotation that turns -Z (where USD lights and cameras look) towards d."""
+        d = self.Gf.Vec3d(*d)
+        if d.GetLength() == 0:
+            return self.Gf.Quatd(1, 0, 0, 0)
+        rot = self.Gf.Rotation(self.Gf.Vec3d(0, 0, -1), d.GetNormalized())
+        q = rot.GetQuat()
+        return self.Gf.Quatd(q.GetReal(), q.GetImaginary())
+
+    def _prim(self, path: str, type_name: str | None, define: bool) -> Any:
+        if define:
+            prim = self.stage.DefinePrim(path, type_name or "")
+        else:
+            prim = self.stage.OverridePrim(path)
+            if type_name:
+                prim.SetTypeName(type_name)
+        return prim
+
+    # parts. ``full``: the whole part, as in the base; otherwise only the fields given (a variant, a key).
+
+    def world(self, written: dict[str, Any]) -> None:
+        world = self.stage.DefinePrim("/World", "Xform")
+        if self.time == self.Usd.TimeCode.Default():
+            self.stage.SetDefaultPrim(world)
+            units = written.get("units")
+            if isinstance(units, str) and units in LENGTH_UNITS:
+                self.UsdGeom.SetStageMetersPerUnit(self.stage, LENGTH_UNITS[units])
+            self.UsdGeom.SetStageUpAxis(self.stage, self.UsdGeom.Tokens.y)
+            self._written(world, "written", _dump(written))
+            if self.keys is not None:
+                self._written(world, "keys", _dump(self.keys))
+
+    def object(self, name: str, obj: dict[str, Any], full: bool, written: Any = None) -> None:
+        build = obj.get("build") if isinstance(obj.get("build"), dict) else None
+        prim_type = None
+        if build is not None:
+            prim_type = PRIMITIVE_TYPES.get(build.get("primitive"), "Xform")
+        elif full:
+            prim_type = "Xform"
+        path = (
+            self.part_path("objects", name)
+            if full
+            else self.object_path(name, self.ctx_object(name))
+        )
+        if full:
+            self._groups(obj.get("group"))
+        prim = self._prim(path, prim_type, full)
+        if full or build is not None:
+            self._build(prim, build)
+        scale = obj.get("scale")
+        self._xform(
+            prim,
+            _vec(obj["at"], self.units) if "at" in obj else None,
+            _vec(obj["rotate"]) if "rotate" in obj else None,
+            _vec(scale) if "scale" in obj else None,
+        )
+        if isinstance(obj.get("source"), str):
+            self._set(prim, "geumul:source", self.Sdf.ValueTypeNames.String, obj["source"])
+        if "visible" in obj:
+            self.UsdGeom.Imageable(prim).CreateVisibilityAttr().Set(
+                "invisible" if obj["visible"] is False else "inherited", self.time
+            )
+        if isinstance(obj.get("material"), str) and self.time == self.Usd.TimeCode.Default():
+            mat = self.UsdShade.Material(
+                self.stage.OverridePrim(self.part_path("materials", obj["material"]))
+            )
+            self.UsdShade.MaterialBindingAPI.Apply(prim).Bind(mat)
+        self._written(prim, "written", _dump(obj if written is None else written))
+        self._written(prim, "name", name)
+
+    def ctx_object(self, name: str) -> dict[str, Any] | None:
+        o = get_at(self.ctx, ["objects", name])
+        return o if isinstance(o, dict) else None
+
+    def _groups(self, group: Any) -> None:
+        from geumul.scene.validate import group_path
+
+        parts = group_path(group) if isinstance(group, str) else []
+        at = "/World/Objects"
+        self.stage.DefinePrim(at, "Scope")
+        for p in parts:
+            at = f"{at}/{prim_name(p)}"
+            g = self.stage.DefinePrim(at, "Xform")
+            self._written(g, "name", p)
+
+    def _build(self, prim: Any, build: dict[str, Any] | None) -> None:
+        if build is None:
+            return
+        kind = build.get("primitive")
+        u = self.units
+        ft = self.Sdf.ValueTypeNames
+        try:
+            if kind == "box":
+                size = _vec(build.get("size", 1), u)
+                if len(set(size)) == 1:
+                    self._set(prim, "size", ft.Double, size[0])
+                else:
+                    self._set(prim, "size", ft.Double, 1.0)
+                    self._set(prim, "xformOp:scale:build", ft.Double3, self.Gf.Vec3d(*size))
+                    self._order(prim)
+            elif kind in ("sphere", "cylinder", "cone"):
+                self._set(prim, "radius", ft.Double, _length(build.get("radius", 1), u))
+                if kind != "sphere":
+                    self._set(prim, "height", ft.Double, _length(build.get("height", 1), u))
+                    self._set(prim, "axis", ft.Token, "Y")
+            elif kind == "plane":
+                w, length = _vec(build.get("size", [1, 1]), u, 2)
+                self._set(prim, "width", ft.Double, w)
+                self._set(prim, "length", ft.Double, length)
+                self._set(prim, "axis", ft.Token, "Y")
+        except (ValueError, TypeError):
+            pass  # a value geumul refuses when it checks the scene; the written part says what it was
+
+    def material(self, name: str, m: dict[str, Any], full: bool, written: Any = None) -> None:
+        path = self.part_path("materials", name)
+        prim = self._prim(path, "Material" if full else None, full)
+        surface = self._prim(f"{path}/Surface", "Shader" if full else None, full)
+        ft = self.Sdf.ValueTypeNames
+        shader = self.UsdShade.Shader(surface)
+        if full:
+            shader.CreateIdAttr("UsdPreviewSurface")
+            self.UsdShade.Material(prim).CreateSurfaceOutput().ConnectToSource(
+                shader.ConnectableAPI(), "surface"
+            )
+
+        def inp(key: str, usd: str, type_: Any, conv: Any) -> None:
+            if key in m:
+                try:
+                    shader.CreateInput(usd, type_).Set(conv(m[key]), self.time)
+                except (ValueError, TypeError, AttributeError):
+                    pass
+
+        color = lambda v: self.Gf.Vec3f(*_hex_to_linear(v))  # noqa: E731
+        inp("baseColor", "diffuseColor", ft.Color3f, color)
+        inp("roughness", "roughness", ft.Float, float)
+        inp("metallic", "metallic", ft.Float, float)
+        inp("opacity", "opacity", ft.Float, float)
+        inp("emissive", "emissiveColor", ft.Color3f, color)
+        if isinstance(m.get("baseColorTexture"), str) and self.time == self.Usd.TimeCode.Default():
+            tex = self.UsdShade.Shader(self._prim(f"{path}/Texture", "Shader", True))
+            tex.CreateIdAttr("UsdUVTexture")
+            tex.CreateInput("file", ft.Asset).Set(m["baseColorTexture"])
+            st = self.UsdShade.Shader(self._prim(f"{path}/UV", "Shader", True))
+            st.CreateIdAttr("UsdPrimvarReader_float2")
+            st.CreateInput("varname", ft.Token).Set("st")
+            tex.CreateInput("st", ft.Float2).ConnectToSource(st.ConnectableAPI(), "result")
+            shader.CreateInput("diffuseColor", ft.Color3f).ConnectToSource(
+                tex.ConnectableAPI(), "rgb"
+            )
+        self._written(prim, "written", _dump(m if written is None else written))
+        self._written(prim, "name", name)
+
+    def light(self, name: str, light: dict[str, Any], full: bool, written: Any = None) -> None:
+        kind = light.get("type")
+        base = get_at(self.ctx, ["lights", name])
+        kind = kind if kind is not None else (base.get("type") if isinstance(base, dict) else None)
+        type_name = {
+            "directional": "DistantLight",
+            "point": "SphereLight",
+            "spot": "SphereLight",
+        }.get(kind)  # type: ignore[arg-type]
+        path = self.part_path("lights", name)
+        prim = self._prim(path, type_name if (full or "type" in light) else None, full)
+        ft = self.Sdf.ValueTypeNames
+        if kind in ("point", "spot") and (full or "type" in light):
+            self._set(prim, "treatAsPoint", ft.Bool, True)
+        if "color" in light and isinstance(light["color"], str):
+            self._set(
+                prim, "inputs:color", ft.Color3f, self.Gf.Vec3f(*_hex_to_linear(light["color"]))
+            )
+        if is_number(light.get("intensity")):
+            self._set(prim, "inputs:intensity", ft.Float, float(light["intensity"]))
+        whole = {**(base if isinstance(base, dict) else {}), **light}
+        at = _vec(whole["at"], self.units) if isinstance(whole.get("at"), list) else None
+        orient = None
+        if kind == "directional" and isinstance(whole.get("direction"), list):
+            orient = self._towards(_vec(whole["direction"]))
+        elif kind == "spot" and whole.get("target") is not None:
+            target = whole["target"]
+            if isinstance(target, str):
+                o = self.ctx_object(target)
+                target = o.get("at", [0, 0, 0]) if o else [0, 0, 0]
+            try:
+                orient = self._aim(at or (0.0, 0.0, 0.0), _vec(target, self.units))
+            except (ValueError, TypeError):
+                orient = None
+        if "at" in light or "direction" in light or "target" in light:
+            self._xform(prim, at if "at" in light or full else None, None, None, orient)
+        if kind == "spot" and is_number(light.get("angle")):
+            self.UsdLux.ShapingAPI.Apply(prim)
+            self._set(prim, "inputs:shaping:cone:angle", ft.Float, float(light["angle"]))
+        if isinstance(light.get("shadow"), bool):
+            self.UsdLux.ShadowAPI.Apply(prim)
+            self._set(prim, "inputs:shadow:enable", ft.Bool, light["shadow"])
+        self._written(prim, "written", _dump(light if written is None else written))
+        self._written(prim, "name", name)
+
+    def environment(self, env: dict[str, Any], full: bool, written: Any = None) -> None:
+        prim = self._prim("/World/Environment", "DomeLight" if full else None, full)
+        ft = self.Sdf.ValueTypeNames
+        from geumul.scene.validate import BUILT_IN_HDRIS
+
+        hdri = env.get("hdri")
+        if isinstance(hdri, str) and hdri not in BUILT_IN_HDRIS:
+            self._set(prim, "inputs:texture:file", ft.Asset, hdri)
+        if is_number(env.get("intensity")):
+            self._set(prim, "inputs:intensity", ft.Float, float(env["intensity"]))
+        if is_number(env.get("rotate")):
+            self._xform(prim, None, (0.0, float(env["rotate"]), 0.0), None)
+        self._written(prim, "written", _dump(env if written is None else written))
+
+    def camera(self, cam: dict[str, Any], full: bool, written: Any = None) -> None:
+        prim = self._prim("/World/Camera", "Camera" if full else None, full)
+        camera = self.UsdGeom.Camera(prim)
+        if is_number(cam.get("fov")):
+            va = 24.0  # mm; a 35mm film back's height
+            camera.CreateVerticalApertureAttr(va)
+            camera.CreateFocalLengthAttr().Set(
+                va / 2 / math.tan(math.radians(cam["fov"]) / 2), self.time
+            )
+            if isinstance(cam.get("size"), list) and len(cam["size"]) == 2 and cam["size"][1]:
+                w, h = cam["size"]
+                if is_number(w) and is_number(h):
+                    camera.CreateHorizontalApertureAttr(va * w / h)
+        base = self.ctx.get("camera")
+        whole = {**(base if isinstance(base, dict) else {}), **cam}
+        if "at" in cam or "target" in cam:
+            try:
+                at = _vec(whole["at"], self.units) if isinstance(whole.get("at"), list) else None
+                target = (
+                    _vec(whole["target"], self.units)
+                    if isinstance(whole.get("target"), list)
+                    else (0.0, 0.0, 0.0)
+                )
+                orient = self._aim(at, target) if at is not None else None
+                self._xform(prim, at, None, None, orient)
+            except (ValueError, TypeError):
+                pass
+        self._written(prim, "written", _dump(cam if written is None else written))
+
+
+def write_base(stage: Any, raw: dict[str, Any], time: float | None = None) -> None:
+    """Writes the scene, without variants and shots, into the stage's edit target."""
+    w = Writer(stage, raw, time)
+    world = {
+        k: v for k, v in raw.items() if k not in (*SECTIONS, *LAYERED, "environment", "camera")
+    }
+    w.world(world)
+    for section in SECTIONS:
+        parts = raw.get(section)
+        if not isinstance(parts, dict):
+            continue
+        for name, part in parts.items():
+            if isinstance(part, dict):
+                getattr(
+                    w, {"objects": "object", "materials": "material", "lights": "light"}[section]
+                )(name, part, True)
+    if isinstance(raw.get("environment"), dict):
+        w.environment(raw["environment"], True)
+    if isinstance(raw.get("camera"), dict):
+        w.camera(raw["camera"], True)
+
+
+def write_over(
+    stage: Any, context: dict[str, Any], over: dict[str, Any], time: float | None = None
+) -> None:
+    """Writes the fields ``over`` gives, as a variant or a shot's key does: over the
+    parts the base has, nothing else. A part's written JSON is the part merged."""
+    w = Writer(stage, context, time)
+    for section, method in (("objects", w.object), ("materials", w.material), ("lights", w.light)):
+        parts = over.get(section)
+        if isinstance(parts, dict):
+            for name, part in parts.items():
+                base = get_at(context, [section, name])
+                if isinstance(part, dict):
+                    method(name, part, False, _merge(base, part))
+    for key, method in (("environment", w.environment), ("camera", w.camera)):
+        if isinstance(over.get(key), dict):
+            method(over[key], False, _merge(context.get(key), over[key]))
+
+
+def _merge(base: Any, over: dict[str, Any]) -> dict[str, Any]:
+    out = dict(base) if isinstance(base, dict) else {}
+    for k, v in over.items():
+        out[k] = (
+            _merge(out.get(k), v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+        )
+    return out
+
+
+# ── the two files ────────────────────────────────────────────────────────────
+
+
+def convert(raw: dict[str, Any], scene_file: Path) -> list[Path]:
+    """Writes a scene, as a .scene.json parses to, as USD: the scene file and its
+    base layer. Returns both paths."""
+    _, Sdf, Usd, UsdGeom, _, _ = _pxr()
+    scene_file = Path(scene_file)
+    base_file = base_path(scene_file)
+    base_file.parent.mkdir(parents=True, exist_ok=True)
+
+    base = Sdf.Layer.CreateNew(str(base_file))
+    stage = Usd.Stage.Open(base)
+    write_base(stage, raw)
+    base.Save()
+
+    top = Sdf.Layer.CreateNew(str(scene_file))
+    write_layered(top, raw, base_file)
+    top.Save()
+    return [scene_file, base_file]
+
+
+def write_layered(top: Any, raw: dict[str, Any], base_file: Path) -> None:
+    """(Re)writes the scene file: the reference to the base, and the variant sets."""
+    _, Sdf, Usd, UsdGeom, _, _ = _pxr()
+    top.Clear()
+    stage = Usd.Stage.Open(top)
+    rel = os.path.relpath(base_file, Path(top.realPath).parent).replace(os.sep, "/")
+    world = stage.OverridePrim("/World")
+    stage.SetDefaultPrim(world)
+    UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.y)
+    units = raw.get("units")
+    if isinstance(units, str) and units in LENGTH_UNITS:
+        UsdGeom.SetStageMetersPerUnit(stage, LENGTH_UNITS[units])
+    world.GetReferences().AddReference(f"./{rel}")
+    shots: dict[str, Any] = raw["shots"] if isinstance(raw.get("shots"), dict) else {}
+    variants: dict[str, Any] = raw["variants"] if isinstance(raw.get("variants"), dict) else {}
+    # "shot" first: when both change a value, the set listed first wins, and a shot plays over a variant.
+    sets = world.GetVariantSets()
+    # USD lists variants by name; the file's order is written beside them.
+    world.SetCustomDataByKey(
+        "geumul", {"order": _dump({"shot": list(shots), "variant": list(variants)})}
+    )
+    if shots:
+        vs = sets.AddVariantSet("shot")
+        for name, shot in shots.items():
+            vs.AddVariant(name)
+            vs.SetVariantSelection(name)
+            with vs.GetVariantEditContext():
+                _write_shot(stage, raw, shot)
+        world.GetVariantSets().GetVariantSet("shot").ClearVariantSelection()
+    if variants:
+        vs = sets.AddVariantSet("variant")
+        for name, over in variants.items():
+            vs.AddVariant(name)
+            vs.SetVariantSelection(name)
+            with vs.GetVariantEditContext():
+                if isinstance(over, dict):
+                    write_over(stage, raw, over)
+                world.SetCustomDataByKey("geumul", {"variant": _dump(over)})
+        world.GetVariantSets().GetVariantSet("variant").ClearVariantSelection()
+
+
+def _write_shot(stage: Any, raw: dict[str, Any], shot: Any) -> None:
+    world = stage.GetPrimAtPath("/World")
+    world.SetCustomDataByKey("geumul", {"shot": _dump(shot)})
+    if not isinstance(shot, dict) or not isinstance(shot.get("tracks"), dict):
+        return
+    from geumul.scene.paths import parse_path
+
+    for path_text, keys in shot["tracks"].items():
+        try:
+            path = parse_path(path_text)
+        except ValueError:
+            continue
+        if not isinstance(keys, list):
+            continue
+        for k in keys:
+            if not isinstance(k, dict) or not is_number(k.get("t")):
+                continue
+            over = set_at({}, path, k.get("value"))
+            try:
+                write_over(stage, raw, over, time=float(k["t"]))
+            except (ValueError, TypeError, KeyError):
+                pass
+
+
+# ── reading ──────────────────────────────────────────────────────────────────
+
+
+def read(scene_file: Path) -> dict[str, Any]:
+    """The scene as a .scene.json would parse to."""
+    _, Sdf, Usd, _, _, _ = _pxr()
+    stage = Usd.Stage.Open(str(scene_file), Usd.Stage.LoadAll)
+    world = stage.GetPrimAtPath("/World")
+    sets = world.GetVariantSets() if world else None
+    names = {s: (sets.GetVariantSet(s).GetVariantNames() if sets and sets.HasVariantSet(s) else []) for s in ("shot", "variant")}  # fmt: skip
+    order = _data(world).get("order") if world else None
+    order = json.loads(order) if isinstance(order, str) else {}
+    for s in names:
+        known = [n for n in order.get(s, []) if n in names[s]]
+        names[s] = known + [n for n in names[s] if n not in known]
+    # The base is read from its own layer: an empty selection doesn't override one the file makes.
+    base_file = base_path(Path(scene_file))
+    if base_file.exists():
+        raw = read_stage(Usd.Stage.Open(str(base_file)))
+    else:
+        with _selection(stage, {"shot": "", "variant": ""}):
+            raw = read_stage(stage)
+    keys = _data(world).get("keys") if world else None
+    keys = json.loads(keys) if isinstance(keys, str) else []
+    shots: dict[str, Any] = {}
+    for name in names["shot"]:
+        with _selection(stage, {"shot": name, "variant": ""}):
+            text = _data(stage.GetPrimAtPath("/World")).get("shot")
+            shots[name] = json.loads(text) if isinstance(text, str) else {}
+    variants: dict[str, Any] = {}
+    for name in names["variant"]:
+        with _selection(stage, {"shot": "", "variant": name}):
+            text = _data(stage.GetPrimAtPath("/World")).get("variant")
+            seen = read_stage(stage)
+        written = json.loads(text) if isinstance(text, str) else None
+        if isinstance(written, dict) and _diff_tree(raw, _merge(raw, written)) == _diff_tree(
+            raw, seen
+        ):
+            variants[name] = written
+        else:
+            variants[name] = _diff_tree(raw, seen)
+    if shots or "shots" in keys:
+        raw["shots"] = shots
+    if variants or "variants" in keys:
+        raw["variants"] = variants
+    return _in_order(raw, keys)
+
+
+def _in_order(raw: dict[str, Any], keys: list[str]) -> dict[str, Any]:
+    """The scene's keys in the order the file wrote them; any others after."""
+    return {
+        **{k: raw[k] for k in keys if k in raw},
+        **{k: v for k, v in raw.items() if k not in keys},
+    }
+
+
+class _selection:
+    """Variant selections for a while, in the stage's session layer."""
+
+    def __init__(self, stage: Any, chosen: dict[str, str]) -> None:
+        self.stage, self.chosen = stage, chosen
+
+    def __enter__(self) -> None:
+        _, Sdf, Usd, _, _, _ = _pxr()
+        world = self.stage.GetPrimAtPath("/World")
+        if not world:
+            return
+        with Usd.EditContext(self.stage, self.stage.GetSessionLayer()):
+            for s, v in self.chosen.items():
+                if world.GetVariantSets().HasVariantSet(s):
+                    world.GetVariantSets().GetVariantSet(s).SetVariantSelection(v)
+
+    def __exit__(self, *_: Any) -> None:
+        self.stage.GetSessionLayer().Clear()
+
+
+def _data(prim: Any) -> dict[str, Any]:
+    d = prim.GetCustomDataByKey("geumul") if prim else None
+    return dict(d) if d else {}
+
+
+def _diff_tree(before: Any, after: Any) -> dict[str, Any]:
+    """What ``after`` changes or adds over ``before``, as a nested dict of leaves."""
+    from geumul.scene.changes import diff_scenes
+    from geumul.scene.paths import parse_path
+
+    out: dict[str, Any] = {}
+    for c in diff_scenes(before, after):
+        if "to" in c:
+            out = set_at(out, parse_path(c["path"]), c["to"])
+    return out
+
+
+def read_stage(stage: Any) -> dict[str, Any]:
+    """The scene the stage shows now (its variant selections as they are), as written."""
+    Gf, Sdf, Usd, UsdGeom, UsdLux, UsdShade = _pxr()
+    world = stage.GetPrimAtPath("/World") or stage.GetDefaultPrim()
+    raw: dict[str, Any] = {}
+    written = _data(world).get("written") if world else None
+    w = json.loads(written) if isinstance(written, str) else {}
+    if not isinstance(w, dict):
+        w = {}
+    # units come from the stage, and the written units only when they agree
+    mpu = UsdGeom.GetStageMetersPerUnit(stage)
+    units = w.get("units")
+    said = stage.HasAuthoredMetadata("metersPerUnit")
+    if said and not (
+        isinstance(units, str) and units in LENGTH_UNITS and _close(LENGTH_UNITS[units], mpu)
+    ):
+        w = {**w, "units": next((u for u, m in LENGTH_UNITS.items() if _close(m, mpu)), "m")}
+    if not written:
+        w = {"geumul": 1, **w}
+    raw.update(w)
+    probe = _Probe(stage, raw)
+
+    objects: dict[str, Any] = {}
+    top = stage.GetPrimAtPath("/World/Objects")
+    if top:
+        for prim in Usd.PrimRange(top):
+            if prim == top or not _is_object(prim):
+                continue
+            name, obj = probe.object(prim)
+            objects[name] = obj
+    materials: dict[str, Any] = {}
+    looks = stage.GetPrimAtPath("/World/Looks")
+    if looks:
+        for prim in looks.GetChildren():
+            if prim.GetTypeName() == "Material":
+                name, m = probe.material(prim)
+                materials[name] = m
+    lights: dict[str, Any] = {}
+    lp = stage.GetPrimAtPath("/World/Lights")
+    if lp:
+        for prim in lp.GetChildren():
+            if prim.GetTypeName() in ("DistantLight", "SphereLight"):
+                name, light = probe.light(prim)
+                lights[name] = light
+    keys = _data(world).get("keys") if world else None
+    keys = json.loads(keys) if isinstance(keys, str) else []
+    out = dict(raw)
+    for key, found in (("objects", objects), ("materials", materials), ("lights", lights)):
+        if found or key in keys:
+            out[key] = found
+    env = stage.GetPrimAtPath("/World/Environment")
+    if env:
+        out["environment"] = probe.environment(env)
+    cam = stage.GetPrimAtPath("/World/Camera")
+    if cam:
+        out["camera"] = probe.camera(cam)
+    return _in_order(out, keys)
+
+
+def _is_object(prim: Any) -> bool:
+    d = _data(prim)
+    if "written" in d and "name" in d:
+        return True
+    if prim.GetTypeName() in PRIMITIVE_TYPES.values() or prim.GetTypeName() == "Mesh":
+        return True
+    return prim.HasAttribute("geumul:source")
+
+
+def _same_value(key: str, written: Any, seen: Any, units: str) -> bool:
+    """A field as written and as read from USD mean the same: "44cm" and 44 in a
+    cm scene, a scale of 2 and [2, 2, 2], "#ABC" and "#aabbcc", a direction and
+    its unit vector."""
+    try:
+        if isinstance(written, str) and isinstance(seen, str) and written.startswith("#"):
+            return _close(_hex_to_linear(written), _hex_to_linear(seen))
+        if key == "direction":
+            a, b = _vec(written), _vec(seen)
+            la, lb = math.hypot(*a), math.hypot(*b)
+            return la > 0 and lb > 0 and _close([x / la for x in a], [x / lb for x in b])
+        if key in ("at", "target", "size", "radius", "height", "tube"):
+            if isinstance(seen, list):
+                return _close(_vec(written, units, len(seen)), seen)
+            return _close(_length(written, units), seen)
+        if isinstance(seen, list) and is_number(written):
+            return _close([float(written)] * len(seen), seen)
+        if isinstance(written, dict) and isinstance(seen, dict):
+            return set(written) == set(seen) and all(
+                _same_value(k, written[k], seen[k], units) for k in seen
+            )
+        return _close(written, seen) if not isinstance(written, list) else _close(written, seen)
+    except (ValueError, TypeError):
+        return False
+
+
+def _as_written(seen: dict[str, Any], written: Any, units: str) -> dict[str, Any]:
+    """The part read from USD, with each field as the scene wrote it where it still means the same."""
+    if not isinstance(written, dict):
+        return seen
+    return {
+        k: written[k] if k in written and _same_value(k, written[k], v, units) else v
+        for k, v in seen.items()
+    }
+
+
+class _Probe:
+    """Reads parts back: as written when that still matches the prim, else from USD."""
+
+    def __init__(self, stage: Any, raw: dict[str, Any]) -> None:
+        self.stage = stage
+        self.raw = raw
+        self.units = raw.get("units", "m")
+        self.Gf, self.Sdf, self.Usd, self.UsdGeom, self.UsdLux, self.UsdShade = _pxr()
+
+    # Does writing ``written`` again give this prim's values? Written into a scratch stage, compared.
+    def _agrees(
+        self, prim: Any, kind: str, name: str, written: Any, context: dict[str, Any]
+    ) -> bool:
+        if not isinstance(written, dict):
+            return False
+        scratch = self.Usd.Stage.CreateInMemory()
+        self.UsdGeom.SetStageMetersPerUnit(scratch, self.UsdGeom.GetStageMetersPerUnit(self.stage))
+        w = Writer(scratch, context)
+        if kind == "objects":
+            w.object(name, written, True)
+        elif kind == "materials":
+            w.material(name, written, True)
+        elif kind == "lights":
+            w.light(name, written, True)
+        elif kind == "environment":
+            w.environment(written, True)
+        elif kind == "camera":
+            w.camera(written, True)
+        mine = scratch.GetPrimAtPath(
+            prim.GetPath().pathString if kind != "objects" else w.object_path(name, written)
+        )
+        if not mine or mine.GetPath() != prim.GetPath():
+            return False
+        return _same(_values(mine), _values(prim))
+
+    def _written(self, prim: Any) -> tuple[str, Any]:
+        d = _data(prim)
+        given = d.get("name")
+        name: str = given if isinstance(given, str) else prim.GetName()
+        text = d.get("written")
+        return name, (json.loads(text) if isinstance(text, str) else None)
+
+    def _ctx(self, section: str, name: str, part: Any) -> dict[str, Any]:
+        ctx = dict(self.raw)
+        ctx[section] = {**(self.raw.get(section) or {}), name: part}
+        return ctx
+
+    def _ops(self, prim: Any) -> dict[str, Any]:
+        xf = self.UsdGeom.Xformable(prim)
+        return {o.GetOpName(): o.Get() for o in xf.GetOrderedXformOps()} if xf else {}
+
+    def object(self, prim: Any) -> tuple[str, dict[str, Any]]:
+        name, written = self._written(prim)
+        if self._agrees(prim, "objects", name, written, self._ctx("objects", name, written)):
+            return name, written
+        obj: dict[str, Any] = {}
+        if prim.HasAttribute("geumul:source"):
+            obj["source"] = prim.GetAttribute("geumul:source").Get()
+        build = self._build(prim)
+        if build:
+            obj["build"] = build
+        ops = self._ops(prim)
+        if "xformOp:translate" in ops:
+            obj["at"] = [_clean(x) for x in ops["xformOp:translate"]]
+        if "xformOp:rotateXYZ" in ops:
+            obj["rotate"] = [_clean(x) for x in ops["xformOp:rotateXYZ"]]
+        if "xformOp:scale" in ops:
+            s = [_clean(x) for x in ops["xformOp:scale"]]
+            obj["scale"] = (
+                s[0]
+                if len(set(s)) == 1
+                and isinstance(written, dict)
+                and is_number(written.get("scale"))
+                else s
+            )
+        rel = self.UsdShade.MaterialBindingAPI(prim).GetDirectBinding().GetMaterial()
+        if rel:
+            obj["material"] = _data(rel.GetPrim()).get("name") or rel.GetPrim().GetName()
+        vis = prim.GetAttribute("visibility")
+        if vis and vis.HasAuthoredValue():
+            obj["visible"] = vis.Get() != "invisible"
+        groups = []
+        p = prim.GetParent()
+        while p and p.GetPath().pathString not in ("/World/Objects", "/"):
+            groups.insert(0, _data(p).get("name") or p.GetName())
+            p = p.GetParent()
+        if groups:
+            obj["group"] = "/".join(groups)
+            if isinstance(written, dict) and isinstance(written.get("group"), str):
+                from geumul.scene.validate import group_path
+
+                if group_path(written["group"]) == groups:
+                    obj["group"] = written["group"]
+        if isinstance(written, dict):
+            for k in ("joints",):
+                if k in written:
+                    obj[k] = written[k]
+        return name, _as_written(obj, written, self.units)
+
+    def _build(self, prim: Any) -> dict[str, Any] | None:
+        t = prim.GetTypeName()
+
+        def a(n: str) -> Any:
+            v = prim.GetAttribute(n).Get() if prim.HasAttribute(n) else None
+            return _clean(v) if isinstance(v, float) else v
+
+        if t == "Cube":
+            ops = self._ops(prim)
+            s = ops.get("xformOp:scale:build")
+            size = [_clean(x) for x in s] if s is not None else [a("size") or 2] * 3
+            return {"primitive": "box", "size": size}
+        if t == "Sphere":
+            return {"primitive": "sphere", "radius": a("radius") or 1}
+        if t in ("Cylinder", "Cone"):
+            return {"primitive": t.lower(), "radius": a("radius") or 1, "height": a("height") or 2}
+        if t == "Plane":
+            return {"primitive": "plane", "size": [a("width") or 2, a("length") or 2]}
+        return None
+
+    def material(self, prim: Any) -> tuple[str, dict[str, Any]]:
+        name, written = self._written(prim)
+        if self._agrees(prim, "materials", name, written, self._ctx("materials", name, written)):
+            return name, written
+        m: dict[str, Any] = {}
+        surface = self.UsdShade.Shader(prim.GetChild("Surface"))
+        if surface:
+            for key, usd, conv in (
+                ("baseColor", "diffuseColor", _linear_to_hex),
+                ("roughness", "roughness", _clean),
+                ("metallic", "metallic", _clean),
+                ("opacity", "opacity", _clean),
+                ("emissive", "emissiveColor", _linear_to_hex),
+            ):
+                inp = surface.GetInput(usd)
+                if inp and inp.GetAttr().HasAuthoredValue():
+                    m[key] = conv(inp.Get())
+            tex = prim.GetChild("Texture")
+            if tex:
+                f = self.UsdShade.Shader(tex).GetInput("file")
+                if f:
+                    m["baseColorTexture"] = f.Get().path
+        return name, _as_written(m, written, self.units)
+
+    def light(self, prim: Any) -> tuple[str, dict[str, Any]]:
+        name, written = self._written(prim)
+        if self._agrees(prim, "lights", name, written, self._ctx("lights", name, written)):
+            return name, written
+        light: dict[str, Any] = {}
+        t = prim.GetTypeName()
+        spot = prim.HasAPI(self.UsdLux.ShapingAPI) and prim.HasAttribute(
+            "inputs:shaping:cone:angle"
+        )
+        light["type"] = "directional" if t == "DistantLight" else "spot" if spot else "point"
+        c = prim.GetAttribute("inputs:color")
+        if c and c.HasAuthoredValue():
+            light["color"] = _linear_to_hex(c.Get())
+        i = prim.GetAttribute("inputs:intensity")
+        if i and i.HasAuthoredValue():
+            light["intensity"] = _clean(i.Get())
+        ops = self._ops(prim)
+        if "xformOp:translate" in ops:
+            light["at"] = [_clean(x) for x in ops["xformOp:translate"]]
+        q = ops.get("xformOp:orient")
+        if q is not None:
+            d = self.Gf.Rotation(self.Gf.Quatd(q)).TransformDir(self.Gf.Vec3d(0, 0, -1))
+            if t == "DistantLight":
+                light["direction"] = [_clean(round(x, 6)) for x in d]
+            elif isinstance(written, dict) and "target" in written:
+                light["target"] = written["target"]
+        if spot:
+            light["angle"] = _clean(prim.GetAttribute("inputs:shaping:cone:angle").Get())
+        s = prim.GetAttribute("inputs:shadow:enable")
+        if s and s.HasAuthoredValue():
+            light["shadow"] = bool(s.Get())
+        return name, _as_written(light, written, self.units)
+
+    def environment(self, prim: Any) -> dict[str, Any]:
+        _, written = self._written(prim)
+        if self._agrees(prim, "environment", "", written, self.raw):
+            return written
+        env: dict[str, Any] = {}
+        f = prim.GetAttribute("inputs:texture:file")
+        if f and f.HasAuthoredValue():
+            env["hdri"] = f.Get().path
+        elif isinstance(written, dict) and isinstance(written.get("hdri"), str):
+            env["hdri"] = written["hdri"]
+        i = prim.GetAttribute("inputs:intensity")
+        if i and i.HasAuthoredValue():
+            env["intensity"] = _clean(i.Get())
+        r = self._ops(prim).get("xformOp:rotateXYZ")
+        if r is not None:
+            env["rotate"] = _clean(r[1])
+        return _as_written(env, written, self.units)
+
+    def camera(self, prim: Any) -> dict[str, Any]:
+        _, written = self._written(prim)
+        if self._agrees(prim, "camera", "", written, {**self.raw, "camera": written}):
+            return written
+        cam: dict[str, Any] = {
+            k: v for k, v in (written or {}).items() if k in ("view", "fit", "size", "background")
+        }
+        c = self.UsdGeom.Camera(prim)
+        f = c.GetFocalLengthAttr()
+        if f.HasAuthoredValue():
+            va = c.GetVerticalApertureAttr().Get()
+            cam["fov"] = _clean(round(math.degrees(2 * math.atan(va / 2 / f.Get())), 4))
+        ops = self._ops(prim)
+        if "xformOp:translate" in ops:
+            cam["at"] = [_clean(x) for x in ops["xformOp:translate"]]
+            if isinstance(written, dict) and "target" in written:
+                cam["target"] = written["target"]
+        return _as_written(cam, written, self.units)
+
+
+def _values(prim: Any) -> dict[str, Any]:
+    """A prim's values that writing sets: its type, attributes (at the default
+    time), schemas, material and its shaders', for comparing two prims."""
+    out: dict[str, Any] = {"type": prim.GetTypeName(), "schemas": sorted(prim.GetAppliedSchemas())}
+    for a in prim.GetAttributes():
+        if a.HasAuthoredValue():
+            v = a.Get()
+            out[a.GetName()] = v.path if hasattr(v, "path") else v
+    for r in prim.GetRelationships():
+        if r.HasAuthoredTargets():
+            out[r.GetName()] = [t.pathString for t in r.GetTargets()]
+    for child in prim.GetChildren():
+        if child.GetTypeName() == "Shader":
+            out[f"child:{child.GetName()}"] = _values(child)
+    return out
+
+
+def _same(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """Two prims' values the same, allowing for float32."""
+    if set(a) != set(b):
+        return False
+    for k, v in a.items():
+        o = b[k]
+        if isinstance(v, dict) and isinstance(o, dict):
+            if not _same(v, o):
+                return False
+        elif not _close(v, o):
+            return False
+    return True
+
+
+# ── editing ──────────────────────────────────────────────────────────────────
+
+
+def part_of(path: KeyPath) -> KeyPath:
+    """The part an edit at ``path`` rewrites: an object, a material, a light, a
+    variant or a shot, or the environment, the camera, or the rest of the scene."""
+    if not path:
+        return []
+    if path[0] in (*SECTIONS, *LAYERED) and len(path) >= 2:
+        return path[:2]
+    if path[0] in ("environment", "camera"):
+        return path[:1]
+    return []
+
+
+def write_scene_raw(
+    scene_file: Path, before: dict[str, Any], after: dict[str, Any], parts: list[KeyPath]
+) -> None:
+    """Writes the parts that changed between ``before`` and ``after`` into the
+    scene's layers, as USD edits: each part's prim in the base layer is written
+    again (its values, not the file around it), and the scene file's variant sets
+    when a variant or a shot changed."""
+    _, Sdf, Usd, _, _, _ = _pxr()
+    base_file = base_path(scene_file)
+    base = Sdf.Layer.FindOrOpen(str(base_file))
+    stage = Usd.Stage.Open(base)
+    layered = False
+    for part in parts:
+        if part and part[0] in LAYERED:
+            layered = True
+            continue
+        _clear(stage, before, after, part)
+        value = get_at(after, part) if part else None
+        w = Writer(stage, after)
+        if not part:
+            write_base_world(w, after)
+        elif part[0] == "environment" and isinstance(value, dict):
+            w.environment(value, True)
+        elif part[0] == "camera" and isinstance(value, dict):
+            w.camera(value, True)
+        elif part[0] in SECTIONS and isinstance(value, dict):
+            write = {"objects": w.object, "materials": w.material, "lights": w.light}[str(part[0])]
+            write(str(part[1]), value, True)
+    base.Save()
+    # a variant written over the base depends on the base, so it's written again with it
+    if layered or any(k in after for k in LAYERED):
+        top = Sdf.Layer.FindOrOpen(str(scene_file))
+        write_layered(top, after, base_file)
+        top.Save()
+
+
+def write_base_world(w: Writer, raw: dict[str, Any]) -> None:
+    w.world(
+        {k: v for k, v in raw.items() if k not in (*SECTIONS, *LAYERED, "environment", "camera")}
+    )
+
+
+def _clear(stage: Any, before: dict[str, Any], after: dict[str, Any], part: KeyPath) -> None:
+    """Empties a part's prim in the base layer, so it's written fresh where it is
+    (its place among its siblings stays). A part that's gone, or that moved to
+    another group, is taken out."""
+    if not part:
+        prim = stage.GetPrimAtPath("/World")
+        if prim:
+            prim.ClearCustomDataByKey("geumul")
+        return
+    if part[0] == "environment":
+        old = new = "/World/Environment"
+    elif part[0] == "camera":
+        old = new = "/World/Camera"
+    elif part[0] in SECTIONS:
+        if get_at(before, part) is MISSING:
+            return
+        old = Writer(stage, before).part_path(part[0], str(part[1]))  # type: ignore[arg-type]
+        new = (
+            Writer(stage, after).part_path(part[0], str(part[1]))
+            if get_at(after, part) is not MISSING
+            else None
+        )  # type: ignore[arg-type]
+    else:
+        return
+    if get_at(after, part) is MISSING or new != old:
+        stage.RemovePrim(old)
+        return
+    spec = stage.GetRootLayer().GetPrimAtPath(old)
+    if spec is None:
+        return
+    for prop in list(spec.properties):
+        spec.RemoveProperty(prop)
+    for key in ("customData", "apiSchemas", "typeName"):
+        spec.ClearInfo(key)
+    for child in list(spec.nameChildren):
+        del spec.nameChildren[child.name]

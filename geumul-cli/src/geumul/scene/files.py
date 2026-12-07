@@ -46,8 +46,25 @@ def _rel(root: Path, file: Path | str) -> str:
     return os.path.relpath(file, root).replace(os.sep, "/")
 
 
+def scene_suffixes() -> tuple[str, ...]:
+    """The endings a scene file has: .scene.json, and .scene.usda with GEUMUL_USD=1 (the USD spike)."""
+    from geumul.scene import usd
+
+    return (SCENE_SUFFIX, usd.SUFFIX) if usd.enabled() else (SCENE_SUFFIX,)
+
+
+def is_usd(file: Path | str) -> bool:
+    from geumul.scene import usd
+
+    return str(file).endswith(usd.SUFFIX)
+
+
+def _suffix(file: Path | str) -> str:
+    return next((x for x in scene_suffixes() if str(file).endswith(x)), SCENE_SUFFIX)
+
+
 def _base_name(file: Path | str) -> str:
-    return os.path.basename(file)[: -len(SCENE_SUFFIX)]
+    return os.path.basename(file)[: -len(_suffix(file))]
 
 
 def find_scenes(root: Path) -> list[SceneRef]:
@@ -66,17 +83,20 @@ def find_scenes(root: Path) -> list[SceneRef]:
             if e.is_dir(follow_symlinks=False):
                 if depth < MAX_DEPTH and e.name not in SKIP_DIRS:
                     walk(full, depth + 1)
-            elif e.is_file(follow_symlinks=False) and e.name.endswith(SCENE_SUFFIX):
+            elif e.is_file(follow_symlinks=False) and e.name.endswith(scene_suffixes()):
                 found.append((full, _rel(root, full)))
 
     walk(Path(root), 0)
+    # A scene converted to USD is read from its .scene.usda; the .scene.json beside it is left as it was.
+    usd_files = {str(f)[: -len(_suffix(f))] for f, _ in found if is_usd(f)}
+    found = [(f, r) for f, r in found if is_usd(f) or str(f)[: -len(SCENE_SUFFIX)] not in usd_files]
     # Two scenes with the same file name are told apart by their folder.
     counts: dict[str, int] = {}
     for f, _ in found:
         counts[_base_name(f)] = counts.get(_base_name(f), 0) + 1
     return [
         SceneRef(
-            rel[: -len(SCENE_SUFFIX)].replace("/", "~")
+            rel[: -len(_suffix(f))].replace("/", "~")
             if counts[_base_name(f)] > 1
             else _base_name(f),
             f,
@@ -93,6 +113,14 @@ def shots_listed(file: Path) -> list[dict[str, Any]]:
     """A scene's shots as the project list names them: each one's name and length
     (seconds), as the file has them. Empty when it has none or can't be read; the
     studio says what's wrong with one."""
+    if is_usd(file):
+        from geumul.scene import usd
+
+        try:
+            raw = usd.read(file)
+        except Exception:  # noqa: BLE001 - a file USD can't open lists no shots; the studio says why
+            return []
+        return _listed(raw.get("shots"))
     try:
         data = file.read_bytes()
     except OSError:
@@ -101,7 +129,10 @@ def shots_listed(file: Path) -> list[dict[str, Any]]:
     if b'"shots"' not in data:
         return []
     raw = jsonc.parse(data.decode("utf-8", "replace"), allow_trailing_comma=True)
-    shots = raw.get("shots") if isinstance(raw, dict) else None
+    return _listed(raw.get("shots") if isinstance(raw, dict) else None)
+
+
+def _listed(shots: Any) -> list[dict[str, Any]]:
     if not isinstance(shots, dict):
         return []
     return [
@@ -116,7 +147,7 @@ def shots_listed(file: Path) -> list[dict[str, Any]]:
 
 def resolve_scene(root: Path, name_or_path: str, cwd: Path | None = None) -> SceneRef | None:
     """A scene by its name, or by a path to its file."""
-    if name_or_path.endswith(SCENE_SUFFIX):
+    if name_or_path.endswith(scene_suffixes()):
         file = Path(os.path.abspath(os.path.join(cwd or os.getcwd(), name_or_path)))
         for s in find_scenes(root):
             if s.file == file:
@@ -280,17 +311,24 @@ def _write_locked(
     from geumul.scene.robot import robots_in
     from geumul.scene.validate import read_scene
 
-    before = ref.file.read_bytes().decode("utf-8", "replace")
-    text = apply_scene_edits(before, edits)
-    after = read_scene(
-        text,
-        exists=lambda f: exists_file(resolve_ref(root, ref.file, f)),
-        robots=robots_in(root, ref.file),
-    )
+    exists = lambda f: exists_file(resolve_ref(root, ref.file, f))  # noqa: E731
+    if is_usd(ref.file):
+        from geumul.scene import usd
+        from geumul.scene.validate import check_scene
+
+        before_raw = usd.read(ref.file)
+        after_raw = apply_raw_edits(before_raw, edits)
+        after = check_scene(after_raw, exists, robots_in(root, ref.file))
+        before = text = ""
+    else:
+        before = ref.file.read_bytes().decode("utf-8", "replace")
+        text = apply_scene_edits(before, edits)
+        after = read_scene(text, exists=exists, robots=robots_in(root, ref.file))
+        before_raw = read_scene(before).raw
     errors = [p for p in after.problems if p["level"] == "error"]
     if errors:
         raise SceneError(ref, errors)
-    changes = diff_scenes(read_scene(before).raw, after.raw)
+    changes = diff_scenes(before_raw, after.raw)
 
     warnings: list[str] = []
     if who == "agent" or who.startswith("agent:"):
@@ -305,7 +343,19 @@ def _write_locked(
                     f"set {int(js_round(age / 1000))}s ago"
                 )
 
-    if text != before:
+    if is_usd(ref.file) and changes:
+        from geumul.scene import usd
+        from geumul.scene.paths import parse_path
+
+        parts = list(
+            {
+                json.dumps(p): p for p in (usd.part_of(parse_path(c["path"])) for c in changes)
+            }.values()
+        )
+        usd.write_scene_raw(ref.file, before_raw, after.raw, parts)
+        made_in = {"thread": thread} if thread else {}
+        append_log(root, ref, [{**c, "who": who, "at": iso(now), **made_in} for c in changes])
+    elif text != before:
         tmp = ref.file.with_name(f"{ref.file.name}.{os.getpid()}.{secrets.token_hex(3)}.tmp")
         try:
             tmp.write_bytes(text.encode("utf-8"))
@@ -317,6 +367,23 @@ def _write_locked(
         made_in = {"thread": thread} if thread else {}
         append_log(root, ref, [{**c, "who": who, "at": iso(now), **made_in} for c in changes])
     return WriteResult(text, after.raw, changes, warnings)
+
+
+def apply_raw_edits(raw: Any, edits: list[Edit]) -> Any:
+    """A scene's parsed values with the edits made, as writing them into the file would."""
+    from geumul.scene.paths import set_at
+
+    out = json.loads(json.dumps(raw))
+    for e in edits:
+        if e.remove:
+            parent = out
+            for seg in e.path[:-1]:
+                parent = parent.get(seg) if isinstance(parent, dict) else None
+            if isinstance(parent, dict):
+                parent.pop(e.path[-1], None)  # type: ignore[call-overload]
+        else:
+            out = set_at(out, e.path, e.value)
+    return out
 
 
 def _short(v: Any) -> str:
@@ -405,12 +472,19 @@ def load_scene(root: Path, ref: SceneRef) -> LoadedScene:
     from geumul.scene.validate import read_scene
 
     root = Path(root)
-    text = ref.file.read_bytes().decode("utf-8", "replace")
-    result = read_scene(
-        text,
-        exists=lambda f: exists_file(resolve_ref(root, ref.file, f)),
-        robots=robots_in(root, ref.file),
-    )
+    exists = lambda f: exists_file(resolve_ref(root, ref.file, f))  # noqa: E731
+    if is_usd(ref.file):
+        from geumul.scene import usd
+        from geumul.scene.validate import check_scene
+
+        if not ref.file.exists():
+            raise FileNotFoundError(ref.file)
+        raw = usd.read(ref.file)
+        text = json.dumps(raw, ensure_ascii=False, indent=2)
+        result = check_scene(raw, exists, robots_in(root, ref.file))
+    else:
+        text = ref.file.read_bytes().decode("utf-8", "replace")
+        result = read_scene(text, exists=exists, robots=robots_in(root, ref.file))
     files = []
     for r in scene_files(result.raw):
         file = resolve_ref(root, ref.file, r)

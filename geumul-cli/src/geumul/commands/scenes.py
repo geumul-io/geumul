@@ -224,6 +224,54 @@ def new(
 
 @in_project(folder=True)
 @emits_json()
+def convert(
+    ctx: typer.Context,
+    args: list[str] | None = typer.Argument(None, help="The scene."),
+    project: Path | None = None,
+) -> None:
+    """Write a scene as USD: scenes/<name>.scene.usda and its base layer.
+
+    Leaves the .scene.json as it is. With GEUMUL_USD=1, geumul then reads the USD one.
+    Prints the two paths."""
+    from geumul.scene import usd
+    from geumul.scene.files import load_scene
+    from geumul.scene.jsonc import count_comments
+
+    started = time.perf_counter()
+    args = args or []
+    if len(args) != 1:
+        raise UsageError("convert takes one scene: `geumul convert example`")
+    assert project is not None
+    ref = _scene_arg(project, args[0], "convert")
+    if not ref.file.name.endswith(SCENE_SUFFIX):
+        raise UsageError(f"{ref.rel} is already USD")
+    loaded = load_scene(project, ref)
+    if not isinstance(loaded.raw, dict):
+        raise ScenesProblems([problem_line(ref, p) for p in loaded.problems])
+    target = ref.file.with_name(ref.file.name[: -len(SCENE_SUFFIX)] + usd.SUFFIX)
+    if target.exists():
+        raise UsageError(f"{os.path.relpath(target, project)} already exists")
+    written = usd.convert(loaded.raw, target)
+    dropped = count_comments(loaded.text)
+    if dropped:
+        warn(
+            f"{ref.rel} has {dropped} comment{'' if dropped == 1 else 's'}; "
+            "USD doesn't carry them, so the .scene.usda has none"
+        )
+    if usd.read(target) != loaded.raw:
+        warn("the USD scene reads back differently from the JSON one; `geumul inspect` it")
+    paths = [str(p) for p in written]
+    if ctx.obj.get("json"):
+        out_json({"paths": paths})
+    else:
+        for p in paths:
+            out(p)
+    timing("convert", started, os.path.relpath(target, project).replace(os.sep, "/"))
+    raise typer.Exit(OK)
+
+
+@in_project(folder=True)
+@emits_json()
 def set(  # noqa: A001 - the command's name
     ctx: typer.Context,
     args: list[str] | None = typer.Argument(None, help="The scene, then path=value edits."),
