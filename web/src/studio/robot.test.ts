@@ -6,6 +6,7 @@ import type { URDFRobot } from "urdf-loader";
 import { jointValue } from "@/scene/robot.ts";
 import { checkScene } from "@/scene/validate.ts";
 import { SceneView } from "./scene-view";
+import { jointsOf } from "./joints";
 import { asUrdf } from "./robot";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -148,5 +149,26 @@ describe("joint values", () => {
     expect(errors({ a: { source: "arm.urdf", joints: [1] } })).toEqual(['objects.a.joints: must be an object of joint values, such as { "shoulder": 40 }']);
     expect(errors({ a: { source: "arm.stl" } })).toEqual(["objects.a.source: must be a .glb, .gltf, .urdf or .xml file"]);
     expect(errors({ a: { source: "arm.urdf", joints: { shoulder: 400 } } })).toEqual([]);
+  });
+});
+
+describe("a robot's joints, for the properties panel", () => {
+  it("are listed once it loads: types, limits, the joint a mimic follows; a continuous joint has no limits", async () => {
+    serve();
+    const v = view();
+    expect(v.robots()).toEqual({});
+    apply(v, { shoulder: 40 });
+    await settle();
+    const joints = v.robots().arm;
+    expect(joints.map((j) => j.name)).toEqual(["shoulder", "elbow", "slide", "wrist", "grip", "grip_mirror", "tool_point"]);
+    expect(joints.find((j) => j.name === "elbow")).toEqual({ name: "elbow", type: "revolute", lower: -2, upper: 2 });
+    expect(joints.find((j) => j.name === "slide")).toEqual({ name: "slide", type: "prismatic", lower: 0, upper: 0.1 });
+    expect(joints.find((j) => j.name === "wrist")).toEqual({ name: "wrist", type: "continuous" });
+    expect(joints.find((j) => j.name === "grip_mirror")?.mimic).toBe("grip");
+    // valued from the file, as it's posed: written, else at rest
+    const valued = jointsOf(joints, { shoulder: 40, slide: "5cm" }, "cm");
+    expect(valued.find((j) => j.name === "shoulder")?.value).toBeCloseTo((40 * Math.PI) / 180);
+    expect(valued.find((j) => j.name === "slide")).toMatchObject({ value: 0.05, raw: "5cm" });
+    expect(valued.find((j) => j.name === "grip")).toMatchObject({ value: 0, raw: undefined });
   });
 });
