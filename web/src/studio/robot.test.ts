@@ -147,7 +147,7 @@ describe("joint values", () => {
     expect(errors({ a: { source: "arm.xml", joints: { x: 1 } } })).toEqual([]);
     expect(errors({ a: { source: "arm.urdf", joints: { x: true } } })).toEqual(['objects.a.joints.x: must be a number, or a string such as "0.4rad" or "5cm"']);
     expect(errors({ a: { source: "arm.urdf", joints: [1] } })).toEqual(['objects.a.joints: must be an object of joint values, such as { "shoulder": 40 }']);
-    expect(errors({ a: { source: "arm.stl" } })).toEqual(["objects.a.source: must be a .glb, .gltf, .urdf or .xml file"]);
+    expect(errors({ a: { source: "arm.stl" } })).toEqual(["objects.a.source: must be a .glb, .gltf, .usd, .usda, .usdc, .usdz, .urdf or .xml file"]);
     expect(errors({ a: { source: "arm.urdf", joints: { shoulder: 400 } } })).toEqual([]);
   });
 });

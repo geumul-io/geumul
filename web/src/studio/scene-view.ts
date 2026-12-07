@@ -314,7 +314,7 @@ export class SceneView {
       }
     } else if (def.source) {
       const file = files[def.source];
-      const shape = file ? `${file.url}?v=${file.mtime}` : "";
+      const shape = file ? `${file.url}${file.url.includes("?") ? "&" : "?"}v=${file.mtime}` : "";
       node.pose = { joints: def.joints, units: data.units };
       if (node.shape !== shape) {
         node.shape = shape;

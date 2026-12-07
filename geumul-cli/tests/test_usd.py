@@ -202,3 +202,68 @@ def test_convert_says_how_many_comments_it_dropped(
     code, _, err = geumul("convert", "example")
     assert code == 0
     assert "has 6 comments; USD doesn't carry them" in err
+
+
+# ── other people's USD: geumul open ──
+
+
+def _blender_file(project: Path) -> Path:
+    """A stage as Blender 5.2 writes one: z-up, a quarter-strength sun, a point light, a cube."""
+    from pxr import Gf, UsdGeom, UsdLux
+
+    file = project / "models/kitchen.usda"
+    file.parent.mkdir(parents=True, exist_ok=True)
+    stage = Usd.Stage.CreateNew(str(file))
+    stage.GetRootLayer().documentation = "Blender v5.2.5 LTS"
+    UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.z)
+    UsdGeom.SetStageMetersPerUnit(stage, 1.0)
+    root = UsdGeom.Xform.Define(stage, "/root")
+    stage.SetDefaultPrim(root.GetPrim())
+    UsdGeom.Cube.Define(stage, "/root/Cube/Cube")
+    sun = UsdLux.DistantLight.Define(stage, "/root/Sun/Sun")
+    sun.CreateIntensityAttr(0.75)
+    sun.CreateNormalizeAttr(True)
+    UsdGeom.Xform.Define(stage, "/root/Point")
+    point = UsdLux.SphereLight.Define(stage, "/root/Point/Point")
+    point.CreateIntensityAttr(400)
+    point.CreateNormalizeAttr(True)
+    UsdGeom.XformCommonAPI(stage.GetPrimAtPath("/root/Point")).SetTranslate(Gf.Vec3d(2, -2, 3))
+    stage.GetRootLayer().Save()
+    return file
+
+
+def test_open_makes_a_scene_of_their_file_and_leaves_it_alone(
+    project: Path, monkeypatch: pytest.MonkeyPatch, geumul
+) -> None:
+    monkeypatch.setenv(usd.ENV, "1")
+    file = _blender_file(project)
+    before = file.read_bytes()
+    code, out, err = geumul("open", "models/kitchen.usda")
+    assert code == 0, err
+    scene = project / "scenes/kitchen.scene.usda"
+    raw = usd.read(scene)
+    assert raw["objects"] == {"kitchen": {"source": "models/kitchen.usda"}}
+    assert raw["lights"]["Sun"] == {
+        "type": "directional",
+        "intensity": 3,
+        "direction": [0, -1, 0],
+    }  # Blender's ×4
+    assert raw["lights"]["Point"] == {
+        "type": "point",
+        "intensity": 100,
+        "at": [2, 3, 2],
+    }  # z-up → y-up
+    assert geumul("set", "kitchen", "lights.Sun.intensity=5")[0] == 0
+    assert file.read_bytes() == before
+    stage = Usd.Stage.Open(str(scene))
+    lit = [
+        str(p.GetPath())
+        for p in stage.Traverse()
+        if p.GetTypeName() in ("DistantLight", "SphereLight")
+    ]
+    assert lit == [
+        "/World/Lights/Sun",
+        "/World/Lights/Point",
+    ]  # theirs are switched off under Model
+    assert stage.GetPrimAtPath("/World/Objects/kitchen/Model/Cube/Cube").IsValid()
+    assert usd.read(scene)["lights"]["Sun"]["intensity"] == 5

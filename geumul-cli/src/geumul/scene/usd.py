@@ -200,7 +200,13 @@ class Writer:
     variant, or a time in a shot). ``context`` is the whole scene as written, for
     what a part depends on elsewhere (its units, a spot light's target)."""
 
-    def __init__(self, stage: Any, context: dict[str, Any], time: float | None = None) -> None:
+    def __init__(
+        self,
+        stage: Any,
+        context: dict[str, Any],
+        time: float | None = None,
+        project: Path | None = None,
+    ) -> None:
         self.Gf, self.Sdf, self.Usd, self.UsdGeom, self.UsdLux, self.UsdShade = _pxr()
         self.stage = stage
         self.ctx = context
@@ -212,6 +218,8 @@ class Writer:
         )
         #: The scene's top-level keys in order, written on /World so reading gives them back in order.
         self.keys: list[str] | None = list(context) if isinstance(context, dict) else None
+        #: The project's folder: a USD source is referenced from it (usd_foreign.write_model).
+        self.project = project
 
     # paths
 
@@ -327,6 +335,14 @@ class Writer:
         )
         if isinstance(obj.get("source"), str):
             self._set(prim, "geumul:source", self.Sdf.ValueTypeNames.String, obj["source"])
+            from geumul.scene import usd_foreign
+
+            if (
+                full
+                and usd_foreign.is_usd_source(obj["source"])
+                and self.time == self.Usd.TimeCode.Default()
+            ):
+                usd_foreign.write_model(self, prim, obj["source"], self.project)
         if "visible" in obj:
             self.UsdGeom.Imageable(prim).CreateVisibilityAttr().Set(
                 "invisible" if obj["visible"] is False else "inherited", self.time
@@ -514,9 +530,9 @@ class Writer:
         self._written(prim, "written", _dump(cam if written is None else written))
 
 
-def write_base(stage: Any, raw: dict[str, Any], time: float | None = None) -> None:
+def write_base(stage: Any, raw: dict[str, Any], project: Path | None = None) -> None:
     """Writes the scene, without variants and shots, into the stage's edit target."""
-    w = Writer(stage, raw, time)
+    w = Writer(stage, raw, project=project)
     world = {
         k: v for k, v in raw.items() if k not in (*SECTIONS, *LAYERED, "environment", "camera")
     }
@@ -566,7 +582,7 @@ def _merge(base: Any, over: dict[str, Any]) -> dict[str, Any]:
 # ── the two files ────────────────────────────────────────────────────────────
 
 
-def convert(raw: dict[str, Any], scene_file: Path) -> list[Path]:
+def convert(raw: dict[str, Any], scene_file: Path, project: Path | None = None) -> list[Path]:
     """Writes a scene, as a .scene.json parses to, as USD: the scene file and its
     base layer. Returns both paths."""
     _, Sdf, Usd, UsdGeom, _, _ = _pxr()
@@ -576,7 +592,7 @@ def convert(raw: dict[str, Any], scene_file: Path) -> list[Path]:
 
     base = Sdf.Layer.CreateNew(str(base_file))
     stage = Usd.Stage.Open(base)
-    write_base(stage, raw)
+    write_base(stage, raw, project)
     base.Save()
 
     top = Sdf.Layer.CreateNew(str(scene_file))
@@ -768,11 +784,13 @@ def read_stage(stage: Any) -> dict[str, Any]:
     objects: dict[str, Any] = {}
     top = stage.GetPrimAtPath("/World/Objects")
     if top:
-        for prim in Usd.PrimRange(top):
+        it = iter(Usd.PrimRange(top))
+        for prim in it:
             if prim == top or not _is_object(prim):
                 continue
             name, obj = probe.object(prim)
             objects[name] = obj
+            it.PruneChildren()  # what's under an object is its own (a USD source's Model)
     materials: dict[str, Any] = {}
     looks = stage.GetPrimAtPath("/World/Looks")
     if looks:
@@ -1110,7 +1128,11 @@ def part_of(path: KeyPath) -> KeyPath:
 
 
 def write_scene_raw(
-    scene_file: Path, before: dict[str, Any], after: dict[str, Any], parts: list[KeyPath]
+    scene_file: Path,
+    before: dict[str, Any],
+    after: dict[str, Any],
+    parts: list[KeyPath],
+    project: Path | None = None,
 ) -> None:
     """Writes the parts that changed between ``before`` and ``after`` into the
     scene's layers, as USD edits: each part's prim in the base layer is written
@@ -1127,7 +1149,7 @@ def write_scene_raw(
             continue
         _clear(stage, before, after, part)
         value = get_at(after, part) if part else None
-        w = Writer(stage, after)
+        w = Writer(stage, after, project=project)
         if not part:
             write_base_world(w, after)
         elif part[0] == "environment" and isinstance(value, dict):

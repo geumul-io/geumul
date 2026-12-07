@@ -251,7 +251,7 @@ def convert(
     target = ref.file.with_name(ref.file.name[: -len(SCENE_SUFFIX)] + usd.SUFFIX)
     if target.exists():
         raise UsageError(f"{os.path.relpath(target, project)} already exists")
-    written = usd.convert(loaded.raw, target)
+    written = usd.convert(loaded.raw, target, project=project)
     dropped = count_comments(loaded.text)
     if dropped:
         warn(
@@ -267,6 +267,49 @@ def convert(
         for p in paths:
             out(p)
     timing("convert", started, os.path.relpath(target, project).replace(os.sep, "/"))
+    raise typer.Exit(OK)
+
+
+@in_project(folder=True)
+@emits_json()
+def open_(
+    ctx: typer.Context,
+    args: list[str] | None = typer.Argument(None, help="The USD file, in the project."),
+    project: Path | None = None,
+) -> None:
+    """Make a scene of a USD file from another tool, leaving the file as it is.
+
+    Writes scenes/<name>.scene.usda: the file as one object, with its lights and camera
+    as the scene's own, so `geumul set` changes them. Prints the scene's path."""
+    from geumul.scene import usd, usd_foreign
+
+    started = time.perf_counter()
+    args = args or []
+    if len(args) != 1:
+        raise UsageError("open takes one USD file: `geumul open models/kitchen.usd`")
+    assert project is not None
+    file = Path(os.path.abspath(args[0]))
+    if not usd_foreign.is_usd_source(file.name):
+        raise UsageError(f"{args[0]} isn't a USD file (.usd, .usda, .usdc or .usdz)")
+    if not file.is_file():
+        raise UsageError(f"no file {args[0]}")
+    if not file.is_relative_to(project):
+        raise UsageError(f"{args[0]} isn't in the project {project}; copy it in first")
+    name = usd.prim_name(file.name.split(".")[0])
+    target = project / "scenes" / f"{name}{usd.SUFFIX}"
+    if target.exists():
+        raise UsageError(f"{os.path.relpath(target, project)} already exists")
+    try:
+        notes = usd_foreign.open_usd(file, project, target)
+    except ValueError as e:
+        raise UsageError(str(e)) from None
+    for n in notes:
+        note(n)
+    if ctx.obj.get("json"):
+        out_json({"path": str(target), "name": name, "notes": notes})
+    else:
+        out(str(target))
+    timing("open", started, os.path.relpath(target, project).replace(os.sep, "/"))
     raise typer.Exit(OK)
 
 

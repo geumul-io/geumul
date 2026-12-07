@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from geumul.assets.display import is_converted
 from geumul.js import fixed, js_round, js_str, to_fixed, to_precision
 from geumul.scene.files import SceneRef, load_scene, problem_line
 from geumul.scene.gltf import (
@@ -518,7 +519,10 @@ def inspect_scene(root: Path, ref: SceneRef) -> InspectReport:
                     raise ValueError(
                         'The "path" argument must be of type string or an instance of Buffer or URL. Received undefined'
                     )
-                info = read_gltf(file)
+                # a USD source is read as the GLB the studio shows of it (made in Blender)
+                info = (
+                    _read_model(str(file), root)[0] if is_converted(str(file)) else read_gltf(file)
+                )
                 models.append((name, info))
                 expand_by_corners(box, info["min"], info["max"], m)
                 tris = info["triangles"]

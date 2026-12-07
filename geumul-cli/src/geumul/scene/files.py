@@ -352,7 +352,7 @@ def _write_locked(
                 json.dumps(p): p for p in (usd.part_of(parse_path(c["path"])) for c in changes)
             }.values()
         )
-        usd.write_scene_raw(ref.file, before_raw, after.raw, parts)
+        usd.write_scene_raw(ref.file, before_raw, after.raw, parts, project=root)
         made_in = {"thread": thread} if thread else {}
         append_log(root, ref, [{**c, "who": who, "at": iso(now), **made_in} for c in changes])
     elif text != before:
@@ -454,10 +454,15 @@ def file_entry(root: Path, ref: str, file: Path) -> dict[str, Any]:
 
 def pushed_file(slug: str, root: Path, f: dict[str, Any]) -> dict[str, Any]:
     """A scene's file as the page gets it: its URL and mtime, and a robot's mesh URLs."""
+    from geumul.scene.validate import USD_KINDS
     from geumul.server.hub import file_url
 
+    url = file_url(slug, os.path.relpath(f["file"], root))
+    # a USD model is shown through the GLB the files route makes of it in Blender
+    if str(f["file"]).lower().endswith(USD_KINDS):
+        url += "?as=glb"
     out: dict[str, Any] = {
-        "url": file_url(slug, os.path.relpath(f["file"], root)),
+        "url": url,
         "mtime": f["mtime"],
     }
     if "meshes" in f:
