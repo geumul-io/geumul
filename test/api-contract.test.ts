@@ -100,6 +100,15 @@ function routes(p: Params, writes: boolean): Route[] {
     { path: "/api/mycelium/threads", method: "get", url: `/api/mycelium/threads?ref=${token}` },
     { path: "/api/mycelium/threads", method: "get", url: `/api/mycelium/threads?ref=${encodeURIComponent(`geumul:scene/${p.scene}`)}` },
     { path: "/api/mycelium/threads", method: "get", url: "/api/mycelium/threads", status: 400 },
+    // the thread panel's (spec only until build b1)
+    { path: "/api/mycelium/rooms/{room}/threads", method: "get", url: `/api/mycelium/rooms/${encodeURIComponent(p.room)}/threads` },
+    { path: "/api/mycelium/rooms/{room}/threads", method: "get", url: `/api/mycelium/rooms/${encodeURIComponent(p.room)}/threads?q=chair&status=open` },
+    { path: "/api/mycelium/rooms/{room}/threads", method: "get", url: "/api/mycelium/rooms/no-such-room/threads", status: 404 },
+    { path: "/api/mycelium/rooms/{room}/threads/{thread}/messages", method: "get", url: `/api/mycelium/rooms/${encodeURIComponent(p.room)}/threads/channel/messages` },
+    { path: "/api/mycelium/rooms/{room}/threads/{thread}/messages", method: "get", url: `/api/mycelium/rooms/${encodeURIComponent(p.room)}/threads/${encodeURIComponent(p.thread)}/messages` },
+    { path: "/api/mycelium/rooms/{room}/threads/{thread}/messages", method: "get", url: `/api/mycelium/rooms/${encodeURIComponent(p.room)}/threads/no-such-thread/messages`, status: 404 },
+    { path: "/api/mycelium/worked-on", method: "get", url: `/api/mycelium/worked-on?ref=${encodeURIComponent(`geumul:${p.slug}/${p.id.slice(2)}`)}` },
+    { path: "/api/mycelium/worked-on", method: "get", url: "/api/mycelium/worked-on", status: 400 },
   ];
   if (!writes) return reads;
   const a = (op: string) => `/api/projects/{slug}/assets/${op}`;
@@ -109,6 +118,8 @@ function routes(p: Params, writes: boolean): Route[] {
         { path: "/api/mycelium/post", method: "post", url: "/api/mycelium/post", body: { room: p.room, text: `about ${token}`, context: { token: `${token}@v1`, camera: { position: [0, 1, 3], target: [0, 0.4, 0], fov: 35 }, clip: { name: "Wave", time: 0.5 } } } },
         { path: "/api/mycelium/post", method: "post", url: "/api/mycelium/post", body: { room: p.room, thread: p.thread, text: "in the chair's task", context: { token } } },
         { path: "/api/mycelium/post", method: "post", url: "/api/mycelium/post", body: { room: p.room, text: "no context" }, status: 400 },
+        { path: "/api/mycelium/tasks", method: "post", url: "/api/mycelium/tasks", body: { room: p.room, title: "Thinner legs", text: `about ${token}`, for: "design", context: { token } }, status: 201 },
+        { path: "/api/mycelium/tasks", method: "post", url: "/api/mycelium/tasks", body: { room: p.room, text: "no title", context: { token } }, status: 400 },
       ]
     : [];
   return [

@@ -246,7 +246,7 @@ geumul config get server.public_url
 | `[server] public_url` | `http://127.0.0.1:5180` | base URL for links (`geumul ref --url`) |
 | `[tools] blender` | *(unset)* | path to a Blender binary (`geumul install` records one if found) |
 | `[update] check`, `channel` | `true`, `"stable"` | daily release check notice; `stable` or `nightly` channel |
-| `[mycelium] enabled`, `cli`, `room`, `backlinks` | `false`, `"mycelium"`, *(unset)*, `false` | optional [Mycelium](https://github.com/mycelium-io/mycelium) relay settings (`enabled` and `cli` power the rooms window; `room` and `backlinks` are reserved) |
+| `[mycelium] enabled`, `cli`, `room`, `backlinks` | `false`, `"mycelium"`, *(unset)*, `false` | optional [Mycelium](https://github.com/mycelium-io/mycelium) relay settings (`enabled` and `cli` power the thread panel; `room` and `backlinks` are reserved) |
 
 ## Contributing
 

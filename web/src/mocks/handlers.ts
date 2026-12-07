@@ -26,10 +26,11 @@ import { parsePath } from "../scene/paths.ts";
 import type { ScenePush } from "../scene/live.ts";
 import { readScene } from "../scene/validate.ts";
 import type { PostBody } from "@/lib/mycelium";
+import type { NewTask } from "@/lib/threads";
 import { PROJECT as DIRECTED, cue } from "./director.ts";
 import { EXAMPLE, PENDANT, exampleFolder, makeWorld, pickedFolder, addFolder, projectList, type MockWorld } from "./fixtures.ts";
 import { channel, publish } from "./live.ts";
-import { makeMycelium, post, rooms, threads, type MyceliumState } from "./mycelium.ts";
+import { addTask, makeMycelium, post, roomThreads, rooms, threadMessages, threads, workedOn, type MyceliumState } from "./mycelium.ts";
 import { MockError, fold, list, logBytes, perform, resolve, sampleOf, versions, type MockProject, type MockScene } from "./store.ts";
 
 /** Set on every response the mock answered, so it can be told from a real one (shotkit's probe reads it). */
@@ -54,7 +55,7 @@ export function mockState(): State {
     // GEUMUL_UI_MOCK_WORLD=fresh: a first launch, no project yet, and nothing said about one in Mycelium
     const fresh = process.env.GEUMUL_UI_MOCK_WORLD === "fresh";
     const world = makeWorld(fresh ? "fresh" : "stories");
-    g.__geumulMock = { world, mycelium: fresh ? { rooms: new Map(), places: new Map(), messages: [], next: 1 } : makeMycelium() };
+    g.__geumulMock = { world, mycelium: fresh ? { rooms: new Map(), places: new Map(), messages: [], next: 1, madeIn: new Map() } : makeMycelium() };
   }
   return g.__geumulMock;
 }
@@ -256,7 +257,7 @@ export async function handleMock(req: Request): Promise<Response | null> {
   }
 
   // ── Mycelium ────────────────────────────────────────────────────────────────
-  if (rest[0] === "mycelium") return myceliumRoute(req, method, rest.slice(1), url.searchParams, mycelium);
+  if (rest[0] === "mycelium") return myceliumRoute(req, method, rest.slice(1), url.searchParams, mycelium, world);
 
   // ── a project ───────────────────────────────────────────────────────────────
   if (rest[0] !== "projects" || rest.length < 3) return null;
@@ -359,8 +360,40 @@ export async function handleMock(req: Request): Promise<Response | null> {
   }
 }
 
-async function myceliumRoute(req: Request, method: string, rest: string[], q: URLSearchParams, state: MyceliumState): Promise<Response> {
+async function myceliumRoute(req: Request, method: string, rest: string[], q: URLSearchParams, state: MyceliumState, world: MockWorld): Promise<Response> {
   if (rest.join("/") === "rooms" && method === "GET") return json(rooms(state));
+  // the thread panel: a room's threads, one thread's messages, a new task, where an asset was worked on
+  if (rest[0] === "rooms" && rest[2] === "threads" && method === "GET") {
+    const room = rest[1];
+    if (!state.rooms.has(room)) return notFound(`no room "${room}"`);
+    if (rest.length === 3) return json(roomThreads(state, room, { q: q.get("q") ?? undefined, status: q.get("status") ?? undefined, before: q.get("before") ?? undefined }));
+    if (rest.length === 5 && rest[4] === "messages") {
+      const thread = rest[3] === "channel" ? null : rest[3];
+      if (thread && !state.places.has(`${room}|${thread}`)) return notFound(`no thread "${thread}" in ${room}`);
+      return json(threadMessages(state, room, thread, q.get("before") ?? undefined));
+    }
+  }
+  if (rest.join("/") === "tasks" && method === "POST") {
+    const b = await body(req);
+    if (b instanceof Response) return b;
+    const ctx = b.context as { token?: unknown } | undefined;
+    if (typeof b.room !== "string" || typeof b.title !== "string" || !b.title.trim() || typeof b.text !== "string" || typeof ctx?.token !== "string") return json({ error: "send { room, title, text, context: { token } }" }, 400);
+    if (b.for !== undefined && typeof b.for !== "string") return json({ error: "for is a handle" }, 400);
+    if (!state.rooms.has(b.room)) return notFound(`no room "${b.room}"`);
+    return json(addTask(state, b as unknown as NewTask, PERSON), 201);
+  }
+  if (rest.join("/") === "worked-on" && method === "GET") {
+    const ref = parseRef(q.get("ref") ?? "");
+    if (!ref) return json({ error: "send ?ref=geumul:<project>/<id> or geumul:<project>/scene/<name>" }, 400);
+    if (!ref.asset) return json([]);
+    const p = ref.project ? world.projects.get(ref.project) : [...world.projects.values()].find((x) => fold(x).has(ref.asset!));
+    if (!p) return json([]);
+    try {
+      return json(workedOn(state, ref.asset, versions(p, ref.asset).versions.map((v) => ({ v: v.v, hash: v.hash, at: v.at }))));
+    } catch {
+      return json([]);
+    }
+  }
   if (rest.join("/") === "threads" && method === "GET") {
     const ref = q.get("ref");
     if (!ref || !parseRef(ref)) return json({ error: "send ?ref=geumul:<project>/<id> or geumul:<project>/scene/<name>" }, 400);

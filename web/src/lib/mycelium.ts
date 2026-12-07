@@ -1,17 +1,16 @@
 // What geumul asks of Mycelium, through the geumul server: the rooms, the
-// places an asset is discussed, and posting a message with the context it's
-// about. geumul writes; Mycelium renders: nothing here reads a message.
+// places an asset is mentioned, and posting a message with the context it's
+// about. Reading threads is lib/threads.ts, for the thread panel.
 //
 //   GET  /api/mycelium/rooms              → MyceliumRoom[]
 //   GET  /api/mycelium/threads?ref=<tok>  → Thread[]
 //   POST /api/mycelium/post               PostBody → Posted
 //
-// A 404 (or 503) from rooms means there's no Mycelium on this machine, and
-// the rooms window says so, without a composer. Until the server has these
+// A 404 (or 503) from rooms means there's no Mycelium on this machine. Until the server has these
 // routes, `npm run dev:mock` answers them (web/src/mocks/mycelium.ts), and
 // schema/openapi.json holds their shapes.
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 export interface RoomMember {
   handle: string;
@@ -95,26 +94,6 @@ export function useMyceliumRooms(): { rooms: MyceliumRoom[] | null | undefined; 
     };
   }, []);
   return got ? { rooms: got.rooms, error: got.error } : { rooms: undefined };
-}
-
-/** Where `ref` is discussed, newest first; `again` asks afresh (after a post). */
-export function useThreads(ref: string | null): { threads?: Thread[]; again: () => void } {
-  const [n, setN] = useState(0);
-  const [got, setGot] = useState<{ key: string; threads: Thread[] }>();
-  const key = `${ref}|${n}`;
-  useEffect(() => {
-    if (!ref) return;
-    let live = true;
-    getJson<Thread[]>(`/api/mycelium/threads?ref=${encodeURIComponent(ref)}`).then(
-      (threads) => live && setGot({ key, threads: [...(threads ?? [])].sort((a, b) => Date.parse(b.last_activity) - Date.parse(a.last_activity)) }),
-      () => live && setGot({ key, threads: [] }),
-    );
-    return () => {
-      live = false;
-    };
-  }, [key, ref]);
-  const again = useCallback(() => setN((x) => x + 1), []);
-  return { threads: got?.key === key ? got.threads : undefined, again };
 }
 
 export async function postToMycelium(body: PostBody): Promise<Posted> {
