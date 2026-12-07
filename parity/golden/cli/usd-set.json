@@ -1,0 +1,30 @@
+{
+  "exit": 0,
+  "stdout": {
+    "path": "<project>/scenes/lineup.scene.usda",
+    "changes": [
+      {
+        "path": "objects.ball.at",
+        "from": [
+          0,
+          0,
+          0
+        ],
+        "to": [
+          1,
+          2,
+          3
+        ]
+      },
+      {
+        "path": "lights.key.intensity",
+        "from": 3,
+        "to": 5
+      }
+    ],
+    "warnings": []
+  },
+  "stderr": [
+    "[geumul] set · <n>ms · 2 changes · scenes/lineup.scene.usda"
+  ]
+}

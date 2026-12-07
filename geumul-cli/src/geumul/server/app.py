@@ -104,7 +104,14 @@ from geumul.render.jobs import (
 )
 from geumul.render.jobs import render as render_jobs
 from geumul.scene.edit import Edit, json_parse
-from geumul.scene.files import SceneError, inside, load_scene, read_log, resolve_scene
+from geumul.scene.files import (
+    SceneError,
+    inside,
+    is_scene_file,
+    load_scene,
+    read_log,
+    resolve_scene,
+)
 from geumul.scene.paths import parse_path
 from geumul.scene.robot import RobotError, read_robot, to_urdf
 from geumul.scene.validate import USD_KINDS
@@ -890,7 +897,7 @@ async def start_app_server(
             except GeumulError as e:
                 return json_reply(422, {"error": str(e)})
             cwd = str(proot)
-        if MODEL.search(target) or ROBOT.search(target):
+        if (MODEL.search(target) and not is_scene_file(target)) or ROBOT.search(target):
             file = Path(os.path.abspath(os.path.join(cwd, target)))
             if not inside(proot, file):
                 return json_reply(

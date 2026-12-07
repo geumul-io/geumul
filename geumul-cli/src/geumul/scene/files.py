@@ -53,6 +53,23 @@ def scene_suffixes() -> tuple[str, ...]:
     return (SCENE_SUFFIX, usd.SUFFIX) if usd.enabled() else (SCENE_SUFFIX,)
 
 
+def scene_name_of(given: str) -> str:
+    """A scene's name as given on the command line, without its file's ending (.scene.json or
+    .scene.usda): what a remote machine is asked for, which reads either."""
+    from geumul.scene import usd
+
+    for suffix in (SCENE_SUFFIX, usd.SUFFIX):
+        if given.endswith(suffix):
+            return given[: -len(suffix)]
+    return given
+
+
+def is_scene_file(given: Path | str) -> bool:
+    """Whether a path is a scene's own file. A .scene.usda is a scene's (with GEUMUL_USD=1), though
+    .usda is also a model's format: a command that takes either asks this first."""
+    return str(given).endswith(scene_suffixes())
+
+
 def is_usd(file: Path | str) -> bool:
     from geumul.scene import usd
 
