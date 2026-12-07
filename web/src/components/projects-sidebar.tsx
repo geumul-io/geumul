@@ -78,7 +78,7 @@ import {
   type ProjectFolder,
 } from "@/lib/project-folders";
 import { useProjects } from "@/lib/projects";
-import { AddProjectNote, FirstProject, useAddProject } from "@/components/add-project";
+import { AddMenu, AddProjectNote, FirstProject, useAddProject } from "@/components/add-project";
 import { cn } from "@/lib/utils";
 
 /** "Collapse the rail (⌥+B)": spelled into the title so the strip says how to get back. */
@@ -339,17 +339,7 @@ export function ProjectsSidebar({ collapsed = false, onCollapsedChange }: Props)
       <div className="mb-1 flex h-8 flex-shrink-0 items-center gap-2 border-b border-border bg-surface px-3">
         <span className="text-micro font-medium text-muted-foreground">Projects</span>
         <span className="text-micro tabular text-muted-foreground">{places.length}</span>
-        <Tooltip content="Add a project folder…">
-          <button
-            type="button"
-            aria-label="Add a project folder…"
-            onClick={() => void adding.pickFolder()}
-            disabled={adding.waiting}
-            className={iconButtonClass("sm", cn("ml-auto", adding.busy === "pick" && "animate-pulse text-accent"))}
-          >
-            <FolderOpen />
-          </button>
-        </Tooltip>
+        <AddMenu adding={adding} />
         <Tooltip content="New folder">
           <button type="button" aria-label="New folder" onClick={() => setCreatingFolder(true)} className={iconButtonClass("sm")}>
             <FolderPlus />
