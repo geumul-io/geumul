@@ -48,7 +48,7 @@ Files in the project can be saved with every version, in plain files under
 ```bash
 geumul add models/ 'textures/*.png' --tag chair --note "first pass"
 geumul assets chair --format glb --animated   # id, version, path, size, clips, tags, "changed on disk"
-geumul versions models/chair.glb              # v1, v2, … who, when, the note, its metadata, its thread
+geumul versions models/chair.glb              # v1, v2, … who, when, the note, the thread it was made in
 geumul restore models/chair.glb v1            # v1's bytes back, recorded as a new version
 geumul tag models/chair.glb hero              # and untag; the history stays through mv and rm
 ```

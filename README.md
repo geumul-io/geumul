@@ -187,7 +187,7 @@ in plain files — no database required:
 geumul add models/ 'textures/*.png' --tag chair --note "first pass"   # asset files only; --all for every file
 geumul assets chair --format glb           # id, version, path, size, clips, tags, "changed on disk"
 geumul assets walk --animated              # models with animation clips; query matches clip names too
-geumul versions models/chair.glb           # v1, v2, … who, when, the note, its metadata, its thread
+geumul versions models/chair.glb           # v1, v2, … who, when, the note, the thread it was made in
 geumul meta models/chair.glb license=MIT   # metadata; a new version starts with its parent's
 geumul ref models/chair.glb --version      # geumul:shelf/7k2p9qxm@3fa9c1d2, a link that survives renames
 geumul restore models/chair.glb v1         # v1's bytes back, recorded as a new version

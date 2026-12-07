@@ -341,9 +341,11 @@ def _version_line(v: dict[str, Any]) -> str:
     came = f"  restored from {v['from']}" if v.get("from") and v["from"] != "disk" else ""
     said = f'  "{v["note"]}"' if v.get("note") else ""
     away = "" if v["present"] else "  bytes not on this machine"
-    return (
-        f"v{v['v']}  {when}  {v['by']}  {size_text(v['size'])}  {v['hash'][:12]}{came}{said}{away}"
+    t = v.get("thread")
+    made_in = (
+        f"  in {t['room']}/{t['task']}" if t and t.get("task") else f"  in {t['room']}" if t else ""
     )
+    return f"v{v['v']}  {when}  {v['by']}  {size_text(v['size'])}  {v['hash'][:12]}{came}{said}{made_in}{away}"
 
 
 @in_project(folder=True)
