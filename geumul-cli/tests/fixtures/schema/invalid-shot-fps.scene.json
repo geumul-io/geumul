@@ -1,0 +1,28 @@
+{
+  "geumul": 1,
+  "lights": {
+    "key": {
+      "type": "point",
+      "intensity": 50
+    }
+  },
+  "objects": {
+    "chair": {
+      "build": {
+        "primitive": "box",
+        "size": [
+          0.4,
+          0.8,
+          0.4
+        ]
+      }
+    }
+  },
+  "shots": {
+    "move": {
+      "duration": 8,
+      "fps": 12.5,
+      "tracks": {}
+    }
+  }
+}

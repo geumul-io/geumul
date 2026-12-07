@@ -128,15 +128,34 @@ jobs:
           path: /tmp/geumul-parity-*
           retention-days: 7
 
+  # render --video encodes in the render page (WebCodecs). Open-source Chromium
+  # builds may have no H.264 encoder, so this renders a short video and prints
+  # what it was encoded as (H.264, or the VP9/AV1 fallback). Linux only, as the
+  # rest of ci.yml: desktop.yml's macOS build runs the same check, and there
+  # it requires H.264.
+  video:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.22
+          cache: npm
+      - name: Install uv
+        uses: ./.github/actions/setup-uv
+      - run: npm ci
+      - run: uv sync --frozen --project geumul-cli --python 3.12
+      - run: uv run --project geumul-cli playwright install --with-deps chromium-headless-shell
+      - run: npm run build
+      - run: uv run --project geumul-cli scripts/video_check.py
+
   # The desktop app (geumul-desktop/): its loading page builds, and its Rust
-  # crate builds, passes its tests and clippy, on both systems it ships for.
-  # On the Mac the .app is bundled too (unsigned: signing is the release's).
+  # crate builds, passes its tests and clippy. Linux only, as in Mycelium's
+  # ci.yml: macOS runs in desktop.yml, for a release, a run by hand, or a pull
+  # request that changes the app (Julia, 0b56aa4c). GitHub's macOS runners
+  # queue for long stretches, and no other pull request needs one.
   desktop:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-22.04, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-22.04
     defaults:
       run:
         working-directory: geumul-desktop
@@ -148,7 +167,6 @@ jobs:
           cache: npm
           cache-dependency-path: geumul-desktop/package-lock.json
       - name: Install Tauri's Linux build dependencies
-        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
@@ -161,6 +179,3 @@ jobs:
         working-directory: geumul-desktop/src-tauri
       - run: cargo test --locked
         working-directory: geumul-desktop/src-tauri
-      - name: Bundle the app
-        if: runner.os == 'macOS'
-        run: npx tauri build --debug --bundles app

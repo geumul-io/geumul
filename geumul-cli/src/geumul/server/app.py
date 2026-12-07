@@ -647,6 +647,7 @@ async def start_app_server(
         assets=assets,
         render=lambda project, target, cwd, options: run_render(project, target, cwd, options),
         version=version,
+        cameras=cameras,
     )
 
     async def project_activity(_req: web.BaseRequest, slug: str, search: str) -> Reply:

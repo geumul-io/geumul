@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-shot-fps.scene.json",
+    "errors": [
+      "invalid-shot-fps.scene.json shots.move.fps: must be a whole number of frames a second, from 1 to 120"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-shot-fps.scene.json",
+    "[geumul] error: invalid-shot-fps.scene.json shots.move.fps: must be a whole number of frames a second, from 1 to 120"
+  ]
+}

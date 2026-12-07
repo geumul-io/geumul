@@ -22,7 +22,7 @@ from typing import Any, TypeGuard
 
 from geumul.js import js_str
 from geumul.scene.jsonc import ParseError, parse, print_parse_error_code
-from geumul.scene.paths import MISSING, Path, format_path, js_keys, set_at
+from geumul.scene.paths import MISSING, Path, format_path, js_keys, parse_path, set_at
 from geumul.scene.units import is_finite, is_length_unit, is_number, to_metres
 
 Exists = Callable[[str], bool]
@@ -58,7 +58,25 @@ ROBOT_KINDS = (".urdf", ".xml")
 SOURCE_KINDS = (".glb", ".gltf", *ROBOT_KINDS)
 #: A file a scene's object can take as its source (SOURCE_KINDS).
 SOURCE_FILE = re.compile(r"\.(glb|gltf|urdf|xml)$", re.I)
-TOP_LEVEL = frozenset({"geumul", "units", "up", "objects", "materials", "lights", "environment", "look", "camera", "variants", "checks", "$schema"})  # fmt: skip
+TOP_LEVEL = frozenset({"geumul", "units", "up", "objects", "materials", "lights", "environment", "look", "camera", "shots", "variants", "checks", "$schema"})  # fmt: skip
+
+#: What a shot's track can key: the whole field, by its owner. Not what changes
+#: what's loaded (a source, a build) or the frame's size.
+KEYABLE: dict[str, tuple[str, ...]] = {
+    "camera": ("at", "target", "fov", "background"),
+    "objects": ("at", "rotate", "scale", "visible", "material"),
+    "lights": ("color", "intensity", "at", "direction", "target", "angle"),
+    "materials": ("baseColor", "roughness", "metallic", "emissive", "emissiveStrength", "opacity"),
+    "environment": ("intensity", "rotate"),
+    "look": ("exposure",),
+}
+#: Owners keyed by name: objects.<name>.at.
+_NAMED = ("objects", "lights", "materials")
+_OWNER_WORDS = {"camera": "the camera's", "objects": "an object's", "lights": "a light's", "materials": "a material's", "environment": "the environment's", "look": "the look's"}  # fmt: skip
+#: geumul shot's own words, which no shot can be called.
+SHOT_WORDS = ("add", "ls", "rm", "key", "unkey")
+#: A shot's name: as a scene's, since it goes in links and file names.
+SHOT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*", re.ASCII)
 #: Number.MIN_VALUE, the least number above 0.
 MIN_VALUE = 5e-324
 #: Object.prototype's properties: ``record[name]`` finds them on any object.
@@ -224,11 +242,13 @@ class _Checker:
             "environment": self._environment(environment, ["environment"]),
             "look": self._look(_get(raw, "look"), ["look"]),
             "camera": self._camera(_get(raw, "camera"), ["camera"]),
+            "shots": {},
             "variants": {},
             "checks": checks if _is_obj(checks) else {},
         }
         if checks is not MISSING and not _is_obj(checks):
             self.error(["checks"], "must be an object")
+        scene["shots"] = self._shots(raw, scene)
         scene["variants"] = self._variants(raw, scene)
         return scene
 
@@ -568,7 +588,7 @@ class _Checker:
         cam: dict[str, Any] = {"view": "iso", "fit": 0.8, "fov": 35, "size": [1600, 1200], "background": "transparent"}  # fmt: skip
         if v is MISSING:
             return cam
-        if not self._fields(v, path, ["view", "fit", "fov", "size", "background"]):
+        if not self._fields(v, path, ["view", "fit", "fov", "size", "background", "at", "target"]):
             return cam
         if "view" in v:
             view = v["view"]
@@ -592,7 +612,177 @@ class _Checker:
                 cam["background"] = "transparent"
             else:
                 cam["background"] = _or(self._color(v["background"], [*path, "background"]), cam["background"])  # fmt: skip
+        # where it stands and what it looks at: a render stands there; view and fit
+        # still frame what's rendered by angle (--view, a sheet, a turntable)
+        if "at" in v:
+            _put(cam, "at", self._vec3(v["at"], [*path, "at"], self._length))
+        if "target" in v:
+            _put(cam, "target", self._vec3(v["target"], [*path, "target"], self._length))
+            if "at" not in v:
+                self.warn([*path, "target"], "does nothing without camera.at")
         return cam
+
+    def _shots(self, raw: dict[str, Any], base: Scene) -> dict[str, Any]:
+        """Each shot: its length, its frame rate, its markers, and keys on fields the scene has."""
+        v = _get(raw, "shots")
+        out: dict[str, Any] = {}
+        if v is MISSING:
+            return out
+        if not _is_obj(v):
+            self.error(["shots"], "must be an object keyed by shot name")
+            return out
+        for name in js_keys(v):
+            path: Path = ["shots", name]
+            if not SHOT_NAME.fullmatch(name):
+                self.error(path, "isn't a shot name: letters, digits, - and _, starting with a letter or digit")  # fmt: skip
+            elif name in SHOT_WORDS:
+                self.error(path, f"is one of geumul shot's own words ({', '.join(SHOT_WORDS)}); call the shot something else")  # fmt: skip
+            else:
+                _put(out, name, self._shot(v[name], path, raw, base))
+        return out
+
+    def _shot(self, v: Any, path: Path, raw: dict[str, Any], base: Scene) -> dict[str, Any] | None:
+        if not self._fields(v, path, ["duration", "fps", "markers", "tracks"]):
+            return None
+        shot: dict[str, Any] = {"duration": 0, "fps": 24, "markers": [], "tracks": {}}
+        duration: float | None = None
+        if "duration" not in v:
+            self.error([*path, "duration"], "missing; how long the shot is, in seconds")
+        elif not is_finite(v["duration"]) or not 0 < v["duration"] <= 3600:
+            self.error([*path, "duration"], "must be a number of seconds, more than 0 and up to 3600")  # fmt: skip
+        else:
+            duration = shot["duration"] = v["duration"]
+        if "fps" in v:
+            if _is_integer(v["fps"]) and 1 <= v["fps"] <= 120:
+                shot["fps"] = v["fps"]
+            else:
+                self.error([*path, "fps"], "must be a whole number of frames a second, from 1 to 120")  # fmt: skip
+        if "markers" in v:
+            if not isinstance(v["markers"], list):
+                self.error([*path, "markers"], 'must be a list, such as [{ "t": 0.8, "label": "lands" }]')  # fmt: skip
+            else:
+                for i, m in enumerate(v["markers"]):
+                    mp: Path = [*path, "markers", i]
+                    if not self._fields(m, mp, ["t", "label"]):
+                        continue
+                    t = self._time(_get(m, "t"), [*mp, "t"], duration)
+                    label = _get(m, "label")
+                    if not isinstance(label, str) or not label.strip():
+                        self.error([*mp, "label"], "must be a few words")
+                    elif t is not None:
+                        shot["markers"].append({"t": t, "label": label})
+        if "tracks" in v:
+            tracks = v["tracks"]
+            if not _is_obj(tracks):
+                self.error([*path, "tracks"], 'must be an object keyed by path, such as { "camera.at": [...] }')  # fmt: skip
+            else:
+                for key in js_keys(tracks):
+                    _put(shot["tracks"], key, self._track(key, tracks[key], [*path, "tracks", key], duration, raw, base))  # fmt: skip
+        return shot
+
+    def _time(self, t: Any, path: Path, duration: float | None) -> float | None:
+        """A moment in a shot, in seconds from its start; past its end only warns."""
+        if t is MISSING:
+            self.error(path, "missing; when, in seconds from the shot's start")
+            return None
+        if not is_finite(t) or t < 0:
+            self.error(path, "must be a number of seconds, 0 or more")
+            return None
+        if duration is not None and t > duration:
+            self.warn(path, f"is past the shot's end ({js_str(duration)} s), so the shot never reaches it")  # fmt: skip
+        return t
+
+    def _keyable(self, field: Path, path: Path, base: Scene) -> bool:
+        """Whether a track's path names a field a shot can key, on something the scene has."""
+        owner = field[0] if field else None
+        fields = KEYABLE.get(owner) if isinstance(owner, str) else None
+        size = 3 if owner in _NAMED else 2
+        if fields is None or len(field) != size or field[-1] not in fields:
+            said = "; ".join(f"{_OWNER_WORDS[o]} {_either(f)}" for o, f in KEYABLE.items())
+            self.error(path, f"can't be keyed. A shot keys {said}")
+            return False
+        if owner in _NAMED and str(field[1]) not in base[str(owner)]:
+            self.error(path, f'no {str(owner).removesuffix("s")} named "{field[1]}" in the scene')
+            return False
+        return True
+
+    def _track(
+        self,
+        key: str,
+        keys: Any,
+        path: Path,
+        duration: float | None,
+        raw: dict[str, Any],
+        base: Scene,
+    ) -> list[Any] | None:
+        try:
+            field = parse_path(key)
+        except ValueError:
+            self.error(path, "isn't a path, such as camera.at or objects.chair.rotate")
+            return None
+        if not self._keyable(field, path, base):
+            return None
+        if not isinstance(keys, list) or not keys:
+            self.error(path, 'must be a list of keys, such as [{ "t": 0, "value": [0, 1, 3] }]')
+            return None
+        out: list[Any] = []
+        last: float | None = None
+        for i, k in enumerate(keys):
+            kp: Path = [*path, i]
+            if not self._fields(k, kp, ["t", "value"]):
+                continue
+            t = self._time(_get(k, "t"), [*kp, "t"], duration)
+            if t is not None and last is not None and t <= last:
+                self.error([*kp, "t"], f"must be after the key before it, at {js_str(last)} s")
+                t = None
+            elif t is not None:
+                last = t
+            if "value" not in k:
+                self.error([*kp, "value"], "missing; what the field is at this moment")
+                continue
+            value = self._key_value(raw, base, field, k["value"], [*kp, "value"])
+            if t is not None and value is not None:
+                out.append({"t": t, "value": value})
+        return out
+
+    def _key_value(
+        self, raw: dict[str, Any], base: Scene, field: Path, value: Any, path: Path
+    ) -> Any:
+        """A key's value, read as its field is: put in place, its owner checked again."""
+        owner_path, name = field[:-1], str(field[-1])
+        written = raw
+        for seg in owner_path:
+            written = _get(written, str(seg)) if _is_obj(written) else MISSING
+        owner = {**written, name: value} if _is_obj(written) else {name: value}
+        check = _Checker(None, None)
+        check.units = self.units
+        read: Callable[[Any, Path], Any] = {
+            "camera": check._camera,
+            "objects": check._object,
+            "lights": check._light,
+            "materials": check._material,
+            "environment": check._environment,
+            "look": check._look,
+        }[str(field[0])]
+        got = read(owner, owner_path)
+        here = format_path(field)
+        before = len(self.problems)
+        for problem in check.problems:
+            at = problem["path"]
+            if problem["level"] == "error" and (
+                at == here or at.startswith((here + ".", here + "["))
+            ):
+                self.problems.append({**problem, "path": format_path(path) + at[len(here) :]})
+        if len(self.problems) > before or not _is_obj(got) or name not in got:
+            return None
+        out = got[name]
+        if field[0] == "objects" and name == "material" and not _has(base["materials"], out):
+            self.error(path, f'no material named "{out}" in materials')
+            return None
+        if field[0] == "lights" and name == "target" and isinstance(out, str) and not _has(base["objects"], out):  # fmt: skip
+            self.error(path, f'no object named "{out}"')
+            return None
+        return out
 
     def _variants(self, raw: dict[str, Any], base: Scene) -> dict[str, Any]:
         """Each variant names only what differs from the base, and can't add anything."""
@@ -609,9 +799,13 @@ class _Checker:
                 self.error(path, "must be an object of overrides")
                 continue
             merged: Any = raw
+            if "shots" in overrides:
+                self.error([*path, "shots"], "a variant can't hold shots")
             for p, value in _leaves(overrides):
                 if p[0] == "variants":
                     self.error([*path, *p], "a variant can't hold variants")
+                    continue
+                if p[0] == "shots":
                     continue
                 if p[0] in ("objects", "lights", "materials") and len(p) >= 2:
                     if p[1] not in base[str(p[0])]:
@@ -619,7 +813,8 @@ class _Checker:
                         continue
                 merged = set_at(merged, p, value)
             check = _Checker(self.exists, self.robots)
-            check.scene(_without_variants(merged))
+            # the base's shots are checked once, above
+            check.scene({k: x for k, x in _without_variants(merged).items() if k != "shots"})
             prefix = format_path(path)
             for problem in check.problems:
                 if problem["level"] == "error":

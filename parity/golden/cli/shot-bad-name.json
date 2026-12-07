@@ -1,0 +1,7 @@
+{
+  "exit": 2,
+  "stdout": null,
+  "stderr": [
+    "[geumul] error: \"ls\" can't be a shot's name: letters, digits, - and _, starting with a letter or digit, and not add, ls, rm, key, unkey"
+  ]
+}

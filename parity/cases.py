@@ -490,6 +490,23 @@ CASES = [
         exit=2,
         stdout="none",
     ),
+    # ── shots: a camera that stands somewhere, and keys on it over time ──────
+    cli("shot-scene", ["new", "dolly", "--json"]),
+    cli("shot-camera-at", ["set", "dolly", "camera.at=[0.6,0.5,1.2]", "camera.target=[0,0.1,0]", "--json"]),  # fmt: skip
+    cli("render-camera-at", ["render", "dolly", "--size", "300", "--clean", "--json"], images=True),
+    cli("shot-add", ["shot", "dolly", "add", "push-in", "--duration", "8", "--json"]),
+    # no value: the scene's own camera.at now
+    cli("shot-key", ["shot", "dolly", "push-in", "key", "camera.at", "0", "--json"]),
+    cli("shot-key-value", ["shot", "dolly", "push-in", "key", "camera.at", "8", "[0.2,0.3,0.5]", "--json"]),  # fmt: skip
+    cli("shot-ls", ["shot", "dolly", "--json"]),
+    cli("shot-show", ["shot", "dolly", "push-in", "--json"]),
+    cli(
+        "shot-no-object",
+        ["shot", "dolly", "push-in", "key", "objects.nope.at", "1", "[0,0,0]", "--json"],
+        exit=2,
+        stdout="none",
+    ),
+    cli("shot-bad-name", ["shot", "dolly", "add", "ls", "--json"], exit=2, stdout="none"),
     # ── the HTTP API ───────────────────────────────────────────────────────
     http("health", "GET", "/api/health"),
     http("projects", "GET", "/api/projects"),

@@ -83,7 +83,7 @@ describe("the rail", () => {
     older: [apiAsset("a_0000000o", "models/old.glb", { at: "2026-12-01T09:00:00Z" })],
     shelf: [apiAsset("a_00000001", "models/chair.glb", { at: "2026-12-06T09:00:00Z", versions: 3 }), apiAsset("a_00000002", "models/lamp.glb", { at: "2026-12-06T08:00:00Z", versions: 2 })],
   };
-  const projects = [project("older"), project("shelf", { scenes: ["logo", "desk"] })];
+  const projects = [project("older"), project("shelf", { scenes: ["logo", "desk"], shots: { logo: [{ name: "push-in", duration: 8 }] } })];
 
   it("lists projects most recently changed first, each a link to its Library", async () => {
     renderApp("/", { projects, assets });

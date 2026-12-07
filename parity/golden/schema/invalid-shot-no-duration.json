@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-shot-no-duration.scene.json",
+    "errors": [
+      "invalid-shot-no-duration.scene.json shots.move.duration: missing; how long the shot is, in seconds"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-shot-no-duration.scene.json",
+    "[geumul] error: invalid-shot-no-duration.scene.json shots.move.duration: missing; how long the shot is, in seconds"
+  ]
+}

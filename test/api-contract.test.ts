@@ -229,6 +229,12 @@ describe("the mock against the spec", () => {
     expect(problems).toEqual([]);
   });
 
+  it("lists each scene's shots with its project, as the server does", async () => {
+    mock();
+    const { projects } = (await (await f("/api/projects")).json()) as { projects: { slug: string; shots: Record<string, unknown> }[] };
+    expect(projects.find((p) => p.slug === "furniture-studio")?.shots).toEqual({ showroom: [{ name: "turntable", duration: 6 }] });
+  });
+
   it("covers every JSON route in the spec", () => {
     const listed = new Set(routes(mock(), true).map((r) => `${r.method} ${r.path}`));
     // The CLI's own routes are never the page's, so the mock hasn't them: checked against the server below.
@@ -447,6 +453,8 @@ describe(EXTERNAL ? `the server at ${EXTERNAL} against the spec` : "the server a
       { path: "/api/hello", method: "get", url: "/api/hello" },
       { path: "/api/projects/{slug}/scenes/{scene}/changes", method: "get", url: `/api/projects/${s}/scenes/${params.scene}/changes` },
       { path: "/api/projects/{slug}/scenes/{scene}/changes", method: "get", url: `/api/projects/${s}/scenes/no-such-scene/changes`, status: 404 },
+      // the studio isn't open on it: the camera a shot keys --from studio isn't there
+      { path: "/api/projects/{slug}/scenes/{scene}/camera", method: "get", url: `/api/projects/${s}/scenes/${params.scene}/camera`, status: 404 },
       { path: "/api/projects/{slug}/scenes/{scene}/set", method: "post", url: `/api/projects/${s}/scenes/${params.scene}/set`, body: { edits: [{ path: "camera.fov", value: 33 }] } },
       { path: "/api/projects/{slug}/scenes", method: "post", url: `/api/projects/${s}/scenes`, body: { name: "from-the-cli", from: "models/robot-arm.glb" } },
       { path: "/api/projects/{slug}/scenes", method: "post", url: `/api/projects/${s}/scenes`, body: { name: "from-the-cli" }, status: 422 },

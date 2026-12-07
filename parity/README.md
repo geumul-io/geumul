@@ -4,7 +4,7 @@ geumul's CLI and server moved from TypeScript to Python (the room's `plan/python
 
 ```sh
 npm ci && npm run build                        # the web app the server serves and renders with
-uv run parity/run.py                           # check the checkout's geumul (bin/geumul): 284 cases
+uv run parity/run.py                           # check the checkout's geumul (bin/geumul): 318 cases
 uv run parity/run.py --geumul geumul           # check another geumul, such as an installed one on PATH
 uv run parity/run.py --only cli,api -k asset   # compare only some cases (every step still runs)
 uv run parity/run.py --record                  # record the goldens afresh, from this geumul
@@ -16,10 +16,10 @@ uv run parity/run.py --record                  # record the goldens afresh, from
 
 | Part | Cases | What |
 |---|---|---|
-| `schema` | 92 | every fixture scene against `schema/scene.schema.json`, and 88 scenes in `schema-cases/` where the schema and `geumul inspect` must agree (see `schema/README.md`) |
-| `cli` | 70 | `--version`, `doctor`, `config`, `add`, `assets`, `versions`, `ref`, `restore`, `tag`, `untag`, `mv`, `rm`, `gc`, `new`, `set`, `changes`, `inspect`, and their errors: the exit code, stdout under `--json`, and stderr |
-| `render` | 11 | `render`: one view, several, `--sheet`, `--variants`, `--variant`, a model, the logo, a caption; the PNGs, within a tolerance |
-| `api` | 104 | every route on the fixture project: status, the headers that matter, the body; files with byte ranges; thumbnails and a clip strip; the 30 request-check refusals (the three write routes × 6 Origin/Sec-Fetch cases and 4 content types), and the requests that pass |
+| `schema` | 110 | every fixture scene against `schema/scene.schema.json`, and 106 scenes in `schema-cases/` where the schema and `geumul inspect` must agree (see `schema/README.md`) |
+| `cli` | 81 | `--version`, `doctor`, `config`, `add`, `assets`, `versions`, `ref`, `restore`, `tag`, `untag`, `mv`, `rm`, `gc`, `new`, `set`, `changes`, `inspect`, `shot`, and their errors: the exit code, stdout under `--json`, and stderr |
+| `render` | 15 | `render`: the scene's camera.at, one view, several, `--sheet`, `--variants`, `--variant`, a model, the logo, a caption; the PNGs, within a tolerance |
+| `api` | 105 | every route on the fixture project: status, the headers that matter, the body; files with byte ranges; thumbnails and a clip strip; the 30 request-check refusals (the three write routes × 6 Origin/Sec-Fetch cases and 4 content types), and the requests that pass |
 | `ws` | 7 | `/api/live`: `hello`, a scene watch and the pushes after an edit, a missing scene, `watch-assets` for one project and for `*`, and the refusals (another origin, another path) |
 
 `cases.py` lists every step in the order it runs. The steps share one project: an asset added early is versioned, restored, tagged, moved and collected later. So a case can't run on its own; `--only` and `-k` choose what is compared, never what runs.

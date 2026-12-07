@@ -37,7 +37,7 @@ from geumul.server.base import encode_uri_component
 #: project list…) is the person's own business, and stays on their machine.
 REMOTE_COMMANDS = (
     "set", "new", "add", "render", "changes", "assets", "versions", "ref", "feed", "runs",
-    "lighting",
+    "lighting", "shot",
 )  # fmt: skip
 ENV = "GEUMUL_REMOTE"
 
@@ -240,6 +240,13 @@ class Client:
         if status != 200:
             raise self.fail(status, body)
         return body
+
+    def camera(self, name: str) -> dict[str, Any]:
+        """The studio's camera on the scene, in metres, while the studio shows it there."""
+        status, body = self.json("GET", f"{self.scene(name)}/camera")
+        if status != 200:
+            raise self.fail(status, body)
+        return body["camera"]
 
     def file(self, name: str) -> str:
         status, got, _ = self.request("GET", f"{self.scene(name)}/file")

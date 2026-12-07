@@ -134,6 +134,7 @@ export const KEYMAP: Binding[] = [
   // ← → too in the motion studio, as before; the preview's ← → step through assets.
   { id: "anim.stepBack", keys: [",", "ArrowLeft"], label: "Previous frame", group: "Animation", scope: "studio" },
   { id: "anim.stepForward", keys: [".", "ArrowRight"], label: "Next frame", group: "Animation", scope: "studio" },
+  { id: "anim.deleteKey", keys: ["Delete", "Backspace"], label: "Delete the selected key", group: "Animation", scope: "studio" },
   { id: "anim.frameBack", keys: [","], label: "Previous frame", group: "Animation", scope: "viewer" },
   { id: "anim.frameForward", keys: ["."], label: "Next frame", group: "Animation", scope: "viewer" },
   { id: "anim.clipPrev", keys: ["j"], label: "Previous clip", group: "Animation", scope: "viewer" },
