@@ -792,11 +792,8 @@ async def start_app_server(
         said: list[str] = []
         if target.startswith("geumul:"):
             # a message's link (`render "<line>"`): the scene, or the model at that version
-            seen = options.get("seen") if isinstance(options, dict) else None
             try:
-                target, said = await asyncio.to_thread(
-                    render_target, proot, target, seen if isinstance(seen, int) else None
-                )
+                target, said = await asyncio.to_thread(render_target, proot, target)
             except GeumulError as e:
                 return json_reply(422, {"error": str(e)})
             cwd = str(proot)

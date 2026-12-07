@@ -16,7 +16,7 @@ from conftest import Run
 from geumul.commands.render import _line_options, _linked_target
 from geumul.context_line import read_context_line
 from geumul.exceptions import GeumulError, UsageError
-from geumul.linked import ago, render_target
+from geumul.linked import ago, render_target, scene_at
 
 MODELS = Path(__file__).parents[2] / "parity" / "project" / "models"
 
@@ -137,14 +137,26 @@ def test_render_draws_the_linked_version(chair: dict[str, str], project: Path) -
         render_target(project, chair["v1"].split("@")[0] + "@00000000")
 
 
-def test_render_says_a_scene_changed_since(project: Path, geumul: Run) -> None:
+def test_a_scene_is_rebuilt_as_the_message_saw_it(project: Path, geumul: Run) -> None:
+    from geumul.scene.files import load_scene, read_log, resolve_scene
+
     assert geumul("new", "kitchen")[0] == 0
-    assert geumul("set", "kitchen", "lights.key.intensity=4")[0] == 0
-    assert render_target(project, "geumul:proj/scene/kitchen", 1) == ("kitchen", [])
-    assert render_target(project, "geumul:proj/scene/kitchen", 0) == (
-        "kitchen",
-        ["kitchen has had 1 change since the message (it saw change 0); this is the scene now"],
-    )
+    assert geumul("set", "kitchen", "lights.key.intensity=4")[0] == 0  # change 1
+    assert geumul("set", "kitchen", "lights.fill.type=point")[0] == 0  # change 2: a light added
+    assert geumul("set", "kitchen", "lights.key.intensity=9")[0] == 0  # change 3
+    assert render_target(project, "geumul:proj/scene/kitchen") == ("kitchen", [])
+    ref = resolve_scene(project, "kitchen", project)
+    assert ref
+    raw, log = load_scene(project, ref).raw, read_log(project, ref)
+    at1 = scene_at(raw, log, 1)
+    assert at1["lights"]["key"]["intensity"] == 4 and "fill" not in at1["lights"]
+    assert scene_at(raw, log, 2)["lights"]["fill"] == {"type": "point"}
+    assert scene_at(raw, log, 3) == raw
+    first = scene_at(raw, log, 0)
+    assert first["lights"]["key"]["intensity"] != 4 and "fill" not in first["lights"]
+    # edited by hand after the log: it can't be rebuilt
+    edited = {**raw, "lights": {**raw["lights"], "key": {**raw["lights"]["key"], "intensity": 2}}}
+    assert scene_at(edited, log, 1) is None
 
 
 def test_render_takes_the_lines_view_clip_and_change() -> None:

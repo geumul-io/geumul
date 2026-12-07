@@ -304,17 +304,56 @@ def answer(d: dict[str, Any], line: dict[str, Any]) -> dict[str, Any]:
     return {**d, **({"line": seen} if seen else {})}
 
 
-def render_target(root: Path, link: str, seen: int | None = None) -> tuple[str, list[str]]:
-    """What `render` draws for a link in the project at ``root``: a scene's name,
-    or the path (from the root) of a file that holds the linked version of a
-    model, written under .geumul/renders/versions/ when the working file
-    doesn't hold it. And what to say: a scene changed since the message saw it."""
+def scene_at(raw: Any, log: list[dict[str, Any]], seen: int) -> Any | None:
+    """A scene's file as it was at change ``seen``: its changes after that undone,
+    newest first. None when the file doesn't hold what a change says it left
+    (someone edited it outside geumul), so the log can't rebuild it."""
+    import copy
+
+    from geumul.scene.paths import MISSING, get_at, parse_path, set_at
+
+    doc = copy.deepcopy(raw)
+    for c in reversed(log[seen:]):
+        try:
+            path = parse_path(str(c["path"]))
+        except (KeyError, ValueError):
+            return None
+        here = get_at(doc, path)
+        if ("to" in c and here != c["to"]) or ("to" not in c and here is not MISSING):
+            return None
+        doc = set_at(doc, path, c["from"]) if "from" in c else _without(doc, path)
+    return doc
+
+
+def _without(doc: Any, path: list[Any]) -> Any:
+    """A copy of ``doc`` with what's at ``path`` taken out."""
+    if not path:
+        return doc
+    if len(path) == 1:
+        if isinstance(doc, dict):
+            return {k: v for k, v in doc.items() if k != str(path[0])}
+        if isinstance(doc, list) and isinstance(path[0], int) and path[0] < len(doc):
+            return doc[: path[0]] + doc[path[0] + 1 :]
+        return doc
+    key = path[0]
+    if isinstance(doc, dict) and str(key) in doc:
+        return {**doc, str(key): _without(doc[str(key)], path[1:])}
+    if isinstance(doc, list) and isinstance(key, int) and key < len(doc):
+        return [*doc[:key], _without(doc[key], path[1:]), *doc[key + 1 :]]
+    return doc
+
+
+def render_target(root: Path, link: str) -> tuple[str, list[str]]:
+    """What `render` draws for a link in the project at ``root``: a scene's name
+    (render/jobs.py rebuilds it as the message saw it), or the path (from the
+    root) of a file that holds the linked version of a model, written under
+    .geumul/renders/versions/ when the working file doesn't hold it."""
     import shutil
 
     from geumul.assets.objects import has_object, object_path
     from geumul.assets.store import AssetStore
     from geumul.context_line import parse_token
-    from geumul.scene.files import read_log, resolve_scene
+    from geumul.scene.files import resolve_scene
 
     ref = parse_token(link)
     if not ref:
@@ -323,16 +362,7 @@ def render_target(root: Path, link: str, seen: int | None = None) -> tuple[str, 
         sref = resolve_scene(root, ref.scene, root)
         if not sref:
             raise GeumulError(f'no scene "{ref.scene}" in this project')
-        said: list[str] = []
-        if seen is not None:
-            n = len(read_log(root, sref))
-            if n > seen:
-                later = n - seen
-                said.append(
-                    f"{sref.name} has had {later} {'change' if later == 1 else 'changes'} since the message "
-                    f"(it saw change {seen}); this is the scene now"
-                )
-        return sref.name, said
+        return sref.name, []
     assert ref.asset is not None
     store = AssetStore(root)
     a, rows = store.versions(ref.asset)

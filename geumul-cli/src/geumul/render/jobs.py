@@ -341,6 +341,10 @@ async def render(
     """Makes the pictures ``opts`` asks for: { paths, cold, startMs, size, what, warnings }."""
     base = _load(target)
     pose, at_words, at_warnings = _pose_at(target, opts)
+    if isinstance(opts.get("seen"), int) and target.kind == "scene":
+        base, then, said = _as_at_change(base, target, opts["seen"])
+        at_words = at_words or then
+        at_warnings = [*at_warnings, *said]
     out_dir = target.root / ".geumul" / "renders"
     out_dir.mkdir(parents=True, exist_ok=True)
     stamp = ""
@@ -515,6 +519,61 @@ async def render(
         "what": f"{what} · {at_words}" if at_words else what,
         "warnings": [*scene.warnings, *at_warnings, *(f"the render page {n}" for n in notes)],
     }
+
+
+def _as_at_change(base: Loaded, target: Target, seen: int) -> tuple[Loaded, str, list[str]]:
+    """The scene as it was at change ``seen`` (what a message's line saw), rebuilt from
+    its log; as it is now, and said so, when the file changed in ways the log doesn't
+    have. The caption's words, and what to say."""
+    from geumul.linked import scene_at
+    from geumul.scene.files import read_log, scene_files
+    from geumul.scene.robot import robots_in
+
+    assert target.ref is not None
+    scene_file = target.ref.file
+    log = read_log(target.root, target.ref)
+    if len(log) <= seen:
+        return base, "", []
+    now = len(log)
+    raw = scene_at(base.raw, log, seen)
+    read = (
+        check_scene(
+            raw,
+            lambda f: (
+                (file := resolve_ref(target.root, scene_file, f)) is not None and file.exists()
+            ),
+            robots_in(target.root, scene_file),
+        )
+        if raw is not None
+        else None
+    )
+    if read is None or read.scene is None:
+        later = now - seen
+        return (
+            base,
+            "",
+            [
+                f"{base.name} has had {later} {'change' if later == 1 else 'changes'} since the message "
+                f"(it saw change {seen}), and its file was changed outside them, so this is the scene now"
+            ],
+        )
+    files = []
+    for r in scene_files(raw):
+        file = resolve_ref(target.root, scene_file, r)
+        if file is not None:
+            files.append(file_entry(target.root, r, file))
+    then = replace(
+        base,
+        data=read.scene,
+        raw=raw,
+        files=_file_map(target.root, target.slug, files),
+        key=f"{base.key}@{seen}",
+    )
+    return (
+        then,
+        f"as at change {seen}",
+        [f"{base.name} as at change {seen}, as the message saw it; it's at {now} now"],
+    )
 
 
 def _stand_as_the_viewer_does(base: Loaded, target: Target) -> None:

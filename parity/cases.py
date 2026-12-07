@@ -450,6 +450,19 @@ CASES = [
         ],
         images=True,
     ),
+    # a scene as the message saw it: rebuilt at its change, from its log
+    cli(
+        "render-line-scene-then",
+        [
+            "render",
+            "↳ geumul:{slug}/scene/example · change 0 · view from 2,1.5,2.5 to 0,0.3,0 at 40°",
+            "--size",
+            "300",
+            "--clean",
+            "--json",
+        ],
+        images=True,
+    ),
     cli(
         "render-logo",
         [
