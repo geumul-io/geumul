@@ -13,6 +13,7 @@ import json
 import math
 import shutil
 import struct
+import zlib
 from pathlib import Path
 
 import pytest
@@ -177,7 +178,7 @@ def _hdr(file: Path, w: int, h: int, pixel) -> None:
 
 
 def _exr_pixels(file: Path) -> tuple[int, int, list[float]]:
-    """Reads back write_exr's own kind of file: uncompressed scanlines, half B, G, R."""
+    """Reads back write_exr's own kind of file: ZIP scanline blocks of half B, G, R."""
     data = file.read_bytes()
     assert data[:4] == bytes([0x76, 0x2F, 0x31, 0x01])
     at, attrs = 8, {}
@@ -188,17 +189,27 @@ def _exr_pixels(file: Path) -> tuple[int, int, list[float]]:
         attrs[data[at:name_end].decode()] = data[type_end + 5 : type_end + 5 + size]
         at = type_end + 5 + size
     at += 1
-    assert attrs["compression"] == b"\x00"
+    assert attrs["compression"] == b"\x03"  # ZIP, 16 lines a block
     x0, y0, x1, y1 = struct.unpack("<4i", attrs["dataWindow"])
     w, h = x1 - x0 + 1, y1 - y0 + 1
-    offsets = struct.unpack(f"<{h}Q", data[at : at + 8 * h])
+    blocks = (h + 15) // 16
+    offsets = struct.unpack(f"<{blocks}Q", data[at : at + 8 * blocks])
     rgb: list[float] = []
     for off in offsets:
         y, n = struct.unpack("<ii", data[off : off + 8])
-        line = struct.unpack(f"<{3 * w}e", data[off + 8 : off + 8 + n])
-        b, g, r = line[:w], line[w : 2 * w], line[2 * w :]
-        for x in range(w):
-            rgb += [r[x], g[x], b[x]]
+        lines = min(16, h - y)
+        raw = data[off + 8 : off + 8 + n]
+        if n < lines * w * 6:
+            t = bytearray(zlib.decompress(raw))
+            for k in range(1, len(t)):
+                t[k] = (t[k - 1] + t[k] - 128) & 0xFF
+            half = (len(t) + 1) // 2
+            raw = bytes(b for pair in zip(t[:half], t[half:], strict=False) for b in pair)
+        for line in range(lines):
+            vals = struct.unpack(f"<{3 * w}e", raw[line * w * 6 : (line + 1) * w * 6])
+            b, g, r = vals[:w], vals[w : 2 * w], vals[2 * w :]
+            for x in range(w):
+                rgb += [r[x], g[x], b[x]]
     return w, h, rgb
 
 

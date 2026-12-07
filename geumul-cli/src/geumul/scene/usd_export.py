@@ -592,8 +592,26 @@ def read_hdr(file: Path) -> tuple[int, int, list[float]]:
     return width, height, out
 
 
+#: Scanlines in one ZIP-compressed block of an EXR: OpenEXR's own number for ZIP.
+EXR_ZIP_LINES = 16
+
+
+def exr_zip(raw: bytes) -> bytes:
+    """OpenEXR's ZIP compression of one block: the bytes split into even and odd halves,
+    each byte stored as its difference from the one before, then zlib."""
+    import zlib
+
+    t = bytearray(raw[0::2] + raw[1::2])
+    prev = t[0] if t else 0
+    for k in range(1, len(t)):
+        here = t[k]
+        t[k] = (here - prev + 128 + 256) & 0xFF
+        prev = here
+    return zlib.compress(bytes(t), 9)
+
+
 def write_exr(file: Path, width: int, height: int, rgb: list[float]) -> None:
-    """An OpenEXR file of linear RGB, half floats, a scanline at a time and uncompressed:
+    """An OpenEXR file of linear RGB, half floats, ZIP-compressed 16 scanlines at a time:
     what every EXR reader reads. ``rgb`` is top row first."""
 
     def attr(name: str, kind: str, value: bytes) -> bytes:
@@ -607,7 +625,7 @@ def write_exr(file: Path, width: int, height: int, rgb: list[float]) -> None:
     header = (
         struct.pack("<ii", 20000630, 2)
         + attr("channels", "chlist", channels + b"\0")
-        + attr("compression", "compression", b"\0")
+        + attr("compression", "compression", b"\3")  # ZIP
         + attr("dataWindow", "box2i", box)
         + attr("displayWindow", "box2i", box)
         + attr("lineOrder", "lineOrder", b"\0")
@@ -617,17 +635,25 @@ def write_exr(file: Path, width: int, height: int, rgb: list[float]) -> None:
         + b"\0"
     )
     biggest = 65504.0
-    line = width * 3 * 2
-    first = len(header) + 8 * height
-    offsets = struct.pack(f"<{height}Q", *(first + y * (8 + line) for y in range(height)))
     pack = struct.Struct(f"<{width}e").pack
-    with open(file, "wb") as f:
-        f.write(header + offsets)
-        for y in range(height):
+    blocks: list[bytes] = []
+    for y0 in range(0, height, EXR_ZIP_LINES):
+        raw = bytearray()
+        for y in range(y0, min(y0 + EXR_ZIP_LINES, height)):
             row = rgb[y * width * 3 : (y + 1) * width * 3]
-            f.write(struct.pack("<ii", y, line))
             for c in (2, 1, 0):  # B, G, R: channels in name order
-                f.write(pack(*(min(max(v, 0.0), biggest) for v in row[c::3])))
+                raw += pack(*(min(max(v, 0.0), biggest) for v in row[c::3]))
+        packed = exr_zip(bytes(raw))
+        data = (
+            packed if len(packed) < len(raw) else bytes(raw)
+        )  # a block that doesn't shrink is stored as it is
+        blocks.append(struct.pack("<ii", y0, len(data)) + data)
+    at = len(header) + 8 * len(blocks)
+    offsets = []
+    for b in blocks:
+        offsets.append(at)
+        at += len(b)
+    file.write_bytes(header + struct.pack(f"<{len(blocks)}Q", *offsets) + b"".join(blocks))
 
 
 def hdri_as_exr(file: Path, into: Path) -> Path:
