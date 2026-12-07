@@ -222,8 +222,9 @@ def _scene(it: Linked) -> dict[str, Any]:
         text, rel = c.text(name)
         slug = c.project()
         changes = log.get("changes") or []
+        lines = changes  # value lines carry their version's number (scene/versions.py)
     else:
-        from geumul.scene.files import is_usd, read_log, resolve_scene
+        from geumul.scene.files import is_usd, read_lines, read_log, resolve_scene
 
         assert it.root is not None
         sref = resolve_scene(it.root, name, it.root)
@@ -239,6 +240,7 @@ def _scene(it: Linked) -> dict[str, Any]:
         else:
             text = sref.file.read_text(encoding="utf-8")
         changes = read_log(it.root, sref)
+        lines = read_lines(it.root, sref)
     raw = read_scene(text).raw
     objects = raw.get("objects") if isinstance(raw, dict) else None
     out: dict[str, Any] = {
@@ -253,6 +255,19 @@ def _scene(it: Linked) -> dict[str, Any]:
     if changes:
         last = changes[-1]
         out["last"] = {"who": last.get("who"), "at": last.get("at")}
+    v = it.ref.get("v")
+    if v is not None:
+        # a link that names a version (kitchen@v6): the scene as it was after that save
+        from geumul.scene.versions import through, versions
+
+        rows = versions(lines)
+        latest = rows[-1]["v"] if rows else 0
+        if through(lines, v) is None:
+            raise GeumulError(
+                f"{name} has no v{v}; it has {latest} {'version' if latest == 1 else 'versions'}"
+            )
+        out["version"], out["latest"] = v, latest
+        return out
     seen = it.line.get("change")
     if seen is not None:
         out["seen"] = seen
@@ -277,7 +292,18 @@ def lines(d: dict[str, Any], line: dict[str, Any], now_ms: float) -> list[str]:
         if d.get("last"):
             changed += f", the last by {_who(d['last']['who'])} {ago(d['last']['at'], now_ms)}"
         rows.append(("changes", changed))
-        if "seen" in d and d["seen"] != n:
+        if "version" in d:
+            v, latest = d["version"], d["latest"]
+            later = latest - v
+            rows.append(
+                (
+                    "version",
+                    f"the message saw v{v}; {later} {'version' if later == 1 else 'versions'} came after"
+                    if later > 0
+                    else f"v{v}, the newest",
+                )
+            )
+        elif "seen" in d and d["seen"] != n:
             later = n - d["seen"]
             rows.append(
                 (

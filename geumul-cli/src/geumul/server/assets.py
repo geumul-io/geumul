@@ -16,6 +16,7 @@ sends its writes here.
   GET  /api/projects/:slug/thumbs/scene-:key.webp                a scene's picture (app.py's …/scenes/:scene/thumb names it)
   GET  /api/projects/:slug/assets/folders                       { folders: [{ path, empty }] }, for the Library
   POST /api/projects/:slug/assets/<op>                          add, restore, tag, untag, mv, mkdir, rmdir, rm, gc
+                                                                 (restore { scene, v }: a scene's version, server/hub.py)
   WS   { type: "watch-assets", project | projects } → { type: "assets", project, ids }
 
 Each project's log is folded when the server starts (or when first asked for),
@@ -129,6 +130,8 @@ class AssetRoutes:
         self.stores: dict[str, AssetStore] = {}
         self.watchers: dict[str, list[Push]] = {}
         self.renderer: Renderer | None = None
+        #: The scene hub (server/hub.py), for a scene's restore: { scene, v } to …/assets/restore.
+        self.scenes: Any = None
         self._thumbs: dict[str, asyncio.Future[bool]] = {}
         #: Each robot's picture key (robot_look), as the asset list named it: the robot file's path and its asset.
         self._robots: dict[str, tuple[str, str]] = {}
@@ -258,6 +261,42 @@ class AssetRoutes:
             return by
         return person(root)
 
+    def _restore_scene(self, req: web.BaseRequest, slug: str, b: dict[str, Any]) -> Reply:
+        """{ scene, v, note? }: the scene as it was after version v, written as a new version
+        through the scene hub, which pushes it to open pages (scene/versions.py)."""
+        from geumul.assets.log import thread_of
+        from geumul.server.agent_routes import signed_by
+        from geumul.server.hub import SceneNotFound
+
+        name, v = b.get("scene"), b.get("v")
+        if isinstance(v, str) and re.fullmatch(r"v[1-9][0-9]*", v):
+            v = int(v[1:])
+        if (
+            not isinstance(name, str)
+            or not name
+            or isinstance(v, bool)
+            or not isinstance(v, int)
+            or v < 1
+        ):
+            raise BadOp('send { scene, v }, v as 3 or "v3"')
+        note = b.get("note") if isinstance(b.get("note"), str) else None
+        cli = self.cli_ok(req)
+        try:
+            out = self.scenes.restore(
+                slug,
+                name,
+                v,
+                # as a scene's save is signed (server/app.py): the CLI's agent; the page is the person
+                signed_by(req) if cli else "julia",
+                thread_of(b.get("thread")) if cli else None,
+                note,
+            )
+        except SceneNotFound as e:
+            return json_reply(404, {"error": str(e)})
+        except ValueError as e:
+            return json_reply(422, {"error": f"{name}: {e}"})
+        return json_reply(200, {"scene": name, **out})
+
     async def _write(self, req: web.BaseRequest, slug: str, op: str) -> web.StreamResponse | Reply:
         if not self.local_ok(req):
             return json_reply(403, {"error": "writes come from the geumul app or CLI only"})
@@ -275,6 +314,8 @@ class AssetRoutes:
         except ValueError:
             return json_reply(400, {"error": "the body isn't JSON"})
         try:
+            if op == "restore" and "scene" in b and self.scenes is not None:
+                return self._restore_scene(req, slug, b)
             if op == "export":
                 # Blender takes seconds to minutes: off the loop, after the quick part on it
                 from geumul.toolkit import export
