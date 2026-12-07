@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from pathlib import Path
 
@@ -92,6 +93,58 @@ def test_ref_reads_the_whole_line_from_anywhere(
     assert geumul("project", "rm", "proj")[0] == 0
     code, _, err = geumul("ref", line)
     assert code != 0 and 'no project "proj" on this machine' in err
+
+
+def test_ref_reads_a_whole_message_with_its_context_block(
+    chair: dict[str, str], geumul: Run
+) -> None:
+    from geumul.context_line import context_block
+
+    block = context_block(
+        {"token": chair["v1"], "clip": {"name": "Wave", "time": 0.5}},
+        label="chair.glb",
+        url="http://127.0.0.1:5180/a/x",
+    )
+    message = f"can the back rail go thinner?\n\n{block}\n[[uploads/geumul-view-1.png]]"
+    code, out, err = geumul("ref", message)
+    assert code == 0, err
+    assert out.splitlines()[0] == chair["v1"] and out.splitlines()[-1] == "clip     Wave at 0.5 s"
+
+
+def test_ref_reads_a_message_by_its_id(
+    chair: dict[str, str], geumul: Run, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """In the agent's room (MYCELIUM_ROOM_ID), through a stand-in mycelium."""
+    from geumul.context_line import context_block
+    from geumul.server.mycelium import place_label
+
+    block = context_block({"token": chair["v1"], "selection": ["seat"]}, label="chair.glb")
+    said = {
+        "28853885": f"the seat's too deep\n\n{block}",
+        "930ecf2c": "no context here",
+    }
+    stand_in = tmp_path / "mycelium"
+    stand_in.write_text(
+        "#!/usr/bin/env python3\nimport json, sys\n"
+        f"said = {said!r}\n"
+        "a = sys.argv[1:]\n"
+        "assert a[:3] == ['--json', 'room', 'messages'] and a[3] == 'geumul', a\n"
+        "m = said.get(a[a.index('--id') + 1])\n"
+        "print(json.dumps({'messages': [{'content': m}] if m else []}))\n"
+    )
+    stand_in.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("MYCELIUM_ROOM_ID", "geumul")
+    code, out, err = geumul("ref", "28853885", "--json")
+    assert code == 0, err
+    assert json.loads(out)["line"] == {"selection": ["seat"]}
+    code, _, err = geumul("ref", "930ecf2c")
+    assert code == 2 and "message 930ecf2c doesn't say where in geumul it was sent from" in err
+    # an id the room doesn't have is read as anything else ref takes
+    code, _, err = geumul("ref", "0badc0de")
+    assert code != 0 and "doesn't say where" not in err
+    # the chip's label for a model: its file's name
+    assert place_label(chair["v1"]) == "chair.glb"
 
 
 def test_ref_still_makes_links(chair: dict[str, str], geumul: Run) -> None:

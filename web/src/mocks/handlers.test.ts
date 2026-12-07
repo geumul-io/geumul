@@ -164,7 +164,10 @@ describe("activity", () => {
     }
     const p = mockState().world.projects.get("furniture-studio")!;
     const sceneEntries = [...p.scenes.values()].reduce((n, s) => n + s.log.length, 0);
-    expect(seen).toHaveLength(p.events.length + sceneEntries);
+    // side-table was made with no changes: one event for its file, and nobody recorded
+    const files = seen.filter((e) => e.kind === "scene-file");
+    expect(files).toEqual([expect.objectContaining({ kind: "scene-file", scene: "side-table", made: true })]);
+    expect(seen).toHaveLength(p.events.length + sceneEntries + files.length);
     expect([...seen].sort((a, b) => b.at.localeCompare(a.at))).toEqual(seen);
     expect(seen.filter((e) => e.kind === "scene")).toHaveLength(sceneEntries);
   });
@@ -200,7 +203,8 @@ describe("Mycelium", () => {
       ((await (await get(`/api/mycelium/threads?ref=${encodeURIComponent(ref)}`)).json()) as { room: string; kind: string; mentions: number }[])
         .filter((t) => t.mentions)
         .map((t) => [t.room, t.kind, t.mentions].join(" | "));
-    expect((await at("geumul:scene/showroom")).sort()).toEqual(["geumul | board | 1", "geumul | channel | 1"]);
+    // the board's and the channel's mentions, and a message sent from the studio about it
+    expect((await at("geumul:scene/showroom")).sort()).toEqual(["furniture-kit | task | 1", "geumul | board | 1", "geumul | channel | 1"]);
     expect(await at("geumul:scene/show")).toEqual([]);
     expect((await get("/api/mycelium/threads?ref=geumul:scene/")).status).toBe(400);
   });

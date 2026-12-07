@@ -4,7 +4,7 @@
 // while the page is open adds it, and it shows up here with no reload.
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { exampleProject, fetchProjects, forgetProject, pickProject, setProjectRoom, type Project } from "@/lib/api";
+import { addProject, exampleProject, fetchProjects, forgetProject, pickProject, setProjectRoom, type Project } from "@/lib/api";
 import { useLive } from "@/lib/live";
 
 interface ProjectsState {
@@ -17,6 +17,8 @@ interface ProjectsState {
   pick: () => Promise<Project | null>;
   /** Adds geumul's example project. Throws an AddProjectError. */
   example: () => Promise<Project>;
+  /** Adds the folder at this full path (another checkout the page found). Throws an AddProjectError. */
+  add: (path: string) => Promise<Project>;
   /** A pick or the example is under way, from any button: the others wait. */
   adding: "pick" | "example" | null;
 }
@@ -27,6 +29,7 @@ const ProjectsContext = createContext<ProjectsState>({
   setRoom: async () => {},
   pick: async () => null,
   example: () => Promise.reject(new Error("no projects provider")),
+  add: () => Promise.reject(new Error("no projects provider")),
   adding: null,
 });
 
@@ -87,6 +90,15 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
     }
   }, [load]);
 
+  const add = useCallback(
+    async (path: string) => {
+      const p = await addProject(path);
+      await load();
+      return p;
+    },
+    [load],
+  );
+
   const example = useCallback(async () => {
     setAdding("example");
     try {
@@ -98,7 +110,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
     }
   }, [load]);
 
-  return <ProjectsContext.Provider value={{ projects, forget, setRoom, pick, example, adding }}>{children}</ProjectsContext.Provider>;
+  return <ProjectsContext.Provider value={{ projects, forget, setRoom, pick, example, add, adding }}>{children}</ProjectsContext.Provider>;
 }
 
 export function useProjects(): ProjectsState {

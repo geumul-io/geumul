@@ -236,6 +236,113 @@
         }
       }
     },
+    "/api/projects/{slug}/checkouts": {
+      "get": {
+        "operationId": "checkouts",
+        "description": "The other checkouts (git worktrees) of the project's repository that aren't on the project list and hold scenes: an agent's, say. The project page offers to add each.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Checkouts"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reveal": {
+      "post": {
+        "operationId": "reveal",
+        "description": "Shows a file or folder in the file manager of the machine the server runs on, selected and never opened. From the app's page only; the path, once resolved, must be inside a listed project.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "description": "Absolute."
+                  }
+                },
+                "required": [
+                  "path"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the app's page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a full path, nothing there, or not in a listed project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "This computer has no file manager to show it in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/theme": {
       "get": {
         "operationId": "theme",
@@ -3562,6 +3669,13 @@
             },
             "description": "Scene names: file names without .scene.usda (or .scene.json)."
           },
+          "sceneFiles": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Each scene's file, by the scene's name: from the project's folder, with forward slashes."
+          },
           "shots": {
             "type": "object",
             "additionalProperties": {
@@ -3586,6 +3700,39 @@
             },
             "description": "Each scene's shots, by the scene's name, as its file has them: their names and lengths. Only scenes with shots are here."
           },
+          "edited": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "description": "ISO 8601."
+                },
+                "who": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "agent",
+                        "julia"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^agent:[a-z0-9-]{1,32}$",
+                      "description": "An agent by its name (GEUMUL_AGENT, or its Mycelium handle), here or over a link."
+                    }
+                  ],
+                  "description": "Who made the newest change; absent when the files are newer than it (changed on disk) or it has no changes."
+                }
+              },
+              "required": [
+                "at"
+              ],
+              "additionalProperties": false
+            },
+            "description": "When each scene was last edited, by the scene's name: its newest change, or its files' time when they're newer."
+          },
           "room": {
             "anyOf": [
               {
@@ -3605,7 +3752,9 @@
           "addedAt",
           "missing",
           "scenes",
+          "sceneFiles",
           "shots",
+          "edited",
           "room"
         ],
         "additionalProperties": false
@@ -4779,6 +4928,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/SceneActivity"
+                },
+                {
+                  "$ref": "#/components/schemas/SceneFileActivity"
                 }
               ]
             },
@@ -6428,6 +6580,70 @@
           "asset",
           "lighting",
           "fingerprint"
+        ],
+        "additionalProperties": false
+      },
+      "SceneFileActivity": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "scene-file"
+          },
+          "scene": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "description": "ISO 8601: when the scene's files were last written."
+          },
+          "made": {
+            "type": "boolean",
+            "description": "The scene has no change log yet: it was made, not changed."
+          }
+        },
+        "required": [
+          "kind",
+          "scene",
+          "file",
+          "at",
+          "made"
+        ],
+        "additionalProperties": false,
+        "description": "A scene whose files are newer than its last change: made, or changed on disk without geumul. Nothing records who did it, so a `who` filter leaves it out."
+      },
+      "Checkouts": {
+        "type": "object",
+        "properties": {
+          "checkouts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "Absolute."
+                },
+                "scenes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Its scenes' files, from its folder."
+                }
+              },
+              "required": [
+                "path",
+                "scenes"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "checkouts"
         ],
         "additionalProperties": false
       }

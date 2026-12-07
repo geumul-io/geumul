@@ -72,3 +72,20 @@ def test_pushes_only_on_a_change_and_skips_a_broken_file(home: Path) -> None:
     (home / ".geumul" / "projects.json").write_text('{"version": 1, "projects": []}\n')
     assert lst.check()  # nobody listening any more: noted, not sent
     assert heard == [["a"]]
+
+
+def test_a_scene_made_or_edited_pushes_the_list_with_its_time(home: Path) -> None:
+    from geumul.home import list_projects
+
+    heard: list[dict] = []
+    lst = ProjectList()
+    lst.watch(lambda m: heard.append({p["slug"]: p["edited"] for p in m["projects"]}))
+    root = repo(home, "shop")
+    (root / "scenes").mkdir()
+    register_project(root)
+    assert lst.check()  # the project, with no scenes
+    assert not lst.scenes_changed(list_projects())  # the same list: nothing sent
+    (root / "scenes" / "desk.scene.json").write_text('{"geumul": 1}')
+    assert lst.scenes_changed(list_projects())  # a scene made
+    assert list(heard[-1]["shop"]) == ["desk"]
+    assert not lst.scenes_changed(list_projects())

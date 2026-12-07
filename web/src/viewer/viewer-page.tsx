@@ -17,6 +17,7 @@ import { Bot, Check, Columns2, TriangleAlert, User, X } from "lucide-react";
 import { useDocumentTitle } from "@/components/brand";
 import { ShellSlot } from "@/components/shell-slots";
 import { Crumb } from "@/components/title-bar";
+import { FileCrumb } from "@/components/file-crumb";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { cn } from "@/lib/utils";
 import { ago, bytes, clock, findAsset, isImage, isVideo, latest, tokenOf, useAssets, useVersions, type Asset, type Version } from "@/lib/asset-model";
@@ -231,7 +232,7 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
         <Crumb>
           <span className="truncate text-muted-foreground">{asset.project}</span>
           <span aria-hidden className="text-faint">›</span>
-          <span className="truncate font-medium">{asset.name}</span>
+          <FileCrumb name={asset.name} project={asset.slug} rel={asset.path} />
           <button type="button" onClick={() => setTab("versions")} className="ml-1 rounded bg-muted px-1 font-mono text-micro text-muted-foreground hover:text-text">
             v{v}{count > 1 && <span className="text-faint"> of {count}</span>}
           </button>

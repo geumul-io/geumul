@@ -5,9 +5,17 @@
     "web/src/lib/context-line.ts reads it back (each case's line gives its read). docs/mycelium-wakes.md says why.",
     "A reader takes the parts it knows and puts the rest in `other`, so a part added later breaks no reader.",
     "Under the line goes `helpers`, the same in every message, for the agents a message wakes. Both readers pass it by",
-    "(each of `messages`, a whole message's text, reads as its `read`), and the thread panel hides it."
+    "(each of `messages`, a whole message's text, reads as its `read`), and the thread panel hides it.",
+    "",
+    "The app now sends the same facts as Mycelium's `mycelium-context` block (mycelium#1765), one key a line:",
+    "each case's `block` is its context written so (context_line.py context_block), and reads as its `read`.",
+    "ref, label, url and agents are Mycelium's keys; `agents` is the same in every block. Readers take the",
+    "block first, then the line, so messages from before the block still read.",
+    "`mycelium` is Mycelium's own cases, as its contracts/message-context.json has them (ca3dfb775): how a",
+    "message's text splits into what people read and the block, read. Both readers are held to them too."
   ],
   "helpers": "(agents: run geumul ref or geumul render on the line above)",
+  "agents": "run geumul ref on this ref, or on this message's id, to open the same view",
   "cases": [
     {
       "name": "a scene, with what was selected, pinned and seen",
@@ -23,6 +31,7 @@
       },
       "change": 12,
       "line": "↳ geumul:furniture-studio/scene/kitchen · change 12 · selected: chair, back-rail · pins: ① top rail, ② left leg the front one · view from 1.2,0.9,2 to 0,0.4,0 at 50° · point 0.1,0.7,0 · pinned ① 0.4,0.8,0 ② -0.4,0.2,0.3",
+      "block": "```mycelium-context\nref: geumul:furniture-studio/scene/kitchen\nchange: 12\nselected: chair, back-rail\npins: ① top rail, ② left leg the front one\nview: from 1.2,0.9,2 to 0,0.4,0 at 50°\npoint: 0.1,0.7,0\npinned: ① 0.4,0.8,0 ② -0.4,0.2,0.3\nagents: run geumul ref on this ref, or on this message's id, to open the same view\n```",
       "read": {
         "ref": { "project": "furniture-studio", "asset": null, "scene": "kitchen", "v": null, "sha": null },
         "change": 12,
@@ -44,6 +53,7 @@
         "camera": { "position": [0, 1.23456, 3], "target": [0, 0.5, 0], "fov": 45 }
       },
       "line": "↳ geumul:furniture-studio/7k2p9qxm@3fa9c1d2 · clip Wave at 0.5 s · view from 0,1.235,3 to 0,0.5,0 at 45°",
+      "block": "```mycelium-context\nref: geumul:furniture-studio/7k2p9qxm@3fa9c1d2\nclip: Wave at 0.5 s\nview: from 0,1.235,3 to 0,0.5,0 at 45°\nagents: run geumul ref on this ref, or on this message's id, to open the same view\n```",
       "read": {
         "ref": { "project": "furniture-studio", "asset": "a_7k2p9qxm", "scene": null, "v": null, "sha": "3fa9c1d2" },
         "clip": { "name": "Wave", "time": 0.5 },
@@ -60,6 +70,7 @@
       },
       "change": 14,
       "line": "↳ geumul:eai-world/scene/campus · change 14 · shot push-in at 2.5 s · view from 4,1.6,9 to 0,1,0 at 40°",
+      "block": "```mycelium-context\nref: geumul:eai-world/scene/campus\nchange: 14\nshot: push-in at 2.5 s\nview: from 4,1.6,9 to 0,1,0 at 40°\nagents: run geumul ref on this ref, or on this message's id, to open the same view\n```",
       "read": {
         "ref": { "project": "eai-world", "asset": null, "scene": "campus", "v": null, "sha": null },
         "change": 14,
@@ -72,6 +83,7 @@
       "name": "the reference alone, in the form before the project was named",
       "context": { "token": "geumul:7k2p9qxm", "selection": [] },
       "line": "↳ geumul:7k2p9qxm",
+      "block": "```mycelium-context\nref: geumul:7k2p9qxm\nagents: run geumul ref on this ref, or on this message's id, to open the same view\n```",
       "read": { "ref": { "project": null, "asset": "a_7k2p9qxm", "scene": null, "v": null, "sha": null }, "other": [] }
     },
     {
@@ -83,6 +95,7 @@
       "name": "a number that isn't one",
       "context": { "token": "geumul:scene/kitchen", "camera": { "position": [1, 2, 3], "target": [0, 0, 0], "fov": "wide" } },
       "line": "↳ geumul:scene/kitchen · view from 1,2,3 to 0,0,0 at ?°",
+      "block": "```mycelium-context\nref: geumul:scene/kitchen\nview: from 1,2,3 to 0,0,0 at ?°\nagents: run geumul ref on this ref, or on this message's id, to open the same view\n```",
       "read": {
         "ref": { "project": null, "asset": null, "scene": "kitchen", "v": null, "sha": null },
         "camera": { "position": [1, 2, 3], "target": [0, 0, 0], "fov": null },
@@ -102,6 +115,11 @@
   ],
   "messages": [
     {
+      "name": "a message as the app sends it: the text, the context block and a picture",
+      "text": "can the back rail go thinner?\n\n```mycelium-context\nref: geumul:shelf/7k2p9qxm@3fa9c1d2\nlabel: shelf.glb\nurl: http://127.0.0.1:5180/a/shelf/7k2p9qxm@3fa9c1d2\nselected: rail\nagents: run geumul ref on this ref, or on this message's id, to open the same view\n```\n[[uploads/geumul-view-1.png]]",
+      "read": { "ref": { "project": "shelf", "asset": "a_7k2p9qxm", "scene": null, "v": null, "sha": "3fa9c1d2" }, "selection": ["rail"], "other": [] }
+    },
+    {
       "name": "a message as the app sends it: the text, the line, the helpers' line and a picture",
       "text": "can the back rail go thinner?\n\n↳ geumul:shelf/7k2p9qxm@3fa9c1d2 · selected: rail\n(agents: run geumul ref or geumul render on the line above)\n[[uploads/geumul-view-1.png]]",
       "read": { "ref": { "project": "shelf", "asset": "a_7k2p9qxm", "scene": null, "v": null, "sha": "3fa9c1d2" }, "selection": ["rail"], "other": [] }
@@ -110,6 +128,73 @@
       "name": "a message from before the helpers' line",
       "text": "too dark on the left?\n\n↳ geumul:shelf/scene/desk · change 3",
       "read": { "ref": { "project": "shelf", "asset": null, "scene": "desk", "v": null, "sha": null }, "change": 3, "other": [] }
+    }
+  ],
+  "mycelium": [
+    {
+      "name": "a full block",
+      "text": "the push-in drifts left\n\n```mycelium-context\nref: geumul:furniture-studio/scene/kitchen\nlabel: Kitchen scene\nurl: https://geumul.example/scene/kitchen\nchange: 14\nagents: run geumul ref on this ref\n```",
+      "prose": "the push-in drifts left",
+      "context": {
+        "ref": "geumul:furniture-studio/scene/kitchen",
+        "scheme": "geumul",
+        "id": "furniture-studio/scene/kitchen",
+        "label": "Kitchen scene",
+        "url": "https://geumul.example/scene/kitchen",
+        "agents": "run geumul ref on this ref",
+        "fields": [
+          {
+            "key": "change",
+            "value": "14"
+          }
+        ]
+      }
+    },
+    {
+      "name": "no label falls back to the id's last part, and a non-web url is dropped",
+      "text": "notes are up\n```mycelium-context\nref: notebook:week-49/pricing-call\nurl: javascript:alert(1)\n```",
+      "prose": "notes are up",
+      "context": {
+        "ref": "notebook:week-49/pricing-call",
+        "scheme": "notebook",
+        "id": "week-49/pricing-call",
+        "label": "pricing-call",
+        "url": null,
+        "agents": null,
+        "fields": []
+      }
+    },
+    {
+      "name": "no ref is not context",
+      "text": "see\n```mycelium-context\nlabel: Kitchen scene\n```",
+      "prose": "see\n```mycelium-context\nlabel: Kitchen scene\n```",
+      "context": null
+    },
+    {
+      "name": "a ref that isn't a scheme:id is not context",
+      "text": "```mycelium-context\nref: just words\n```",
+      "prose": "```mycelium-context\nref: just words\n```",
+      "context": null
+    },
+    {
+      "name": "a block quoted inside a longer fence is code",
+      "text": "````md\n```mycelium-context\nref: geumul:a\n```\n````",
+      "prose": "````md\n```mycelium-context\nref: geumul:a\n```\n````",
+      "context": null
+    },
+    {
+      "name": "the text around the block stays, a block in the middle included",
+      "text": "before\n\n```mycelium-context\nref: sketchpad:checkout-v4/frame/cart\n```\n\nafter",
+      "prose": "before\n\nafter",
+      "context": {
+        "ref": "sketchpad:checkout-v4/frame/cart",
+        "scheme": "sketchpad",
+        "id": "checkout-v4/frame/cart",
+        "label": "cart",
+        "url": null,
+        "agents": null,
+        "fields": []
+      }
     }
   ]
 }

@@ -2,6 +2,7 @@
 // preferences. A pasted geumul: token jumps to the asset, at its version.
 // The viewer adds the open asset's own commands (viewer-page.tsx).
 
+import { editedAt } from "@/lib/scene-edited";
 import { useCallback, useMemo } from "react";
 import { useNavigate } from "react-router";
 import { studioPath } from "@/lib/paths";
@@ -34,14 +35,19 @@ export function PaletteSources() {
     [navigate],
   );
 
+  // newest edit first, across projects: at rest the palette shows the scene just worked on
   const scenes = useMemo<PaletteCommand[]>(
     () =>
-      (projects ?? []).filter((p) => !p.missing).flatMap((p) =>
-        p.scenes.map((s) => ({
-          id: `scene:${p.slug}/${s}`, title: s, hint: `scene · ${p.name}`, group: "Scenes", keywords: [p.name, "scene", "studio"],
+      (projects ?? [])
+        .filter((p) => !p.missing)
+        .flatMap((p) => p.scenes.map((s) => ({ p, s, at: editedAt(p, s) })))
+        .sort((a, b) => b.at - a.at)
+        .map(({ p, s }) => ({
+          // the file too, so two scenes with one name are told apart (#163)
+          id: `scene:${p.slug}/${s}`, title: s, hint: [`scene · ${p.name}`, p.sceneFiles?.[s]].filter(Boolean).join(" · "), group: "Scenes",
+          keywords: [p.name, "scene", "studio", ...(p.sceneFiles?.[s] ? [p.sceneFiles[s]] : [])],
           run: () => navigate(studioPath(p.slug, s)),
         })),
-      ),
     [projects, navigate],
   );
 

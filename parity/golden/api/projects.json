@@ -120,6 +120,114 @@
           "valid-unknown-fields",
           "valid-variant-empty"
         ],
+        "sceneFiles": {
+          "beyond-hdri-missing": "beyond-hdri-missing.scene.json",
+          "beyond-joint-limit": "beyond-joint-limit.scene.json",
+          "beyond-length-underflow": "beyond-length-underflow.scene.json",
+          "beyond-material-missing": "beyond-material-missing.scene.json",
+          "beyond-shot-key-order": "beyond-shot-key-order.scene.json",
+          "beyond-shot-key-value": "beyond-shot-key-value.scene.json",
+          "beyond-shot-no-object": "beyond-shot-no-object.scene.json",
+          "beyond-shot-not-keyable": "beyond-shot-not-keyable.scene.json",
+          "beyond-source-missing": "beyond-source-missing.scene.json",
+          "beyond-target-missing": "beyond-target-missing.scene.json",
+          "beyond-texture-missing": "beyond-texture-missing.scene.json",
+          "beyond-variant-bad-value": "beyond-variant-bad-value.scene.json",
+          "beyond-variant-both": "beyond-variant-both.scene.json",
+          "beyond-variant-unknown-object": "beyond-variant-unknown-object.scene.json",
+          "invalid-angle": "invalid-angle.scene.json",
+          "invalid-at-two": "invalid-at-two.scene.json",
+          "invalid-background": "invalid-background.scene.json",
+          "invalid-box-negative": "invalid-box-negative.scene.json",
+          "invalid-box-null": "invalid-box-null.scene.json",
+          "invalid-box-zero-string": "invalid-box-zero-string.scene.json",
+          "invalid-box-zero": "invalid-box-zero.scene.json",
+          "invalid-build-no-primitive": "invalid-build-no-primitive.scene.json",
+          "invalid-camera-at": "invalid-camera-at.scene.json",
+          "invalid-camera-string": "invalid-camera-string.scene.json",
+          "invalid-checks": "invalid-checks.scene.json",
+          "invalid-color-name": "invalid-color-name.scene.json",
+          "invalid-color-short": "invalid-color-short.scene.json",
+          "invalid-direction-zero": "invalid-direction-zero.scene.json",
+          "invalid-env-intensity": "invalid-env-intensity.scene.json",
+          "invalid-exposure": "invalid-exposure.scene.json",
+          "invalid-fit": "invalid-fit.scene.json",
+          "invalid-fov": "invalid-fov.scene.json",
+          "invalid-geumul-2": "invalid-geumul-2.scene.json",
+          "invalid-group-blank-part": "invalid-group-blank-part.scene.json",
+          "invalid-group-empty-part": "invalid-group-empty-part.scene.json",
+          "invalid-group-empty": "invalid-group-empty.scene.json",
+          "invalid-group-leading-slash": "invalid-group-leading-slash.scene.json",
+          "invalid-group-number": "invalid-group-number.scene.json",
+          "invalid-group-trailing-slash": "invalid-group-trailing-slash.scene.json",
+          "invalid-hdri": "invalid-hdri.scene.json",
+          "invalid-intensity-negative": "invalid-intensity-negative.scene.json",
+          "invalid-joint-value": "invalid-joint-value.scene.json",
+          "invalid-joints-not-robot": "invalid-joints-not-robot.scene.json",
+          "invalid-length-plus": "invalid-length-plus.scene.json",
+          "invalid-length-unit": "invalid-length-unit.scene.json",
+          "invalid-light-no-type": "invalid-light-no-type.scene.json",
+          "invalid-light-type": "invalid-light-type.scene.json",
+          "invalid-material-array": "invalid-material-array.scene.json",
+          "invalid-material-number": "invalid-material-number.scene.json",
+          "invalid-no-geumul": "invalid-no-geumul.scene.json",
+          "invalid-not-object": "invalid-not-object.scene.json",
+          "invalid-object-both": "invalid-object-both.scene.json",
+          "invalid-object-neither": "invalid-object-neither.scene.json",
+          "invalid-object-string": "invalid-object-string.scene.json",
+          "invalid-objects-array": "invalid-objects-array.scene.json",
+          "invalid-opacity": "invalid-opacity.scene.json",
+          "invalid-plane-size": "invalid-plane-size.scene.json",
+          "invalid-primitive": "invalid-primitive.scene.json",
+          "invalid-rotate-string": "invalid-rotate-string.scene.json",
+          "invalid-roughness": "invalid-roughness.scene.json",
+          "invalid-scale-negative": "invalid-scale-negative.scene.json",
+          "invalid-scale-zero": "invalid-scale-zero.scene.json",
+          "invalid-shadow": "invalid-shadow.scene.json",
+          "invalid-shot-fps": "invalid-shot-fps.scene.json",
+          "invalid-shot-key-time": "invalid-shot-key-time.scene.json",
+          "invalid-shot-name-word": "invalid-shot-name-word.scene.json",
+          "invalid-shot-name": "invalid-shot-name.scene.json",
+          "invalid-shot-no-duration": "invalid-shot-no-duration.scene.json",
+          "invalid-shot-track-empty": "invalid-shot-track-empty.scene.json",
+          "invalid-size-big": "invalid-size-big.scene.json",
+          "invalid-size-float": "invalid-size-float.scene.json",
+          "invalid-source-absolute": "invalid-source-absolute.scene.json",
+          "invalid-source-empty": "invalid-source-empty.scene.json",
+          "invalid-source-ext": "invalid-source-ext.scene.json",
+          "invalid-source-url": "invalid-source-url.scene.json",
+          "invalid-sphere-radius": "invalid-sphere-radius.scene.json",
+          "invalid-syntax": "invalid-syntax.scene.json",
+          "invalid-target-number": "invalid-target-number.scene.json",
+          "invalid-texture-ext": "invalid-texture-ext.scene.json",
+          "invalid-tonemapping": "invalid-tonemapping.scene.json",
+          "invalid-units": "invalid-units.scene.json",
+          "invalid-up": "invalid-up.scene.json",
+          "invalid-variant-nested": "invalid-variant-nested.scene.json",
+          "invalid-variant-number": "invalid-variant-number.scene.json",
+          "invalid-variant-shots": "invalid-variant-shots.scene.json",
+          "invalid-variants-array": "invalid-variants-array.scene.json",
+          "invalid-view-three": "invalid-view-three.scene.json",
+          "invalid-view": "invalid-view.scene.json",
+          "invalid-visible": "invalid-visible.scene.json",
+          "valid-camera-transparent": "valid-camera-transparent.scene.json",
+          "valid-dark": "valid-dark.scene.json",
+          "valid-env-only": "valid-env-only.scene.json",
+          "valid-everything": "valid-everything.scene.json",
+          "valid-group": "valid-group.scene.json",
+          "valid-jsonc": "valid-jsonc.scene.json",
+          "valid-length-strings": "valid-length-strings.scene.json",
+          "valid-metallic-between": "valid-metallic-between.scene.json",
+          "valid-minimal": "valid-minimal.scene.json",
+          "valid-mjcf-joints": "valid-mjcf-joints.scene.json",
+          "valid-robot-joints": "valid-robot-joints.scene.json",
+          "valid-scale-number": "valid-scale-number.scene.json",
+          "valid-script-build": "valid-script-build.scene.json",
+          "valid-shot": "valid-shot.scene.json",
+          "valid-units-ft": "valid-units-ft.scene.json",
+          "valid-unknown-fields": "valid-unknown-fields.scene.json",
+          "valid-variant-empty": "valid-variant-empty.scene.json"
+        },
         "shots": {
           "beyond-shot-key-order": [
             {
@@ -176,6 +284,326 @@
             }
           ]
         },
+        "edited": {
+          "beyond-hdri-missing": {
+            "at": "<time>"
+          },
+          "beyond-joint-limit": {
+            "at": "<time>"
+          },
+          "beyond-length-underflow": {
+            "at": "<time>"
+          },
+          "beyond-material-missing": {
+            "at": "<time>"
+          },
+          "beyond-shot-key-order": {
+            "at": "<time>"
+          },
+          "beyond-shot-key-value": {
+            "at": "<time>"
+          },
+          "beyond-shot-no-object": {
+            "at": "<time>"
+          },
+          "beyond-shot-not-keyable": {
+            "at": "<time>"
+          },
+          "beyond-source-missing": {
+            "at": "<time>"
+          },
+          "beyond-target-missing": {
+            "at": "<time>"
+          },
+          "beyond-texture-missing": {
+            "at": "<time>"
+          },
+          "beyond-variant-bad-value": {
+            "at": "<time>"
+          },
+          "beyond-variant-both": {
+            "at": "<time>"
+          },
+          "beyond-variant-unknown-object": {
+            "at": "<time>"
+          },
+          "invalid-angle": {
+            "at": "<time>"
+          },
+          "invalid-at-two": {
+            "at": "<time>"
+          },
+          "invalid-background": {
+            "at": "<time>"
+          },
+          "invalid-box-negative": {
+            "at": "<time>"
+          },
+          "invalid-box-null": {
+            "at": "<time>"
+          },
+          "invalid-box-zero-string": {
+            "at": "<time>"
+          },
+          "invalid-box-zero": {
+            "at": "<time>"
+          },
+          "invalid-build-no-primitive": {
+            "at": "<time>"
+          },
+          "invalid-camera-at": {
+            "at": "<time>"
+          },
+          "invalid-camera-string": {
+            "at": "<time>"
+          },
+          "invalid-checks": {
+            "at": "<time>"
+          },
+          "invalid-color-name": {
+            "at": "<time>"
+          },
+          "invalid-color-short": {
+            "at": "<time>"
+          },
+          "invalid-direction-zero": {
+            "at": "<time>"
+          },
+          "invalid-env-intensity": {
+            "at": "<time>"
+          },
+          "invalid-exposure": {
+            "at": "<time>"
+          },
+          "invalid-fit": {
+            "at": "<time>"
+          },
+          "invalid-fov": {
+            "at": "<time>"
+          },
+          "invalid-geumul-2": {
+            "at": "<time>"
+          },
+          "invalid-group-blank-part": {
+            "at": "<time>"
+          },
+          "invalid-group-empty-part": {
+            "at": "<time>"
+          },
+          "invalid-group-empty": {
+            "at": "<time>"
+          },
+          "invalid-group-leading-slash": {
+            "at": "<time>"
+          },
+          "invalid-group-number": {
+            "at": "<time>"
+          },
+          "invalid-group-trailing-slash": {
+            "at": "<time>"
+          },
+          "invalid-hdri": {
+            "at": "<time>"
+          },
+          "invalid-intensity-negative": {
+            "at": "<time>"
+          },
+          "invalid-joint-value": {
+            "at": "<time>"
+          },
+          "invalid-joints-not-robot": {
+            "at": "<time>"
+          },
+          "invalid-length-plus": {
+            "at": "<time>"
+          },
+          "invalid-length-unit": {
+            "at": "<time>"
+          },
+          "invalid-light-no-type": {
+            "at": "<time>"
+          },
+          "invalid-light-type": {
+            "at": "<time>"
+          },
+          "invalid-material-array": {
+            "at": "<time>"
+          },
+          "invalid-material-number": {
+            "at": "<time>"
+          },
+          "invalid-no-geumul": {
+            "at": "<time>"
+          },
+          "invalid-not-object": {
+            "at": "<time>"
+          },
+          "invalid-object-both": {
+            "at": "<time>"
+          },
+          "invalid-object-neither": {
+            "at": "<time>"
+          },
+          "invalid-object-string": {
+            "at": "<time>"
+          },
+          "invalid-objects-array": {
+            "at": "<time>"
+          },
+          "invalid-opacity": {
+            "at": "<time>"
+          },
+          "invalid-plane-size": {
+            "at": "<time>"
+          },
+          "invalid-primitive": {
+            "at": "<time>"
+          },
+          "invalid-rotate-string": {
+            "at": "<time>"
+          },
+          "invalid-roughness": {
+            "at": "<time>"
+          },
+          "invalid-scale-negative": {
+            "at": "<time>"
+          },
+          "invalid-scale-zero": {
+            "at": "<time>"
+          },
+          "invalid-shadow": {
+            "at": "<time>"
+          },
+          "invalid-shot-fps": {
+            "at": "<time>"
+          },
+          "invalid-shot-key-time": {
+            "at": "<time>"
+          },
+          "invalid-shot-name-word": {
+            "at": "<time>"
+          },
+          "invalid-shot-name": {
+            "at": "<time>"
+          },
+          "invalid-shot-no-duration": {
+            "at": "<time>"
+          },
+          "invalid-shot-track-empty": {
+            "at": "<time>"
+          },
+          "invalid-size-big": {
+            "at": "<time>"
+          },
+          "invalid-size-float": {
+            "at": "<time>"
+          },
+          "invalid-source-absolute": {
+            "at": "<time>"
+          },
+          "invalid-source-empty": {
+            "at": "<time>"
+          },
+          "invalid-source-ext": {
+            "at": "<time>"
+          },
+          "invalid-source-url": {
+            "at": "<time>"
+          },
+          "invalid-sphere-radius": {
+            "at": "<time>"
+          },
+          "invalid-syntax": {
+            "at": "<time>"
+          },
+          "invalid-target-number": {
+            "at": "<time>"
+          },
+          "invalid-texture-ext": {
+            "at": "<time>"
+          },
+          "invalid-tonemapping": {
+            "at": "<time>"
+          },
+          "invalid-units": {
+            "at": "<time>"
+          },
+          "invalid-up": {
+            "at": "<time>"
+          },
+          "invalid-variant-nested": {
+            "at": "<time>"
+          },
+          "invalid-variant-number": {
+            "at": "<time>"
+          },
+          "invalid-variant-shots": {
+            "at": "<time>"
+          },
+          "invalid-variants-array": {
+            "at": "<time>"
+          },
+          "invalid-view-three": {
+            "at": "<time>"
+          },
+          "invalid-view": {
+            "at": "<time>"
+          },
+          "invalid-visible": {
+            "at": "<time>"
+          },
+          "valid-camera-transparent": {
+            "at": "<time>"
+          },
+          "valid-dark": {
+            "at": "<time>"
+          },
+          "valid-env-only": {
+            "at": "<time>"
+          },
+          "valid-everything": {
+            "at": "<time>"
+          },
+          "valid-group": {
+            "at": "<time>"
+          },
+          "valid-jsonc": {
+            "at": "<time>"
+          },
+          "valid-length-strings": {
+            "at": "<time>"
+          },
+          "valid-metallic-between": {
+            "at": "<time>"
+          },
+          "valid-minimal": {
+            "at": "<time>"
+          },
+          "valid-mjcf-joints": {
+            "at": "<time>"
+          },
+          "valid-robot-joints": {
+            "at": "<time>"
+          },
+          "valid-scale-number": {
+            "at": "<time>"
+          },
+          "valid-script-build": {
+            "at": "<time>"
+          },
+          "valid-shot": {
+            "at": "<time>"
+          },
+          "valid-units-ft": {
+            "at": "<time>"
+          },
+          "valid-unknown-fields": {
+            "at": "<time>"
+          },
+          "valid-variant-empty": {
+            "at": "<time>"
+          }
+        },
         "room": null
       },
       {
@@ -193,6 +621,15 @@
           "lineup",
           "logo"
         ],
+        "sceneFiles": {
+          "broken": "scenes/broken.scene.json",
+          "chair": "scenes/chair.scene.usda",
+          "demo": "scenes/demo.scene.usda",
+          "dolly": "scenes/dolly.scene.usda",
+          "example": "scenes/example.scene.usda",
+          "lineup": "scenes/lineup.scene.json",
+          "logo": "scenes/logo.scene.json"
+        },
         "shots": {
           "dolly": [
             {
@@ -206,6 +643,31 @@
               "duration": 4
             }
           ]
+        },
+        "edited": {
+          "broken": {
+            "at": "<time>"
+          },
+          "chair": {
+            "at": "<time>"
+          },
+          "demo": {
+            "at": "<time>"
+          },
+          "dolly": {
+            "at": "<time>",
+            "who": "agent:tester"
+          },
+          "example": {
+            "at": "<time>",
+            "who": "agent:tester"
+          },
+          "lineup": {
+            "at": "<time>"
+          },
+          "logo": {
+            "at": "<time>"
+          }
         },
         "room": null
       }

@@ -4,7 +4,8 @@
 """GET /api/projects/:slug/activity: the project's record, for the project
 home's feed (schema/openapi.json's Activity). Every line of the asset log and
 every entry of each scene's change log, one event each, newest first, a page at
-a time. ``before`` is the cursor: the oldest time on the last page, every event
+a time. A scene whose file is newer than its last change (made, or changed on
+disk without geumul) adds one ``scene-file`` event at the file's time. ``before`` is the cursor: the oldest time on the last page, every event
 at that time being on that page. Grouping events into cards is the page's.
 
   ?before=<iso>   events strictly older
@@ -17,6 +18,7 @@ from __future__ import annotations
 
 import math
 import re
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs
@@ -27,7 +29,14 @@ from geumul.assets.lighting import lit_by
 from geumul.assets.log import parse_line
 from geumul.assets.objects import has_object
 from geumul.assets.store import AssetStore
-from geumul.scene.files import find_scenes, read_log
+from geumul.scene.files import (
+    DISK_SLACK_MS,
+    file_time_ms,
+    find_scenes,
+    iso,
+    parse_time_ms,
+    read_log,
+)
 from geumul.server.base import encode_uri_component
 
 IMAGE = re.compile(r"\.(png|jpe?g|webp|gif|avif)$", re.I)
@@ -104,12 +113,21 @@ def _asset_events(store: AssetStore, slug: str, who: str | None) -> list[dict[st
 def _scene_events(root: Path, who: str | None) -> list[dict[str, Any]]:
     out = []
     for ref in find_scenes(root):
-        for entry in read_log(root, ref):
+        log = read_log(root, ref)
+        for entry in log:
             if who and entry.get("who") != who:
                 continue
             event: dict[str, Any] = {"kind": "scene", "scene": ref.name, "file": ref.rel}
             event |= {k: entry[k] for k in SCENE_KEYS if k in entry}
             out.append(event)
+        # A scene made, or changed, without geumul writing its change log (a new scene, a file
+        # an agent wrote itself): one event at the file's time. Nobody's recorded as doing it,
+        # so a `who` filter leaves it out.
+        file_ms = file_time_ms(ref)
+        newest = max((parse_time_ms(e.get("at")) for e in log), default=math.nan)
+        if who is None and not math.isnan(file_ms) and (math.isnan(newest) or file_ms - newest > DISK_SLACK_MS):  # fmt: skip
+            at = datetime.fromtimestamp(file_ms / 1000, UTC)
+            out.append({"kind": "scene-file", "scene": ref.name, "file": ref.rel, "at": iso(at), "made": not log})  # fmt: skip
     return out
 
 
