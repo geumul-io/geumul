@@ -63,6 +63,26 @@ export interface Camera {
   fov: number;
   size: [number, number];
   background: "transparent" | string;
+  /** Where the camera stands for a render; view and fit still frame renders by angle. */
+  at?: Vec3;
+  /** What it looks at, with at: the middle of the scene when not given. */
+  target?: Vec3;
+}
+
+/** A moment of a track: the field's value at t seconds, read as the field is (lengths in metres). */
+export interface Key {
+  t: number;
+  value: unknown;
+}
+
+/** A camera move, or any change over time: keys on fields the scene has, by their paths ("camera.at"). See shots.ts. */
+export interface Shot {
+  /** Seconds. */
+  duration: number;
+  fps: number;
+  markers: { t: number; label: string }[];
+  /** Keyed by path, as written; each list in time order. */
+  tracks: Record<string, Key[]>;
 }
 
 export interface Scene {
@@ -75,6 +95,7 @@ export interface Scene {
   environment: { hdri: string; intensity: number; rotate: number };
   look: { toneMapping: "pbr-neutral" | "none"; exposure: number };
   camera: Camera;
+  shots: Record<string, Shot>;
   /** Overrides of the base scene, kept as written. */
   variants: Record<string, unknown>;
   checks: Record<string, unknown>;

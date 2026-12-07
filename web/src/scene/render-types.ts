@@ -10,7 +10,8 @@ export type Theme = "light" | "dark";
 
 export interface StudioCamera {
   position: [number, number, number];
-  target: [number, number, number];
+  /** The scene's own camera may leave it out: then the middle of what's loaded. */
+  target?: [number, number, number];
   /** Vertical, degrees. */
   fov: number;
 }

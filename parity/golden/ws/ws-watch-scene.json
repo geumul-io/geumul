@@ -207,6 +207,7 @@
             ],
             "background": "transparent"
           },
+          "shots": {},
           "variants": {},
           "checks": {}
         },
@@ -607,6 +608,7 @@
             ],
             "background": "transparent"
           },
+          "shots": {},
           "variants": {},
           "checks": {}
         },

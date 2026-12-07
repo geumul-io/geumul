@@ -2287,6 +2287,55 @@
         "x-geumul-caller": "cli"
       }
     },
+    "/api/projects/{slug}/scenes/{scene}/camera": {
+      "get": {
+        "operationId": "studioCamera",
+        "description": "The CLI's: the studio's camera on the scene while the studio shows it, in metres (`geumul shot … key camera.at 2.5 --from studio`). 404 when it isn't open there.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          },
+          {
+            "name": "scene",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The scene's name, never a path."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioCameraReply"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project or scene, the studio isn't showing the scene, and a browser's request (an Origin or a Sec-Fetch-Site header), which these routes never answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-geumul-caller": "cli"
+      }
+    },
     "/api/projects/{slug}/scenes": {
       "post": {
         "operationId": "newScene",
@@ -5277,6 +5326,46 @@
         "required": [
           "path",
           "changes"
+        ],
+        "additionalProperties": false
+      },
+      "StudioCameraReply": {
+        "type": "object",
+        "properties": {
+          "camera": {
+            "type": "object",
+            "description": "Where the studio's camera stands, what it looks at (metres), and its vertical field of view in degrees.",
+            "properties": {
+              "position": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "target": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "fov": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "position",
+              "target",
+              "fov"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "camera"
         ],
         "additionalProperties": false
       },
