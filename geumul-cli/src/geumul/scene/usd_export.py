@@ -242,112 +242,17 @@ def build(
 
 # ── shapes as meshes ──────────────────────────────────────────────────────────
 # The scene's file writes a box, sphere, cylinder, cone and plane as USD's own shapes (and a
-# torus not at all). Here each becomes a Mesh, with the segments three.js draws it with in the
-# studio (web/src/studio/scene-view.ts), its normals smooth where the surface is curved.
-
-Vec = tuple[float, float, float]
-Face = tuple[list[int], Vec]  # its points, and which way out is
-
-
-def _v3(v: list[float]) -> Vec:
-    return (v[0], v[1], v[2])
-
-
-def _box(x: float, y: float, z: float) -> tuple[list[Vec], list[Vec], list[Face]]:
-    pts: list[Vec] = []
-    nrm: list[Vec] = []
-    faces: list[Face] = []
-    for axis in range(3):
-        for sign in (-1.0, 1.0):
-            n = _v3([sign if i == axis else 0.0 for i in range(3)])
-            a, b = [i for i in range(3) if i != axis]
-            corners = []
-            for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
-                p = [0.0, 0.0, 0.0]
-                p[axis] = sign * (x, y, z)[axis] / 2
-                p[a] = u * (x, y, z)[a] / 2
-                p[b] = v * (x, y, z)[b] / 2
-                corners.append(len(pts))
-                pts.append((p[0], p[1], p[2]))
-                nrm.append(n)
-            faces.append((corners, n))
-    return pts, nrm, faces
-
-
-def _lathe(profile: list[tuple[float, float, float, float]], sides: int) -> tuple[list[Vec], list[Vec], list[Face]]:  # fmt: skip
-    """A surface turned about Y: ``profile`` is (radius, y, normal's radius part, normal's y)
-    from one end to the other; each ring has its own points, so normals stay per ring."""
-    pts: list[Vec] = []
-    nrm: list[Vec] = []
-    faces: list[Face] = []
-    for r, y, nr, ny in profile:
-        for i in range(sides + 1):
-            a = 2 * math.pi * i / sides
-            pts.append((r * math.sin(a), y, r * math.cos(a)))
-            nrm.append((nr * math.sin(a), ny, nr * math.cos(a)))
-    for j in range(len(profile) - 1):
-        for i in range(sides):
-            q = [j * (sides + 1) + i, j * (sides + 1) + i + 1, (j + 1) * (sides + 1) + i + 1, (j + 1) * (sides + 1) + i]  # fmt: skip
-            faces.append((q, _v3([sum(nrm[k][c] for k in q) for c in range(3)])))
-    return pts, nrm, faces
-
-
-def _cap(r: float, y: float, up: float, sides: int, at: int) -> tuple[list[Vec], list[Vec], list[Face]]:  # fmt: skip
-    pts: list[Vec] = [(0.0, y, 0.0)]
-    pts += [(r * math.sin(2 * math.pi * i / sides), y, r * math.cos(2 * math.pi * i / sides)) for i in range(sides)]  # fmt: skip
-    nrm: list[Vec] = [(0.0, up, 0.0)] * (sides + 1)
-    faces: list[Face] = [([at, at + 1 + i, at + 1 + (i + 1) % sides], (0.0, up, 0.0)) for i in range(sides)]  # fmt: skip
-    return pts, nrm, faces
-
-
-def shape_mesh(kind: str, size: dict[str, Any]) -> tuple[list[Vec], list[Vec], list[Face]] | None:
-    """A shape's points, normals and faces, in its own space, as three.js builds it."""
-    if kind == "box":
-        return _box(*size["size"])
-    if kind == "sphere":
-        r, rows = size["radius"], 24
-        profile = []
-        for j in range(rows + 1):
-            t = math.pi * j / rows
-            profile.append((r * math.sin(t), r * math.cos(t), math.sin(t), math.cos(t)))
-        return _lathe(profile, 48)
-    if kind in ("cylinder", "cone"):
-        r, h = size["radius"], size["height"]
-        top = 0.0 if kind == "cone" else r
-        slope = math.hypot(h, r - top) or 1.0
-        nr, ny = h / slope, (r - top) / slope
-        pts, nrm, faces = _lathe([(top, h / 2, nr, ny), (r, -h / 2, nr, ny)], 48)
-        caps = [(-h / 2, -1.0)] + ([] if kind == "cone" else [(h / 2, 1.0)])
-        for y, up in caps:
-            p, n, f = _cap(r, y, up, 48, len(pts))
-            pts, nrm, faces = pts + p, nrm + n, faces + f
-        return pts, nrm, faces
-    if kind == "plane":
-        w, d = size["size"]
-        pts: list[Vec] = [(-w / 2, 0.0, -d / 2), (w / 2, 0.0, -d / 2), (w / 2, 0.0, d / 2), (-w / 2, 0.0, d / 2)]  # fmt: skip
-        return pts, [(0.0, 1.0, 0.0)] * 4, [([0, 1, 2, 3], (0.0, 1.0, 0.0))]
-    if kind == "torus":
-        big, tube, rings, around = size["radius"], size["tube"], 24, 64
-        pts, nrm, faces = [], [], []
-        for j in range(rings + 1):
-            v = 2 * math.pi * j / rings
-            for i in range(around + 1):
-                u = 2 * math.pi * i / around
-                pts.append(((big + tube * math.cos(v)) * math.cos(u), (big + tube * math.cos(v)) * math.sin(u), tube * math.sin(v)))  # fmt: skip
-                nrm.append((math.cos(v) * math.cos(u), math.cos(v) * math.sin(u), math.sin(v)))
-        for j in range(rings):
-            for i in range(around):
-                q = [j * (around + 1) + i, j * (around + 1) + i + 1, (j + 1) * (around + 1) + i + 1, (j + 1) * (around + 1) + i]  # fmt: skip
-                faces.append((q, _v3([sum(nrm[k][c] for k in q) for c in range(3)])))
-        return pts, nrm, faces
-    return None
+# torus not at all). Here each becomes a Mesh, from scene/usd_mesh.py's one builder: the
+# segments three.js draws it with in the studio, its normals smooth where the surface is curved.
 
 
 def as_mesh(prim: Any, build: dict[str, Any], scene: dict[str, Any]) -> bool:
     """Makes a shape's prim a Mesh of it, keeping its place, scale and material. The sizes are
     the prim's own where the file writes the shape (a box's xformOp:scale:build stays), the
     scene's `build` for a torus. False if it can't."""
-    Gf, Sdf, _, UsdGeom = usd._pxr()[:4]
+    from geumul.scene import usd_mesh
+
+    Gf, _, _, UsdGeom = usd._pxr()[:4]
     kind = build.get("primitive")
     units = scene.get("units", "m") if isinstance(scene.get("units"), str) else "m"
 
@@ -358,56 +263,31 @@ def as_mesh(prim: Any, build: dict[str, Any], scene: dict[str, Any]) -> bool:
     try:
         if kind == "box":
             s = own("size", 2.0)
-            size: dict[str, Any] = {"size": (s, s, s)}
-        elif kind in ("sphere", "cylinder", "cone"):
-            size = {"radius": own("radius", 1.0), "height": own("height", 2.0)}
+            geo = usd_mesh.box(s, s, s)
+        elif kind == "sphere":
+            geo = usd_mesh.sphere(own("radius", 1.0))
+        elif kind in ("cylinder", "cone"):
+            geo = usd_mesh.cylinder(own("radius", 1.0), own("height", 2.0), 0.0 if kind == "cone" else None)  # fmt: skip
         elif kind == "plane":
-            size = {"size": (own("width", 2.0), own("length", 2.0))}
+            geo = usd_mesh.plane(own("width", 2.0), own("length", 2.0))
         elif kind == "torus":
-            size = {"radius": usd._length(build.get("radius", 1), units), "tube": usd._length(build.get("tube", 0.25), units)}  # fmt: skip
+            geo = usd_mesh.torus(usd._length(build.get("radius", 1), units), usd._length(build.get("tube", 0.25), units))  # fmt: skip
         else:
             return False
-        made = shape_mesh(kind, size)
     except (ValueError, TypeError, KeyError):
         return False
-    if made is None:
-        return False
-    pts, nrm, faces = made
-    counts, indices = [], []
-
-    def turn(i: int, j: int, k: int) -> Vec:
-        a, b, c = pts[i], pts[j], pts[k]
-        e1 = (b[0] - a[0], b[1] - a[1], b[2] - a[2])
-        e2 = (c[0] - a[0], c[1] - a[1], c[2] - a[2])
-        return (
-            e1[1] * e2[2] - e1[2] * e2[1],
-            e1[2] * e2[0] - e1[0] * e2[2],
-            e1[0] * e2[1] - e1[1] * e2[0],
-        )
-
-    for q, out in faces:
-        # the face's widest triangle: at a sphere's pole a quad has two points in one place
-        tris = [(q[0], q[1], q[2])] if len(q) == 3 else [(q[0], q[1], q[2]), (q[0], q[2], q[3]), (q[1], q[2], q[3])]  # fmt: skip
-        n = max((turn(*t) for t in tris), key=lambda v: v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
-        if n[0] * out[0] + n[1] * out[1] + n[2] * out[2] < 0:
-            q = list(reversed(q))
-        counts.append(len(q))
-        indices += q
     for attr in ("size", "radius", "height", "axis", "width", "length", "extent"):
         if prim.HasAttribute(attr):
             prim.RemoveProperty(attr)
     prim.SetTypeName("Mesh")
     mesh = UsdGeom.Mesh(prim)
-    mesh.CreatePointsAttr([Gf.Vec3f(*p) for p in pts])
-    mesh.CreateFaceVertexCountsAttr(counts)
-    mesh.CreateFaceVertexIndicesAttr(indices)
-    mesh.CreateNormalsAttr([Gf.Vec3f(*n) for n in nrm])
+    mesh.CreatePointsAttr([Gf.Vec3f(*p) for p in geo.points])
+    mesh.CreateFaceVertexCountsAttr(geo.counts)
+    mesh.CreateFaceVertexIndicesAttr(geo.indices)
+    mesh.CreateNormalsAttr([Gf.Vec3f(*n) for n in geo.normals])
     mesh.SetNormalsInterpolation(UsdGeom.Tokens.vertex)
     mesh.CreateSubdivisionSchemeAttr(UsdGeom.Tokens.none)
-    xs, ys, zs = zip(*pts, strict=True)
-    mesh.CreateExtentAttr(
-        [Gf.Vec3f(min(xs), min(ys), min(zs)), Gf.Vec3f(max(xs), max(ys), max(zs))]
-    )
+    mesh.CreateExtentAttr([Gf.Vec3f(*v) for v in geo.extent])
     return True
 
 

@@ -46,8 +46,6 @@ SECTIONS = {"objects": "Objects", "materials": "Looks", "lights": "Lights"}
 LAYERED = ("variants", "shots")
 
 PRIMITIVE_TYPES = {"box": "Cube", "sphere": "Sphere", "cylinder": "Cylinder", "cone": "Cone", "plane": "Plane", "torus": "Mesh"}  # fmt: skip
-#: A torus's rings around its tube and segments along it, as the studio draws it (three's TorusGeometry).
-TORUS_SEGMENTS = (24, 64)
 
 
 def _pxr() -> Any:
@@ -179,38 +177,18 @@ def gltf_intensity(prim: Any, meters_per_unit: float) -> float:
 
 
 def torus_mesh(radius: float, tube: float) -> dict[str, Any]:
-    """A torus as a mesh, the way three's TorusGeometry builds it, so other tools see the shape the
-    studio draws: a ring of ``radius`` around +Z, its tube ``tube`` thick, in quads, with normals and
-    texture coordinates at each point."""
-    radial, tubular = TORUS_SEGMENTS
-    points, normals, st = [], [], []
-    for j in range(radial + 1):
-        v = j / radial * 2 * math.pi
-        for i in range(tubular + 1):
-            u = i / tubular * 2 * math.pi
-            x = (radius + tube * math.cos(v)) * math.cos(u)
-            y = (radius + tube * math.cos(v)) * math.sin(u)
-            z = tube * math.sin(v)
-            points.append((x, y, z))
-            cx, cy = radius * math.cos(u), radius * math.sin(u)
-            n = math.hypot(x - cx, y - cy, z) or 1.0
-            normals.append(((x - cx) / n, (y - cy) / n, z / n))
-            st.append((i / tubular, j / radial))
-    indices = []
-    for j in range(1, radial + 1):
-        for i in range(1, tubular + 1):
-            a = (tubular + 1) * j + i - 1
-            b = (tubular + 1) * (j - 1) + i - 1
-            c = (tubular + 1) * (j - 1) + i
-            d = (tubular + 1) * j + i
-            indices += [a, b, c, d]  # three's two triangles (a, b, d) and (b, c, d), as one quad
+    """A torus as a mesh, as the studio draws it (scene/usd_mesh.py's one builder): a ring of
+    ``radius`` around +Z, its tube ``tube`` thick, in quads, with normals and texture coordinates."""
+    from geumul.scene.usd_mesh import torus
+
+    geo = torus(radius, tube)
     reach = radius + tube
     return {
-        "points": points,
-        "normals": normals,
-        "st": st,
-        "counts": [4] * (radial * tubular),
-        "indices": indices,
+        "points": geo.points,
+        "normals": geo.normals,
+        "st": geo.st,
+        "counts": geo.counts,
+        "indices": geo.indices,
         "extent": [(-reach, -reach, -tube), (reach, reach, tube)],
     }
 
