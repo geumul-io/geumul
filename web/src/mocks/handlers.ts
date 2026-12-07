@@ -270,6 +270,16 @@ export async function handleMock(req: Request): Promise<Response | null> {
     world.projects.delete(slug);
     return json({ ok: true });
   }
+  // the project's Mycelium room: mycelium.room in its .geumul/config.toml (spec only)
+  if (what === "room" && tail.length === 0 && method === "POST") {
+    if (!p) return notFound("no such project");
+    const b = await body(req);
+    if (b instanceof Response) return b;
+    if (typeof b.room !== "string" || !b.room) return json({ error: "room is required" }, 400);
+    if (!mockState().mycelium.rooms.has(b.room)) return notFound(`no room "${b.room}"`);
+    p.project.room = b.room;
+    return json(p.project);
+  }
   if (!["scenes", "files", "assets", "objects", "thumbs", "activity"].includes(what)) return null;
   if (!p || p.project.missing) return notFound(`no project "${slug}"`);
   try {

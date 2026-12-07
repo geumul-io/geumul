@@ -127,6 +127,8 @@ function routes(p: Params, writes: boolean): Route[] {
     // the project's own folder is on the list already: added again, it answers its entry
     { path: "/api/projects", method: "post", url: "/api/projects", body: { path: p.root } },
     { path: "/api/projects", method: "post", url: "/api/projects", body: { path: "models" }, status: 400 },
+    { path: "/api/projects/{slug}/room", method: "post", url: `/api/projects/${s}/room`, body: { room: p.room } },
+    { path: "/api/projects/{slug}/room", method: "post", url: `/api/projects/${s}/room`, body: { room: "no-such-room" }, status: 404 },
     { path: "/api/projects/{slug}/scenes/{scene}/set", method: "post", url: `/api/projects/${s}/scenes/${p.scene}/set`, body: { edits: [{ path: "camera.fov", value: 31 }] } },
     { path: "/api/projects/{slug}/scenes/{scene}/set", method: "post", url: `/api/projects/${s}/scenes/${p.scene}/set`, body: { edits: [{ path: "camera.fov", value: "wide" }] }, status: 422 },
     { path: a("add"), method: "post", url: at("add"), body: { files: [`${p.root}/${p.file}`], note: "from the contract test", tags: ["contract"] } },
