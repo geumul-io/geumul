@@ -169,7 +169,7 @@
  },
  "invalid-hdri.scene.json": {
   "errors": [
-   "invalid-hdri.scene.json environment.hdri: must be a .hdr file"
+   "invalid-hdri.scene.json environment.hdri: must be a .hdr or .exr file"
   ],
   "warnings": null
  },

@@ -176,7 +176,10 @@ geumul lighting models/chair.glb --reset                          # back to the 
 geumul render models/chair.glb --lighting default                 # once, by the default
 ```
 
-A first word other than `environment` or `look` names a light. New lighting
+A first word other than `environment` or `look` names a light. Julia can change
+it from the viewer's rail (Lighting) too. `environment.hdri` is `studio`,
+`overcast`, `sunset`, `warehouse` or `none`, built in, or a `.hdr` or `.exr`
+file in the project, by its path; scenes take the same. New lighting
 means new thumbnails, drawn when they're next asked for. Inside a scene, a
 model is lit by the scene; `geumul new <name> --from models/chair.glb` starts
 the scene with the model's own lighting, if it has some.

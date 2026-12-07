@@ -268,3 +268,32 @@ def test_the_server_saves_lighting_and_names_pictures_by_it(project: Path) -> No
             await server.close()
 
     asyncio.run(go())
+
+
+def test_the_built_in_environments_and_exr_files_check_out() -> None:
+    from geumul.scene.files import scene_files
+
+    for hdri in (
+        "studio",
+        "overcast",
+        "sunset",
+        "warehouse",
+        "none",
+        "hdri/shed.exr",
+        "hdri/shed.HDR",
+    ):
+        assert check_lighting({"environment": {"hdri": hdri}}) == [], hdri
+    assert check_lighting({"environment": {"hdri": "sky.png"}}) == [
+        "environment.hdri: must be a .hdr or .exr file"
+    ]
+    assert check_lighting({"environment": {"hdri": "dusk"}}) != []
+    # a built-in one is the app's, not a file of the project's
+    assert scene_files({"environment": {"hdri": "sunset"}}) == []
+    assert scene_files({"environment": {"hdri": "hdri/shed.exr"}}) == ["hdri/shed.exr"]
+
+
+def test_the_shipped_hdris_are_there() -> None:
+    for name in ("overcast", "sunset", "warehouse"):
+        f = REPO / "web" / "public" / "hdri" / f"{name}.hdr"
+        assert f.read_bytes()[:10] == b"#?RADIANCE", name
+        assert f.stat().st_size < 2_000_000, "1k, as NOTICE says"

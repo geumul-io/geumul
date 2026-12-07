@@ -33,6 +33,13 @@ Problem = dict[str, str]  # {"path", "message", "level"}; level is "error" or "w
 Scene = dict[str, Any]
 
 
+#: The environments built in: the studio's room light, three HDRIs shipped with
+#: the app (web/public/hdri/, from Poly Haven, CC0; see NOTICE) and none.
+BUILT_IN_HDRIS = ("studio", "overcast", "sunset", "warehouse", "none")
+#: A project's own environment file.
+HDRI_KINDS = (".hdr", ".exr")
+
+
 @dataclass
 class ReadResult:
     #: The file as JSON, before defaults and units; None if it doesn't parse.
@@ -532,10 +539,10 @@ class _Checker:
         if not self._fields(v, path, ["hdri", "intensity", "rotate"]):
             return env
         if "hdri" in v:
-            if v["hdri"] in ("studio", "none") and isinstance(v["hdri"], str):
+            if isinstance(v["hdri"], str) and v["hdri"] in BUILT_IN_HDRIS:
                 env["hdri"] = v["hdri"]
             else:
-                env["hdri"] = _or(self._file(v["hdri"], [*path, "hdri"], [".hdr"]), env["hdri"])
+                env["hdri"] = _or(self._file(v["hdri"], [*path, "hdri"], HDRI_KINDS), env["hdri"])
         if "intensity" in v:
             env["intensity"] = _or(self._number(v["intensity"], [*path, "intensity"], 0), env["intensity"])  # fmt: skip
         if "rotate" in v:

@@ -31,9 +31,12 @@ import { ModelView, type Measure, type ModelStats, type ViewStyle } from "@/view
 import { CONVERTED_FORMATS, folderUrl, shownSrc } from "@/lib/model-formats";
 import { formatOf } from "@/viewer/load-model";
 import { modelLighting, type Lighting } from "@/scene/light-rig";
+import { LightingFlyout, useLightingEdits } from "@/viewer/lighting-panel";
 import { LoadingCard, type LoadPhase } from "@/components/model-loading";
 import { LoadError } from "@/lib/fetch-progress";
 import { useProvideScreenContext, type ScreenContext } from "@/lib/room-context";
+
+const NO_ENVIRONMENTS: string[] = [];
 
 const STYLES: { id: ViewStyle; label: string }[] = [
   { id: "shaded", label: "Shaded" },
@@ -67,7 +70,8 @@ export function ViewerPage() {
   const compare = against >= 1 && against <= a.count && against !== start ? against : undefined;
   return (
     <AssetViewer key={`${a.slug}/${a.id}`} asset={a} start={start} clip={search.get("clip") ?? undefined}
-      startTab={search.get("tab") === "versions" ? "versions" : undefined} startCompare={compare} />
+      startTab={search.get("tab") === "versions" ? "versions" : undefined} startCompare={compare}
+      environments={assets.filter((x) => x.slug === a.slug && /\.(hdr|exr)$/i.test(x.path)).map((x) => x.path).sort()} />
   );
 }
 
@@ -76,7 +80,7 @@ export function ViewerPage() {
  * (`embedded`), where the window draws the header and the shell's crumb and
  * status bar are left alone. Until the model has loaded, its still shows.
  */
-export function AssetViewer({ asset, start = asset.head.v, clip, embedded = false, header, startTab = "inspect", startCompare: compareFirst }: {
+export function AssetViewer({ asset, start = asset.head.v, clip, embedded = false, header, startTab = "inspect", startCompare: compareFirst, environments = NO_ENVIRONMENTS }: {
   asset: Asset;
   start?: number;
   /** ?clip=Wave: the clip to play first. */
@@ -88,6 +92,8 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
   startTab?: "inspect" | "versions";
   /** Open comparing `start` with this version. */
   startCompare?: number;
+  /** The project's .hdr and .exr assets, for the Lighting panel's environments. */
+  environments?: string[];
 }) {
   const [v, setV] = useState(start);
   const [compare, setCompare] = useState<number | undefined>(compareFirst);
@@ -134,7 +140,11 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
   // until the history arrives, the head is all there is
   const versions = useMemo(() => history.versions ?? [asset.head], [history.versions, asset.head]);
   // lit as its pictures are: its own lighting, or the default
-  const lit = useMemo(() => modelLighting(asset.lighting, `/api/projects/${encodeURIComponent(asset.slug)}/files/`), [asset.lighting, asset.slug]);
+  // lit as its pictures are: its own lighting, or the default; changed from the rail's Lighting
+  const lighting = useLightingEdits(asset.slug, asset.id, asset.lighting);
+  const lit = useMemo(() => modelLighting(lighting.raw ?? undefined, `/api/projects/${encodeURIComponent(asset.slug)}/files/`), [lighting.raw, asset.slug]);
+  // a bare file on disk has no asset to save lighting to
+  const canLight = asset.id.startsWith("a_");
   const leader = useRef<ModelView>(null);
   const held = useHeldKeys();
   const setLeader = useCallback((m: ModelView) => {
@@ -259,7 +269,8 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
             )}
             {!image && (
               <ViewerRail view={getLeader} style={style} styles={STYLES} setStyle={setStyle} measuring={measuring} canMeasure={!other} xray={xray} backdrop={backdrop}
-                clips={stats?.animation?.clips} firstClip={clip} key={`${v}:${compare}`} />
+                clips={stats?.animation?.clips} firstClip={clip} key={`${v}:${compare}`}
+                lighting={canLight ? <LightingFlyout {...lighting} environments={environments} /> : undefined} />
             )}
             {other && (
               <button type="button" onClick={() => setCompare(undefined)} className="absolute top-3 right-3 flex h-8 items-center gap-1.5 rounded-md border border-accent bg-bg/90 px-2.5 text-label shadow-sm backdrop-blur">

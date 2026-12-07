@@ -268,9 +268,11 @@ geumul gc                                  # delete stored bytes that no version
 - **Lighting.** A model on its own is lit the same way in the viewer, its
   thumbnail and `geumul render`: by the default, or by its own lighting in
   `.geumul/lighting/<asset id>.json` (a scene's `lights`, `environment` and
-  `look`). `geumul lighting models/chair.glb` shows it; `--set key.intensity=4`
-  changes it and `--reset` goes back to the default. Commit the file with the
-  project.
+  `look`). Change it from the viewer's rail (Lighting), or with
+  `geumul lighting models/chair.glb --set key.intensity=4`; `--reset` goes back
+  to the default. Commit the file with the project. The environments built in
+  are studio, overcast, sunset, warehouse and none; a `.hdr` or `.exr` in the
+  project works by its path, in scenes too.
 
 ### Agent skill
 

@@ -6,6 +6,6 @@
     }
   },
   "environment": {
-    "hdri": "sky.exr"
+    "hdri": "sky.png"
   }
 }

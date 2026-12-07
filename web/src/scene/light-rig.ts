@@ -9,10 +9,11 @@
 
 import * as THREE from "three";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
+import { EXRLoader } from "three/addons/loaders/EXRLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import DEFAULT_JSON from "./lighting-default.json";
 import type { Light, Scene } from "./types.ts";
-import { checkScene } from "./validate.ts";
+import { BUILT_IN_HDRIS, checkScene } from "./validate.ts";
 
 const DEG = Math.PI / 180;
 
@@ -57,7 +58,7 @@ export function modelLighting(raw: LightingRaw | undefined, filesBase: string): 
   const read = raw ? readLighting(raw) : null;
   const lighting = read && "lighting" in read ? read.lighting : defaultLighting();
   const hdri = lighting.environment.hdri;
-  const files = hdri !== "studio" && hdri !== "none" ? { [hdri]: { url: filesBase + hdri.split("/").map(encodeURIComponent).join("/"), mtime: 0 } } : {};
+  const files = !(BUILT_IN_HDRIS as readonly string[]).includes(hdri) ? { [hdri]: { url: filesBase + hdri.split("/").map(encodeURIComponent).join("/"), mtime: 0 } } : {};
   return { lighting, files };
 }
 
@@ -171,6 +172,10 @@ export function fitDirectionalShadow(light: THREE.DirectionalLight, box: THREE.B
 
 type Files = Record<string, { url: string; mtime: number }>;
 
+/** Where a built-in HDRI is served from: web/public/hdri/ (Poly Haven, CC0; see NOTICE). */
+export const BUILT_IN_HDRI_URL = (name: string) => `/hdri/${name}.hdr`;
+const SHIPPED = new Set(["overcast", "sunset", "warehouse"]);
+
 /** The environment map a scene lights with: made or loaded once per HDRI, and swapped when it changes. */
 export class EnvironmentMap {
   private key = "";
@@ -188,7 +193,7 @@ export class EnvironmentMap {
 
   apply(env: Scene["environment"], files: Files) {
     const { hdri, intensity, rotate } = env;
-    const file = hdri !== "studio" && hdri !== "none" ? files[hdri] : undefined;
+    const file = SHIPPED.has(hdri) ? { url: BUILT_IN_HDRI_URL(hdri), mtime: 0 } : hdri !== "studio" && hdri !== "none" ? files[hdri] : undefined;
     const key = file ? `${file.url}?v=${file.mtime}` : hdri;
     this.scene.environmentIntensity = intensity;
     this.scene.environmentRotation.set(0, rotate * DEG, 0);
@@ -207,7 +212,7 @@ export class EnvironmentMap {
     }
     if (!file) return;
     this.pending++;
-    new HDRLoader().load(
+    (/\.exr$/i.test(hdri) ? new EXRLoader() : new HDRLoader()).load(
       key,
       (hdr) => {
         this.pending--;

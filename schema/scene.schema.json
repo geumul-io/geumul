@@ -222,11 +222,11 @@
       "type": "object",
       "properties": {
         "hdri": {
-          "description": "studio (built in), none, or a .hdr file.",
+          "description": "Built in: studio (a room's soft light), overcast, sunset, warehouse, or none. Or a .hdr or .exr file in the project.",
           "default": "studio",
           "anyOf": [
-            { "enum": ["studio", "none"] },
-            { "allOf": [{ "$ref": "#/$defs/projectFile" }, { "pattern": "\\.[hH][dD][rR]$" }] }
+            { "enum": ["studio", "overcast", "sunset", "warehouse", "none"] },
+            { "allOf": [{ "$ref": "#/$defs/projectFile" }, { "pattern": "\\.([hH][dD][rR]|[eE][xX][rR])$" }] }
           ]
         },
         "intensity": { "type": "number", "minimum": 0, "default": 1 },

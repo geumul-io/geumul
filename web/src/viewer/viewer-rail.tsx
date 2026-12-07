@@ -54,6 +54,8 @@ export interface ViewerRailProps {
   /** The model's clips, when it has any. `first` plays first (?clip=). */
   clips?: { name: string; duration: number }[];
   firstClip?: string;
+  /** The Lighting button and its panel, under Look. */
+  lighting?: ReactNode;
 }
 
 const BACKDROP_LABEL: Record<Backdrop, string> = { theme: "As the theme", light: "Light", dark: "Dark" };
@@ -85,16 +87,18 @@ export interface RailProps {
     xray: boolean;
     backdrop: Backdrop;
   };
+  /** The page's own buttons under Look, in its section: the viewer's Lighting. */
+  afterLook?: ReactNode;
   /** The page's own sections, after the camera, the views and the look. */
   children?: ReactNode;
 }
 
-type FlyoutName = "views" | "look" | "clip";
+type FlyoutName = "views" | "look" | "clip" | "lighting";
 /** One flyout open at a time, the page's own included. */
 const Flyouts = createContext<{ shown?: FlyoutName; setShown: (f?: FlyoutName) => void; redraw: () => void }>({ setShown: () => {}, redraw: () => {} });
 
 /** Open and close a flyout of the rail's, closing whichever else was open. */
-function useFlyout(name: FlyoutName) {
+export function useFlyout(name: FlyoutName) {
   const { shown, setShown } = useContext(Flyouts);
   return { open: shown === name, setOpen: (o: boolean) => setShown(o ? name : undefined) };
 }
@@ -109,7 +113,7 @@ export function useRailAction() {
   };
 }
 
-export function Rail({ label, rig, frame, sceneCamera, look, children }: RailProps) {
+export function Rail({ label, rig, frame, sceneCamera, look, afterLook, children }: RailProps) {
   const [open, setOpen] = useState(true);
   const [shown, setShown] = useState<FlyoutName>();
   const run = useRunAction();
@@ -185,6 +189,7 @@ export function Rail({ label, rig, frame, sceneCamera, look, children }: RailPro
               ))}
             </div>
           </Flyout>
+          {afterLook}
         </Section>
 
         {children}
@@ -202,7 +207,8 @@ const flyoutOf = (shown: FlyoutName | undefined, setShown: (f?: FlyoutName) => v
 export function ViewerRail(props: ViewerRailProps) {
   return (
     <Rail label="Viewer" rig={() => props.view()?.rig} frame="Frame the model"
-      look={{ styles: props.styles, style: props.style, setStyle: props.setStyle, grid: () => !!props.view()?.gridShown, xray: props.xray, backdrop: props.backdrop }}>
+      look={{ styles: props.styles, style: props.style, setStyle: props.setStyle, grid: () => !!props.view()?.gridShown, xray: props.xray, backdrop: props.backdrop }}
+      afterLook={props.lighting}>
       <ViewerTools {...props} />
       {props.clips?.length ? <ClipSection clips={props.clips} first={props.firstClip} view={props.view} /> : null}
     </Rail>
@@ -344,8 +350,10 @@ function Key({ action, chord, keyHint, className }: { action?: string; chord?: s
  * A button of the rail's, with its key in the corner and in the tooltip. `onHold` makes it one to hold down, as its key
  * is (Up, Down): it hears the press and the let-go, from the pointer or from Space and Enter.
  */
-export function RailButton({ icon: I, label, action, chord, keyHint, hint, corner = true, pressed, expanded, disabled, onClick, onHold }: {
+export function RailButton({ icon: I, label, action, chord, keyHint, hint, corner = true, mark, pressed, expanded, disabled, onClick, onHold }: {
   icon: LucideIcon; label: string; action?: string; chord?: string; keyHint?: string; hint?: string;
+  /** A small dot in its corner: something here isn't as it starts (the model's own lighting). */
+  mark?: boolean;
   /** The key in the corner too; a chord with a modifier (Ctrl+/) is too wide for it, and stays in the tooltip. */
   corner?: boolean;
   pressed?: boolean; expanded?: boolean; disabled?: boolean;
@@ -390,6 +398,7 @@ export function RailButton({ icon: I, label, action, chord, keyHint, hint, corne
       <button type="button" aria-label={label} aria-pressed={expanded === undefined ? pressed : undefined} aria-expanded={expanded} disabled={disabled} onClick={onClick} {...holdProps}
         className={cn("relative flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-surface hover:text-text disabled:opacity-40", pressed && on)}>
         <I className="size-4" />
+        {mark && <span data-mark className="absolute top-1 right-1 size-1.5 rounded-full bg-accent ring-2 ring-bg" />}
         {hasKey && !keyHint && corner && <Key action={action} chord={chord} className="absolute right-0 bottom-0 h-3 min-w-3 border-0 bg-transparent px-0.5 text-[8px] text-faint" />}
       </button>
     </Tooltip>
@@ -442,7 +451,7 @@ function SmallButton({ label, action, onClick, children }: { label: string; acti
 }
 
 /** Opens to the right of its button on a click; a click elsewhere or Esc closes it. */
-function Flyout({ open, setOpen, button, children }: { open: boolean; setOpen: (o: boolean) => void; button: (toggle: () => void, open: boolean) => ReactNode; children: ReactNode }) {
+export function Flyout({ open, setOpen, button, children }: { open: boolean; setOpen: (o: boolean) => void; button: (toggle: () => void, open: boolean) => ReactNode; children: ReactNode }) {
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;

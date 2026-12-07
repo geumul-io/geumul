@@ -7,6 +7,11 @@ import { formatPath, setAt, type Path } from "./paths.ts";
 import type { Camera, Light, Material, Primitive, Problem, Scene, SceneObject, Vec3, View } from "./types.ts";
 import { isLengthUnit, toMetres, type LengthUnit } from "./units.ts";
 
+/** The environments built in: the studio's room light, three HDRIs shipped with the app (web/public/hdri/, Poly Haven, CC0; see NOTICE) and none. */
+export const BUILT_IN_HDRIS = ["studio", "overcast", "sunset", "warehouse", "none"] as const;
+/** A project's own environment file. */
+export const HDRI_KINDS = [".hdr", ".exr"];
+
 export interface ReadOptions {
   /** Says whether a file the scene names exists; leave out to skip the check. */
   exists?: (file: string) => boolean;
@@ -361,8 +366,8 @@ class Checker {
     if (v === undefined) return env;
     if (!this.fields(v, path, ["hdri", "intensity", "rotate"])) return env;
     if (v.hdri !== undefined) {
-      if (v.hdri === "studio" || v.hdri === "none") env.hdri = v.hdri;
-      else env.hdri = this.file(v.hdri, [...path, "hdri"], [".hdr"]) ?? env.hdri;
+      if (typeof v.hdri === "string" && (BUILT_IN_HDRIS as readonly string[]).includes(v.hdri)) env.hdri = v.hdri;
+      else env.hdri = this.file(v.hdri, [...path, "hdri"], HDRI_KINDS) ?? env.hdri;
     }
     if (v.intensity !== undefined) env.intensity = this.number(v.intensity, [...path, "intensity"], 0) ?? env.intensity;
     if (v.rotate !== undefined) env.rotate = this.number(v.rotate, [...path, "rotate"]) ?? env.rotate;
