@@ -182,8 +182,9 @@ def _files(store: AssetStore, moves: list[tuple[str, str]]) -> dict[str, str]:
     for src, dest in moves:
         full = store.abs(src)
         if full.is_dir():
-            for d, _, names in os.walk(full):
-                for n in names:
+            for d, dirs, names in os.walk(full):
+                dirs.sort()  # the same order on every machine
+                for n in sorted(names):
                     rel = store.rel(Path(d) / n)
                     out[rel] = dest + rel[len(src) :]
             for a in store.log.in_use():
