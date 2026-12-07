@@ -143,6 +143,7 @@ class Relay:
 
     def __init__(self) -> None:
         self._ui: tuple[float, str] | None = None
+        self._me: str | None = None
         self._titles: dict[tuple[str, str], tuple[float, str, str]] = {}
         self._listed: tuple[float, list[dict[str, Any]]] | None = None
         self._found: dict[str, tuple[float, list[dict[str, Any]]]] = {}
@@ -163,6 +164,17 @@ class Relay:
         url = url or "http://localhost:3000"
         self._ui = (now, url)
         return url
+
+    async def me(self) -> dict[str, Any]:
+        """`mycelium whoami`: the handle a post goes out as, so the page can draw a message
+        being sent under that name. Kept for the server's life once known."""
+        if self._me is None:
+            got = await _json("whoami")
+            handle = _handle(got.get("identity")) if isinstance(got, dict) else None
+            if not handle:
+                raise RelayError(503, "mycelium didn't say who it posts as")
+            self._me = handle
+        return {"handle": self._me}
 
     async def room_url(self, room: str) -> str:
         return f"{await self.ui()}/rooms/{quote(room, safe='')}"

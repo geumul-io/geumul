@@ -58,7 +58,7 @@ def lines(file: str, result: ReadResult, level: str) -> list[str]:
 
 
 def test_every_case_is_here() -> None:
-    assert len(CASES) == 86
+    assert len(CASES) == 99
     assert sorted(EXPECTED) == CASES
 
 

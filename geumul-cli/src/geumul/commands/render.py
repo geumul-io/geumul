@@ -32,12 +32,14 @@ from geumul.linked import read_link
 from geumul.output import OK, note, out, out_json, timing, warn
 from geumul.render.jobs import parse_view
 from geumul.scene.feeds import RUN_ID
+from geumul.scene.validate import SHOT_NAME, SHOT_WORDS
 from geumul.server.client import call, choose_server, port_from
 
 RENDER_USAGE = """geumul render <scene|model|robot> [options]
 geumul render "<the line under a message: ↳ geumul:…>"   that view of that version
   a model: .glb, .gltf, .stl, .obj, or .fbx, .usd, .usdz (read in Blender); a robot: .urdf
-  --view front|back|left|right|top|iso|3/4|<az>,<el>   repeatable; default iso
+  --view front|back|left|right|top|iso|3/4|<az>,<el>   repeatable; default: the scene's
+                           camera.at (and camera.target) when it has one, else its view
   --fit 0.85               how much of the frame the scene fills
   --camera scene|studio    studio: the camera Julia has open in the studio
   --size 1600x1200         or one number for a square
@@ -45,8 +47,10 @@ geumul render "<the line under a message: ↳ geumul:…>"   that view of that v
   --theme dark|light       the working render's colors
   --sheet [light+dark|light|dark]   front, right, top and iso on one image
   --variant <name>         render one variant;  --variants [A,C]  a lineup of them
-  --turntable [24] [--swing 35] [--gif]
-  --at 12.5 [--run <id>]   a scene at that time in a run (the newest, unless --run says)
+  --turntable [24] [--swing 35] [--gif | --video]
+  --shot <name> [--at 2.5]   a shot's keys on one sheet; with --at, its frame then
+  --at 12.5 [--run <id>]   a scene at that time in a run (the newest, unless --run says);
+                           with --shot, the shot's time, and a run plays under it only with --run
   --lighting default       a model lit by the default, not its own (`geumul lighting`)
   --clean                  no grid, triad, scale bar or caption
   --unique                 a timestamp in the file name, so nothing is overwritten
@@ -155,11 +159,13 @@ def render_options(flags: dict[str, Any], views_given: list[str]) -> dict[str, A
             "frames": int(frames),
             **({"swing": swing} if swing is not None else {}),
             "gif": bool(flags.get("gif")),
+            **({"video": True} if flags.get("video") else {}),
         }
-    elif flags.get("swing") is not None or flags.get("gif"):
-        raise UsageError(
-            f"--{'swing' if flags.get('swing') is not None else 'gif'} needs --turntable"
-        )
+        if flags.get("gif") and flags.get("video"):
+            raise UsageError("--gif or --video, not both")
+    elif flags.get("swing") is not None or flags.get("gif") or flags.get("video"):
+        bad = "swing" if flags.get("swing") is not None else "gif" if flags.get("gif") else "video"
+        raise UsageError(f"--{bad} needs --turntable")
 
     kinds = [
         k
@@ -176,6 +182,18 @@ def render_options(flags: dict[str, Any], views_given: list[str]) -> dict[str, A
         raise UsageError(f"--camera studio renders one view, not {kinds[0]}")
     if camera == "studio" and views:
         raise UsageError("--camera studio and --view both say where the camera is; give one")
+    shot = flags.get("shot")
+    if shot is not None:
+        if not SHOT_NAME.fullmatch(shot) or shot in SHOT_WORDS:
+            raise UsageError(f'--shot takes a shot\'s name, such as push-in, not "{shot}"')
+        if kinds:
+            raise UsageError(
+                f"--shot and {kinds[0]} make different pictures; ask for one at a time"
+            )
+        if camera == "studio":
+            raise UsageError("--camera studio and --shot both say where the camera is; give one")
+        if len(views) > 1:
+            raise UsageError("--shot renders from one --view at a time")
 
     # As JSON.stringify sends it: the unset ones left out.
     opts: dict[str, Any] = {"views": views}
@@ -188,6 +206,8 @@ def render_options(flags: dict[str, Any], views_given: list[str]) -> dict[str, A
         if v is not None:
             opts[k] = v
     opts["camera"] = camera
+    if shot is not None:
+        opts["shot"] = shot
     if flags.get("at") is not None:
         at = _js_number(flags["at"])
         if not math.isfinite(at):
@@ -237,6 +257,7 @@ def _linked_target(line: dict[str, Any], flags: dict[str, Any], views: list[str]
                 ("--sheet", flags.get("sheet")),
                 ("--variants", flags.get("variants")),
                 ("--turntable", flags.get("turntable")),
+                ("--shot", flags.get("shot")),
             )
             if on
         ]
@@ -263,6 +284,9 @@ def _line_options(line: dict[str, Any]) -> dict[str, Any]:
         opts["clip"] = line["clip"]
     if line.get("change") is not None:
         opts["seen"] = line["change"]
+    shot = line.get("shot")
+    if shot and line["ref"]["scene"] and shot.get("time") is not None:
+        opts["shot"], opts["at"] = shot["name"], shot["time"]
     return opts
 
 
@@ -319,8 +343,16 @@ def render(
         None, "--swing", help="With --turntable: swing this many degrees either side."
     ),
     gif: bool = typer.Option(False, "--gif", help="With --turntable: one GIF."),
+    video: bool = typer.Option(False, "--video", help="With --turntable: one MP4."),
+    shot: str | None = typer.Option(
+        None,
+        "--shot",
+        help="A shot (`geumul shot <scene>`): its keys on one sheet; with --at, one frame.",
+    ),
     at: str | None = typer.Option(
-        None, "--at", help="Render a scene at this time in a run, in seconds."
+        None,
+        "--at",
+        help="Render a scene at this time in a run, in seconds; with --shot, the shot's time.",
     ),
     run: str | None = typer.Option(
         None, "--run", help="With --at: the run (`geumul runs <scene>`); the newest by default."
@@ -347,8 +379,8 @@ def render(
     positional = list(args or [])
     flags: dict[str, Any] = {
         "fit": fit, "camera": camera, "size": size, "background": background, "theme": theme,
-        "variant": variant, "swing": swing, "gif": gif, "clean": clean, "unique": unique,
-        "at": at, "run": run, "lighting": lighting,
+        "variant": variant, "swing": swing, "gif": gif, "video": video, "clean": clean, "unique": unique,
+        "at": at, "run": run, "lighting": lighting, "shot": shot,
     }  # fmt: skip
     for flag, on in (("--sheet", sheet), ("--variants", variants), ("--turntable", turntable)):
         if not on:

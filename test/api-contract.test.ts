@@ -101,6 +101,7 @@ function routes(p: Params, writes: boolean): Route[] {
     { path: "/api/projects/{slug}/assets/{id}/worked-on", method: "get", url: `/api/projects/${s}/assets/a_00000000/worked-on`, status: 404 },
     { path: "/api/projects/{slug}/scenes/{scene}/worked-on", method: "get", url: `/api/projects/${s}/scenes/no-such-scene/worked-on`, status: 404 },
     { path: "/api/mycelium/rooms", method: "get", url: "/api/mycelium/rooms" },
+    { path: "/api/mycelium/me", method: "get", url: "/api/mycelium/me" },
     { path: "/api/mycelium/threads", method: "get", url: `/api/mycelium/threads?ref=${token}` },
     { path: "/api/mycelium/threads", method: "get", url: `/api/mycelium/threads?ref=${encodeURIComponent(`geumul:scene/${p.scene}`)}` },
     { path: "/api/mycelium/threads", method: "get", url: "/api/mycelium/threads", status: 400 },
@@ -227,6 +228,12 @@ describe("the mock against the spec", () => {
     expect(sheet.status).toBe(200);
     problems.push(...validate(await sheet.json(), ref("ProjectRendered"), SPEC, OPTIONS));
     expect(problems).toEqual([]);
+  });
+
+  it("lists each scene's shots with its project, as the server does", async () => {
+    mock();
+    const { projects } = (await (await f("/api/projects")).json()) as { projects: { slug: string; shots: Record<string, unknown> }[] };
+    expect(projects.find((p) => p.slug === "furniture-studio")?.shots).toEqual({ showroom: [{ name: "turntable", duration: 6 }] });
   });
 
   it("covers every JSON route in the spec", () => {
@@ -382,6 +389,7 @@ describe(EXTERNAL ? `the server at ${EXTERNAL} against the spec` : "the server a
     if (!EXTERNAL) {
       expect(checked.filter((c) => c.includes("/api/mycelium/"))).toEqual([
         "GET /api/mycelium/rooms → 200",
+        "GET /api/mycelium/me → 200",
         `GET /api/mycelium/threads?ref=geumul:${params.id.slice(2)} → 200`,
         `GET /api/mycelium/threads?ref=geumul%3Ascene%2F${params.scene} → 200`,
         "GET /api/mycelium/threads → 400",
@@ -447,6 +455,8 @@ describe(EXTERNAL ? `the server at ${EXTERNAL} against the spec` : "the server a
       { path: "/api/hello", method: "get", url: "/api/hello" },
       { path: "/api/projects/{slug}/scenes/{scene}/changes", method: "get", url: `/api/projects/${s}/scenes/${params.scene}/changes` },
       { path: "/api/projects/{slug}/scenes/{scene}/changes", method: "get", url: `/api/projects/${s}/scenes/no-such-scene/changes`, status: 404 },
+      // the studio isn't open on it: the camera a shot keys --from studio isn't there
+      { path: "/api/projects/{slug}/scenes/{scene}/camera", method: "get", url: `/api/projects/${s}/scenes/${params.scene}/camera`, status: 404 },
       { path: "/api/projects/{slug}/scenes/{scene}/set", method: "post", url: `/api/projects/${s}/scenes/${params.scene}/set`, body: { edits: [{ path: "camera.fov", value: 33 }] } },
       { path: "/api/projects/{slug}/scenes", method: "post", url: `/api/projects/${s}/scenes`, body: { name: "from-the-cli", from: "models/robot-arm.glb" } },
       { path: "/api/projects/{slug}/scenes", method: "post", url: `/api/projects/${s}/scenes`, body: { name: "from-the-cli" }, status: 422 },

@@ -3,8 +3,8 @@
 // written. File checks (does `parts/seat.glb` exist?) come in as a callback.
 
 import { parse, printParseErrorCode, type ParseError } from "jsonc-parser";
-import { formatPath, setAt, type Path } from "./paths.ts";
-import type { Camera, Light, Material, Primitive, Problem, Scene, SceneObject, Vec3, View } from "./types.ts";
+import { formatPath, parsePath, setAt, type Path } from "./paths.ts";
+import type { Camera, Key, Light, Material, Primitive, Problem, Scene, SceneObject, Shot, Vec3, View } from "./types.ts";
 import { isLengthUnit, toMetres, type LengthUnit } from "./units.ts";
 
 /** The environments built in: the studio's room light, three HDRIs shipped with the app (web/public/hdri/, Poly Haven, CC0; see NOTICE) and none. */
@@ -31,7 +31,25 @@ const PRIMITIVES = ["box", "sphere", "cylinder", "cone", "torus", "plane"] as co
 /** An object's source: a model, or a robot (its joints are checked against the file by the server, geumul-cli's scene/robot.py). */
 export const ROBOT_KINDS = [".urdf", ".xml"];
 const SOURCE_KINDS = [".glb", ".gltf", ...ROBOT_KINDS];
-const TOP_LEVEL = new Set(["geumul", "units", "up", "objects", "materials", "lights", "environment", "look", "camera", "variants", "checks", "$schema"]);
+const TOP_LEVEL = new Set(["geumul", "units", "up", "objects", "materials", "lights", "environment", "look", "camera", "shots", "variants", "checks", "$schema"]);
+
+/** What a shot's track can key: the whole field, by its owner. Not what changes what's loaded (a source, a build) or the frame's size. */
+export const KEYABLE = {
+  camera: ["at", "target", "fov", "background"],
+  objects: ["at", "rotate", "scale", "visible", "material"],
+  lights: ["color", "intensity", "at", "direction", "target", "angle"],
+  materials: ["baseColor", "roughness", "metallic", "emissive", "emissiveStrength", "opacity"],
+  environment: ["intensity", "rotate"],
+  look: ["exposure"],
+} as const satisfies Record<string, readonly string[]>;
+type Owner = keyof typeof KEYABLE;
+/** Owners keyed by name: objects.<name>.at. */
+const NAMED: readonly string[] = ["objects", "lights", "materials"];
+const OWNER_WORDS: Record<Owner, string> = { camera: "the camera's", objects: "an object's", lights: "a light's", materials: "a material's", environment: "the environment's", look: "the look's" };
+/** geumul shot's own words, which no shot can be called. */
+export const SHOT_WORDS = ["add", "ls", "rm", "key", "unkey"];
+/** A shot's name: as a scene's, since it goes in links and file names. */
+export const SHOT_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 
 export const DEFAULT_MATERIAL: Material = {
   baseColor: "#cccccc",
@@ -129,8 +147,8 @@ class Checker {
       if (isLengthUnit(raw.units)) this.units = raw.units;
       else this.error(["units"], `must be one of mm, cm, m, km, in, ft`);
     }
-    if (raw.up !== undefined && raw.up !== "+y") this.error(["up"], 'must be "+y", glTF\'s convention; geumul converts imports to it');
-    for (const key of Object.keys(raw)) if (!TOP_LEVEL.has(key)) this.warn([key], "isn't a scene field; geumul ignores it");
+    if (raw.up !== undefined && raw.up !== "+y") this.error(["up"], 'must be "+y", glTF\'s convention; Geumul converts imports to it');
+    for (const key of Object.keys(raw)) if (!TOP_LEVEL.has(key)) this.warn([key], "isn't a scene field; Geumul ignores it");
 
     const materials = this.record(raw, "materials", (v, p) => this.material(v, p));
     const objects = this.record(raw, "objects", (v, p) => this.object(v, p));
@@ -154,10 +172,12 @@ class Checker {
       environment: this.environment(raw.environment, ["environment"]),
       look: this.look(raw.look, ["look"]),
       camera: this.camera(raw.camera, ["camera"]),
+      shots: {},
       variants: {},
       checks: isObj(raw.checks) ? raw.checks : {},
     };
     if (raw.checks !== undefined && !isObj(raw.checks)) this.error(["checks"], "must be an object");
+    scene.shots = this.shots(raw, scene);
     scene.variants = this.variants(raw, scene);
     return scene;
   }
@@ -389,7 +409,7 @@ class Checker {
   private camera(v: unknown, path: Path): Camera {
     const cam: Camera = { view: "iso", fit: 0.8, fov: 35, size: [1600, 1200], background: "transparent" };
     if (v === undefined) return cam;
-    if (!this.fields(v, path, ["view", "fit", "fov", "size", "background"])) return cam;
+    if (!this.fields(v, path, ["view", "fit", "fov", "size", "background", "at", "target"])) return cam;
     if (v.view !== undefined) {
       if (VIEWS.includes(v.view as (typeof VIEWS)[number])) cam.view = v.view as View;
       else if (Array.isArray(v.view) && v.view.length === 2 && v.view.every((x) => typeof x === "number")) cam.view = v.view as [number, number];
@@ -405,7 +425,154 @@ class Checker {
       if (v.background === "transparent") cam.background = "transparent";
       else cam.background = this.color(v.background, [...path, "background"]) ?? cam.background;
     }
+    // where it stands and what it looks at: a render stands there; view and fit
+    // still frame what's rendered by angle (--view, a sheet, a turntable)
+    if (v.at !== undefined) {
+      const at = this.vec3(v.at, [...path, "at"], (x, p) => this.length(x, p));
+      if (at) cam.at = at;
+    }
+    if (v.target !== undefined) {
+      const target = this.vec3(v.target, [...path, "target"], (x, p) => this.length(x, p));
+      if (target) cam.target = target;
+      if (v.at === undefined) this.warn([...path, "target"], "does nothing without camera.at");
+    }
     return cam;
+  }
+
+  /** Each shot: its length, its frame rate, its markers, and keys on fields the scene has. */
+  private shots(raw: Obj, base: Scene): Record<string, Shot> {
+    const v = raw.shots;
+    const out: Record<string, Shot> = {};
+    if (v === undefined) return out;
+    if (!isObj(v)) {
+      this.error(["shots"], "must be an object keyed by shot name");
+      return out;
+    }
+    for (const [name, shot] of Object.entries(v)) {
+      const path: Path = ["shots", name];
+      if (!SHOT_NAME.test(name)) this.error(path, "isn't a shot name: letters, digits, - and _, starting with a letter or digit");
+      else if (SHOT_WORDS.includes(name)) this.error(path, `is one of geumul shot's own words (${SHOT_WORDS.join(", ")}); call the shot something else`);
+      else {
+        const read = this.shot(shot, path, raw, base);
+        if (read) out[name] = read;
+      }
+    }
+    return out;
+  }
+
+  private shot(v: unknown, path: Path, raw: Obj, base: Scene): Shot | undefined {
+    if (!this.fields(v, path, ["duration", "fps", "markers", "tracks"])) return undefined;
+    const shot: Shot = { duration: 0, fps: 24, markers: [], tracks: {} };
+    let duration: number | undefined;
+    if (v.duration === undefined) this.error([...path, "duration"], "missing; how long the shot is, in seconds");
+    else if (typeof v.duration !== "number" || !Number.isFinite(v.duration) || !(v.duration > 0 && v.duration <= 3600)) this.error([...path, "duration"], "must be a number of seconds, more than 0 and up to 3600");
+    else duration = shot.duration = v.duration;
+    if (v.fps !== undefined) {
+      if (Number.isInteger(v.fps) && (v.fps as number) >= 1 && (v.fps as number) <= 120) shot.fps = v.fps as number;
+      else this.error([...path, "fps"], "must be a whole number of frames a second, from 1 to 120");
+    }
+    if (v.markers !== undefined) {
+      if (!Array.isArray(v.markers)) this.error([...path, "markers"], 'must be a list, such as [{ "t": 0.8, "label": "lands" }]');
+      else
+        v.markers.forEach((m: unknown, i: number) => {
+          const mp: Path = [...path, "markers", i];
+          if (!this.fields(m, mp, ["t", "label"])) return;
+          const t = this.time(m.t, [...mp, "t"], duration);
+          if (typeof m.label !== "string" || !m.label.trim()) this.error([...mp, "label"], "must be a few words");
+          else if (t !== undefined) shot.markers.push({ t, label: m.label });
+        });
+    }
+    if (v.tracks !== undefined) {
+      if (!isObj(v.tracks)) this.error([...path, "tracks"], 'must be an object keyed by path, such as { "camera.at": [...] }');
+      else
+        for (const [key, keys] of Object.entries(v.tracks)) {
+          const track = this.track(key, keys, [...path, "tracks", key], duration, raw, base);
+          if (track) shot.tracks[key] = track;
+        }
+    }
+    return shot;
+  }
+
+  /** A moment in a shot, in seconds from its start; past its end only warns. */
+  private time(t: unknown, path: Path, duration: number | undefined): number | undefined {
+    if (t === undefined) return void this.error(path, "missing; when, in seconds from the shot's start");
+    if (typeof t !== "number" || !Number.isFinite(t) || t < 0) return void this.error(path, "must be a number of seconds, 0 or more");
+    if (duration !== undefined && t > duration) this.warn(path, `is past the shot's end (${duration} s), so the shot never reaches it`);
+    return t;
+  }
+
+  /** Whether a track's path names a field a shot can key, on something the scene has. */
+  private keyable(field: Path, path: Path, base: Scene): field is [Owner, ...(string | number)[]] {
+    const owner = field[0];
+    const fields: readonly string[] | undefined = typeof owner === "string" && Object.hasOwn(KEYABLE, owner) ? KEYABLE[owner as Owner] : undefined;
+    const size = NAMED.includes(owner as string) ? 3 : 2;
+    const last = field.at(-1);
+    if (!fields || field.length !== size || typeof last !== "string" || !fields.includes(last)) {
+      const said = (Object.entries(KEYABLE) as [Owner, readonly string[]][]).map(([o, f]) => `${OWNER_WORDS[o]} ${either([...f])}`).join("; ");
+      this.error(path, `can't be keyed. A shot keys ${said}`);
+      return false;
+    }
+    if (NAMED.includes(owner as string) && !Object.hasOwn(base[owner as "objects" | "lights" | "materials"], String(field[1]))) {
+      this.error(path, `no ${String(owner).replace(/s$/, "")} named "${field[1]}" in the scene`);
+      return false;
+    }
+    return true;
+  }
+
+  private track(key: string, keys: unknown, path: Path, duration: number | undefined, raw: Obj, base: Scene): Key[] | undefined {
+    let field: Path;
+    try {
+      field = parsePath(key);
+    } catch {
+      return void this.error(path, "isn't a path, such as camera.at or objects.chair.rotate");
+    }
+    if (!this.keyable(field, path, base)) return undefined;
+    if (!Array.isArray(keys) || !keys.length) return void this.error(path, 'must be a list of keys, such as [{ "t": 0, "value": [0, 1, 3] }]');
+    const out: Key[] = [];
+    let last: number | undefined;
+    keys.forEach((k: unknown, i: number) => {
+      const kp: Path = [...path, i];
+      if (!this.fields(k, kp, ["t", "value"])) return;
+      let t = this.time(k.t, [...kp, "t"], duration);
+      if (t !== undefined && last !== undefined && t <= last) {
+        this.error([...kp, "t"], `must be after the key before it, at ${last} s`);
+        t = undefined;
+      } else if (t !== undefined) last = t;
+      if (!Object.hasOwn(k, "value")) return void this.error([...kp, "value"], "missing; what the field is at this moment");
+      const value = this.keyValue(raw, base, field, k.value, [...kp, "value"]);
+      if (t !== undefined && value !== undefined) out.push({ t, value });
+    });
+    return out;
+  }
+
+  /** A key's value, read as its field is: put in place, its owner checked again. */
+  private keyValue(raw: Obj, base: Scene, field: Path, value: unknown, path: Path): unknown {
+    const ownerPath = field.slice(0, -1);
+    const name = String(field.at(-1));
+    let written: unknown = raw;
+    for (const seg of ownerPath) written = isObj(written) ? written[String(seg)] : undefined;
+    const owner = isObj(written) ? { ...written, [name]: value } : { [name]: value };
+    const check = new Checker({});
+    check.units = this.units;
+    const kind = field[0] as Owner;
+    const got: unknown =
+      kind === "camera" ? check.camera(owner, ownerPath)
+      : kind === "objects" ? check.object(owner, ownerPath)
+      : kind === "lights" ? check.light(owner, ownerPath)
+      : kind === "materials" ? check.material(owner, ownerPath)
+      : kind === "environment" ? check.environment(owner, ownerPath)
+      : check.look(owner, ownerPath);
+    const here = formatPath(field);
+    const before = this.problems.length;
+    for (const problem of check.problems) {
+      const at = problem.path;
+      if (problem.level === "error" && (at === here || at.startsWith(`${here}.`) || at.startsWith(`${here}[`))) this.problems.push({ ...problem, path: formatPath(path) + at.slice(here.length) });
+    }
+    if (this.problems.length > before || !isObj(got) || !(name in got)) return undefined;
+    const out = got[name];
+    if (kind === "objects" && name === "material" && !Object.hasOwn(base.materials, out as string)) return void this.error(path, `no material named "${out}" in materials`);
+    if (kind === "lights" && name === "target" && typeof out === "string" && !Object.hasOwn(base.objects, out)) return void this.error(path, `no object named "${out}"`);
+    return out;
   }
 
   /** Each variant names only what differs from the base, and can't add anything. */
@@ -423,11 +590,13 @@ class Checker {
         continue;
       }
       let merged: unknown = raw;
+      if (overrides.shots !== undefined) this.error([...path, "shots"], "a variant can't hold shots");
       for (const [p, value] of leaves(overrides)) {
         if (p[0] === "variants") {
           this.error([...path, ...p], "a variant can't hold variants");
           continue;
         }
+        if (p[0] === "shots") continue;
         if ((p[0] === "objects" || p[0] === "lights" || p[0] === "materials") && p.length >= 2) {
           const group = base[p[0] as "objects" | "lights" | "materials"];
           if (!Object.hasOwn(group, p[1] as string)) {
@@ -438,7 +607,8 @@ class Checker {
         merged = setAt(merged, p, value);
       }
       const check = new Checker(this.opts);
-      check.scene({ ...(merged as Obj), variants: undefined });
+      // the base's shots are checked once, above
+      check.scene({ ...(merged as Obj), variants: undefined, shots: undefined });
       for (const problem of check.problems) {
         if (problem.level === "error") this.problems.push({ ...problem, path: `${formatPath(path)} → ${problem.path}`, message: problem.message });
       }

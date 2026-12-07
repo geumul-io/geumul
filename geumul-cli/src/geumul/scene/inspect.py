@@ -318,7 +318,7 @@ def inspect_robot(file: str, cwd: str, root: Path) -> InspectReport:
     warns = [
         *rf.warnings,
         *(
-            f"mesh {m}: its size isn't counted (geumul reads STL, OBJ and glTF)"
+            f"mesh {m}: its size isn't counted (Geumul reads STL, OBJ and glTF)"
             for m in p.uncounted
         ),
     ]
@@ -630,10 +630,25 @@ def inspect_scene(root: Path, ref: SceneRef) -> InspectReport:
         if info["materials"]:
             lines += [f"materials in {os.path.basename(info['file'])}", *material_rows(info)]
     lines += ["lights", *(table(lights) if lights else ["  none"])]
-    lines.append(
-        f"camera     {view} · fov {js_str(cam['fov'])}° · fit {js_str(cam['fit'])} · "
-        f"{js_str(cam['size'][0])}×{js_str(cam['size'][1])} · background {cam['background']}"
-    )
+    if "at" in cam:
+        per = LENGTH_UNITS.get(unit, 1)
+        xyz = lambda v: ",".join(js_str(round(x / per, 6)) for x in v)  # noqa: E731
+        looks = xyz(cam["target"]) if "target" in cam else "the middle of the scene"
+        lines.append(
+            f"camera     at {xyz(cam['at'])} {unit} looking at {looks} · fov {js_str(cam['fov'])}° · "
+            f"{js_str(cam['size'][0])}×{js_str(cam['size'][1])} · background {cam['background']}"
+        )
+    else:
+        lines.append(
+            f"camera     {view} · fov {js_str(cam['fov'])}° · fit {js_str(cam['fit'])} · "
+            f"{js_str(cam['size'][0])}×{js_str(cam['size'][1])} · background {cam['background']}"
+        )
+    for name, shot in s.get("shots", {}).items():
+        keys = sum(len(k) for k in shot["tracks"].values())
+        lines.append(
+            f"shot       {name} · {js_str(shot['duration'])} s at {shot['fps']} fps · "
+            f"{len(shot['tracks'])} tracks, {keys} keys (geumul shot {ref.name} {name})"
+        )
     tone = "PBR Neutral" if look["toneMapping"] == "pbr-neutral" else "no tone mapping"
     lines.append(
         f"look       {tone} · exposure {js_str(look['exposure'])} EV · environment {env_text}"

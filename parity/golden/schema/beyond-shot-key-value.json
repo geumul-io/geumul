@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "beyond-shot-key-value.scene.json",
+    "errors": [
+      "beyond-shot-key-value.scene.json shots.move.tracks[\"objects.chair.rotate\"].0.value: must be a list of three: [x, y, z]"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · beyond-shot-key-value.scene.json",
+    "[geumul] error: beyond-shot-key-value.scene.json shots.move.tracks[\"objects.chair.rotate\"].0.value: must be a list of three: [x, y, z]"
+  ]
+}

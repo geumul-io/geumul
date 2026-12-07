@@ -118,7 +118,7 @@ pub fn check(app: AppHandle, how: Check) {
             Ok(None) => {
                 remember(&app, None);
                 if asked {
-                    say(&app, format!("You have the latest geumul ({}).", app.package_info().version));
+                    say(&app, format!("You have the latest Geumul ({}).", app.package_info().version));
                 }
             }
             Err(e) if asked => say(&app, format!("Couldn't check for updates: {e}")),
@@ -133,7 +133,7 @@ async fn find(app: &AppHandle) -> Result<Option<Update>, String> {
     // A build from before the release key existed (a dry run) can't check
     // an update's signature, so it doesn't look.
     if pubkey(app).is_none_or(|key| key.trim().is_empty()) {
-        return Err("this build of geumul has no update key".into());
+        return Err("this build of Geumul has no update key".into());
     }
     app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())
 }
@@ -141,14 +141,14 @@ async fn find(app: &AppHandle) -> Result<Option<Update>, String> {
 async fn offer(app: AppHandle, update: Update) {
     let ask = app.clone();
     let text = format!(
-        "geumul {} is available. You have {}.\n\nIt restarts to finish, then opens the studio again.",
+        "Geumul {} is available. You have {}.\n\nIt restarts to finish, then opens the studio again.",
         update.version, update.current_version
     );
     // A dialog that waits for an answer must not block the async runtime.
     let yes = tauri::async_runtime::spawn_blocking(move || {
         ask.dialog()
             .message(text)
-            .title("Update geumul")
+            .title("Update Geumul")
             .buttons(MessageDialogButtons::OkCancelCustom("Update and Restart".into(), "Later".into()))
             .blocking_show()
     })
@@ -335,7 +335,7 @@ fn open_window(app: &AppHandle) {
             return;
         }
         let built = WebviewWindowBuilder::new(&handle, "update", WebviewUrl::App("update.html".into()))
-            .title("Updating geumul")
+            .title("Updating Geumul")
             .inner_size(380.0, 360.0)
             .resizable(false)
             .maximizable(false)
@@ -385,7 +385,7 @@ pub fn available() -> Option<String> {
 fn say(app: &AppHandle, message: String) {
     let app = app.clone();
     std::thread::spawn(move || {
-        app.dialog().message(message).title("geumul").blocking_show();
+        app.dialog().message(message).title("Geumul").blocking_show();
     });
 }
 

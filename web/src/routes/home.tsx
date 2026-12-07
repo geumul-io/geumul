@@ -1,7 +1,6 @@
 // Home: recent models first, then what changed lately (new versions, by you or
 // an agent), then the projects and their scenes.
 
-import { hasShots, SHOT } from "@/motion/data";
 import { Bot, Play, User } from "lucide-react";
 import { Link } from "react-router";
 import { ago, isVideo, useAssets } from "@/lib/asset-model";
@@ -107,11 +106,11 @@ export function HomePage() {
                             {p.scenes.map((s) => (
                               <span key={s} className="flex items-center gap-1">
                                 <Link to={studioPath(p.slug, s)} className="text-label text-accent hover:underline">{s}</Link>
-                                {hasShots(s) && (
-                                  <Link to={`${studioPath(p.slug, s)}?shot=${SHOT.id}`} title="Open the shot" className="flex items-center gap-0.5 rounded bg-accent-soft px-1 text-[11px] text-accent hover:underline">
-                                    <Play className="size-2.5 fill-current" />{SHOT.id} {SHOT.name}
+                                {(p.shots?.[s] ?? []).map((shot) => (
+                                  <Link key={shot.name} to={`${studioPath(p.slug, s)}?shot=${encodeURIComponent(shot.name)}`} title="Open the shot" className="flex items-center gap-0.5 rounded bg-accent-soft px-1 text-[11px] text-accent hover:underline">
+                                    <Play className="size-2.5 fill-current" />{shot.name}
                                   </Link>
-                                )}
+                                ))}
                               </span>
                             ))}
                           </div>

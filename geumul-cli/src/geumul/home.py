@@ -138,7 +138,7 @@ def add_folder(path: object) -> dict[str, Any]:
     try:
         (root / ".geumul").mkdir(exist_ok=True)
     except OSError as e:
-        raise FolderRefused(f"geumul can't write in that folder: {e.strerror or e}.") from None
+        raise FolderRefused(f"Geumul can't write in that folder: {e.strerror or e}.") from None
     return project_item(_register(root))
 
 
@@ -154,14 +154,14 @@ def add_example(source: Path) -> dict[str, Any]:
         if (Path(p["path"]) / ".geumul" / EXAMPLE).is_file():
             return project_item(p)
     if not source.is_dir():
-        raise FileNotFoundError(f"this geumul has no example to copy ({source} is missing)")
+        raise FileNotFoundError(f"this Geumul has no example to copy ({source} is missing)")
     n = 1
     while (dest := _home() / (EXAMPLE if n == 1 else f"{EXAMPLE}-{n}")).exists():
         n += 1
     shutil.copytree(source, dest, ignore=shutil.ignore_patterns("__pycache__", "__init__.py"))
     (dest / ".geumul").mkdir(exist_ok=True)
     (dest / ".geumul" / EXAMPLE).write_text(
-        "This folder is geumul's example, copied from the app's \"Try an example\".\n",
+        "This folder is Geumul's example, copied from the app's \"Try an example\".\n",
         encoding="utf-8",
     )
     return project_item(_register(dest))
@@ -253,19 +253,22 @@ def forget_project(slug: str) -> bool:
 
 
 def list_projects() -> list[dict[str, Any]]:
-    """The project list, each with whether its folder is gone and its scenes' names."""
+    """The project list, each with whether its folder is gone, its scenes' names and their shots."""
     return [project_item(p) for p in read_registry()]
 
 
 def project_item(p: dict[str, Any]) -> dict[str, Any]:
     """A registry entry as GET /api/projects lists it."""
-    from geumul.scene.files import find_scenes
+    from geumul.scene.files import find_scenes, shots_listed
 
     missing = not Path(p["path"]).is_dir()
+    scenes = [] if missing else find_scenes(Path(p["path"]))
+    shots = {s.name: listed for s in scenes if (listed := shots_listed(s.file))}
     return {
         **p,
         "missing": missing,
-        "scenes": [] if missing else [s.name for s in find_scenes(Path(p["path"]))],
+        "scenes": [s.name for s in scenes],
+        "shots": shots,
         "room": None if missing else project_room(Path(p["path"])),
     }
 

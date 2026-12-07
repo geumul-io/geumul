@@ -9,7 +9,7 @@
     "$schema": { "type": "string" },
     "geumul": { "const": 1, "description": "The format version; the first line of every scene." },
     "units": { "enum": ["mm", "cm", "m", "km", "in", "ft"], "default": "m", "description": "What a bare number means where a length goes." },
-    "up": { "const": "+y", "description": "glTF's convention; geumul converts imports to it." },
+    "up": { "const": "+y", "description": "glTF's convention; Geumul converts imports to it." },
     "objects": {
       "type": "object",
       "description": "Keyed by name.",
@@ -28,6 +28,12 @@
     "environment": { "$ref": "#/$defs/environment" },
     "look": { "$ref": "#/$defs/look" },
     "camera": { "$ref": "#/$defs/camera" },
+    "shots": {
+      "type": "object",
+      "description": "Keyed by shot name: a camera move, or any change over time, as keys on fields the scene has. docs/shots.md.",
+      "propertyNames": { "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$", "not": { "enum": ["add", "ls", "rm", "key", "unkey"] } },
+      "additionalProperties": { "$ref": "#/$defs/shot" }
+    },
     "variants": {
       "type": "object",
       "description": "Keyed by variant name: each names only what differs from the base, as a partial scene. It can change what the base has, not add to it, and it can't hold variants.",
@@ -265,14 +271,43 @@
         "background": {
           "default": "transparent",
           "anyOf": [{ "const": "transparent" }, { "$ref": "#/$defs/color" }]
+        },
+        "at": { "$ref": "#/$defs/vec3Length", "description": "Where the camera stands for a render. view and fit still frame what's rendered by angle (--view, a sheet, a turntable)." },
+        "target": { "$ref": "#/$defs/vec3Length", "description": "What the camera looks at, with at. Default: the middle of the scene." }
+      }
+    },
+
+    "shot": {
+      "type": "object",
+      "required": ["duration"],
+      "properties": {
+        "duration": { "type": "number", "exclusiveMinimum": 0, "maximum": 3600, "description": "Seconds." },
+        "fps": { "type": "integer", "minimum": 1, "maximum": 120, "default": 24 },
+        "markers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["t", "label"],
+            "properties": { "t": { "$ref": "#/$defs/time" }, "label": { "type": "string", "pattern": "\\S" } }
+          }
+        },
+        "tracks": {
+          "type": "object",
+          "description": "Keyed by the path of a field the scene has, as geumul set names it (\"camera.at\", \"objects.chair.rotate\"). Each value is read as that field is; geumul checks that, and that keys come in time order.",
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "object", "required": ["t", "value"], "properties": { "t": { "$ref": "#/$defs/time" }, "value": {} } }
+          }
         }
       }
     },
+    "time": { "type": "number", "minimum": 0, "description": "Seconds from the shot's start. Past its end only warns." },
 
     "variant": {
       "type": "object",
       "description": "Overrides of the base scene. Only the shape is checked here: geumul lays them over the base and checks the result as a scene.",
-      "properties": { "variants": { "type": "object", "maxProperties": 0 } }
+      "properties": { "variants": { "type": "object", "maxProperties": 0 }, "shots": false }
     }
   }
 }

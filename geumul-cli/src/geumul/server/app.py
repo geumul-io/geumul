@@ -622,7 +622,7 @@ async def start_app_server(
             return r0
         if route == "POST /api/render":
             if not local_ok(req):
-                return json_reply(403, {"error": "renders are asked for by the geumul CLI only"})
+                return json_reply(403, {"error": "renders are asked for by the Geumul CLI only"})
             if not is_json(req):
                 return json_reply(415, {"error": "send JSON"})
             return await render_route(req)
@@ -647,6 +647,7 @@ async def start_app_server(
         assets=assets,
         render=lambda project, target, cwd, options: run_render(project, target, cwd, options),
         version=version,
+        cameras=cameras,
     )
 
     async def project_activity(_req: web.BaseRequest, slug: str, search: str) -> Reply:
@@ -660,6 +661,7 @@ async def start_app_server(
         rooms = _ROOM_THREADS.match(route.split(" ", 1)[1]) if route.startswith("GET ") else None
         if not rooms and route not in (
             "GET /api/mycelium/rooms",
+            "GET /api/mycelium/me",
             "GET /api/mycelium/threads",
             "POST /api/mycelium/post",
             "POST /api/mycelium/tasks",
@@ -679,6 +681,8 @@ async def start_app_server(
                 return json_reply(200, await relay.thread_messages(room, thread, search))
             if route == "GET /api/mycelium/rooms":
                 return json_reply(200, await relay.rooms())
+            if route == "GET /api/mycelium/me":
+                return json_reply(200, await relay.me())
             if route == "GET /api/mycelium/threads":
                 ref = parse_qs(search[1:]).get("ref", [""])[0]
                 return json_reply(200, await relay.threads(ref))

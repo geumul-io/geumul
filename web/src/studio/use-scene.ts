@@ -27,6 +27,8 @@ export interface SceneState {
   preview: (path: Path, value: unknown) => void;
   /** Writes a value to the scene file, as Julia's. */
   commit: (path: Path, value: unknown) => Promise<void>;
+  /** Takes a key out of the scene file, as Julia's (a shot's track when its last key goes). */
+  remove: (path: Path) => Promise<void>;
   /** Puts back the last value Julia wrote, or says why it can't. */
   undo: () => void;
   /** Writes again the value the last undo took back. */
@@ -143,6 +145,22 @@ export function useScene(project: string, scene: string): SceneState {
     [history, send_, touched],
   );
 
+  const remove = useCallback(
+    async (path: Path) => {
+      const step = history.record({ path, before: slotAt(written.current, path), after: { has: false } });
+      if (!step) return;
+      touched();
+      setWriteError(undefined);
+      setUndoNote(undefined);
+      // it goes from the scene when the file comes back without it
+      if (!(await send_([{ path: formatPath(path), remove: true }], [path]))) {
+        history.forget(step);
+        touched();
+      }
+    },
+    [history, send_, touched],
+  );
+
   const replay = useCallback(
     async (direction: "undo" | "redo") => {
       const r = direction === "undo" ? history.undo(written.current) : history.redo(written.current);
@@ -186,6 +204,7 @@ export function useScene(project: string, scene: string): SceneState {
     writeError,
     preview,
     commit,
+    remove,
     undo,
     redo,
     canUndo: history.canUndo,

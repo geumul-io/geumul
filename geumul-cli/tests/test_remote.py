@@ -445,7 +445,7 @@ def test_this_machines_own_geumul_isnt_a_remote(
 
     async def t(server: AppServer, s: aiohttp.ClientSession, url: str) -> None:
         code, _, err = await asyncio.to_thread(geumul, "remote", "add", "julia", url)
-        assert code == 2 and "this machine's own geumul" in err
+        assert code == 2 and "this machine's own Geumul" in err
 
     run(t)
 
@@ -544,3 +544,29 @@ def test_an_agent_reads_a_link_to_their_geumul(
         "--remote", "julia", "render", "↳ geumul:proj/scene/hall · view from 1,1,1 to 0,0,0 at 45°"
     )
     assert code != 0 and 'no scene "hall" in this project' in err
+
+
+def test_an_agent_keys_a_shot_on_their_geumul(
+    theirs: str,
+    projects: dict[str, Path],
+    geumul: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = projects["root"]
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("GEUMUL_AGENT", "coder")
+    assert geumul("remote", "add", "julia", theirs, "--project", "proj")[0] == 0
+    code, out, err = geumul(
+        "--remote", "julia", "shot", "demo", "add", "push-in", "--duration", "6"
+    )
+    assert code == 0, err
+    assert out.strip() == "julia:proj/scenes/demo.scene.json"
+    code, _, err = geumul("--remote", "julia", "shot", "demo", "push-in", "key", "lights.key.intensity", "3", "9")  # fmt: skip
+    assert code == 0, err
+    code, out, _ = geumul("--remote", "julia", "shot", "demo")
+    assert out.strip() == "push-in  6 s  24 fps  1 track  1 key"
+    assert log_of(root, "demo")[-1]["who"] == "agent:coder"
+    # the studio isn't open on their machine: it says so
+    code, _, err = geumul("--remote", "julia", "shot", "demo", "push-in", "key", "camera", "0", "--from", "studio")  # fmt: skip
+    assert code == 2 and "the studio isn't showing demo" in err

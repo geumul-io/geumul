@@ -32,6 +32,7 @@ from geumul.commands import (
     render,
     scenes,
     serve,
+    shots,
     update,
 )
 from geumul.commands import remote as remote_command
@@ -43,7 +44,7 @@ from geumul.output import err
 #: The top of `geumul --help`. Coding agents often start a new tool by reading
 #: its help, so the first thing it tells them is where the skill is.
 HELP = (
-    "[bold]geumul[/bold]: a 3D pipeline for coding agents. Build a model, light it, "
+    "[bold]Geumul[/bold]: a 3D pipeline for coding agents. Build a model, light it, "
     "render it, and save every version, from the command line.\n\n"
     "stdout is the result (with [cyan]--json[/cyan], one JSON object); stderr has one "
     "timing line, then [cyan]warn:[/cyan]/[cyan]note:[/cyan] lines, and an "
@@ -153,6 +154,7 @@ app.command(name="runs")(feeds.runs)
 app.command(name="lighting")(lighting.lighting)
 for _name in ("new", "set", "changes"):
     app.command(name=_name)(getattr(scenes, _name))
+app.command(name="shot")(shots.shot)
 app.add_typer(remote_command.app, name="remote")
 app.add_typer(toolkit_command.app, name="toolkit")
 

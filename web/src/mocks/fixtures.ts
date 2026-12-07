@@ -17,6 +17,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Project } from "@/lib/api";
 import type { LogEntry } from "../scene/changes.ts";
+import { readScene } from "../scene/validate.ts";
 import { ANIMATED, MODELS, SAMPLES, type SampleName } from "./samples.ts";
 import { fold, newHash, newId, type MockEvent, type MockProject, type MockScene } from "./store.ts";
 
@@ -47,7 +48,7 @@ class Story {
   constructor(slug: string, opts: { name?: string; addedMinutesAgo: number; seed: number; missing?: boolean }) {
     this.r = rng(opts.seed);
     this.p = {
-      project: { slug, name: opts.name ?? slug, path: `${HOME}/${slug}`, addedAt: iso(opts.addedMinutesAgo), missing: opts.missing ?? false, scenes: [], room: null },
+      project: { slug, name: opts.name ?? slug, path: `${HOME}/${slug}`, addedAt: iso(opts.addedMinutesAgo), missing: opts.missing ?? false, scenes: [], shots: {}, room: null },
       events: [],
       scenes: new Map(),
       samples: new Map(),
@@ -159,7 +160,20 @@ function furnitureStudio(): MockProject {
     "warm": { "type": "point", "color": "#ffd9a8", "intensity": 40, "at": [55, 60, -20] }
   },
   "environment": { "hdri": "studio", "intensity": 0.8 },
-  "camera": { "view": [28, 14], "fit": 0.8, "fov": 30, "size": [1600, 1000] }
+  "camera": { "view": [28, 14], "fit": 0.8, "fov": 30, "size": [1600, 1000] },
+  "shots": {
+    "turntable": {
+      "duration": 6,
+      "fps": 24,
+      "markers": [{ "t": 3, "label": "front on" }],
+      "tracks": {
+        "camera.at": [{ "t": 0, "value": [220, 120, 220] }, { "t": 3, "value": [0, 110, 300] }, { "t": 6, "value": [-220, 120, 220] }],
+        "camera.target": [{ "t": 0, "value": [0, 45, 0] }],
+        "camera.fov": [{ "t": 0, "value": 30 }],
+        "lights.warm.intensity": [{ "t": 0, "value": 40 }, { "t": 6, "value": 90 }]
+      }
+    }
+  }
 }
 `,
     [
@@ -403,7 +417,21 @@ export function exampleFolder(world: MockWorld): MockProject {
 
 /** The projects as GET /api/projects lists them: in the order they were registered (geumul-cli's home.py). */
 export function projectList(world: MockWorld): Project[] {
-  return [...world.projects.values()].map((p) => p.project).sort((a, b) => a.addedAt.localeCompare(b.addedAt));
+  return [...world.projects.values()].map((p) => ({ ...p.project, shots: shotsOf(p) })).sort((a, b) => a.addedAt.localeCompare(b.addedAt));
+}
+
+/** Each scene's shots, as geumul-cli's project_item lists them: names and lengths, for scenes that have any. */
+function shotsOf(p: MockProject): Project["shots"] {
+  const out: Project["shots"] = {};
+  for (const s of p.scenes.values()) {
+    if (!s.text.includes('"shots"')) continue;
+    const shots = (readScene(s.text).raw as { shots?: Record<string, { duration?: unknown }> } | undefined)?.shots;
+    const listed = Object.entries(shots ?? {})
+      .filter(([name, v]) => /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(name) && typeof v?.duration === "number")
+      .map(([name, v]) => ({ name, duration: v.duration as number }));
+    if (listed.length) out[s.name] = listed;
+  }
+  return out;
 }
 
 export type { MockScene };

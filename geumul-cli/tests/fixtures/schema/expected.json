@@ -23,6 +23,30 @@
   ],
   "warnings": null
  },
+ "beyond-shot-key-order.scene.json": {
+  "errors": [
+   "beyond-shot-key-order.scene.json shots.move.tracks[\"camera.fov\"].1.t: must be after the key before it, at 4 s"
+  ],
+  "warnings": null
+ },
+ "beyond-shot-key-value.scene.json": {
+  "errors": [
+   "beyond-shot-key-value.scene.json shots.move.tracks[\"objects.chair.rotate\"].0.value: must be a list of three: [x, y, z]"
+  ],
+  "warnings": null
+ },
+ "beyond-shot-no-object.scene.json": {
+  "errors": [
+   "beyond-shot-no-object.scene.json shots.move.tracks[\"objects.stool.at\"]: no object named \"stool\" in the scene"
+  ],
+  "warnings": null
+ },
+ "beyond-shot-not-keyable.scene.json": {
+  "errors": [
+   "beyond-shot-not-keyable.scene.json shots.move.tracks[\"objects.chair.source\"]: can't be keyed. A shot keys the camera's at, target, fov or background; an object's at, rotate, scale, visible or material; a light's color, intensity, at, direction, target or angle; a material's baseColor, roughness, metallic, emissive, emissiveStrength or opacity; the environment's intensity or rotate; the look's exposure"
+  ],
+  "warnings": null
+ },
  "beyond-source-missing.scene.json": {
   "errors": [
    "beyond-source-missing.scene.json objects.a.source: no such file models/missing.glb"
@@ -104,6 +128,12 @@
  "invalid-build-no-primitive.scene.json": {
   "errors": [
    "invalid-build-no-primitive.scene.json objects.a.build.primitive: must be one of box, sphere, cylinder, cone, torus, plane"
+  ],
+  "warnings": null
+ },
+ "invalid-camera-at.scene.json": {
+  "errors": [
+   "invalid-camera-at.scene.json camera.at: must be a list of three: [x, y, z]"
   ],
   "warnings": null
  },
@@ -312,6 +342,42 @@
   ],
   "warnings": null
  },
+ "invalid-shot-fps.scene.json": {
+  "errors": [
+   "invalid-shot-fps.scene.json shots.move.fps: must be a whole number of frames a second, from 1 to 120"
+  ],
+  "warnings": null
+ },
+ "invalid-shot-key-time.scene.json": {
+  "errors": [
+   "invalid-shot-key-time.scene.json shots.move.tracks[\"camera.fov\"].0.t: must be a number of seconds, 0 or more"
+  ],
+  "warnings": null
+ },
+ "invalid-shot-name-word.scene.json": {
+  "errors": [
+   "invalid-shot-name-word.scene.json shots.ls: is one of geumul shot's own words (add, ls, rm, key, unkey); call the shot something else"
+  ],
+  "warnings": null
+ },
+ "invalid-shot-name.scene.json": {
+  "errors": [
+   "invalid-shot-name.scene.json shots[\"push in\"]: isn't a shot name: letters, digits, - and _, starting with a letter or digit"
+  ],
+  "warnings": null
+ },
+ "invalid-shot-no-duration.scene.json": {
+  "errors": [
+   "invalid-shot-no-duration.scene.json shots.move.duration: missing; how long the shot is, in seconds"
+  ],
+  "warnings": null
+ },
+ "invalid-shot-track-empty.scene.json": {
+  "errors": [
+   "invalid-shot-track-empty.scene.json shots.move.tracks[\"camera.fov\"]: must be a list of keys, such as [{ \"t\": 0, \"value\": [0, 1, 3] }]"
+  ],
+  "warnings": null
+ },
  "invalid-size-big.scene.json": {
   "errors": [
    "invalid-size-big.scene.json camera.size: must be [width, height] in pixels, up to 8192"
@@ -387,7 +453,7 @@
  },
  "invalid-up.scene.json": {
   "errors": [
-   "invalid-up.scene.json up: must be \"+y\", glTF's convention; geumul converts imports to it"
+   "invalid-up.scene.json up: must be \"+y\", glTF's convention; Geumul converts imports to it"
   ],
   "warnings": null
  },
@@ -400,6 +466,12 @@
  "invalid-variant-number.scene.json": {
   "errors": [
    "invalid-variant-number.scene.json variants.a: must be an object of overrides"
+  ],
+  "warnings": null
+ },
+ "invalid-variant-shots.scene.json": {
+  "errors": [
+   "invalid-variant-shots.scene.json variants.night.shots: a variant can't hold shots"
   ],
   "warnings": null
  },
@@ -483,6 +555,10 @@
    "objects.a.build.script: scripts run in Blender, which v0 doesn't drive yet; this object is left out"
   ]
  },
+ "valid-shot.scene.json": {
+  "errors": [],
+  "warnings": []
+ },
  "valid-units-ft.scene.json": {
   "errors": [],
   "warnings": []
@@ -490,9 +566,9 @@
  "valid-unknown-fields.scene.json": {
   "errors": [],
   "warnings": [
-   "extra: isn't a scene field; geumul ignores it",
+   "extra: isn't a scene field; Geumul ignores it",
    "objects.a.colour: isn't a field here; expected one of source, build, at, rotate, scale, material, visible, group, joints",
-   "camera.zoom: isn't a field here; expected one of view, fit, fov, size, background"
+   "camera.zoom: isn't a field here; expected one of view, fit, fov, size, background, at, target"
   ]
  },
  "valid-variant-empty.scene.json": {

@@ -162,6 +162,33 @@ export function useMyceliumRooms(): { rooms: MyceliumRoom[] | null | undefined; 
   return got ? { rooms: got.rooms, error: got.error } : { rooms: undefined };
 }
 
+/** Who a post goes out as, asked once a page: undefined while it asks, null if Mycelium didn't say. */
+let me: Promise<string | null> | null = null;
+
+export function useMyceliumMe(): string | null | undefined {
+  const [handle, setHandle] = useState<string | null>();
+  useEffect(() => {
+    let live = true;
+    me ??= getJson<{ handle: string }>("/api/mycelium/me").then(
+      (r) => r?.handle ?? null,
+      () => {
+        me = null; // asked again next time
+        return null;
+      },
+    );
+    void me.then((h) => live && setHandle(h));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return handle;
+}
+
+/** Forget who posts. For tests. */
+export function resetMyceliumMe(): void {
+  me = null;
+}
+
 export async function postToMycelium(body: PostBody): Promise<Posted> {
   const r = await fetch("/api/mycelium/post", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   if (!r.ok) throw new Error((await r.text().catch(() => "")) || `post: ${r.status}`);

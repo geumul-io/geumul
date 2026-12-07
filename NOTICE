@@ -137,6 +137,19 @@ the same license and the same rule, taken at commit
                                               no desktop app, tips or Messages)
   web/src/settings/app-page.tsx              (from app-connection.tsx: Start at Login alone)
 
+Sending in the thread panel, and its loading rows, are from
+mycelium-frontend/src/, under the same license and the same rule, taken at
+commit 93221371832170920781a47403ca10b991c03564 (2026-12-07). They are:
+
+  web/src/lib/pending-messages.ts            (a send is geumul's post, kept whole for
+                                              Try again; no sender; matched above the ↳ line)
+  web/src/lib/pending-messages.test.ts       (geumul's entries; sending and Try again)
+  web/src/components/ui/skeleton.tsx         (as it is)
+
+The pending rows in web/src/components/thread-panel.tsx follow Mycelium's
+components/pending-message-rows.tsx, and its loading rows the room view's
+(components/event-stream.tsx), in geumul's message row.
+
 The desktop app (geumul-desktop/) is a cut-down copy of Mycelium's
 (mycelium-desktop/), under the same license and the same rule, taken at
 commit 93221371832170920781a47403ca10b991c03564 (2026-12-06). They are:
@@ -200,3 +213,11 @@ impl/scanner.ts, parser.ts, edit.ts and format.ts), MIT licensed:
   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
+
+The render page (web/src/render/main.ts) writes MP4s with Mediabunny
+(https://github.com/Vanilagy/mediabunny), Copyright (c) 2026-present, Vanilagy
+and contributors, licensed under the Mozilla Public License, v. 2.0
+(https://mozilla.org/MPL/2.0/). It is used unchanged, as an npm dependency
+(package.json), and the built web app (dist/web/) carries it in compiled form.
+Its source is at the address above, and in node_modules/mediabunny/src/ after
+`npm install`.

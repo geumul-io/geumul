@@ -23,7 +23,7 @@ one (`geumul install`), as the CLI's installer does.
 
 Needs Rust, Node 22, and on Linux Tauri's packages
 (`libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev`).
-Not packaged, the app runs the geumul on your PATH (or
+Not packaged, the app runs the `geumul` on your PATH (or
 `GEUMUL_DESKTOP_GEUMUL=/path/to/geumul`); `bin/geumul` from this checkout works:
 
 ```sh
@@ -60,8 +60,8 @@ A release (release.yml → desktop.yml) signs each platform's update with the
 `TAURI_SIGNING_PRIVATE_KEY` secret and merges their manifests into
 `latest.json`; it refuses to build without that key or the public one.
 
-A packaged app always runs the geumul inside it, and links it into
-`~/.local/bin` when no other geumul is on the PATH.
+A packaged app always runs the `geumul` inside it, and links it into
+`~/.local/bin` when no other `geumul` is on the PATH.
 
 ## What the studio can do in the window
 

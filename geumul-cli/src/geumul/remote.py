@@ -37,7 +37,7 @@ from geumul.server.base import encode_uri_component
 #: project list…) is the person's own business, and stays on their machine.
 REMOTE_COMMANDS = (
     "set", "new", "add", "render", "changes", "assets", "versions", "ref", "feed", "runs",
-    "lighting",
+    "lighting", "shot",
 )  # fmt: skip
 ENV = "GEUMUL_REMOTE"
 
@@ -179,12 +179,12 @@ class Client:
             status, body = self.json("GET", "/api/hello")
             if status != 200 or body.get("name") != "geumul":
                 raise GeumulError(
-                    f"{self.remote.url} isn't a geumul that takes remote commands (it answered {status}); "
+                    f"{self.remote.url} isn't a Geumul that takes remote commands (it answered {status}); "
                     "is theirs as new as this one?"
                 )
             if body.get("home") == home_id():
                 raise UsageError(
-                    f"{self.remote.url} is this machine's own geumul, not {self.remote.name}'s; "
+                    f"{self.remote.url} is this machine's own Geumul, not {self.remote.name}'s; "
                     "their link puts theirs at another port (ssh -R <port>:127.0.0.1:5180)"
                 )
             self._hello = body
@@ -240,6 +240,13 @@ class Client:
         if status != 200:
             raise self.fail(status, body)
         return body
+
+    def camera(self, name: str) -> dict[str, Any]:
+        """The studio's camera on the scene, in metres, while the studio shows it there."""
+        status, body = self.json("GET", f"{self.scene(name)}/camera")
+        if status != 200:
+            raise self.fail(status, body)
+        return body["camera"]
 
     def file(self, name: str) -> str:
         status, got, _ = self.request("GET", f"{self.scene(name)}/file")
