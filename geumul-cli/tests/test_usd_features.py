@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Julia Valenti
 
-"""Every scene feature on USD, 0.1.4 step 3 (GEUMUL_USD=1): a torus is a mesh
+"""Every scene feature on USD, 0.1.4 step 3: a torus is a mesh
 other tools see, a part renamed through set keeps its place, robots and feeds
 work on a USD scene as on a JSON one, and `geumul new` starts a USD scene."""
 
@@ -29,11 +29,6 @@ from geumul.server.app import start_app_server  # noqa: E402
 REPO = Path(__file__).resolve().parents[2]
 ARM = Path(__file__).parent / "fixtures" / "robot" / "arm_description"
 URDF = "arm_description/urdf/arm.urdf"
-
-
-@pytest.fixture(autouse=True)
-def flag(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(usd.ENV, "1")
 
 
 def usd_scene(project: Path, name: str, raw: dict[str, Any]) -> Path:
@@ -82,6 +77,23 @@ def test_a_torus_moved_in_another_tool_is_still_a_torus(project: Path) -> None:
     ring = usd.read(file)["objects"]["ring"]
     assert ring["build"] == RING["build"]
     assert ring["at"] == [1, 2, 3]
+
+
+def test_a_torus_whose_attributes_another_tool_dropped_is_still_a_torus(project: Path) -> None:
+    """Its mesh is the studio's torus, so it reads back as one."""
+    file = usd_scene(project, "ring", {"geumul": 1, "units": "cm", "objects": {"ring": RING}})
+    stage = Usd.Stage.Open(str(usd.base_path(file)))
+    prim = stage.GetPrimAtPath("/World/Objects/ring")
+    for name in ("geumul:torus:radius", "geumul:torus:tube"):
+        prim.RemoveProperty(name)
+    stage.Save()
+    assert usd.read(file)["objects"]["ring"] == RING
+    # a mesh that's only near the torus's size isn't one
+    mesh = UsdGeom.Mesh(prim)
+    pts = mesh.GetPointsAttr().Get()
+    mesh.GetPointsAttr().Set([Gf.Vec3f(p[0] * 1.1, p[1], p[2]) for p in pts])
+    stage.Save()
+    assert "build" not in usd.read(file)["objects"]["ring"]
 
 
 # ── renames and removals through set ──────────────────────────────────────────
@@ -288,15 +300,6 @@ def test_new_from_a_robot_starts_a_usd_scene(project: Path, arm: Path, geumul) -
     assert code == 0, err
     assert usd.read(project / "scenes/cell.scene.usda")["objects"]["arm"]["source"] == URDF
     assert geumul("inspect", "cell")[0] == 0
-
-
-def test_without_the_flag_new_starts_a_json_scene(
-    project: Path, geumul, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.delenv(usd.ENV)
-    assert geumul("new", "desk")[0] == 0
-    assert (project / "scenes/desk.scene.json").exists()
-    assert not (project / "scenes/desk.scene.usda").exists()
 
 
 def test_a_renamed_shot_or_variant_keeps_its_place(project: Path, lineup: Path) -> None:

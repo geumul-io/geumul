@@ -74,8 +74,7 @@ jobs:
         working-directory: .
       - name: Install uv
         uses: ./.github/actions/setup-uv
-      # --extra usd: usd-core, for the USD scenes spike (tests/test_usd.py skips without it)
-      - run: uv sync --frozen --python 3.12 --extra usd
+      - run: uv sync --frozen --python 3.12
       - run: uv run ruff check src tests
       - run: uv run ruff format --check src tests
       - run: uv run ty check src
@@ -118,8 +117,7 @@ jobs:
       - name: Install uv
         uses: ./.github/actions/setup-uv
       - run: npm ci
-      # --extra usd: usd-core, for the cases that run on scenes as USD (GEUMUL_USD=1)
-      - run: uv sync --frozen --project geumul-cli --python 3.12 --extra usd
+      - run: uv sync --frozen --project geumul-cli --python 3.12
       - run: uv run --project geumul-cli playwright install --with-deps chromium-headless-shell
       - run: npm run build
       - run: uv run parity/run.py --keep

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Julia Valenti
 
-"""Scenes as USD (the 0.1.4 spike, behind GEUMUL_USD=1): a scene written as
+"""Scenes as USD (0.1.4): a scene written as
 ``<name>.scene.usda`` plus its base layer ``<name>/base.usda``, read back as the
 same dict a ``.scene.json`` parses to, so everything after reading (checking,
 shots, the studio) is unchanged.
@@ -20,7 +20,7 @@ The layout, and why:
   the values the prim has now; otherwise the part was changed elsewhere, and is
   read from its USD values.
 
-Needs Pixar's ``usd-core`` (``pip install geumul[usd]``).
+Needs Pixar's ``usd-core``, one of geumul's dependencies.
 """
 
 from __future__ import annotations
@@ -37,7 +37,6 @@ from geumul.scene.paths import Path as KeyPath
 from geumul.scene.units import LENGTH_UNITS, is_number, to_metres
 
 SUFFIX = ".scene.usda"
-ENV = "GEUMUL_USD"
 #: Time codes per second for shots, written in the scene file.
 TCPS = 24.0
 
@@ -47,19 +46,13 @@ SECTIONS = {"objects": "Objects", "materials": "Looks", "lights": "Lights"}
 LAYERED = ("variants", "shots")
 
 PRIMITIVE_TYPES = {"box": "Cube", "sphere": "Sphere", "cylinder": "Cylinder", "cone": "Cone", "plane": "Plane", "torus": "Mesh"}  # fmt: skip
-#: A torus's rings around its tube and segments along it, as the studio draws it (three's TorusGeometry).
-TORUS_SEGMENTS = (24, 64)
-
-
-def enabled() -> bool:
-    return os.environ.get(ENV, "") not in ("", "0")
 
 
 def _pxr() -> Any:
     try:
         import pxr  # noqa: F401
     except ImportError as e:  # pragma: no cover - the flag's own message
-        raise RuntimeError("USD scenes need usd-core: pip install 'geumul[usd]'") from e
+        raise RuntimeError("USD scenes need usd-core: pip install usd-core") from e
     from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdShade
 
     return Gf, Sdf, Usd, UsdGeom, UsdLux, UsdShade
@@ -184,38 +177,18 @@ def gltf_intensity(prim: Any, meters_per_unit: float) -> float:
 
 
 def torus_mesh(radius: float, tube: float) -> dict[str, Any]:
-    """A torus as a mesh, the way three's TorusGeometry builds it, so other tools see the shape the
-    studio draws: a ring of ``radius`` around +Z, its tube ``tube`` thick, in quads, with normals and
-    texture coordinates at each point."""
-    radial, tubular = TORUS_SEGMENTS
-    points, normals, st = [], [], []
-    for j in range(radial + 1):
-        v = j / radial * 2 * math.pi
-        for i in range(tubular + 1):
-            u = i / tubular * 2 * math.pi
-            x = (radius + tube * math.cos(v)) * math.cos(u)
-            y = (radius + tube * math.cos(v)) * math.sin(u)
-            z = tube * math.sin(v)
-            points.append((x, y, z))
-            cx, cy = radius * math.cos(u), radius * math.sin(u)
-            n = math.hypot(x - cx, y - cy, z) or 1.0
-            normals.append(((x - cx) / n, (y - cy) / n, z / n))
-            st.append((i / tubular, j / radial))
-    indices = []
-    for j in range(1, radial + 1):
-        for i in range(1, tubular + 1):
-            a = (tubular + 1) * j + i - 1
-            b = (tubular + 1) * (j - 1) + i - 1
-            c = (tubular + 1) * (j - 1) + i
-            d = (tubular + 1) * j + i
-            indices += [a, b, c, d]  # three's two triangles (a, b, d) and (b, c, d), as one quad
+    """A torus as a mesh, as the studio draws it (scene/usd_mesh.py's one builder): a ring of
+    ``radius`` around +Z, its tube ``tube`` thick, in quads, with normals and texture coordinates."""
+    from geumul.scene.usd_mesh import torus
+
+    geo = torus(radius, tube)
     reach = radius + tube
     return {
-        "points": points,
-        "normals": normals,
-        "st": st,
-        "counts": [4] * (radial * tubular),
-        "indices": indices,
+        "points": geo.points,
+        "normals": geo.normals,
+        "st": geo.st,
+        "counts": geo.counts,
+        "indices": geo.indices,
         "extent": [(-reach, -reach, -tube), (reach, reach, tube)],
     }
 
@@ -712,7 +685,7 @@ def convert(raw: dict[str, Any], scene_file: Path, project: Path | None = None) 
     base_file.parent.mkdir(parents=True, exist_ok=True)
 
     base = Sdf.Layer.CreateNew(str(base_file))
-    stage = Usd.Stage.Open(base)
+    stage = Usd.Stage.Open(base, Usd.Stage.LoadNone)
     write_base(stage, raw, project)
     base.Save()
 
@@ -726,7 +699,7 @@ def write_layered(top: Any, raw: dict[str, Any], base_file: Path) -> None:
     """(Re)writes the scene file: the reference to the base, and the variant sets."""
     _, Sdf, Usd, UsdGeom, _, _ = _pxr()
     top.Clear()
-    stage = Usd.Stage.Open(top)
+    stage = Usd.Stage.Open(top, Usd.Stage.LoadNone)
     rel = os.path.relpath(base_file, Path(top.realPath).parent).replace(os.sep, "/")
     world = stage.OverridePrim("/World")
     stage.SetDefaultPrim(world)
@@ -914,9 +887,11 @@ def _field(stage: Any, prim_path: str, attr: str, kind: str) -> tuple[str, Any] 
 
 
 def read(scene_file: Path) -> dict[str, Any]:
-    """The scene as a .scene.json would parse to."""
+    """The scene as a .scene.json would parse to. Payloads aren't loaded: the scene is the
+    prims geumul writes, and a model's geometry (another tool's file, often a payload) isn't
+    part of it. assets/display and scene/meshes, which draw and count it, load everything."""
     _, Sdf, Usd, _, _, _ = _pxr()
-    stage = Usd.Stage.Open(str(scene_file), Usd.Stage.LoadAll)
+    stage = Usd.Stage.Open(str(scene_file), Usd.Stage.LoadNone)
     world = stage.GetPrimAtPath("/World")
     sets = world.GetVariantSets() if world else None
     names = {s: (sets.GetVariantSet(s).GetVariantNames() if sets and sets.HasVariantSet(s) else []) for s in ("shot", "variant")}  # fmt: skip
@@ -928,7 +903,7 @@ def read(scene_file: Path) -> dict[str, Any]:
     # The base is read from its own layer: an empty selection doesn't override one the file makes.
     base_file = base_path(Path(scene_file))
     if base_file.exists():
-        raw = read_stage(Usd.Stage.Open(str(base_file)))
+        raw = read_stage(Usd.Stage.Open(str(base_file), Usd.Stage.LoadNone))
     else:
         with _selection(stage, {"shot": "", "variant": ""}):
             raw = read_stage(stage)
@@ -1251,6 +1226,15 @@ class _Probe:
                 "radius": a("geumul:torus:radius"),
                 "tube": a("geumul:torus:tube"),
             }
+        if t == "Mesh":
+            # a tool that drops attributes it doesn't know leaves the studio's torus mesh
+            from geumul.scene.usd_mesh import torus_of
+
+            mesh = self.UsdGeom.Mesh(prim)
+            pts, counts = mesh.GetPointsAttr().Get(), mesh.GetFaceVertexCountsAttr().Get()
+            found = torus_of([tuple(p) for p in pts or []], list(counts or []))
+            if found:
+                return {"primitive": "torus", "radius": _clean(found[0]), "tube": _clean(found[1])}
         return None
 
     def material(self, prim: Any) -> tuple[str, dict[str, Any]]:
@@ -1419,7 +1403,7 @@ def write_scene_raw(
     _, Sdf, Usd, _, _, _ = _pxr()
     base_file = base_path(scene_file)
     base = Sdf.Layer.FindOrOpen(str(base_file))
-    stage = Usd.Stage.Open(base)
+    stage = Usd.Stage.Open(base, Usd.Stage.LoadNone)
     layered = False
     for part in parts:
         if part and part[0] in LAYERED:

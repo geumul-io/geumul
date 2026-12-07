@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Julia Valenti
 
-"""Scenes as USD, the 0.1.4 spike (GEUMUL_USD=1): every scene reads back as it
+"""Scenes as USD (0.1.4): every scene reads back as it
 was written, `set` writes the base layer so variants still win, undo gives the
 file back, and a shot's keys are USD time samples."""
 
@@ -42,7 +42,6 @@ def parse(file: Path) -> dict:
 
 @pytest.fixture
 def lineup(project: Path, monkeypatch: pytest.MonkeyPatch, geumul) -> Path:
-    monkeypatch.setenv(usd.ENV, "1")
     shutil.copytree(REPO / "parity/project/models", project / "models")
     (project / "scenes").mkdir()
     shutil.copy(REPO / "parity/project/scenes/lineup.scene.json", project / "scenes")
@@ -63,13 +62,6 @@ def test_convert_leaves_the_json_and_the_usd_scene_replaces_it(lineup: Path, pro
     assert (project / "scenes/lineup.scene.json").exists()
     assert (project / "scenes/lineup/base.usda").exists()
     assert [s.rel for s in find_scenes(project)] == ["scenes/lineup.scene.usda"]
-
-
-def test_without_the_flag_usd_scenes_are_not_found(
-    lineup: Path, project: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.delenv(usd.ENV)
-    assert [s.rel for s in find_scenes(project)] == ["scenes/lineup.scene.json"]
 
 
 def _key(stage: Usd.Stage, variant: str) -> float:
@@ -196,7 +188,6 @@ def test_a_light_from_elsewhere_is_read_in_lux_and_candela(tmp_path: Path) -> No
 def test_convert_says_how_many_comments_it_dropped(
     project: Path, monkeypatch: pytest.MonkeyPatch, geumul
 ) -> None:
-    monkeypatch.setenv(usd.ENV, "1")
     (project / "scenes").mkdir()
     shutil.copy(REPO / "scenes/example.scene.json", project / "scenes")
     code, _, err = geumul("convert", "example")
@@ -235,7 +226,6 @@ def _blender_file(project: Path) -> Path:
 def test_open_makes_a_scene_of_their_file_and_leaves_it_alone(
     project: Path, monkeypatch: pytest.MonkeyPatch, geumul
 ) -> None:
-    monkeypatch.setenv(usd.ENV, "1")
     file = _blender_file(project)
     before = file.read_bytes()
     code, out, err = geumul("open", "models/kitchen.usda")
@@ -401,7 +391,6 @@ def test_files_a_scene_names_resolve_for_other_tools(
     import json
     import shutil
 
-    monkeypatch.setenv(usd.ENV, "1")
     swatch = Path(__file__).parent.parent.parent / "parity/project/textures/swatch.png"
     (project / "textures").mkdir()
     shutil.copy(swatch, project / "textures/swatch.png")
