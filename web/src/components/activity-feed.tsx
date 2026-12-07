@@ -9,10 +9,11 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { ArrowRight, Box, Clapperboard, History as HistoryIcon } from "lucide-react";
+import { ArrowRight, Box, Clapperboard, History as HistoryIcon, SearchX } from "lucide-react";
 import { assetPage, useQuickLook, type QuickLookTarget } from "@/components/asset-preview";
 import { AssetThumb } from "@/components/asset-thumb";
 import { EmptyState } from "@/components/empty-state";
+import { SearchBox, useUrlQuery } from "@/components/search-box";
 import { Button } from "@/components/ui/button";
 import { RoomAvatar } from "@/components/ui/room-avatar";
 import { Select } from "@/components/ui/select";
@@ -20,6 +21,7 @@ import { cardAt, cardStart, cardWho, folderOf, groupActivity, isRestore, type Ac
 import { dayLabel, localDay } from "@/lib/asset-files";
 import type { Asset } from "@/lib/asset-model";
 import { studioPath } from "@/lib/paths";
+import { eventMatches, wordsOf } from "@/lib/search";
 import { cn } from "@/lib/utils";
 
 const WHAT: { kind: CardKind | "all"; label: string }[] = [
@@ -61,9 +63,15 @@ export function ActivityFeed({
   const [count, setCount] = useState(PAGE);
   const quick = useQuickLook();
 
+  const [query, setQuery] = useUrlQuery();
+
   const byKey = useMemo(() => new Map(assets.map((a) => [keyOf(a.place, a.id), a])), [assets]);
-  const cards = useMemo(() => groupActivity(events), [events]);
-  const people = useMemo(() => [...new Set(cards.map(cardWho))].sort((a, b) => Number(a.startsWith("@")) - Number(b.startsWith("@")) || a.localeCompare(b)), [cards]);
+  const people = useMemo(() => [...new Set(events.map((e) => `${e.agent ? "@" : ""}${e.by}`))].sort((a, b) => Number(a.startsWith("@")) - Number(b.startsWith("@")) || a.localeCompare(b)), [events]);
+  // The search picks the changes, then they're grouped: a card for a model shows the versions that match.
+  const cards = useMemo(() => {
+    const words = wordsOf(query);
+    return groupActivity(words.length ? events.filter((e) => eventMatches(words, e, e.kind === "asset" ? byKey.get(keyOf(e.project, e.id)) : undefined)) : events);
+  }, [events, query, byKey]);
   const shown = useMemo(() => cards.filter((c) => (!who || cardWho(c) === who) && (what === "all" || c.kind === what)), [cards, who, what]);
   const days = useMemo(() => {
     const out: { label: string; cards: Card[] }[] = [];
@@ -90,7 +98,8 @@ export function ActivityFeed({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-shrink-0 items-center gap-2 border-b border-border px-3 py-2">
+      <div className="flex flex-shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-2">
+        <SearchBox label="Search changes" placeholder="Search names, paths, tags, people, notes" value={query} onChange={setQuery} />
         <Select aria-label="What changed" value={what} onChange={(e) => setWhat(e.target.value as CardKind | "all")} size="xs">
           {WHAT.map((w) => (
             <option key={w.kind} value={w.kind}>
@@ -124,7 +133,19 @@ export function ActivityFeed({
               </ol>
             </section>
           ))}
-          {shown.length === 0 && <p className="py-8 text-center text-label text-faint">No changes match.</p>}
+          {shown.length === 0 && (
+            <EmptyState
+              icon={SearchX}
+              title="No changes match"
+              action={
+                query ? (
+                  <Button variant="outline" size="xs" onClick={() => setQuery("")}>
+                    Clear the search
+                  </Button>
+                ) : undefined
+              }
+            />
+          )}
           {count < shown.length && (
             <Button variant="outline" size="xs" className="self-center" onClick={() => setCount((n) => n + PAGE)}>
               Show {Math.min(PAGE, shown.length - count)} more of {(shown.length - count).toLocaleString()}
