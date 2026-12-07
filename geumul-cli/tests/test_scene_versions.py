@@ -222,7 +222,7 @@ def test_an_edit_made_outside_geumul_is_a_version_of_its_own(project: Path, geum
     _edit_outside(root, ref, lambda raw: raw["objects"]["box"].update(at=[5, 0, 0]))
     code, out, _ = geumul("versions", "desk")
     assert code == 0
-    assert out.splitlines()[-1].startswith("v3 ") and "changed outside geumul" in out
+    assert out.splitlines()[-1].startswith("v3 ") and "changed outside Geumul" in out
     rows = sv.versions(read_lines(root, ref))
     assert rows[-1]["from"] == "disk" and rows[-1]["changes"] == 1
     # the next save is a version after it, and a restore rebuilds across it

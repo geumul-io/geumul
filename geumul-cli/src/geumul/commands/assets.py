@@ -434,7 +434,7 @@ def _scene_version_line(v: dict[str, Any]) -> str:
     n = v["changes"]
     what = "made" if v.get("made") else f"{n} {'change' if n == 1 else 'changes'}"
     came = (
-        "  changed outside geumul"
+        "  changed outside Geumul"
         if v.get("from") == "disk"
         else f"  restored from {v['from']}"
         if v.get("from")
