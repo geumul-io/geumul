@@ -266,4 +266,20 @@ def project_item(p: dict[str, Any]) -> dict[str, Any]:
         **p,
         "missing": missing,
         "scenes": [] if missing else [s.name for s in find_scenes(Path(p["path"]))],
+        "room": None if missing else project_room(Path(p["path"])),
     }
+
+
+def project_room(root: Path) -> str | None:
+    """The project's Mycelium room: `mycelium.room` in its own .geumul/config.toml, and only
+    there (a project is one room's, so the user's config.toml never names it). None when unset
+    or unreadable."""
+    import tomllib
+
+    from geumul.config import ConfigError, check, project_config_path
+
+    try:
+        doc = tomllib.loads(project_config_path(root).read_text(encoding="utf-8"))
+        return check("mycelium.room", doc["mycelium"]["room"])
+    except (OSError, tomllib.TOMLDecodeError, KeyError, TypeError, ConfigError, ValueError):
+        return None
