@@ -69,6 +69,7 @@ def move(store: AssetStore, sources: list[str], to: str, by: str) -> dict[str, A
 
     done: list[tuple[str, str]] = []
     logs: list[tuple[Path, Path]] = []
+    layers: list[tuple[str, str]] = []  # USD layers whose paths were changed: (was, is)
     written: list[_Scene] = []
     try:
         for src, dest in moves:
@@ -79,7 +80,7 @@ def move(store: AssetStore, sources: list[str], to: str, by: str) -> dict[str, A
             os.rename(store.abs(src), d)
             done.append((src, dest))
         _check_robots(store, robots, files)
-        _usd_scene_paths(store, scenes, files)
+        _usd_scene_paths(store, scenes, files, layers)
         for s in scenes:
             if s.name != s.ref.name:
                 logs += _move_log(store, s.ref.name, s.name)
@@ -88,7 +89,7 @@ def move(store: AssetStore, sources: list[str], to: str, by: str) -> dict[str, A
                 _write(store, s, s.edits, by)
                 written.append(s)
     except BaseException:
-        _take_back(store, done, logs, written, scenes, files, by)
+        _take_back(store, done, logs, layers, written, files, by)
         raise
 
     moved = []
@@ -283,45 +284,52 @@ def _scenes(store: AssetStore, before: list[SceneRef], files: dict[str, str]) ->
 
 
 def _usd_scene_paths(
-    store: AssetStore, scenes: list[_Scene], files: dict[str, str], back: bool = False
+    store: AssetStore, scenes: list[_Scene], files: dict[str, str], saved: list[tuple[str, str]]
 ) -> None:
     """A USD scene that moves: each asset path in its two layers (the scene file's reference to
-    its base, and the paths in the base) is made relative to where the layer is now, by
-    UsdUtils.ModifyAssetPaths. Taking a move back (``back``) makes them relative to where it was."""
+    its base, and the paths in the base) is made relative to where the layer is now. Each layer
+    saved is added to ``saved``, as (where it was, where it is), so that taking the move back
+    takes back exactly those."""
     from geumul.scene import usd
     from geumul.scene.files import is_usd
 
-    if not any(is_usd(s.to) and s.to != s.ref.rel for s in scenes):
-        return
-    _, Sdf, _, _, _, _ = usd._pxr()
-    UsdUtils: Any = importlib.import_module("pxr.UsdUtils")
-
-    mapping = {v: k for k, v in files.items()} if back else files
+    base = lambda top: top[: -len(usd.SUFFIX)] + "/base.usda"  # noqa: E731
     for s in scenes:
         if not is_usd(s.to) or s.to == s.ref.rel:
             continue
-        was, now = (s.to, s.ref.rel) if back else (s.ref.rel, s.to)
-        base = lambda top: top[: -len(usd.SUFFIX)] + "/base.usda"  # noqa: E731
-        for old, new in ((was, now), (base(was), base(now))):
-            layer = Sdf.Layer.FindOrOpen(str(store.abs(new)))
-            if layer is None:
-                continue
-            layer.Reload(True)
+        for was, now in ((s.ref.rel, s.to), (base(s.ref.rel), base(s.to))):
+            if _remap_layer(store, was, now, files):
+                saved.append((was, now))
 
-            def moved(path: str, old: str = old, new: str = new) -> str:
-                if not path or "://" in path or os.path.isabs(path):
-                    return path
-                target = posixpath.normpath(posixpath.join(posixpath.dirname(old), path))
-                to = mapping.get(target)
-                if to is None:
-                    if not store.abs(target).exists():
-                        return path  # not a file in the project: as it was
-                    to = target
-                rel = posixpath.relpath(to, posixpath.dirname(new))
-                return rel if rel.startswith("../") else f"./{rel}"
 
-            UsdUtils.ModifyAssetPaths(layer, moved)
-            layer.Save()
+def _remap_layer(store: AssetStore, old: str, new: str, mapping: dict[str, str]) -> bool:
+    """The layer now at ``new`` (from the top), which was at ``old``: each asset path in it, by
+    UsdUtils.ModifyAssetPaths, made relative to ``new`` for the file it named from ``old`` (moved
+    as ``mapping`` says, or where it was). Says whether it saved the layer."""
+    from geumul.scene import usd
+
+    _, Sdf, _, _, _, _ = usd._pxr()
+    UsdUtils: Any = importlib.import_module("pxr.UsdUtils")
+    layer = Sdf.Layer.FindOrOpen(str(store.abs(new)))
+    if layer is None:
+        return False
+    layer.Reload(True)  # one cached from before the move would have its old paths
+
+    def moved(path: str) -> str:
+        if not path or "://" in path or os.path.isabs(path):
+            return path
+        target = posixpath.normpath(posixpath.join(posixpath.dirname(old), path))
+        to = mapping.get(target)
+        if to is None:
+            if not store.abs(target).exists():
+                return path  # not a file in the project: as it was
+            to = target
+        rel = posixpath.relpath(to, posixpath.dirname(new))
+        return rel if rel.startswith("../") else f"./{rel}"
+
+    UsdUtils.ModifyAssetPaths(layer, moved)
+    layer.Save()
+    return True
 
 
 #: Another tool's USD model: it may name files beside it, which Geumul never rewrites.
@@ -434,8 +442,8 @@ def _take_back(
     store: AssetStore,
     done: list[tuple[str, str]],
     logs: list[tuple[Path, Path]],
+    layers: list[tuple[str, str]],
     written: list[_Scene],
-    scenes: list[_Scene],
     files: dict[str, str],
     by: str,
 ) -> None:
@@ -443,7 +451,9 @@ def _take_back(
 
     for src, dest in reversed(done):
         os.rename(store.abs(dest), store.abs(src))
-    _usd_scene_paths(store, [s for s in scenes if (s.ref.rel, s.to) in done], files, back=True)
+    back = {now: was for was, now in files.items()}
+    for was, now in reversed(layers):
+        _remap_layer(store, now, was, back)
     for old, new in reversed(logs):
         os.rename(new, old)
     for s in written:

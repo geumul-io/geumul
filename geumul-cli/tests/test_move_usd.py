@@ -84,3 +84,62 @@ def test_another_tool_s_usd_model_is_not_parted_from_its_files(project: Path, ge
     assert code != 0 and "kit/table.usda uses kit/wood.png" in err
     assert geumul("mv", "kit", "props/kit")[0] == 0
     assert (project / "props/kit/table.usda").exists()
+
+
+def _texture(lineup: Path) -> Sdf.Layer:
+    """A texture the base layer names from its own folder, as the writer writes one (#165)."""
+    (lineup / "textures").mkdir()
+    (lineup / "textures/wood.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    layer = Sdf.Layer.FindOrOpen(str(lineup / "scenes/lineup/base.usda"))
+    attr = Sdf.AttributeSpec(layer.GetPrimAtPath("/World"), "test:wood", Sdf.ValueTypeNames.Asset)
+    attr.default = Sdf.AssetPath("../../textures/wood.png")
+    layer.Save()
+    return layer
+
+
+def _wood(top: Path) -> tuple[str, str]:
+    stage = Usd.Stage.Open(str(top))  # held while its prim is read
+    attr = stage.GetPrimAtPath("/World").GetAttribute("test:wood").Get()
+    return attr.path, attr.resolvedPath
+
+
+def test_a_folder_move_s_layers_change_and_are_taken_back(
+    lineup: Path, geumul, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from geumul.assets import moving
+
+    _texture(lineup)
+    # named from the scene's folder, so the move edits it, and the edit fails
+    code, _, err = geumul("set", "lineup", 'objects.ball.source="../models/ball.glb"')
+    assert code == 0, err
+    assert geumul("mv", "scenes", "kit/scenes")[0] == 0
+    path, resolved = _wood(lineup / "kit/scenes/lineup.scene.usda")
+    assert path == "../../../textures/wood.png" and resolved
+    assert geumul("mv", "kit/scenes", "scenes")[0] == 0
+
+    def fail(*_: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(moving, "_write", fail)
+    assert geumul("mv", "scenes", "kit/scenes")[0] != 0
+    assert not (lineup / "kit/scenes").exists()
+    path, resolved = _wood(lineup / "scenes/lineup.scene.usda")
+    assert path == "../../textures/wood.png" and resolved == str(lineup / "textures/wood.png")
+
+
+def test_layers_never_changed_are_not_taken_back(
+    lineup: Path, geumul, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from geumul.assets import moving
+
+    _texture(lineup)
+    # where the texture's path leads when read from the wrong folder (scenes/deep/row/)
+    (lineup / "scenes/textures").mkdir()
+    (lineup / "scenes/textures/wood.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+
+    def fail(*_: object) -> None:
+        raise OSError("a robot check failed")
+
+    monkeypatch.setattr(moving, "_check_robots", fail)  # before any layer is touched
+    assert geumul("mv", "scenes/lineup.scene.usda", "scenes/deep/row.scene.usda")[0] != 0
+    assert _wood(lineup / "scenes/lineup.scene.usda")[0] == "../../textures/wood.png"
