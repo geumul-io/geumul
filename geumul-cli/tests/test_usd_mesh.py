@@ -54,26 +54,27 @@ def test_each_closed_shape_faces_out_and_holds_its_volume(geo: Geometry, want: f
     assert all(abs(math.hypot(*n) - 1) < 1e-9 for n in geo.normals)
 
 
+class Prim:
+    def __init__(self, kind: str, **attrs: object) -> None:
+        self.kind, self.attrs = kind, attrs
+
+    def GetTypeName(self) -> str:  # noqa: N802 - pxr's names
+        return self.kind
+
+    def GetAttribute(self, name: str) -> object:  # noqa: N802
+        v = self.attrs.get(name)
+
+        class A:
+            def __bool__(self) -> bool:
+                return v is not None
+
+            def Get(self) -> object:  # noqa: N802
+                return v
+
+        return A()
+
+
 def test_a_turned_shape_still_faces_out() -> None:
-    class Prim:
-        def __init__(self, kind: str, **attrs: object) -> None:
-            self.kind, self.attrs = kind, attrs
-
-        def GetTypeName(self) -> str:  # noqa: N802 - pxr's names
-            return self.kind
-
-        def GetAttribute(self, name: str) -> object:  # noqa: N802
-            v = self.attrs.get(name)
-
-            class A:
-                def __bool__(self) -> bool:
-                    return v is not None
-
-                def Get(self) -> object:  # noqa: N802
-                    return v
-
-            return A()
-
     for axis in ("X", "Y", "Z"):
         for kind in ("Cylinder", "Cone", "Capsule"):
             geo = usd_mesh.prim_geometry(Prim(kind, radius=1.0, height=2.0, axis=axis))
@@ -82,6 +83,18 @@ def test_a_turned_shape_still_faces_out() -> None:
         assert flat is not None
         # a plane faces its axis
         assert flat.normals[0] == pytest.approx({"X": (1, 0, 0), "Y": (0, 1, 0), "Z": (0, 0, 1)}[axis])  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("axis", "size"),
+    # USD's Plane: width along X and length along Y for axis Z; X and Z for Y; Z and Y for X
+    [("X", (0, 2, 4)), ("Y", (4, 0, 2)), ("Z", (4, 2, 0))],
+)
+def test_a_plane_lays_its_width_and_length_where_usd_does(axis: str, size: tuple) -> None:
+    geo = usd_mesh.prim_geometry(Prim("Plane", width=4.0, length=2.0, axis=axis))
+    assert geo is not None
+    lo, hi = geo.extent
+    assert tuple(round(h - lo_, 9) for h, lo_ in zip(hi, lo, strict=True)) == size
 
 
 def test_a_pole_is_triangles_not_quads_with_a_point_twice() -> None:

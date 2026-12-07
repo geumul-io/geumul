@@ -257,8 +257,10 @@ def prim_geometry(prim: Any) -> Geometry | None:
         made = capsule(r, h) if t == "Capsule" else cylinder(r, h, 0.0 if t == "Cone" else None)
         return _turned(made, axis)
     if t == "Plane":
-        # around Y it lies flat, facing up; a Plane's axis is the way it faces
-        return _turned(plane(float(_get(prim, "width", 2.0)), float(_get(prim, "length", 2.0))), axis)  # fmt: skip
+        # around Y it lies flat, facing up; a Plane's axis is the way it faces. USD lays width
+        # along X for axes Y and Z but along Z for X, and turning to X takes our X to Y.
+        w, length = float(_get(prim, "width", 2.0)), float(_get(prim, "length", 2.0))
+        return _turned(plane(length, w) if axis == "X" else plane(w, length), axis)
     return None
 
 

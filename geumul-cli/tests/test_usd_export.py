@@ -448,3 +448,11 @@ def test_a_scene_with_errors_says_each_one(example: Path, geumul) -> None:
     assert "scenes/example.scene.json camera.fov:" in err
     assert "scenes/example.scene.json camera.fit:" in err
     assert "{" not in err  # no raw dicts
+
+
+def test_a_broken_hdr_stops_rather_than_looping(tmp_path: Path) -> None:
+    """A run of length 0 would never move along its scanline."""
+    head = b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 8\n"
+    (tmp_path / "bad.hdr").write_bytes(head + bytes([2, 2, 0, 8, 0]) + bytes(64))
+    with pytest.raises(ValueError, match="don't add up"):
+        usd_export.read_hdr(tmp_path / "bad.hdr")

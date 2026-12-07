@@ -450,6 +450,8 @@ def read_hdr(file: Path) -> tuple[int, int, list[float]]:
             x = 0
             while x < width:
                 n = data[pos]
+                if n == 0 or x + (n - 128 if n > 128 else n) > width:
+                    raise ValueError(f"{file.name}: a scanline's runs don't add up to its width")
                 # a run, or n bytes as they are: written a channel at a time, every 4th byte
                 at = slice(row + x * 4 + c, row + (x + (n - 128 if n > 128 else n)) * 4 + c, 4)
                 if n > 128:
