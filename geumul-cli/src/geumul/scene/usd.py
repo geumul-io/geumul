@@ -134,6 +134,53 @@ def _close(a: Any, b: Any) -> bool:
     return a == b
 
 
+# ── light units ──────────────────────────────────────────────────────────────
+#
+# A scene's intensities are glTF's (KHR_lights_punctual): lux for a directional
+# light, candela for a point or spot light. UsdLux's are luminance (nits), with
+# `normalize` dividing by the light's size (usdLux/schema.usda, inputs:normalize):
+#
+# - DistantLight, normalize on: "intensity becomes ... the illuminance, expressed
+#   in lux". So lux goes over as it is.
+# - SphereLight, normalize on: luminance = intensity / 4πr². A sphere shows πr²
+#   from any side, so it gives intensity / 4 candela, whatever its radius.
+#
+# geumul writes normalize on. A light from elsewhere may have it off, an exposure,
+# or a size: gltf_intensity reads any of them.
+
+#: UsdLux intensity per candela, for a normalized sphere light.
+PER_CANDELA = 4.0
+
+
+def usd_intensity(kind: Any, value: float) -> float:
+    """A scene light's intensity (lux, or candela) as UsdLux's, normalize on."""
+    return value * PER_CANDELA if kind in ("point", "spot") else value
+
+
+def gltf_intensity(prim: Any, meters_per_unit: float) -> float:
+    """A UsdLux light's intensity as glTF's: lux for a DistantLight, candela for a SphereLight."""
+
+    def get(name: str, default: Any) -> Any:
+        a = prim.GetAttribute(name)
+        v = a.Get() if a and a.HasAuthoredValue() else None
+        return default if v is None else v
+
+    value = float(get("inputs:intensity", 1.0)) * 2 ** float(get("inputs:exposure", 0.0))
+    normalize = bool(get("inputs:normalize", False))
+    if prim.GetTypeName() == "DistantLight":
+        if normalize:
+            return value
+        half = min(max(math.radians(float(get("inputs:angle", 0.53))) / 2, 0.0), math.pi)
+        if half == 0:
+            return value
+        size = math.sin(half) ** 2 * math.pi
+        return value * (size if half <= math.pi / 2 else 2 * math.pi - size)
+    r = float(get("inputs:radius", 0.5)) * meters_per_unit
+    if normalize:
+        return value / PER_CANDELA
+    return value * math.pi * r * r
+
+
 _IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
@@ -388,12 +435,16 @@ class Writer:
         ft = self.Sdf.ValueTypeNames
         if kind in ("point", "spot") and (full or "type" in light):
             self._set(prim, "treatAsPoint", ft.Bool, True)
+        if full or "type" in light:
+            self._set(prim, "inputs:normalize", ft.Bool, True)
         if "color" in light and isinstance(light["color"], str):
             self._set(
                 prim, "inputs:color", ft.Color3f, self.Gf.Vec3f(*_hex_to_linear(light["color"]))
             )
         if is_number(light.get("intensity")):
-            self._set(prim, "inputs:intensity", ft.Float, float(light["intensity"]))
+            self._set(
+                prim, "inputs:intensity", ft.Float, usd_intensity(kind, float(light["intensity"]))
+            )
         whole = {**(base if isinstance(base, dict) else {}), **light}
         at = _vec(whole["at"], self.units) if isinstance(whole.get("at"), list) else None
         orient = None
@@ -954,7 +1005,9 @@ class _Probe:
             light["color"] = _linear_to_hex(c.Get())
         i = prim.GetAttribute("inputs:intensity")
         if i and i.HasAuthoredValue():
-            light["intensity"] = _clean(i.Get())
+            light["intensity"] = _clean(
+                gltf_intensity(prim, self.UsdGeom.GetStageMetersPerUnit(self.stage))
+            )
         ops = self._ops(prim)
         if "xformOp:translate" in ops:
             light["at"] = [_clean(x) for x in ops["xformOp:translate"]]

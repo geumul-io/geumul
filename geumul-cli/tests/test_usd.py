@@ -15,7 +15,7 @@ import pytest
 
 pytest.importorskip("pxr")
 
-from pxr import Usd  # noqa: E402
+from pxr import Sdf, Usd  # noqa: E402
 
 from geumul.scene import jsonc, usd  # noqa: E402
 from geumul.scene.files import find_scenes, load_scene, read_log  # noqa: E402
@@ -132,3 +132,62 @@ def test_a_usd_scene_loads_for_the_studio(lineup: Path, project: Path) -> None:
     loaded = load_scene(project, find_scenes(project)[0])
     assert loaded.scene is not None, loaded.problems
     assert loaded.raw == parse(project / "scenes/lineup.scene.json")
+
+
+# ── light units: glTF's (lux, candela) and UsdLux's, as usdLux/schema.usda defines them ──
+
+
+def test_a_point_light_is_four_times_its_candela_normalized(tmp_path: Path) -> None:
+    raw = {
+        "geumul": 1,
+        "units": "m",
+        "lights": {
+            "sun": {"type": "directional", "intensity": 3, "direction": [0, -1, 0]},
+            "bulb": {"type": "point", "intensity": 100, "at": [0, 2, 0]},
+        },
+    }
+    target = tmp_path / ("s" + usd.SUFFIX)
+    usd.convert(raw, target)
+    stage = Usd.Stage.Open(str(target))
+    sun, bulb = (stage.GetPrimAtPath(f"/World/Lights/{n}") for n in ("sun", "bulb"))
+    assert sun.GetAttribute("inputs:intensity").Get() == 3  # lux, as it is
+    assert bulb.GetAttribute("inputs:intensity").Get() == 400  # luminance / 4πr² → 100 cd
+    assert (
+        sun.GetAttribute("inputs:normalize").Get() and bulb.GetAttribute("inputs:normalize").Get()
+    )
+    assert usd.read(target)["lights"] == raw["lights"]
+
+
+def _light(tmp_path: Path, kind: str, **values: object) -> float:
+    from pxr import UsdGeom
+
+    stage = Usd.Stage.CreateNew(str(tmp_path / f"{kind}.usda"))
+    UsdGeom.SetStageMetersPerUnit(stage, values.pop("mpu", 1.0))  # type: ignore[arg-type]
+    prim = stage.DefinePrim("/l", kind)
+    for name, v in values.items():
+        prim.CreateAttribute(f"inputs:{name}", _TYPES[name]).Set(v)
+    return usd.gltf_intensity(prim, UsdGeom.GetStageMetersPerUnit(stage))
+
+
+_TYPES = {
+    "intensity": Sdf.ValueTypeNames.Float,
+    "exposure": Sdf.ValueTypeNames.Float,
+    "normalize": Sdf.ValueTypeNames.Bool,
+    "angle": Sdf.ValueTypeNames.Float,
+    "radius": Sdf.ValueTypeNames.Float,
+}
+
+
+def test_a_light_from_elsewhere_is_read_in_lux_and_candela(tmp_path: Path) -> None:
+    import math
+
+    # a distant light without normalize: luminance over the disc it fills
+    assert _light(tmp_path, "DistantLight", intensity=2.0, angle=10.0) == pytest.approx(
+        2 * math.pi * math.sin(math.radians(5)) ** 2
+    )
+    assert _light(tmp_path, "DistantLight", intensity=2.0, exposure=1.0, normalize=True) == 4
+    # a sphere without normalize: luminance times the disc it shows, πr² in metres
+    assert _light(tmp_path, "SphereLight", intensity=10.0, radius=10.0, mpu=0.01) == pytest.approx(
+        10 * math.pi * 0.1**2
+    )
+    assert _light(tmp_path, "SphereLight", intensity=10.0, radius=3.0, normalize=True) == 2.5
