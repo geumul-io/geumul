@@ -25,7 +25,7 @@ from geumul.assets.derived import is_model, model_stats
 from geumul.assets.ref import token_of
 from geumul.context_line import context_in, token
 from geumul.exceptions import GeumulError, UsageError
-from geumul.home import read_registry, register_project
+from geumul.home import named_project, read_registry
 from geumul.scene.files import parse_time_ms
 
 
@@ -62,14 +62,14 @@ def locate(line: dict[str, Any], here: Path) -> Linked:
         p = next((x for x in read_registry() if x["slug"] == named), None)
         if p:
             return Linked(line, Path(p["path"]), named)
-        entry = register_project(here)
+        entry = named_project(here)
         if entry and entry["slug"] == named:
             return Linked(line, Path(entry["path"]), named)
         raise UsageError(
             f'no project "{named}" on this machine; open it in Geumul once, '
             "or run this inside it, or reach theirs with --remote"
         )
-    entry = register_project(here)
+    entry = named_project(here)
     return Linked(line, Path(entry["path"]) if entry else here, entry["slug"] if entry else None)
 
 

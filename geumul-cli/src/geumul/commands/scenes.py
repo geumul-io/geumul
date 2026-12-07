@@ -26,7 +26,7 @@ from geumul import remote
 from geumul.cli_options import emits_json, in_project
 from geumul.commands.assets import THREAD_OPTION, thread_arg
 from geumul.exceptions import GeumulError, UsageError
-from geumul.home import agent_name, register_project
+from geumul.home import agent_name, listed_project
 from geumul.lock import LockedError
 from geumul.output import OK, note, out, out_json, timing, warn
 from geumul.scene import jsonc, usd
@@ -427,7 +427,7 @@ def _set_through_server(
     its answer), or (None, None) to write here instead, under the lock."""
     if write_locally():
         return None, None
-    proj = register_project(root)
+    proj = listed_project(root)
     if not proj:
         return None, None
     try:

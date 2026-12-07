@@ -53,9 +53,8 @@ geumul doctor
 
 ### 2. Add a model, render a picture, and open the studio
 
-Start a project folder (any `geumul` command run inside a git repository
-registers the project automatically — no separate init step), grab the sample
-robot arm model from this repo, render it, and launch the studio:
+Start a project folder (a git repository, with no separate init step), grab
+the sample robot arm model from this repo, render it, and launch the studio:
 
 ```bash
 mkdir my-3d && cd my-3d && git init -q
@@ -77,9 +76,15 @@ geumul app
   open. The first render starts the headless browser in the background; later
   renders reuse it.
 - `geumul app` starts the local studio server (or reuses the background server
-  `geumul render` just started) and prints `http://127.0.0.1:5180/`. Open it in
-  a browser to see `my-3d` with its versioned asset in **Library** and the live
-  `arm` scene in the studio.
+  `geumul render` just started) and prints `http://127.0.0.1:5180/`. Run in a
+  project, it also adds that project to the studio's project list. Open the
+  address in a browser to see `my-3d` with its versioned asset in **Library**
+  and the live `arm` scene in the studio.
+- Other commands work in any project without adding it to the list, so a
+  scratch copy doesn't pile up there. `geumul project add` adds one,
+  `geumul project ls` lists them and `geumul project rm <name>` takes one off.
+  A project whose folder is gone isn't shown; `geumul project rm --gone` clears
+  them.
 
 ### Updating and uninstalling
 
