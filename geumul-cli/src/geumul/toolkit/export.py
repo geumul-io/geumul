@@ -35,6 +35,35 @@ FORMATS = ("glb", "usdz", "stl")
 UP = {"glb": "y", "usdz": "y", "stl": "z"}
 
 
+#: Formats that hold the model still: made from it as the viewer shows it, with no clip playing.
+#: (Blender's glTF importer leaves a clip on, so a still export would hold its first frame: a
+#: ball at the top of its bounce.)
+STILL = ("usdz", "stl")
+
+
+def without_clips(glb: bytes) -> bytes:
+    """A .glb with its animations taken out of its JSON, and the rest byte for byte."""
+    import json
+    import struct
+
+    if len(glb) < 20 or glb[:4] != b"glTF":
+        return glb
+    n, kind = struct.unpack("<I4s", glb[12:20])
+    if kind != b"JSON":
+        return glb
+    doc = json.loads(glb[20 : 20 + n])
+    if not doc.get("animations"):
+        return glb
+    del doc["animations"]
+    text = json.dumps(doc, separators=(",", ":")).encode()
+    text += b" " * (-len(text) % 4)
+    rest = glb[20 + n :]
+    head = struct.pack(
+        "<4sII", b"glTF", struct.unpack("<I", glb[4:8])[0], 12 + 8 + len(text) + len(rest)
+    )
+    return head + struct.pack("<I4s", len(text), b"JSON") + text + rest
+
+
 @dataclass
 class Plan:
     root: Path
@@ -122,7 +151,10 @@ def write(p: Plan) -> dict[str, Any]:
     with tempfile.TemporaryDirectory(prefix="geumul-export-") as tmp:
         # Blender's importer goes by the extension; the object store's files have none
         src = Path(tmp) / "in.glb"
-        shutil.copyfile(p.object, src)
+        if p.format in STILL:
+            src.write_bytes(without_clips(p.object.read_bytes()))
+        else:
+            shutil.copyfile(p.object, src)
         made = Path(tmp) / f"out.{p.format}"
         result = toolkit.run(
             {
