@@ -34,6 +34,7 @@ from geumul.linked import read_link
 from geumul.output import OK, note, out, out_json, timing, warn
 from geumul.render.jobs import parse_view
 from geumul.scene.feeds import RUN_ID
+from geumul.scene.files import is_scene_file
 from geumul.scene.validate import SHOT_NAME, SHOT_WORDS
 from geumul.server.client import call, call_lines, choose_server, port_from
 
@@ -327,7 +328,7 @@ def _render_remote(
     """Renders on the remote, then downloads the pictures into the folder this runs in."""
     assert remote.ACTIVE is not None
     c = remote.client()
-    if MODEL.search(target) or ROBOT.search(target):
+    if (MODEL.search(target) and not is_scene_file(target)) or ROBOT.search(target):
         target = remote.upload_path(os.path.abspath(target), Path.cwd())
     body = c.render(target, options)
     here = [str(c.download(p, Path.cwd() / os.path.basename(p))) for p in body["paths"]]

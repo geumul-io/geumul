@@ -1,0 +1,31 @@
+{
+  "exit": 0,
+  "stdout": {
+    "path": "<project>/scenes/lineup.scene.usda",
+    "name": "orbit",
+    "duration": 4,
+    "tracks": {
+      "camera.at": [
+        {
+          "t": 0,
+          "value": [
+            2,
+            1.5,
+            3
+          ]
+        },
+        {
+          "t": 4,
+          "value": [
+            -2,
+            1.5,
+            3
+          ]
+        }
+      ]
+    }
+  },
+  "stderr": [
+    "[geumul] shot · <n>ms · 1 track · lineup orbit"
+  ]
+}

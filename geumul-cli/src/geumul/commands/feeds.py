@@ -25,6 +25,7 @@ from geumul.exceptions import GeumulError, UsageError
 from geumul.home import read_registry
 from geumul.output import OK, note, out, out_json, timing
 from geumul.scene.feeds import list_runs, remove_runs
+from geumul.scene.files import scene_name_of
 from geumul.server.base import encode_uri_component, find_running_server
 from geumul.server.client import call, choose_server, port_from
 
@@ -104,7 +105,7 @@ def feed(
             f"feed reads frames from stdin: `<your program> | geumul feed {scene} --stdin`"
         )
     if remote.ACTIVE:
-        name = scene.removesuffix(".scene.json")
+        name = scene_name_of(scene)
     else:
         assert project is not None
         name = _scene_arg(project, scene, "feed").name
@@ -214,7 +215,7 @@ def runs(
     removing = list(rm or []) or ("all" if all_runs else None)
     if remote.ACTIVE:
         c = remote.client()
-        name = scene.removesuffix(".scene.json")
+        name = scene_name_of(scene)
         if removing:
             status, body = c.json("POST", f"{c.scene(name)}/runs/rm", {"runs": removing})
         else:

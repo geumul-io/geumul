@@ -20,7 +20,7 @@ from geumul.assets.derived import MODEL, ROBOT
 from geumul.cli_options import emits_json, in_project
 from geumul.exceptions import UsageError
 from geumul.output import OK, USAGE, err, out, out_json, timing
-from geumul.scene.files import resolve_scene
+from geumul.scene.files import is_scene_file, resolve_scene
 from geumul.scene.gltf import GltfError
 from geumul.scene.inspect import inspect_model, inspect_robot, inspect_scene
 from geumul.scene.robot import RobotError
@@ -59,7 +59,8 @@ def inspect(
             report = inspect_robot(file, cwd, project or Path(os.path.dirname(file)))
         except RobotError as e:
             raise UsageError(f"couldn't read {target} as a robot: {e}") from None
-    elif MODEL.search(target):
+    # a scene's own file (.scene.usda with GEUMUL_USD=1) is a scene, though USD is also a model's format
+    elif MODEL.search(target) and not is_scene_file(target):
         file = os.path.abspath(os.path.join(cwd, target))
         if not os.path.exists(file):
             raise UsageError(f"no such file {target}")

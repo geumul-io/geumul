@@ -118,7 +118,8 @@ jobs:
       - name: Install uv
         uses: ./.github/actions/setup-uv
       - run: npm ci
-      - run: uv sync --frozen --project geumul-cli --python 3.12
+      # --extra usd: usd-core, for the cases that run on scenes as USD (GEUMUL_USD=1)
+      - run: uv sync --frozen --project geumul-cli --python 3.12 --extra usd
       - run: uv run --project geumul-cli playwright install --with-deps chromium-headless-shell
       - run: npm run build
       - run: uv run parity/run.py --keep

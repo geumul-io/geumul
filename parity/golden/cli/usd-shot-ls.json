@@ -1,0 +1,18 @@
+{
+  "exit": 0,
+  "stdout": {
+    "path": "<project>/scenes/lineup.scene.usda",
+    "shots": [
+      {
+        "name": "orbit",
+        "duration": 4,
+        "fps": 24,
+        "tracks": 1,
+        "keys": 2
+      }
+    ]
+  },
+  "stderr": [
+    "[geumul] shot · <n>ms · 1 shot · lineup"
+  ]
+}

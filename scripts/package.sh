@@ -63,7 +63,7 @@ cd "$CLI"
 say "PyInstaller (onedir)"
 EXTRA=(); COLLECT=()
 if [ -n "${WITH_USD:-}" ]; then EXTRA=(--extra usd); COLLECT=(--collect-all pxr); fi
-uv sync --quiet --frozen "${EXTRA[@]}" 2>/dev/null || uv sync --quiet "${EXTRA[@]}"
+uv sync --quiet --frozen ${EXTRA[@]+"${EXTRA[@]}"} 2>/dev/null || uv sync --quiet ${EXTRA[@]+"${EXTRA[@]}"}
 printf 'from geumul.cli import run\n\nrun()\n' > "$WORK/geumul_entry.py"
 uv run --quiet pyinstaller \
   --noconfirm --clean --log-level WARN \
@@ -71,7 +71,7 @@ uv run --quiet pyinstaller \
   --name geumul \
   --collect-all geumul \
   --collect-all playwright \
-  "${COLLECT[@]}" \
+  ${COLLECT[@]+"${COLLECT[@]}"} \
   --copy-metadata geumul \
   --distpath "$WORK/dist" \
   --workpath "$WORK/build" \

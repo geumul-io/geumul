@@ -1,0 +1,43 @@
+{
+  "exit": 0,
+  "stdout": {
+    "path": "<project>/scenes/lineup.scene.usda",
+    "changes": [
+      {
+        "path": "shots.orbit.tracks[\"camera.at\"]",
+        "from": [
+          {
+            "t": 0,
+            "value": [
+              2,
+              1.5,
+              3
+            ]
+          }
+        ],
+        "to": [
+          {
+            "t": 0,
+            "value": [
+              2,
+              1.5,
+              3
+            ]
+          },
+          {
+            "t": 4,
+            "value": [
+              -2,
+              1.5,
+              3
+            ]
+          }
+        ]
+      }
+    ],
+    "warnings": []
+  },
+  "stderr": [
+    "[geumul] shot · <n>ms · keyed camera.at at 4 s in orbit · scenes/lineup.scene.usda"
+  ]
+}
