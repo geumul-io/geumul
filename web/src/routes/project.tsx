@@ -87,7 +87,7 @@ function Scenes({ place }: { place: Place }) {
 function Shots({ place }: { place: Place }) {
   const scenes = place.project.scenes.filter(hasShots);
   if (scenes.length === 0)
-    return <EmptyState icon={Film} className="h-full" title={`No shots in ${place.name}`} description="A shot is a camera move over a scene, made in the motion studio." />;
+    return <EmptyState icon={Film} className="h-full" title={`No shots in ${place.name}`} description="A shot is a camera move over a scene." />;
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
       <ul className="flex flex-col gap-2">

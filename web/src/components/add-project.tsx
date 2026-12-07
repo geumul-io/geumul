@@ -91,9 +91,7 @@ export function FirstProject({ size = "md", className }: { size?: "sm" | "md"; c
       {!sm && <Mark height={40} className="mb-2" />}
       <div className={cn("font-medium text-text", sm ? "text-label" : "text-[17px]")}>{sm ? "No projects yet" : "Start with a folder"}</div>
       <p className={cn("max-w-sm leading-relaxed text-muted-foreground", sm ? "text-micro" : "text-label")}>
-        {sm
-          ? "A project is a folder of 3D models and scenes."
-          : "A project is a folder on your computer with 3D models and scenes in it. Add one of yours, or look around the example first."}
+        A project is a folder of 3D models and scenes.
       </p>
       <div className={cn("flex gap-2", sm ? "flex-col items-center gap-0.5" : "mt-1 flex-wrap justify-center")}>
         {!noPicker && (

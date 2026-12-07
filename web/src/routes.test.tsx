@@ -188,7 +188,7 @@ describe("the studio", () => {
     expect(banner().getByText("logo")).toBeInTheDocument();
     expect(banner().queryByRole("navigation", { name: "Mode" })).not.toBeInTheDocument();
     expect(screen.getByText("Select something to edit it.")).toBeInTheDocument();
-    expect(screen.getByText("Changes from you and the agent will show here.")).toBeInTheDocument();
+    expect(screen.getByText("No changes yet")).toBeInTheDocument();
     expect(document.title).toBe("logo · geumul");
   });
 
@@ -294,7 +294,7 @@ describe("the studio", () => {
     const { router } = studio();
     await screen.findByRole("navigation", { name: "Scene contents" });
     await router.navigate("/activity");
-    await screen.findByText("Nothing has happened yet");
+    await screen.findByText("No changes yet");
     expect(document.title).toBe("geumul");
   });
 
@@ -314,9 +314,9 @@ describe("the studio", () => {
 
   it("hides a dock from its toggle", async () => {
     studio();
-    await screen.findByText("Changes from you and the agent will show here.");
+    await screen.findByText("No changes yet");
     await userEvent.click(screen.getByRole("button", { name: "Hide the log" }));
-    expect(screen.queryByText("Changes from you and the agent will show here.")).not.toBeInTheDocument();
+    expect(screen.queryByText("No changes yet")).not.toBeInTheDocument();
   });
 
   it("has no modes: a path under a scene is not found", async () => {

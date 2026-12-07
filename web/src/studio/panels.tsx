@@ -428,7 +428,7 @@ export function splitKey(key: SelectKey): [string, string] {
 
 /** The bottom strip: newest change first, in words. */
 export function LogList({ entries }: { entries: LogEntry[] }) {
-  if (!entries.length) return <EmptyNote>Changes from you and the agent will show here.</EmptyNote>;
+  if (!entries.length) return <EmptyNote>No changes yet</EmptyNote>;
   return (
     <ol aria-label="Changes" className="flex flex-col gap-0.5 font-mono text-micro">
       {[...entries].reverse().map((e, i) => (
