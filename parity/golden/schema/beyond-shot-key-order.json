@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "beyond-shot-key-order.scene.json",
+    "errors": [
+      "beyond-shot-key-order.scene.json shots.move.tracks[\"camera.fov\"].1.t: must be after the key before it, at 4 s"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · beyond-shot-key-order.scene.json",
+    "[geumul] error: beyond-shot-key-order.scene.json shots.move.tracks[\"camera.fov\"].1.t: must be after the key before it, at 4 s"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-shot-name.scene.json",
+    "errors": [
+      "invalid-shot-name.scene.json shots[\"push in\"]: isn't a shot name: letters, digits, - and _, starting with a letter or digit"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-shot-name.scene.json",
+    "[geumul] error: invalid-shot-name.scene.json shots[\"push in\"]: isn't a shot name: letters, digits, - and _, starting with a letter or digit"
+  ]
+}

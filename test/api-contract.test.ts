@@ -447,6 +447,8 @@ describe(EXTERNAL ? `the server at ${EXTERNAL} against the spec` : "the server a
       { path: "/api/hello", method: "get", url: "/api/hello" },
       { path: "/api/projects/{slug}/scenes/{scene}/changes", method: "get", url: `/api/projects/${s}/scenes/${params.scene}/changes` },
       { path: "/api/projects/{slug}/scenes/{scene}/changes", method: "get", url: `/api/projects/${s}/scenes/no-such-scene/changes`, status: 404 },
+      // the studio isn't open on it: the camera a shot keys --from studio isn't there
+      { path: "/api/projects/{slug}/scenes/{scene}/camera", method: "get", url: `/api/projects/${s}/scenes/${params.scene}/camera`, status: 404 },
       { path: "/api/projects/{slug}/scenes/{scene}/set", method: "post", url: `/api/projects/${s}/scenes/${params.scene}/set`, body: { edits: [{ path: "camera.fov", value: 33 }] } },
       { path: "/api/projects/{slug}/scenes", method: "post", url: `/api/projects/${s}/scenes`, body: { name: "from-the-cli", from: "models/robot-arm.glb" } },
       { path: "/api/projects/{slug}/scenes", method: "post", url: `/api/projects/${s}/scenes`, body: { name: "from-the-cli" }, status: 422 },

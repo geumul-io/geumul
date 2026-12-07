@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-camera-at.scene.json",
+    "errors": [
+      "invalid-camera-at.scene.json camera.at: must be a list of three: [x, y, z]"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-camera-at.scene.json",
+    "[geumul] error: invalid-camera-at.scene.json camera.at: must be a list of three: [x, y, z]"
+  ]
+}

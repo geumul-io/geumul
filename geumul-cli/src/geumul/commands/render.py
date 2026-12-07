@@ -37,7 +37,8 @@ from geumul.server.client import call, choose_server, port_from
 RENDER_USAGE = """geumul render <scene|model|robot> [options]
 geumul render "<the line under a message: ↳ geumul:…>"   that view of that version
   a model: .glb, .gltf, .stl, .obj, or .fbx, .usd, .usdz (read in Blender); a robot: .urdf
-  --view front|back|left|right|top|iso|3/4|<az>,<el>   repeatable; default iso
+  --view front|back|left|right|top|iso|3/4|<az>,<el>   repeatable; default: the scene's
+                           camera.at (and camera.target) when it has one, else its view
   --fit 0.85               how much of the frame the scene fills
   --camera scene|studio    studio: the camera Julia has open in the studio
   --size 1600x1200         or one number for a square

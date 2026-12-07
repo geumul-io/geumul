@@ -1,0 +1,18 @@
+{
+  "exit": 0,
+  "stdout": {
+    "path": "<project>/scenes/dolly.scene.json",
+    "shots": [
+      {
+        "name": "push-in",
+        "duration": 8,
+        "fps": 24,
+        "tracks": 1,
+        "keys": 2
+      }
+    ]
+  },
+  "stderr": [
+    "[geumul] shot · <n>ms · 1 shot · dolly"
+  ]
+}
