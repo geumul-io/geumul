@@ -44,6 +44,7 @@ import contextlib
 import json
 import math
 import os
+import posixpath
 import re
 import time
 from collections.abc import Callable
@@ -59,6 +60,7 @@ from geumul.assets.derived import (
     CONVERTED,
     MESH,
     MODEL,
+    ROBOT,
     model_stats,
     scene_thumb_key,
     scene_thumb_meta_path,
@@ -135,7 +137,12 @@ PROJECT_FILE_TYPES = {
     ".gltf",
     ".stl",
     ".obj",
+    ".mtl",
+    ".bmp",
     ".bin",
+    # a robot, and the Collada meshes its links may draw
+    ".urdf",
+    ".dae",
     ".png",
     ".jpg",
     ".jpeg",
@@ -318,9 +325,14 @@ async def start_app_server(
         """A model version's thumbnail or hover strip, rendered and kept by hash. An STL or OBJ is
         read as itself; an FBX or USD by the GLB Blender makes of it."""
         base = f"http://{HOST}:{bound['port']}/api/projects/{encode_uri_component(slug)}"
-        url, ext = f"{base}/objects/{h}", "glb"
+        url, ext, beside = f"{base}/objects/{h}", "glb", None
         if rel and MESH.search(rel):
             ext = os.path.splitext(rel)[1].lstrip(".").lower()
+            # an OBJ's MTL files and textures, from the folder it's in
+            folder = posixpath.dirname(rel)
+            beside = f"{base}/files/" + "".join(
+                encode_uri_component(p) + "/" for p in folder.split("/") if p
+            )
         elif rel and CONVERTED.search(rel):
             shown = await assets.display(store, h, rel)
             url = f"{base}/files/" + "/".join(
@@ -339,6 +351,7 @@ async def start_app_server(
                 hash=h,
                 url=url,
                 ext=ext,
+                beside=beside,
                 size=STRIP_PX,
                 clip=clip["name"],
                 frames=STRIP_FRAMES,
@@ -352,13 +365,16 @@ async def start_app_server(
                 hash=h,
                 url=url,
                 ext=ext,
+                beside=beside,
                 size=THUMB_PX,
                 clip=clip["name"],
                 frames=STRIP_FRAMES,
                 still=True,
             )
         else:
-            webp = await render_thumb(engine(), hash=h, url=url, ext=ext, size=THUMB_PX)
+            webp = await render_thumb(
+                engine(), hash=h, url=url, ext=ext, beside=beside, size=THUMB_PX
+            )
         write_derived(thumb_path(store.root, h), webp)
         return True
 
@@ -758,7 +774,7 @@ async def start_app_server(
     async def run_render(project: dict[str, Any], target: str, cwd: str, options: Any) -> Reply:
         """Renders ``target`` (a scene's name or file, or a model) in ``project``, for `geumul render`, here or over a link."""
         proot = Path(project["path"])
-        if MODEL.search(target):
+        if MODEL.search(target) or ROBOT.search(target):
             file = Path(os.path.abspath(os.path.join(cwd, target)))
             if not inside(proot, file):
                 return json_reply(

@@ -28,9 +28,16 @@ from typing import Any
 
 from geumul.js import to_fixed
 from geumul.render.engine import PageCalls, RenderEngine
-from geumul.scene.files import SceneError, SceneRef, load_scene, problem_line, resolve_ref
+from geumul.scene.files import (
+    SceneError,
+    SceneRef,
+    file_entry,
+    load_scene,
+    problem_line,
+    pushed_file,
+    resolve_ref,
+)
 from geumul.scene.validate import check_scene, variant_scene
-from geumul.server.hub import file_url
 
 NAMED: dict[str, list[float]] = {
     "front": [0, 0],
@@ -123,10 +130,7 @@ def _mtime(file: Path) -> float:
 
 
 def _file_map(root: Path, slug: str, files: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    return {
-        f["ref"]: {"url": file_url(slug, os.path.relpath(f["file"], root)), "mtime": f["mtime"]}
-        for f in files
-    }
+    return {f["ref"]: pushed_file(slug, root, f) for f in files}
 
 
 def model_scene(rel: str, *, rim: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -187,7 +191,7 @@ def _load(target: Target) -> Loaded:
         files=_file_map(
             target.root,
             target.slug,
-            [{"ref": rel, "file": shown, "mtime": _mtime(shown)}],
+            [file_entry(target.root, rel, shown)],
         ),
         key=f"{target.slug}/{rel}",
         warnings=[],
@@ -213,16 +217,23 @@ def _with_variant(base: Loaded, target: Target, variant: str) -> Loaded:
             if r and r not in files:
                 file = resolve_ref(target.root, target.ref.file, r)
                 if file:
-                    url = file_url(target.slug, os.path.relpath(file, target.root))
-                    files = {**files, r: {"url": url, "mtime": _mtime(file)}}
+                    files = {
+                        **files,
+                        r: pushed_file(target.slug, target.root, file_entry(target.root, r, file)),
+                    }
     return replace(base, data=read.scene, raw=read.raw, files=files)
 
 
-def _thumb_job(key: str, data: dict[str, Any], ref: str, url: str, size: int) -> dict[str, Any]:
+def _thumb_job(
+    key: str, data: dict[str, Any], ref: str, url: str, size: int, beside: str | None = None
+) -> dict[str, Any]:
+    entry: dict[str, Any] = {"url": url, "mtime": 0}
+    if beside:
+        entry["beside"] = beside
     return {
         "key": key,
         "data": data,
-        "files": {ref: {"url": url, "mtime": 0}},
+        "files": {ref: entry},
         "theme": "dark",
         "size": [size, size],
         "view": angles("iso"),
@@ -243,15 +254,16 @@ async def render_thumb(
     url: str,
     size: int,
     ext: str = "glb",
+    beside: str | None = None,
 ) -> bytes:
     """A model version's thumbnail, as WebP: the model on its own from the iso
     view, clean, on a transparent background. ``url`` is where the page fetches
     the bytes: the server's object route. ``ext`` says how the page reads them
-    (glb, stl or obj)."""
+    (glb, stl or obj), and ``beside`` is the folder an OBJ's MTL files are read from."""
     ref = f"{hash}.{ext}"
     _raw, data = model_scene(ref, rim=True)
     value, _cold, _ms = await engine.run(
-        lambda page: page.render(_thumb_job(f"thumb/{hash}", data, ref, url, size))
+        lambda page: page.render(_thumb_job(f"thumb/{hash}", data, ref, url, size, beside))
     )
     return base64.b64decode(value["png"])
 
@@ -296,6 +308,7 @@ async def render_strip(
     frames: int,
     still: bool = False,  # noqa: A002
     ext: str = "glb",
+    beside: str | None = None,
 ) -> tuple[dict[str, Any], bytes]:
     """A model version's hover strip, as WebP: ``clip`` posed at ``frames``
     times across it, each drawn as the thumbnail is, from one camera that
@@ -306,7 +319,7 @@ async def render_strip(
         "clip": clip,
         "frames": frames,
         "still": still,
-        "view": _thumb_job(f"strip/{hash}", data, ref, url, size),
+        "view": _thumb_job(f"strip/{hash}", data, ref, url, size, beside),
     }
     value, _cold, _ms = await engine.run(lambda page: page.strip(job))
     return value, base64.b64decode(value["image"])
