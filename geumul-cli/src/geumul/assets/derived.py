@@ -39,7 +39,8 @@ CONVERTED = re.compile(r"\.(fbx|usd|usda|usdc|usdz)$", re.I)
 #: Bumped when the stats gain a field, so cached stats are read again (the TypeScript's number).
 STATS_VERSION = 2
 #: How thumbnails are drawn; their file names carry it. 4: lit by lighting.py's DEFAULT, the viewer's own.
-THUMB_REV = 4
+#: 5: that default made calmer (a weak environment, so a white wall's faces differ).
+THUMB_REV = 5
 
 
 def is_model(rel: str) -> bool:

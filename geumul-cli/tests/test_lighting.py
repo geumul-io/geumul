@@ -16,7 +16,7 @@ import aiohttp
 import pytest
 
 from conftest import Run
-from geumul.assets.derived import strip_path, thumb_path, thumb_url
+from geumul.assets.derived import THUMB_REV, strip_path, thumb_path, thumb_url
 from geumul.assets.lighting import (
     DEFAULT,
     LightingError,
@@ -74,9 +74,9 @@ def test_set_values_reads_names_values_and_null() -> None:
     assert got["lights"]["key"]["intensity"] == 4
     assert "rim" not in got["lights"]
     assert got["lights"]["fill"] == {"type": "point", "at": [1, 2, 3]}
-    assert got["environment"] == {"hdri": "studio", "intensity": 0.8, "rotate": 90}
+    assert got["environment"] == {"hdri": "studio", "intensity": 0.35, "rotate": 90}
     assert got["look"]["exposure"] == 0.5
-    assert DEFAULT["lights"]["rim"]["intensity"] == 7, "the default isn't changed"
+    assert DEFAULT["lights"]["rim"]["intensity"] == 1, "the default isn't changed"
     for bad in ("key.intensity", "=2", "environment=1"):
         with pytest.raises(LightingError):
             set_values(DEFAULT, [bad])
@@ -334,7 +334,7 @@ def test_a_robots_thumbnail_is_lit_by_its_own_lighting(
                 assert r.status == 200
                 own = await thumb()
                 look = own.split("/thumbs/")[1].split(".")[0]
-                assert own.endswith(f"/thumbs/{look}.l{fingerprint(lit)}.webp?r=4")
+                assert own.endswith(f"/thumbs/{look}.l{fingerprint(lit)}.webp?r={THUMB_REV}")
                 r = await s.get(f"{server.url}{own.lstrip('/')}")
                 assert (r.status, await r.read()) == (200, b"RIFF-robot")
                 assert drawn[-1] == lit, "by its own lighting"
