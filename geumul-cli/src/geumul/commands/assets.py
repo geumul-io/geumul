@@ -477,8 +477,8 @@ def ref(
     """Print the link to an asset, for a Mycelium message, or read one.
 
     Such as geumul:shelf/7k2p9qxm, or geumul:shelf/7k2p9qxm@3fa9c1d2 with --version.
-    Given a link, or the whole line a message carries under its text, prints
-    what it names instead: the link first, then a fact a line (the model and
+    Given a link, a message's id, or the context block a message carries (the ↳
+    line, in older ones), prints what it names instead: the link first, then a fact a line (the model and
     its version, who made it and when, a newer one, size, tags, meta, the
     thread; or the scene, its objects and changes) and the view the message saw.
     """
@@ -497,7 +497,7 @@ def ref(
         _done()
     if remote.ACTIVE:
         raise UsageError(
-            "over --remote, ref reads a link (geumul:…, or the line under a message); "
+            "over --remote, ref reads a link (geumul:…, a message's id or its context block); "
             "`versions <asset>` lists an asset's versions there"
         )
     given = cli_options.optional_value("--version", r"v?\d+|[0-9a-f]{8,64}") if version else None

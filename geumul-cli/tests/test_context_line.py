@@ -134,6 +134,37 @@ def test_the_line_for_agents_is_the_schemas() -> None:
     assert SCHEMA["helpers"] == HELPERS
 
 
+@pytest.mark.parametrize("case", [c for c in CASES if "block" in c], ids=lambda c: c["name"])
+def test_writes_each_case_as_a_block_that_reads_the_same(case: dict[str, Any]) -> None:
+    from geumul.context_line import context_block
+
+    assert context_block(case["context"], case.get("change")) == case["block"]
+    assert context_in(case["block"]) == case["read"]
+
+
+def test_the_blocks_hint_for_agents_is_the_schemas() -> None:
+    from geumul.context_line import AGENTS
+
+    assert SCHEMA["agents"] == AGENTS
+
+
+@pytest.mark.parametrize("case", SCHEMA["mycelium"], ids=lambda c: c["name"])
+def test_splits_a_message_as_mycelium_does(case: dict[str, Any]) -> None:
+    from geumul.context_line import split_block
+
+    prose, _, read = split_block(case["text"])
+    assert (prose, read) == (case["prose"], case["context"])
+
+
+def test_a_block_from_another_tool_or_quoted_isnt_geumuls() -> None:
+    other = "notes\n```mycelium-context\nref: notebook:week-49/call\n```"
+    assert context_in(other) is None
+    quoted = "````md\n```mycelium-context\nref: geumul:shelf/scene/desk\n```\n````"
+    assert context_in(quoted) is None
+    # a later line still counts when the block isn't geumul's
+    assert context_in(other + "\n\n↳ geumul:shelf/scene/desk")["ref"]["scene"] == "desk"  # type: ignore[index]
+
+
 @pytest.mark.parametrize("case", SCHEMA["messages"], ids=lambda c: c["name"])
 def test_reads_a_whole_message_and_passes_the_line_for_agents_by(case: dict[str, Any]) -> None:
     assert context_in(case["text"]) == case["read"]
