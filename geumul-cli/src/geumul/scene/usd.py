@@ -685,7 +685,7 @@ def convert(raw: dict[str, Any], scene_file: Path, project: Path | None = None) 
     base_file.parent.mkdir(parents=True, exist_ok=True)
 
     base = Sdf.Layer.CreateNew(str(base_file))
-    stage = Usd.Stage.Open(base)
+    stage = Usd.Stage.Open(base, Usd.Stage.LoadNone)
     write_base(stage, raw, project)
     base.Save()
 
@@ -699,7 +699,7 @@ def write_layered(top: Any, raw: dict[str, Any], base_file: Path) -> None:
     """(Re)writes the scene file: the reference to the base, and the variant sets."""
     _, Sdf, Usd, UsdGeom, _, _ = _pxr()
     top.Clear()
-    stage = Usd.Stage.Open(top)
+    stage = Usd.Stage.Open(top, Usd.Stage.LoadNone)
     rel = os.path.relpath(base_file, Path(top.realPath).parent).replace(os.sep, "/")
     world = stage.OverridePrim("/World")
     stage.SetDefaultPrim(world)
@@ -764,9 +764,11 @@ def _write_shot(stage: Any, raw: dict[str, Any], shot: Any) -> None:
 
 
 def read(scene_file: Path) -> dict[str, Any]:
-    """The scene as a .scene.json would parse to."""
+    """The scene as a .scene.json would parse to. Payloads aren't loaded: the scene is the
+    prims geumul writes, and a model's geometry (another tool's file, often a payload) isn't
+    part of it. assets/display and scene/meshes, which draw and count it, load everything."""
     _, Sdf, Usd, _, _, _ = _pxr()
-    stage = Usd.Stage.Open(str(scene_file), Usd.Stage.LoadAll)
+    stage = Usd.Stage.Open(str(scene_file), Usd.Stage.LoadNone)
     world = stage.GetPrimAtPath("/World")
     sets = world.GetVariantSets() if world else None
     names = {s: (sets.GetVariantSet(s).GetVariantNames() if sets and sets.HasVariantSet(s) else []) for s in ("shot", "variant")}  # fmt: skip
@@ -778,7 +780,7 @@ def read(scene_file: Path) -> dict[str, Any]:
     # The base is read from its own layer: an empty selection doesn't override one the file makes.
     base_file = base_path(Path(scene_file))
     if base_file.exists():
-        raw = read_stage(Usd.Stage.Open(str(base_file)))
+        raw = read_stage(Usd.Stage.Open(str(base_file), Usd.Stage.LoadNone))
     else:
         with _selection(stage, {"shot": "", "variant": ""}):
             raw = read_stage(stage)
@@ -1268,7 +1270,7 @@ def write_scene_raw(
     _, Sdf, Usd, _, _, _ = _pxr()
     base_file = base_path(scene_file)
     base = Sdf.Layer.FindOrOpen(str(base_file))
-    stage = Usd.Stage.Open(base)
+    stage = Usd.Stage.Open(base, Usd.Stage.LoadNone)
     layered = False
     for part in parts:
         if part and part[0] in LAYERED:

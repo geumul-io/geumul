@@ -113,3 +113,34 @@ def test_a_shape_is_the_size_three_draws_it(geo: Geometry, lo: tuple, hi: tuple)
         assert min(p[axis] for p in geo.points) == pytest.approx(lo[axis], abs=1e-6)
         assert max(p[axis] for p in geo.points) == pytest.approx(hi[axis], abs=1e-6)
     assert max(geo.indices) < len(geo.points)
+
+
+def test_reading_a_scene_leaves_its_models_payloads_unloaded(project, geumul, monkeypatch) -> None:
+    """A scene is the prims geumul writes; another tool's model often keeps its geometry in a
+    payload, which reading the scene needn't load."""
+    from geumul.scene import usd
+
+    (project / "models").mkdir()
+    (project / "models/kit_geo.usda").write_text(
+        '#usda 1.0\ndef Xform "Root" { def Cube "Box" { double size = 1 } }\n'
+    )
+    (project / "models/kit.usda").write_text(
+        '#usda 1.0\n(\n    defaultPrim = "Root"\n)\n'
+        'def Xform "Root" (\n    payload = @./kit_geo.usda@</Root>\n)\n{\n}\n'
+    )
+    code, _, err = geumul("open", "models/kit.usda")
+    assert code == 0, err
+    loaded: list[int] = []
+    loadable: list[int] = []
+    real = usd.read_stage
+
+    def seen(stage):
+        loaded.append(len(stage.GetLoadSet()))
+        loadable.append(len(stage.FindLoadable()))
+        return real(stage)
+
+    monkeypatch.setattr(usd, "read_stage", seen)
+    raw = usd.read(project / "scenes/kit.scene.usda")
+    assert raw["objects"]["kit"]["source"] == "models/kit.usda"
+    assert max(loadable) >= 1  # the model's payload is there to load
+    assert loaded == [0] * len(loaded)  # and reading the scene didn't
