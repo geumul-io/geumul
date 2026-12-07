@@ -712,7 +712,17 @@ async def _turntable(
         pngs.append(r["png"])
     what = f"turntable {frames}{f' ±{_js_num(swing)}°' if swing else ''}"
     if video:
-        return [write(f"{stem}.mp4", await page.video_end())], what
+        made = await page.video_end()
+        if made["codec"] != "avc":
+            # Plays in every current browser, but some players (QuickTime, older TVs) want H.264.
+            note(
+                {
+                    "notes": [
+                        f"encoded as {made['codec'].upper()}: this browser has no H.264 encoder"
+                    ]
+                }
+            )
+        return [write(f"{stem}.mp4", made["mp4"])], what
     if gif:
         data = await page.gif({"frames": pngs, "delayMs": delay_ms})
         return [write(f"{stem}.gif", data)], what

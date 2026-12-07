@@ -90,6 +90,14 @@ export interface VideoJob {
   fps: number;
 }
 
+export interface VideoResult {
+  /** Base64. */
+  mp4: string;
+  /** What it's encoded as: H.264 where the browser can, else VP9 or AV1. */
+  codec: "avc" | "vp9" | "av1";
+  frames: number;
+}
+
 export interface GifJob {
   /** Base64 PNGs, all one size. */
   frames: string[];
@@ -131,6 +139,6 @@ export interface RenderPage {
   gif(job: GifJob): Promise<string>;
   /** Opens a video; each render job with `video` then adds its frame. */
   videoStart(job: VideoJob): Promise<void>;
-  /** Closes the video: the MP4, base64. */
-  videoEnd(): Promise<string>;
+  /** Closes the video: the MP4. */
+  videoEnd(): Promise<VideoResult>;
 }

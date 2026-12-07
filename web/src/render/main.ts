@@ -12,9 +12,9 @@ import "@fontsource/geist-mono/400.css";
 import "@/styles/globals.css";
 import "@/styles/geumul.css";
 import { GIFEncoder, applyPalette, quantize } from "gifenc";
-import { BufferTarget, Mp4OutputFormat, Output, QUALITY_HIGH, VideoSample, VideoSampleSource } from "mediabunny";
+import { BufferTarget, canEncodeVideo, Mp4OutputFormat, Output, QUALITY_HIGH, VideoSample, VideoSampleSource } from "mediabunny";
 import * as THREE from "three";
-import type { ComposeJob, Framed, GifJob, RenderPage, StripJob, StripResult, StudioCamera, VideoJob, ViewJob, ViewResult } from "@/scene/render-types.ts";
+import type { ComposeJob, Framed, GifJob, RenderPage, StripJob, StripResult, StudioCamera, VideoJob, VideoResult, ViewJob, ViewResult } from "@/scene/render-types.ts";
 import { fitPoints, placeCamera, viewDirection, worldPoints } from "@/studio/framing";
 import { FloorGrid } from "@/studio/grid";
 import { SceneView } from "@/studio/scene-view";
@@ -295,17 +295,31 @@ async function gif(job: GifJob): Promise<string> {
 }
 
 /** The video being made: frames go straight from the canvas to the encoder, never through PNGs. */
-let video: { output: Output; source: VideoSampleSource; target: BufferTarget; fps: number; n: number; width: number; height: number } | null = null;
+let video: { output: Output; source: VideoSampleSource; target: BufferTarget; codec: VideoResult["codec"]; fps: number; n: number; width: number; height: number } | null = null;
+
+/**
+ * H.264 plays everywhere, so it's first; a Chromium built without its encoder
+ * still has VP9 and AV1, which MP4 holds too and every current browser plays.
+ */
+const CODECS = ["avc", "vp9", "av1"] as const;
 
 async function videoStart(job: VideoJob): Promise<void> {
   if (video) await video.output.cancel();
   if (job.width % 2 || job.height % 2) throw new Error(`a video's size must be even, not ${job.width}x${job.height}`);
+  let codec: (typeof CODECS)[number] | undefined;
+  for (const c of CODECS) {
+    if (await canEncodeVideo(c, { width: job.width, height: job.height, bitrate: QUALITY_HIGH })) {
+      codec = c;
+      break;
+    }
+  }
+  if (!codec) throw new Error("this browser can't encode video (no H.264, VP9 or AV1 encoder)");
   const target = new BufferTarget();
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target });
-  const source = new VideoSampleSource({ codec: "avc", bitrate: QUALITY_HIGH });
+  const source = new VideoSampleSource({ codec, bitrate: QUALITY_HIGH });
   output.addVideoTrack(source, { frameRate: job.fps });
   await output.start();
-  video = { output, source, target, fps: job.fps, n: 0, width: job.width, height: job.height };
+  video = { output, source, target, codec, fps: job.fps, n: 0, width: job.width, height: job.height };
 }
 
 async function addFrame(canvas: HTMLCanvasElement): Promise<void> {
@@ -320,9 +334,9 @@ async function addFrame(canvas: HTMLCanvasElement): Promise<void> {
   video.n++;
 }
 
-async function videoEnd(): Promise<string> {
+async function videoEnd(): Promise<VideoResult> {
   if (!video) throw new Error("no video is open");
-  const { output, target, n } = video;
+  const { output, target, n, codec } = video;
   video = null;
   if (!n) {
     await output.cancel();
@@ -332,7 +346,7 @@ async function videoEnd(): Promise<string> {
   const bytes = new Uint8Array(target.buffer!);
   let bin = "";
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(bin);
+  return { mp4: btoa(bin), codec, frames: n };
 }
 
 async function frame(job: ViewJob): Promise<Framed | null> {

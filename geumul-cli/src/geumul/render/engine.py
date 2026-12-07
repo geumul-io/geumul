@@ -57,7 +57,7 @@ class PageCalls:
     async def video_start(self, job: dict[str, Any]) -> None:
         await self._call("videoStart", job)
 
-    async def video_end(self) -> str:
+    async def video_end(self) -> dict[str, Any]:
         return await self._call("videoEnd", None)
 
 
