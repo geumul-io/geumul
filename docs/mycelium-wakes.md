@@ -3,11 +3,11 @@ SPDX-License-Identifier: Apache-2.0
 Copyright 2026 Julia Valenti
 -->
 
-# What a message from geumul carries
+# What a message from Geumul carries
 
-When someone writes to an agent from geumul's thread panel, the message goes
+When someone writes to an agent from Geumul's thread panel, the message goes
 to Mycelium, and Mycelium wakes the agent with it. This page says how those
-wakes work and what geumul puts in the message so the agent can act on it.
+wakes work and what Geumul puts in the message so the agent can act on it.
 It was written after reading Mycelium's code at 9322137. Nothing in Mycelium
 was changed for it.
 
@@ -22,15 +22,15 @@ was changed for it.
   it, its tasks and the board.
 - **A chat message is text only.** Mycelium has one message type that
   carries structured data ("event"), but events never wake anyone and never
-  appear in a wake. So anything geumul wants an agent to see has to be in
+  appear in a wake. So anything Geumul wants an agent to see has to be in
   the text.
 - Mycelium already understands one structured thing inside text: references
   shaped like `scheme:id@version`. Its search finds them
   (`mycelium room search --ref geumul:shelf/7k2p9qxm`), which is how
-  geumul found the threads that mention a model. Mycelium's app can
+  Geumul found the threads that mention a model. Mycelium's app can
   also turn them into links, through its `[links]` setting.
 
-## What a message from geumul carries
+## What a message from Geumul carries
 
 The person's text, then one line saying what was on screen, a line for
 agents, then the picture of it:
@@ -61,12 +61,12 @@ glance in Mycelium:
 An agent woken by it gets all of that, and can download the picture with
 `mycelium file download`. The line under it is the same in every message: a
 wake shows the message, so the agent learns there, without the skill, which
-two commands read the line. geumul's thread panel hides it from people, and
+two commands read the line. Geumul's thread panel hides it from people, and
 readers of the line pass it by (schema/context-line.json `helpers`).
 
 **Older messages** say the reference without its project, or name a version by
 its label: `geumul:7k2p9qxm@v3` (the 3rd version by time), `geumul:scene/kitchen`.
-Every geumul command, the mention search and
+Every `geumul` command, the mention search and
 the `/a/` page still take them. `geumul:scene/<name>` is always that older
 scene form, never a project called "scene".
 
@@ -78,14 +78,14 @@ breaks nothing.
 
 **Links.** With Mycelium's `[links]` set to
 `geumul = "http://127.0.0.1:5180/a/{id}"`, a reference in a message opens
-geumul's `/a/` page. It opens a model in the viewer at its version, and a
+Geumul's `/a/` page. It opens a model in the viewer at its version, and a
 scene in the studio. If the reference isn't in any project on the list, the
 page says so.
 
 ## Settled
 
-- **Where the person's geumul is.** The line never says. An agent reaches
-  the person's geumul the way it reaches the Mycelium hub (over the person's
+- **Where the person's Geumul is.** The line never says. An agent reaches
+  the person's Geumul the way it reaches the Mycelium hub (over the person's
   own link to it, at 127.0.0.1:5180), so a message never needs an address.
 
 ## Still open
@@ -94,5 +94,5 @@ page says so.
   need a change in Mycelium: a chat message carrying data that a wake prints
   and Mycelium's app can draw as a card. Today only events can carry data,
   and they don't wake anyone. The text line covers everything above, so
-  geumul asks for this only if the line ever gets too long to read or breaks
+  Geumul asks for this only if the line ever gets too long to read or breaks
   often. Changes to Mycelium are Julia's to approve.

@@ -21,7 +21,7 @@ function show(s: Snapshot) {
   const message = $("message");
   message.textContent = s.message;
   message.dataset.phase = s.phase;
-  $("program").textContent = s.program ? `geumul at ${s.program}` : "";
+  $("program").textContent = s.program ? `Geumul at ${s.program}` : "";
   $("actions").hidden = s.phase !== "stopped";
 }
 
