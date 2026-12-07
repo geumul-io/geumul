@@ -310,3 +310,31 @@ def test_inspect_reads_a_usd_with_usd_core(project: Path, geumul) -> None:
     assert "read by usd-core" in out
     assert "triangles  12 " in out  # the Cube prim, as the mesh the browser gets
     assert "2 × 2 × 2 m" in out
+
+
+def test_a_change_to_a_file_a_usd_references_reloads_it(project: Path) -> None:
+    import os
+
+    from pxr import UsdGeom
+
+    from geumul.scene.files import file_entry, pushed_file
+
+    file = _blender_file(project)
+    part_file = project / "models/part.usda"
+    part = Usd.Stage.CreateNew(str(part_file))
+    part.SetDefaultPrim(UsdGeom.Sphere.Define(part, "/part").GetPrim())
+    part.GetRootLayer().Save()
+    top = Usd.Stage.Open(str(file))
+    top.DefinePrim("/root/Part").GetReferences().AddReference("./part.usda")
+    top.GetRootLayer().Save()
+    first = file_entry(project, "models/kitchen.usda", file)
+    assert first["uses"] == [part_file.resolve()]  # watched, as a robot's meshes are
+    url = pushed_file("p", project, first)["url"]
+    assert url.endswith(f"?as=usdz&k={first['stamp']}")
+    mtime = os.stat(file).st_mtime_ns
+    UsdGeom.Sphere(part.GetPrimAtPath("/part")).CreateRadiusAttr(4.0)
+    part.GetRootLayer().Save()
+    assert os.stat(file).st_mtime_ns == mtime  # their file is as it was
+    second = file_entry(project, "models/kitchen.usda", file)
+    assert second["mtime"] == first["mtime"]
+    assert pushed_file("p", project, second)["url"] != url  # but the page's URL isn't
