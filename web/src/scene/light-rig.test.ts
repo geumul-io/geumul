@@ -6,9 +6,9 @@ describe("a model's lighting", () => {
   it("is the default until it has its own: a key light with its shadow, a rim light and the studio", () => {
     const d = defaultLighting();
     expect(Object.keys(d.lights)).toEqual(["key", "rim"]);
-    expect(d.lights.key).toMatchObject({ type: "directional", intensity: 2.5, shadow: true });
-    expect(d.lights.rim).toMatchObject({ type: "directional", intensity: 7, shadow: false });
-    expect(d.environment).toEqual({ hdri: "studio", intensity: 0.8, rotate: 0 });
+    expect(d.lights.key).toMatchObject({ type: "directional", intensity: 1.6, shadow: true });
+    expect(d.lights.rim).toMatchObject({ type: "directional", intensity: 1, shadow: false });
+    expect(d.environment).toEqual({ hdri: "studio", intensity: 0.35, rotate: 0 });
     expect(d.look).toEqual({ toneMapping: "pbr-neutral", exposure: 0 });
   });
 
