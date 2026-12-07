@@ -203,7 +203,8 @@ describe("Mycelium", () => {
       ((await (await get(`/api/mycelium/threads?ref=${encodeURIComponent(ref)}`)).json()) as { room: string; kind: string; mentions: number }[])
         .filter((t) => t.mentions)
         .map((t) => [t.room, t.kind, t.mentions].join(" | "));
-    expect((await at("geumul:scene/showroom")).sort()).toEqual(["geumul | board | 1", "geumul | channel | 1"]);
+    // the board's and the channel's mentions, and a message sent from the studio about it
+    expect((await at("geumul:scene/showroom")).sort()).toEqual(["furniture-kit | task | 1", "geumul | board | 1", "geumul | channel | 1"]);
     expect(await at("geumul:scene/show")).toEqual([]);
     expect((await get("/api/mycelium/threads?ref=geumul:scene/")).status).toBe(400);
   });

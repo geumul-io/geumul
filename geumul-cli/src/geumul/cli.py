@@ -35,6 +35,7 @@ from geumul.commands import (
     shots,
     update,
 )
+from geumul.commands import find as find_command
 from geumul.commands import project as project_command
 from geumul.commands import remote as remote_command
 from geumul.commands import toolkit as toolkit_command
@@ -133,6 +134,7 @@ for _name in (
 ):
     app.command(name=_name)(getattr(assets, _name))
 app.command(name="inspect")(inspect.inspect)
+app.command(name="find")(find_command.find)
 app.command(name="export")(export.export)
 app.command(name="app")(serve.app)
 app.command(name="render")(render.render)

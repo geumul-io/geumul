@@ -1,12 +1,15 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { contextOf, forPeople, HELPERS, parseRef, readContextLine, refOf, sameThing } from "./context-line";
+import { AGENTS, contextOf, forPeople, HELPERS, parseRef, readContextLine, refOf, sameThing, splitContext } from "./context-line";
 
 // The cases the server's writer is held to too (geumul-cli/tests/test_context_line.py).
-const { cases, helpers, messages } = JSON.parse(readFileSync(path.join(__dirname, "../../../schema/context-line.json"), "utf8")) as {
-  cases: { name: string; line: string; read: unknown }[];
+const { cases, helpers, agents, mycelium, messages } = JSON.parse(readFileSync(path.join(__dirname, "../../../schema/context-line.json"), "utf8")) as {
+  cases: { name: string; line: string; block?: string; read: unknown }[];
   helpers: string;
+  agents: string;
+  /** Mycelium's own cases (its contracts/message-context.json). */
+  mycelium: { name: string; text: string; prose: string; context: unknown }[];
   messages: { name: string; text: string; read: unknown }[];
 };
 
@@ -21,7 +24,7 @@ describe("the context line, read back", () => {
 
   it("knows the line for agents, as the server writes it, and leaves it out of what people read", () => {
     expect(HELPERS).toBe(helpers);
-    const text = messages[0].text;
+    const text = messages.find((m) => m.text.includes(helpers))!.text;
     expect(forPeople(text)).toBe(text.replace(`${helpers}\n`, ""));
     expect(forPeople(text)).toContain("↳ geumul:shelf/7k2p9qxm@3fa9c1d2");
     expect(forPeople("no line here")).toBe("no line here");
@@ -32,6 +35,28 @@ describe("the context line, read back", () => {
     expect(contextOf(text)?.selection).toEqual(["rail"]);
     expect(contextOf("no line here")).toBeNull();
     expect(readContextLine("↳ chair · selected: rail")).toBeNull();
+  });
+});
+
+describe("Mycelium's context block, read", () => {
+  it.each(cases.filter((c) => c.block).map((c) => [c.name, c] as const))("%s, as a block", (_, c) => {
+    expect(contextOf(c.block!)).toEqual(c.read);
+  });
+
+  it.each(mycelium.map((c) => [c.name, c] as const))("splits as Mycelium does: %s", (_, c) => {
+    const { prose, context } = splitContext(c.text);
+    expect({ prose, context }).toEqual({ prose: c.prose, context: c.context });
+  });
+
+  it("knows the hint for agents, as the server writes it", () => {
+    expect(AGENTS).toBe(agents);
+  });
+
+  it("takes only a geumul block, and the line still counts after another tool's", () => {
+    const other = "notes\n```mycelium-context\nref: notebook:week-49/call\n```";
+    expect(contextOf(other)).toBeNull();
+    expect(contextOf(`${other}\n\n↳ geumul:shelf/scene/desk`)?.ref.scene).toBe("desk");
+    expect(contextOf("````md\n```mycelium-context\nref: geumul:shelf/scene/desk\n```\n````")).toBeNull();
   });
 });
 

@@ -437,7 +437,12 @@ export function exampleFolder(world: MockWorld): MockProject {
 
 /** The projects as GET /api/projects lists them: in the order they were registered (geumul-cli's home.py). */
 export function projectList(world: MockWorld): Project[] {
-  return [...world.projects.values()].map((p) => ({ ...p.project, shots: shotsOf(p), edited: editedOf(p) })).sort((a, b) => a.addedAt.localeCompare(b.addedAt));
+  return [...world.projects.values()].map(listed).sort((a, b) => a.addedAt.localeCompare(b.addedAt));
+}
+
+/** A project as the server sends it (geumul-cli's project_item): with its scenes' files, when each was last edited, and shots. */
+export function listed(p: MockProject): Project {
+  return { ...p.project, sceneFiles: Object.fromEntries([...p.scenes.values()].map((s) => [s.name, s.file])), shots: shotsOf(p), edited: editedOf(p) };
 }
 
 /** When each scene was last edited, as geumul-cli's project_item lists it. */

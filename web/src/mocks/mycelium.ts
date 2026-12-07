@@ -9,7 +9,7 @@
 
 import type { MyceliumRoom, NewTaskBody, PostBody, Posted, RoomMember, TaskStatus, Thread, ThreadList, ThreadMessage, ThreadPage, ThreadSummary } from "@/lib/mycelium";
 import type { WorkedOn } from "@/lib/threads";
-import { sameThing, TOKEN_IN_TEXT } from "../lib/context-line.ts";
+import { AGENTS, parseRef, sameThing, TOKEN_IN_TEXT } from "../lib/context-line.ts";
 import { NOW, PENDANT, STUDIO } from "./fixtures.ts";
 
 const MIN = 60_000;
@@ -91,6 +91,8 @@ export function makeMycelium(): MyceliumState {
   say("furniture-kit", "coder", 600, `the seat's bevel is in ${tok(chair, 2)}; the rail is next`, "t_chair");
   say("furniture-kit", "design", 12, `v3 is up: one wide rail, bevelled seat, teal felt. ${tok(chair, 3)}`, "t_chair");
   say("furniture-kit", "julia", 11, `yes, that's it. tagging ${tok(chair, 3)} hero`, "t_chair");
+  // sent from the thread panel, with what was on screen
+  post(state, { room: "furniture-kit", thread: "t_chair", text: "the rail's top edge catches the light here, round it a touch more?", context: { token: `geumul:furniture-studio/scene/showroom`, selection: ["chair"] } }, "julia", iso(10.5));
   // a long one, naming the project's files as agents do: paths, bare names, in backticks and not
   say("furniture-kit", "coder", 10, [
     "checked v3 in the showroom before the render:",
@@ -136,15 +138,31 @@ export function makeMycelium(): MyceliumState {
   return state;
 }
 
+/**
+ * The context block the server puts under a message from the page (context_line.py
+ * context_block), as far as the mock knows: a scene's name labels it, or the
+ * model's file name the caller gives.
+ */
+export function contextBlock(context: PostBody["context"], model?: string, origin = "http://127.0.0.1:5180"): string {
+  const id = context.token.replace(/^geumul:/, "");
+  const label = parseRef(context.token)?.scene ?? model;
+  const rows = [`ref: ${context.token}`, ...(label ? [`label: ${label}`] : []), `url: ${origin}/a/${id}`];
+  if (context.selection?.length) rows.push(`selected: ${context.selection.join(", ")}`);
+  if (context.shot) rows.push(`shot: ${context.shot.name} at ${context.shot.time} s`);
+  rows.push(`agents: ${AGENTS}`);
+  return ["```mycelium-context", ...rows, "```"].join("\n");
+}
+
 /** Puts a message in a room, as the hub would. A post counts as mentioning what it's about. */
-export function post(state: MyceliumState, body: PostBody, from: string, at = new Date().toISOString()): Posted {
+export function post(state: MyceliumState, body: PostBody, from: string, at = new Date().toISOString(), model?: string): Posted {
   const room = state.rooms.get(body.room);
   if (!room) throw new Error(`no room "${body.room}"`);
   const thread = body.thread ?? null;
   if (thread && !state.places.has(`${body.room}|${thread}`)) throw new Error(`no thread "${thread}" in ${body.room}`);
   const refs = [...new Set([...(body.text.match(TOKEN_IN_TEXT) ?? []), ...(body.context.token ? [body.context.token] : [])].map(base))];
   const id = `m_${(state.next++).toString(36).padStart(6, "0")}`;
-  state.messages.push({ id, room: body.room, thread, from, at, text: body.text, refs });
+  const text = body.context.token ? `${body.text.trimEnd()}\n\n${contextBlock(body.context, model)}` : body.text;
+  state.messages.push({ id, room: body.room, thread, from, at, text, refs });
   if (at > room.last_activity) state.rooms.set(body.room, { ...room, last_activity: at });
   return { room: body.room, thread, message_id: id, url: `${threadUrl(body.room, thread)}#${id}` };
 }

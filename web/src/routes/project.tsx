@@ -4,6 +4,7 @@
 // at /library is the same gallery across all of them, and /activity the same
 // feed.
 
+import { CheckoutsNotice } from "@/components/checkouts-notice";
 import { useMemo } from "react";
 import { Link, useParams } from "react-router";
 import { Clapperboard, Film } from "lucide-react";
@@ -44,6 +45,7 @@ export function ProjectPage() {
           <span className="text-muted-foreground">/ {VIEW_LABELS[view]}</span>
         </Crumb>
       </ShellSlot>
+      {(view === "home" || view === "scenes") && <CheckoutsNotice project={place.place} />}
       {view === "library" && (
         <AssetGallery
           assets={assets}

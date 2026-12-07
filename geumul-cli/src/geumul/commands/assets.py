@@ -477,8 +477,8 @@ def ref(
     """Print the link to an asset, for a Mycelium message, or read one.
 
     Such as geumul:shelf/7k2p9qxm, or geumul:shelf/7k2p9qxm@3fa9c1d2 with --version.
-    Given a link, or the whole line a message carries under its text, prints
-    what it names instead: the link first, then a fact a line (the model and
+    Given a link, a message's id, or the context block a message carries (the ↳
+    line, in older ones), prints what it names instead: the link first, then a fact a line (the model and
     its version, who made it and when, a newer one, size, tags, meta, the
     thread; or the scene, its objects and changes) and the view the message saw.
     """
@@ -497,7 +497,7 @@ def ref(
         _done()
     if remote.ACTIVE:
         raise UsageError(
-            "over --remote, ref reads a link (geumul:…, or the line under a message); "
+            "over --remote, ref reads a link (geumul:…, a message's id or its context block); "
             "`versions <asset>` lists an asset's versions there"
         )
     given = cli_options.optional_value("--version", r"v?\d+|[0-9a-f]{8,64}") if version else None
@@ -730,26 +730,43 @@ def untag(
 def mv(
     ctx: typer.Context,
     args: list[str] | None = typer.Argument(
-        None, help="The asset, then where it goes (a path or a folder)."
+        None, help="What moves (files, folders or assets), then where it goes."
     ),
     port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
-    """Rename or move an asset."""
+    """Rename or move files, folders and assets.
+
+    An asset moved stays the same asset, with its versions. Every scene that names a file that
+    moves is changed to name it where it is now, as a change in that scene's log. Several things,
+    or a destination that is a folder or ends in /, go into that folder under their own names.
+    Prints each new path.
+    """
     started = time.perf_counter()
     args = args or []
-    if len(args) != 2:
+    if len(args) < 2:
         raise UsageError(
-            "mv needs an asset and where it goes, such as `geumul mv models/chair.glb models/old/`"
+            "mv needs what moves and where it goes, such as `geumul mv models/chair.glb models/old/`"
         )
-    asset, to = args
+    *given, to = args
     assert project is not None
     dest = os.path.abspath(to) + (os.sep if re.search(r"[/\\]$", to) else "")
-    result = _write("mv", {"asset": _asset_arg(asset, "mv"), "to": dest}, project, port=port)
-    out_json(result) if ctx.obj.get("json") else out(
-        str(project.joinpath(*result["path"].split("/")))
+    sources = [_asset_arg(g, "mv") for g in given]
+    result = _write("mv", {"assets": sources, "to": dest}, project, port=port)
+    if ctx.obj.get("json"):
+        out_json(result)
+    else:
+        for m in result.get("moved", [result]):
+            out(str(project.joinpath(*m["path"].split("/"))))
+        for s in result.get("scenes", []):
+            note(f"changed {s['file']}: {s['changes']} path{'' if s['changes'] == 1 else 's'}")
+    moved = result.get("moved", [result])
+    timing(
+        "mv",
+        started,
+        f"{moved[0]['from']} → {moved[0]['path']}"
+        + (f" and {len(moved) - 1} more" if len(moved) > 1 else ""),
     )
-    timing("mv", started, f"{result['from']} → {result['path']}")
     _done()
 
 

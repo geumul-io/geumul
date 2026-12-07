@@ -43,7 +43,9 @@ export function PaletteSources() {
         .flatMap((p) => p.scenes.map((s) => ({ p, s, at: editedAt(p, s) })))
         .sort((a, b) => b.at - a.at)
         .map(({ p, s }) => ({
-          id: `scene:${p.slug}/${s}`, title: s, hint: `scene · ${p.name}`, group: "Scenes", keywords: [p.name, "scene", "studio"],
+          // the file too, so two scenes with one name are told apart (#163)
+          id: `scene:${p.slug}/${s}`, title: s, hint: [`scene · ${p.name}`, p.sceneFiles?.[s]].filter(Boolean).join(" · "), group: "Scenes",
+          keywords: [p.name, "scene", "studio", ...(p.sceneFiles?.[s] ? [p.sceneFiles[s]] : [])],
           run: () => navigate(studioPath(p.slug, s)),
         })),
     [projects, navigate],

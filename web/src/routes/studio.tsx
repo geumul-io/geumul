@@ -26,6 +26,7 @@ import { EmptyNote } from "@/components/empty-state";
 import { RailSheet } from "@/components/rail-sheet";
 import { ShellSlot } from "@/components/shell-slots";
 import { Crumb } from "@/components/title-bar";
+import { FileCrumb } from "@/components/file-crumb";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import {
   CENTRE_PANEL,
@@ -258,7 +259,7 @@ function Studio({ project, scene }: { project: string; scene: string }) {
           <span aria-hidden className="text-faint">
             ›
           </span>
-          <span className="truncate font-medium">{scene}</span>
+          <FileCrumb name={scene} project={project} rel={live.push?.file} />
         </Crumb>
       </ShellSlot>
       <ShellSlot name="statusLeft">
