@@ -26,15 +26,22 @@ export function AssetThumb({ a, autoplay }: { a: Asset; autoplay?: boolean }) {
     );
   if (a.thumb && autoplay && a.head.src && isImage(a)) return <img src={a.head.src} alt="" draggable={false} className="size-full object-contain" />;
   if (a.thumb) return <Thumb key={a.thumb} src={a.thumb} />;
-  // The server pictures models and images. An FBX or USD needs Blender for it; anything else
-  // (.blend, .bin…), or a version whose bytes are on another machine, is a card that says which, not a blank.
+  // The server pictures models, robots and images. An FBX or USD needs Blender for it, and a
+  // version whose bytes are on another machine can't be drawn: the card says so. Anything
+  // else (.blend, .bin, an .xml that isn't a robot) is its type alone.
   if (a.thumb === null) {
     const why = CONVERTED_FORMATS.has(a.format) ? "blender" : MODEL_FORMATS.has(a.format) || isImage(a) ? "absent" : "format";
+    if (why === "format")
+      return (
+        <span className="flex size-full items-center justify-center" data-no-preview={why}>
+          <span className="font-mono text-xs tracking-widest text-faint uppercase">{a.format}</span>
+        </span>
+      );
     return (
       <span className="flex size-full flex-col items-center justify-center gap-1 text-micro text-faint" data-no-preview={why}>
         <Box className="size-5" strokeWidth={1.5} />
         <span className="font-medium tracking-wide text-muted-foreground uppercase">{a.format}</span>
-        <span>{why === "blender" ? "needs Blender" : why === "absent" ? "not on this machine" : "no preview for this format"}</span>
+        <span>{why === "blender" ? "needs Blender" : "not on this machine"}</span>
       </span>
     );
   }

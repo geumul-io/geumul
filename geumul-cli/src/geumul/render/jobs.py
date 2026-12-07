@@ -270,6 +270,19 @@ async def render_thumb(
     return base64.b64decode(value["png"])
 
 
+async def render_robot_thumb(
+    engine: RenderEngine, *, root: Path, slug: str, rel: str, size: int
+) -> bytes:
+    """A robot's thumbnail, as WebP: drawn at rest as a model's is, from its file in the
+    project (``rel``), so its meshes are found as a scene finds them."""
+    _raw, data = model_scene(rel, rim=True)
+    entry = pushed_file(slug, root, file_entry(root, rel, root / rel))
+    job = _thumb_job(f"thumb/{rel}", data, rel, entry["url"], size)
+    job["files"] = {rel: entry}
+    value, _cold, _ms = await engine.run(lambda page: page.render(job))
+    return base64.b64decode(value["png"])
+
+
 async def render_scene_thumb(
     engine: RenderEngine, target: Target, *, size: tuple[int, int]
 ) -> tuple[bytes, list[float] | None]:
