@@ -118,7 +118,7 @@ def remote_show(
     scene: str = typer.Argument(..., help="A scene's name."),
     project: str | None = typer.Option(None, "--project", "-p", help="The project."),
 ) -> None:
-    """Print a scene file from a remote."""
+    """Print a scene from a remote: a JSON scene's file as written, a USD scene as geumul reads it."""
     from geumul import remote
 
     started = time.perf_counter()
@@ -126,7 +126,7 @@ def remote_show(
     assert r is not None
     remote.PROJECT = project
     c = remote.Client(r)
-    text = c.file(scene)
+    text, _ = c.text(scene)
     if (ctx.obj or {}).get("json"):
         out_json({"remote": name, "project": c.project(), "scene": scene, "text": text})
     else:

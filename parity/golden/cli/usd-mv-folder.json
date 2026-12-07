@@ -30,7 +30,7 @@
     "scenes": [
       {
         "scene": "chair",
-        "file": "scenes/chair.scene.json",
+        "file": "scenes/chair.scene.usda",
         "changes": 1
       },
       {

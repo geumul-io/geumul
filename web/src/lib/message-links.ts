@@ -6,7 +6,7 @@
 
 /** Something a message can name. `to` is where its link goes. */
 export interface Named {
-  /** Its path in the project: "models/tag.glb", "scenes/office.scene.json". */
+  /** Its path in the project: "models/tag.glb", "scenes/office.scene.usda". */
   path: string;
   to: string;
 }
@@ -22,7 +22,8 @@ export interface LinkIndex {
   scenes: Map<string, string>;
 }
 
-export const SCENE_SUFFIX = ".scene.json";
+/** A scene's file endings: USD, and JSON (read through 0.1.4). */
+export const SCENE_SUFFIXES = [".scene.usda", ".scene.json"];
 
 const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
@@ -37,12 +38,13 @@ export function linkIndex(assets: Named[], scenes: { name: string; to: string }[
 
 /**
  * Where a path or file name in a message goes, or null when it names nothing
- * here, or more than one thing. A scene's file ("office.scene.json", in any
+ * here, or more than one thing. A scene's file ("office.scene.usda" or .scene.json, in any
  * folder) goes to the scene of that name.
  */
 export function resolveName(token: string, index: LinkIndex): string | null {
   const path = token.replace(/^\.\//, "");
-  if (path.endsWith(SCENE_SUFFIX)) return index.scenes.get(baseName(path).slice(0, -SCENE_SUFFIX.length)) ?? null;
+  const suffix = SCENE_SUFFIXES.find((x) => path.endsWith(x));
+  if (suffix) return index.scenes.get(baseName(path).slice(0, -suffix.length)) ?? null;
   const exact = index.byPath.get(path);
   if (exact) return exact;
   if (path.includes("/")) {

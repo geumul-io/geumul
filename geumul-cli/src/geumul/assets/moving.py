@@ -632,7 +632,10 @@ def _move_log(store: AssetStore, was: str, now: str) -> list[tuple[Path, Path]]:
 def _write(store: AssetStore, s: _Scene, edits: list[Edit], by: str, mid: str) -> None:
     from geumul.scene.files import SceneRef, write_scene
 
-    write_scene(store.root, SceneRef(s.name, store.abs(s.to), s.to), edits, by, move=mid)
+    # a move's path fix-ups leave a JSON scene JSON: its undo puts the file back as it was
+    write_scene(
+        store.root, SceneRef(s.name, store.abs(s.to), s.to), edits, by, move=mid, convert=False
+    )
 
 
 # ── robots ───────────────────────────────────────────────────────────────────
@@ -700,4 +703,11 @@ def _take_back(
     for old, new in reversed(logs):
         os.rename(new, old)
     for s in written:
-        write_scene(store.root, SceneRef(s.ref.name, s.ref.file, s.ref.rel), s.undo, by, move=mid)
+        write_scene(
+            store.root,
+            SceneRef(s.ref.name, s.ref.file, s.ref.rel),
+            s.undo,
+            by,
+            move=mid,
+            convert=False,
+        )

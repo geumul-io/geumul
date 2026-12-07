@@ -160,7 +160,7 @@ def test_ref_reads_a_scene_link(project: Path, geumul: Run) -> None:
     assert code == 0, err
     rows = out.splitlines()
     assert rows[0] == "geumul:proj/scene/kitchen"
-    assert rows[1] == "scene     scenes/kitchen.scene.json in proj"
+    assert rows[1] == "scene     scenes/kitchen.scene.usda in proj"
     assert rows[3] == "changes   2 changes, the last by agent just now"
     assert rows[4] == "since     the message saw change 1; 1 change came after"
     assert rows[5] == "selected  key"
@@ -170,6 +170,43 @@ def test_ref_reads_a_scene_link(project: Path, geumul: Run) -> None:
     assert out.splitlines()[-1] == "shot     push-in at 2.5 s"
     code, _, err = geumul("ref", "geumul:proj/scene/hall")
     assert code != 0 and 'no scene "hall"' in err
+
+
+def test_a_link_to_a_json_scene_still_opens_once_a_change_made_it_usd(
+    project: Path, geumul: Run
+) -> None:
+    # a scene from 0.1.3: JSON, two changes already logged, and a message that saw change 1
+    (project / "scenes").mkdir()
+    (project / "scenes/kitchen.scene.json").write_text(
+        json.dumps({"geumul": 1, "lights": {"key": {"type": "point", "intensity": 2}}})
+    )
+    log = project / ".geumul/studio/kitchen.log.jsonl"
+    log.parent.mkdir(parents=True)
+    log.write_text(
+        "".join(
+            json.dumps(
+                {"path": "lights.key.intensity", "from": a, "to": b, "who": "agent", "at": t}
+            )
+            + "\n"
+            for a, b, t in ((1, 3, "2026-12-01T10:00:00.000Z"), (3, 2, "2026-12-01T11:00:00.000Z"))
+        )
+    )
+    line = "↳ geumul:proj/scene/kitchen · change 1 · selected: key"
+    code, err = geumul("set", "kitchen", "lights.key.intensity=5")[::2]
+    assert code == 0, err
+    assert (
+        "kitchen is now scenes/kitchen.scene.usda; its JSON moved to .geumul/studio/kitchen.scene.json"
+        in err
+    )
+    code, out, err = geumul("ref", line)
+    assert code == 0, err
+    rows = out.splitlines()
+    assert rows[1] == "scene     scenes/kitchen.scene.usda in proj"
+    assert rows[4] == "since     the message saw change 1; 2 changes came after"
+    # and what change 1 left the scene as: the change log goes by the scene's name
+    code, out, err = geumul("changes", "kitchen")
+    assert code == 0, err
+    assert len([r for r in out.splitlines() if "lights.key.intensity" in r]) == 3
 
 
 def test_ago() -> None:

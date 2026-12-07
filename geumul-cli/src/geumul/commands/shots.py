@@ -63,8 +63,8 @@ def _read(project: Path | None, name: str) -> tuple[str, dict[str, Any], dict[st
     """The scene as written, and as read (None while it has errors): (its path, raw, scene)."""
     if remote.ACTIVE:
         c = remote.client()
-        text = c.file(name)
-        shown = c.where(f"scenes/{name.removesuffix(SCENE_SUFFIX)}{SCENE_SUFFIX}")
+        text, rel = c.text(name.removesuffix(SCENE_SUFFIX))
+        shown = c.where(rel)
     else:
         assert project is not None
         ref = _scene_arg(project, name, "shot")

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Julia Valenti
 
-"""`geumul mv` with USD (GEUMUL_USD=1): a USD scene's sources change through the
+"""`geumul mv` with USD: a USD scene's sources change through the
 USD writer, a USD scene moves with its layers (their paths made relative to
 where they are now), and another tool's USD model isn't parted from its files."""
 
@@ -24,7 +24,6 @@ REPO = Path(__file__).resolve().parents[2]
 
 @pytest.fixture
 def lineup(project: Path, monkeypatch: pytest.MonkeyPatch, geumul) -> Path:
-    monkeypatch.setenv(usd.ENV, "1")
     shutil.copytree(REPO / "parity/project/models", project / "models")
     (project / "scenes").mkdir()
     shutil.copy(REPO / "parity/project/scenes/lineup.scene.json", project / "scenes")

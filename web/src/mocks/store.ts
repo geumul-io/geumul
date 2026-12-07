@@ -36,7 +36,7 @@ export interface MockEvent {
 
 export interface MockScene {
   name: string;
-  /** From the project's top: scenes/<name>.scene.json. */
+  /** From the project's top: scenes/<name>.scene.usda, or .scene.json for one from before 0.1.4. */
   file: string;
   text: string;
   /** `.geumul/studio/<name>.log.jsonl`, oldest first. */

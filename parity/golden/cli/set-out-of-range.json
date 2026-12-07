@@ -2,6 +2,6 @@
   "exit": 2,
   "stdout": null,
   "stderr": [
-    "[geumul] error: scenes/example.scene.json materials.brass.roughness: must be between 0 and 1"
+    "[geumul] error: scenes/example.scene.usda materials.brass.roughness: must be between 0 and 1"
   ]
 }
