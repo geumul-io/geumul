@@ -1102,6 +1102,15 @@ class _Probe:
                 "radius": a("geumul:torus:radius"),
                 "tube": a("geumul:torus:tube"),
             }
+        if t == "Mesh":
+            # a tool that drops attributes it doesn't know leaves the studio's torus mesh
+            from geumul.scene.usd_mesh import torus_of
+
+            mesh = self.UsdGeom.Mesh(prim)
+            pts, counts = mesh.GetPointsAttr().Get(), mesh.GetFaceVertexCountsAttr().Get()
+            found = torus_of([tuple(p) for p in pts or []], list(counts or []))
+            if found:
+                return {"primitive": "torus", "radius": _clean(found[0]), "tube": _clean(found[1])}
         return None
 
     def material(self, prim: Any) -> tuple[str, dict[str, Any]]:

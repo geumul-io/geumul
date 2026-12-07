@@ -209,6 +209,23 @@ def torus(radius: float, tube: float) -> Geometry:
     return g.done(st)
 
 
+def torus_of(points: list[Vec], counts: list[int]) -> tuple[float, float] | None:
+    """The radius and tube of a mesh that is ``torus``'s, as the writer wrote it, though a tool
+    dropped the attributes that say so; None for any other mesh."""
+    radial, tubular = TORUS
+    if len(counts) != radial * tubular or len(points) != (radial + 1) * (tubular + 1):
+        return None
+    tube = max(p[2] for p in points)
+    radius = max(p[0] for p in points) - tube
+    if not (radius > 0 and tube > 0):
+        return None
+    ours = torus(radius, tube).points
+    near = 1e-4 * (radius + tube)
+    if all(abs(a - b) <= near for p, q in zip(points, ours, strict=True) for a, b in zip(p, q, strict=True)):  # fmt: skip
+        return radius, tube
+    return None
+
+
 def _turned(geo: Geometry, axis: str) -> Geometry:
     """Made around Y, turned to go around ``axis`` (a rotation: handedness and winding stay)."""
     if axis == "X":
