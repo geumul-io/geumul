@@ -1,9 +1,15 @@
-// The keyboard's camera, shared by the viewer and the studio: WASD fly where
-// the camera looks (look up and press W to climb), Q/E turn left and right as
-// in a game, PageUp/PageDown go straight up and down, O walks with the mouse, and F, Home, 0 and 1–5 glide the camera to a
-// new view rather than jump. It drives the same PerspectiveCamera and
-// OrbitControls the mouse does, so the two never disagree: flying carries the
-// orbit target along, and a drag afterwards orbits where you've got to.
+// The keyboard's camera, shared by the viewer and the studio: WASD move level,
+// along the floor, whichever way the camera looks (looking down, W goes
+// forward, not into the floor); Q/E go straight down and up; O walks with the
+// mouse; and F, Home, 0 and 1–5 glide the camera to a new view rather than
+// jump. It drives the same PerspectiveCamera and OrbitControls the mouse does,
+// so the two never disagree.
+//
+// A mouse drag turns the view about what's under the pointer where the drag
+// starts (or the selection, over empty space), the way most 3D tools do: what
+// you grabbed stays put on screen while the camera swings round it. Without
+// that, a drag would orbit the controls' target, a point the keys have carried
+// along, often into empty air (Julia, ea757aba: "super erratic").
 //
 // The speed rule: the camera covers 0.5 × the distance to what it orbits each
 // second (×4 with Shift), clamped to between 1/100 and 4 × the scene's radius.
@@ -48,9 +54,6 @@ const ACCELERATE = 10;
 const BRAKE = 6;
 /** Radians of turn per pixel of mouse, walking. */
 const LOOK = 0.0022;
-/** Q/E: how fast the camera turns, in radians a second (×2 with Shift). */
-export const TURN = Math.PI / 2;
-const TURN_FAST = 2;
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 const UP = new THREE.Vector3(0, 1, 0);
@@ -70,12 +73,14 @@ export class CameraRig {
   baseFov: number;
 
   private velocity = new THREE.Vector3();
-  /** Radians a second the camera is turning, + to the left. */
-  private spin = 0;
   private glide?: Glide;
   private flying = false;
   private looked = false;
   private walking?: { el: HTMLElement; cleanup: () => void };
+  /** Keys a button holds down for the keyboard (the rail's Up and Down), by action. */
+  private pressed = new Map<string, Set<string>>();
+  private dragging?: { pivot: THREE.Vector3; depth: number; x: number; y: number; id: number };
+  private unhookDrag?: () => void;
 
   constructor(
     private camera: THREE.PerspectiveCamera,
@@ -98,6 +103,20 @@ export class CameraRig {
     return this.walking !== undefined;
   }
 
+  /** A button holds `key` of a held action down (true) or lets it go, as if it were pressed on the keyboard. */
+  press(id: string, key: string, down: boolean): void {
+    const keys = this.pressed.get(id) ?? new Set<string>();
+    if (down) keys.add(key);
+    else keys.delete(key);
+    this.pressed.set(id, keys);
+  }
+
+  /** The keys of a held action that are down, on the keyboard or by a button. */
+  private down(id: string): readonly string[] {
+    const by = this.pressed.get(id);
+    return by?.size ? [...this.held(id), ...by] : this.held(id);
+  }
+
   /** Metres a second, for the distance the camera stands back now. */
   speed(): number {
     const d = this.camera.position.distanceTo(this.controls.target);
@@ -111,54 +130,38 @@ export class CameraRig {
     dt = Math.min(dt, 0.1);
     let moved = false;
 
-    const keys = this.held("camera.move");
-    const rise = this.held("camera.rise");
-    const fast = this.held("camera.faster").length > 0;
+    const keys = this.down("camera.move");
+    const rise = this.down("camera.rise");
+    const fast = this.down("camera.faster").length > 0;
     const want = new THREE.Vector3();
     if (keys.length || rise.length) {
-      // Forward is where the camera looks, up or down too: look up and W climbs.
-      const forward = new THREE.Vector3();
-      this.camera.getWorldDirection(forward);
-      // Right stays level; looking straight down, it's the screen's right.
-      const level = forward.clone().setY(0);
+      // Forward is where the camera looks, laid flat: W never climbs or dives. Looking straight down, it's the screen's up.
+      const level = new THREE.Vector3();
+      this.camera.getWorldDirection(level).setY(0);
       if (level.lengthSq() < 1e-6) level.copy(UP).applyQuaternion(this.camera.quaternion).setY(0);
-      const right = new THREE.Vector3().crossVectors(level.normalize(), UP).normalize();
+      level.normalize();
+      const right = new THREE.Vector3().crossVectors(level, UP).normalize();
       for (const k of keys) {
-        if (k === "w") want.add(forward);
-        if (k === "s") want.sub(forward);
+        if (k === "w") want.add(level);
+        if (k === "s") want.sub(level);
         if (k === "d") want.add(right);
         if (k === "a") want.sub(right);
       }
-      for (const k of rise) want.y += k === "PageUp" ? 1 : -1;
+      for (const k of rise) want.y += k === "e" ? 1 : -1;
       if (want.lengthSq() > 0) want.normalize().multiplyScalar(this.speed() * (fast ? FAST : 1));
-    }
-
-    // Q/E: turn about where the camera stands, as in a game; the orbit target swings round with it.
-    let wantSpin = 0;
-    for (const k of this.held("camera.turn")) wantSpin += k === "q" ? 1 : -1;
-    wantSpin *= TURN * (fast ? TURN_FAST : 1);
-    this.spin += (wantSpin - this.spin) * (1 - Math.exp(-(wantSpin ? ACCELERATE : BRAKE) * dt));
-    if (!wantSpin && Math.abs(this.spin) < TURN * 0.01) this.spin = 0;
-    if (this.spin) {
-      this.glide = undefined;
-      const look = this.controls.target.clone().sub(this.camera.position).applyAxisAngle(UP, this.spin * dt);
-      this.controls.target.copy(this.camera.position).add(look);
-      this.camera.lookAt(this.controls.target);
-      moved = true;
     }
 
     const going = want.lengthSq() > 0;
     if (going) this.glide = undefined;
     this.velocity.lerp(want, 1 - Math.exp(-(going ? ACCELERATE : BRAKE) * dt));
     if (!going && this.velocity.length() < this.speed() * 0.01) this.velocity.set(0, 0, 0);
-    if (this.spin) this.flying = true;
     if (this.velocity.lengthSq() > 0) {
       const step = this.velocity.clone().multiplyScalar(dt);
       this.camera.position.add(step);
       this.controls.target.add(step);
       this.flying = true;
       moved = true;
-    } else if (this.flying && !this.spin) {
+    } else if (this.flying) {
       this.flying = false;
       this.onSettle?.();
     }
@@ -199,10 +202,8 @@ export class CameraRig {
     return (
       this.glide !== undefined ||
       this.velocity.lengthSq() > 0 ||
-      this.spin !== 0 ||
-      this.held("camera.move").length > 0 ||
-      this.held("camera.rise").length > 0 ||
-      this.held("camera.turn").length > 0
+      this.down("camera.move").length > 0 ||
+      this.down("camera.rise").length > 0
     );
   }
 
@@ -288,8 +289,92 @@ export class CameraRig {
     w?.cleanup();
   }
 
+  /**
+   * Mouse drags on `el` turn the view about `pivotAt`'s point: what's under the pointer, or the selection. Where it
+   * gives none (or the press is someone else's, a handle's), the controls orbit their target as before. Listens in
+   * the capture phase, so it's heard before the controls' own press.
+   */
+  orbitAbout(el: HTMLElement, pivotAt: (e: PointerEvent) => THREE.Vector3 | null | undefined): void {
+    this.unhookDrag?.();
+    const c = this.controls;
+    const down = (e: PointerEvent) => {
+      // the left button alone orbits (with Ctrl, ⌘ or Shift it pans), as the controls have it
+      if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || !c.enabled || !c.enableRotate || this.walking || this.dragging) return;
+      const pivot = pivotAt(e);
+      if (!pivot) return;
+      const forward = this.camera.getWorldDirection(new THREE.Vector3());
+      const depth = pivot.clone().sub(this.camera.position).dot(forward);
+      if (!(depth > 1e-6)) return;
+      this.glide = undefined;
+      this.velocity.set(0, 0, 0);
+      this.dragging = { pivot, depth, x: e.clientX, y: e.clientY, id: e.pointerId };
+      c.enableRotate = false; // this drag is ours
+      el.setPointerCapture?.(e.pointerId);
+      c.dispatchEvent({ type: "start" });
+    };
+    const move = (e: PointerEvent) => {
+      const d = this.dragging;
+      if (!d || e.pointerId !== d.id) return;
+      const h = el.clientHeight || 1;
+      // as the controls turn: a drag the height of the view is a whole turn
+      this.swing(d, (-2 * Math.PI * (e.clientX - d.x) * c.rotateSpeed) / h, (-2 * Math.PI * (e.clientY - d.y) * c.rotateSpeed) / h);
+      d.x = e.clientX;
+      d.y = e.clientY;
+      c.dispatchEvent({ type: "change" });
+    };
+    const up = (e: PointerEvent) => {
+      const d = this.dragging;
+      if (!d || e.pointerId !== d.id) return;
+      this.dragging = undefined;
+      c.enableRotate = true;
+      el.releasePointerCapture?.(e.pointerId);
+      c.dispatchEvent({ type: "end" });
+    };
+    el.addEventListener("pointerdown", down, true);
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+    this.unhookDrag = () => {
+      el.removeEventListener("pointerdown", down, true);
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", up);
+      if (this.dragging) c.enableRotate = true;
+      this.dragging = undefined;
+    };
+  }
+
+  /**
+   * Swing the camera round `pivot` by `yaw` (about straight up) and `pitch` (about the screen's level across), turning
+   * it with the swing, so the pivot holds its place on screen. The pitch stops at the controls' polar limits (the
+   * studio's floor). The orbit target is put on the line of sight at the pivot's depth, so the wheel and the keys
+   * carry on from there.
+   */
+  swing(d: { pivot: THREE.Vector3; depth: number }, yaw: number, pitch: number): void {
+    const cam = this.camera;
+    const turn = (q: THREE.Quaternion) => {
+      cam.position.sub(d.pivot).applyQuaternion(q).add(d.pivot);
+      cam.quaternion.premultiply(q);
+    };
+    if (yaw) turn(new THREE.Quaternion().setFromAxisAngle(UP, yaw));
+    if (pitch) {
+      // phi: the angle down from straight up of the line from what's looked at back to the camera
+      const back = cam.getWorldDirection(new THREE.Vector3()).negate();
+      const phi = Math.acos(THREE.MathUtils.clamp(back.y, -1, 1));
+      const lo = Math.max(this.controls.minPolarAngle, 1e-3);
+      const hi = Math.min(this.controls.maxPolarAngle, Math.PI - 1e-3);
+      const to = THREE.MathUtils.clamp(phi + pitch, lo, hi);
+      const across = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion).setY(0);
+      if (to !== phi && across.lengthSq() > 1e-9) turn(new THREE.Quaternion().setFromAxisAngle(across.normalize(), to - phi));
+    }
+    const forward = cam.getWorldDirection(new THREE.Vector3());
+    this.controls.target.copy(cam.position).addScaledVector(forward, d.depth);
+    cam.lookAt(this.controls.target);
+  }
+
   dispose(): void {
     this.stopWalk();
+    this.unhookDrag?.();
   }
 
   /**

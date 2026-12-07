@@ -4,8 +4,8 @@
 // From mycelium-frontend/src/lib/keymap.ts. Changed for geumul: geumul's
 // table (the camera, views, look, model, animation and studio keys Julia
 // approved in room message 3c55b9e8); scopes are global, viewer, studio and
-// preview, and a binding may be live in several; `hold` bindings (WASD, Q/E,
-// PageUp/PageDown, Shift) are held rather than pressed and match the physical key; `planned`
+// preview, and a binding may be live in several; `hold` bindings (WASD, Q/E, Shift)
+// are held rather than pressed and match the physical key; `planned`
 // bindings reserve a key for a feature that doesn't exist yet, out of the
 // cheatsheet and the palette until it does; a Shift+digit chord is
 // `shift+1`, whatever the layout types; no desktop-app keys or hint labels.
@@ -99,9 +99,8 @@ export const KEYMAP: Binding[] = [
 
   // ── Camera: the viewer and the studio ──────────────────────────────────────
   { id: "camera.move", keys: ["w", "a", "s", "d"], every: true, hold: true, label: "Move", group: "Camera", scope: VIEWS, palette: false },
-  // Julia (165d8485): Q/E turn, as in a game; straight down and up moves to PageDown/PageUp (fn+↓ ↑ on a Mac laptop)
-  { id: "camera.turn", keys: ["q", "e"], every: true, hold: true, label: "Turn", group: "Camera", scope: VIEWS, palette: false },
-  { id: "camera.rise", keys: ["PageDown", "PageUp"], every: true, hold: true, label: "Down / up", group: "Camera", scope: VIEWS, palette: false },
+  // Julia (ea757aba, over 165d8485's Q/E turn): Q/E go straight down and up, as in most 3D tools; the mouse turns
+  { id: "camera.rise", keys: ["q", "e"], every: true, hold: true, label: "Down / up", group: "Camera", scope: VIEWS, palette: false },
   { id: "camera.faster", keys: ["Shift"], hold: true, label: "Hold to move faster", group: "Camera", scope: VIEWS, palette: false },
   { id: "camera.walk", keys: ["o"], label: "Walk", group: "Camera", scope: VIEWS },
   { id: "camera.frame", keys: ["f"], label: "Frame selection", group: "Camera", scope: VIEWS },

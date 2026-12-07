@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { describe, expect, it } from "vitest";
-import { CameraRig, GLIDE, ORTHO_FOV, OPPOSITE_ANGLES, TURN, VIEW_ANGLES } from "@/viewer/camera-rig";
+import { CameraRig, GLIDE, ORTHO_FOV, OPPOSITE_ANGLES, VIEW_ANGLES } from "@/viewer/camera-rig";
 
 /** The smallest gap in depth a 24-bit depth buffer tells apart at distance `z`: the near plane sets it. */
 const depthStep = (camera: THREE.PerspectiveCamera, z: number) => (z * z * (1 / camera.near - 1 / camera.far)) / 2 ** 24;
@@ -10,7 +10,14 @@ const depthStep = (camera: THREE.PerspectiveCamera, z: number) => (z * z * (1 / 
 function rig(at: [number, number, number], r: number, keys: Record<string, string[]> = {}, minElevation?: number) {
   const camera = new THREE.PerspectiveCamera(35, 1.5, 0.01, 1000);
   camera.position.set(...at);
-  const controls = { target: new THREE.Vector3(), enabled: true } as unknown as OrbitControls;
+  const controls = Object.assign(new THREE.EventDispatcher(), {
+    target: new THREE.Vector3(),
+    enabled: true,
+    enableRotate: true,
+    rotateSpeed: 1,
+    minPolarAngle: 0,
+    maxPolarAngle: minElevation === undefined ? Math.PI : THREE.MathUtils.degToRad(90 - minElevation),
+  }) as unknown as OrbitControls;
   camera.lookAt(controls.target);
   camera.updateMatrixWorld();
   const sphere = new THREE.Sphere(new THREE.Vector3(), r);
@@ -48,18 +55,19 @@ describe("CameraRig", () => {
     expect(rig([0, 0, 1e5], 0.2).rig.speed()).toBeCloseTo(0.8);
   });
 
-  it("moves where it looks, carrying the orbit target, and eases in and out", () => {
+  it("moves level where it looks, carrying the orbit target, and eases in and out", () => {
     const { camera, controls, held, run } = rig([0, 4, 4], 2, { "camera.move": ["w"] });
     run(0.05);
     const early = camera.position.z;
     expect(early).toBeLessThan(4);
     expect(4 - early).toBeLessThan(0.05 * 0.5 * Math.hypot(4, 4)); // still accelerating
     run(1);
-    // Looking down at 45°, W goes down as much as along: look up and W climbs.
-    expect(4 - camera.position.y).toBeCloseTo(4 - camera.position.z);
+    // Looking down at 45°, W goes along the floor, not into it (Julia, ea757aba: "feels like zooming in").
+    expect(4 - camera.position.z).toBeGreaterThan(1);
+    expect(camera.position.y).toBe(4);
     expect(camera.position.x).toBeCloseTo(0);
     expect(controls.target.z).toBeCloseTo(camera.position.z - 4);
-    expect(controls.target.y).toBeCloseTo(camera.position.y - 4);
+    expect(controls.target.y).toBe(0);
     held["camera.move"] = [];
     const stop = camera.position.z;
     run(1);
@@ -69,14 +77,14 @@ describe("CameraRig", () => {
     expect(camera.position.z).toBe(rest);
   });
 
-  it("strafes right with D, rises with PageUp, and goes 4× with Shift", () => {
+  it("strafes right with D, rises with E, and goes 4× with Shift", () => {
     const a = rig([0, 0, 10], 5, { "camera.move": ["d"] });
     a.run(2);
     expect(a.camera.position.x).toBeGreaterThan(0);
     expect(a.camera.position.z).toBeCloseTo(10);
-    const b = rig([0, 0, 10], 5, { "camera.rise": ["PageUp"] });
+    const b = rig([0, 0, 10], 5, { "camera.rise": ["e"] });
     b.run(1);
-    const fast = rig([0, 0, 10], 5, { "camera.rise": ["PageUp"], "camera.faster": ["Shift"] });
+    const fast = rig([0, 0, 10], 5, { "camera.rise": ["e"], "camera.faster": ["Shift"] });
     fast.run(1);
     expect(b.camera.position.y).toBeGreaterThan(0);
     expect(fast.camera.position.y / b.camera.position.y).toBeGreaterThan(3.5);
@@ -89,27 +97,83 @@ describe("CameraRig", () => {
     expect(camera.position.y).toBeCloseTo(10);
   });
 
-  it("turns left with Q and right with E, standing where it is, and comes to rest", () => {
-    const { camera, controls, held, run, rig: r } = rig([0, 1, 5], 5, { "camera.turn": ["q"] });
-    const look = () => controls.target.clone().sub(camera.position);
-    const heading = () => Math.atan2(-look().x, -look().z); // + is to the left of looking down -Z
-    const start = heading();
-    run(1);
-    held["camera.turn"] = [];
+  it("goes down with Q, straight down, looking the same way", () => {
+    const { camera, controls, run } = rig([0, 4, 4], 2, { "camera.rise": ["q"] });
+    run(0.5);
+    expect(camera.position.y).toBeLessThan(4);
+    expect(camera.position.z).toBe(4);
+    expect(controls.target.y).toBeCloseTo(camera.position.y - 4);
+  });
+
+  it("the rail's Up holds E down as the key would, until it's let go", () => {
+    const { camera, rig: r, run } = rig([0, 0, 10], 5);
+    r.press("camera.rise", "e", true);
+    run(0.5);
+    const up = camera.position.y;
+    expect(up).toBeGreaterThan(0);
+    r.press("camera.rise", "e", false);
     run(1);
     expect(r.busy).toBe(false);
-    // About a quarter turn a second, to the left, and the camera hasn't moved.
-    expect(heading() - start).toBeGreaterThan(TURN * 0.7);
-    expect(heading() - start).toBeLessThan(TURN * 1.3);
-    expect(camera.position.toArray()).toEqual([0, 1, 5]);
-    // It still looks down at the same slope, and the target is as far away.
-    expect(look().y).toBeCloseTo(-1);
-    expect(look().length()).toBeCloseTo(Math.hypot(1, 5));
-    held["camera.turn"] = ["e"];
-    run(1);
-    held["camera.turn"] = [];
-    run(1);
-    expect(heading()).toBeCloseTo(start, 1);
+    expect(camera.position.y - up).toBeLessThan(up); // it glides to a halt
+  });
+
+  it("a drag turns the view about the point it grabbed, which holds its place on screen", () => {
+    const { camera, controls, rig: r } = rig([0, 2, 6], 5);
+    // grabbed: a point right of where the camera looks, nearer than the target
+    const pivot = new THREE.Vector3(1, 0.5, 2);
+    const onScreen = () => pivot.clone().project(camera);
+    const before = onScreen();
+    const forward = camera.getWorldDirection(new THREE.Vector3());
+    const depth = pivot.clone().sub(camera.position).dot(forward);
+    r.swing({ pivot, depth }, 0.6, -0.3);
+    camera.updateMatrixWorld();
+    const after = onScreen();
+    expect(after.x).toBeCloseTo(before.x);
+    expect(after.y).toBeCloseTo(before.y);
+    expect(camera.position.distanceTo(pivot)).toBeCloseTo(Math.hypot(1, 1.5, 4));
+    // the orbit target is on the line of sight, at the pivot's depth: the wheel carries on from there
+    const look = controls.target.clone().sub(camera.position);
+    expect(look.length()).toBeCloseTo(depth);
+    expect(look.normalize().dot(camera.getWorldDirection(new THREE.Vector3()))).toBeCloseTo(1);
+    // level still: no roll
+    expect(new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion).y).toBeCloseTo(0);
+  });
+
+  it("a drag stops at the studio's floor", () => {
+    const { camera, rig: r } = rig([0, 2, 6], 5, {}, 0.9);
+    const pivot = new THREE.Vector3(0, 0, 0);
+    r.swing({ pivot, depth: camera.position.length() }, 0, 3);
+    expect(camera.position.y).toBeGreaterThan(0);
+    expect(camera.getWorldDirection(new THREE.Vector3()).y).toBeLessThan(0);
+  });
+
+  it("takes a press the pivot answers, and leaves the rest to the controls", () => {
+    const { camera, controls, rig: r } = rig([0, 2, 6], 5);
+    // the canvas, as far as the rig hears it: presses and a height
+    const el = Object.assign(new EventTarget(), { clientHeight: 600 }) as unknown as HTMLElement;
+    let pivot: THREE.Vector3 | null = null;
+    r.orbitAbout(el, () => pivot);
+    const ends: string[] = [];
+    controls.addEventListener("end", () => ends.push("end"));
+    const press = (type: string, x: number, more: object = {}) => el.dispatchEvent(Object.assign(new Event(type), { button: 0, clientX: x, clientY: 300, pointerId: 1, ...more }));
+    // over nothing: the controls orbit as ever
+    press("pointerdown", 100);
+    expect(controls.enableRotate).toBe(true);
+    press("pointerup", 100);
+    // over a point: this drag is the rig's
+    pivot = new THREE.Vector3(1, 0, 0);
+    const from = camera.position.clone();
+    press("pointerdown", 100);
+    expect(controls.enableRotate).toBe(false);
+    press("pointermove", 160);
+    expect(camera.position.distanceTo(from)).toBeGreaterThan(0.1);
+    press("pointerup", 160);
+    expect(controls.enableRotate).toBe(true);
+    expect(ends).toEqual(["end"]);
+    // with Shift the left button pans: the controls' own
+    press("pointerdown", 100, { shiftKey: true });
+    expect(controls.enableRotate).toBe(true);
+    r.dispose();
   });
 
   it("glides to a view about the same point at the same distance, the short way round", () => {
