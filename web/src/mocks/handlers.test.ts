@@ -164,7 +164,10 @@ describe("activity", () => {
     }
     const p = mockState().world.projects.get("furniture-studio")!;
     const sceneEntries = [...p.scenes.values()].reduce((n, s) => n + s.log.length, 0);
-    expect(seen).toHaveLength(p.events.length + sceneEntries);
+    // side-table was made with no changes: one event for its file, and nobody recorded
+    const files = seen.filter((e) => e.kind === "scene-file");
+    expect(files).toEqual([expect.objectContaining({ kind: "scene-file", scene: "side-table", made: true })]);
+    expect(seen).toHaveLength(p.events.length + sceneEntries + files.length);
     expect([...seen].sort((a, b) => b.at.localeCompare(a.at))).toEqual(seen);
     expect(seen.filter((e) => e.kind === "scene")).toHaveLength(sceneEntries);
   });

@@ -31,7 +31,7 @@ import { EXAMPLE, PENDANT, exampleFolder, makeWorld, pickedFolder, addFolder, pr
 import { channel, publish } from "./live.ts";
 import { makeMycelium, newTask, post, roomThreads, rooms, threadMessages, threads, workedOn, type MyceliumState } from "./mycelium.ts";
 import { SAMPLES } from "./samples.ts";
-import { MockError, fold, lightingPrint, list, logBytes, perform, resolve, sampleOf, versions, type MockProject, type MockScene } from "./store.ts";
+import { MockError, fold, lightingPrint, list, logBytes, perform, resolve, sampleOf, sceneEdited, versions, type MockProject, type MockScene } from "./store.ts";
 
 /** Set on every response the mock answered, so it can be told from a real one (shotkit's probe reads it). */
 export const MOCK_HEADER = "x-geumul-mock";
@@ -161,7 +161,7 @@ function newScene(p: MockProject, b: Record<string, unknown>): { path: string; n
   "camera": { "view": "iso", "fit": 0.8, "fov": 35 }
 }
 `;
-  p.scenes.set(name, { name, file, text, log: [], version: 0 });
+  p.scenes.set(name, { name, file, text, log: [], version: 0, fileAt: new Date().toISOString() });
   p.project = { ...p.project, scenes: [...p.project.scenes, name].sort() };
   return { path: file, name };
 }
@@ -242,6 +242,9 @@ export function activity(p: MockProject, q: URLSearchParams) {
         if (who && l.who !== who) continue;
         all.push({ kind: "scene", scene: s.name, file: s.file, at: l.at, who: l.who, path: l.path, from: l.from, to: l.to });
       }
+      // made, or changed on disk: nobody's recorded, so a `who` leaves it out
+      const e = sceneEdited(s, p.project.addedAt);
+      if (!who && e.onDisk) all.push({ kind: "scene-file", scene: s.name, file: s.file, at: e.at, made: e.made });
     }
   }
   // newest first; lines written at the same moment, the last written first

@@ -253,22 +253,26 @@ def forget_project(slug: str) -> bool:
 
 
 def list_projects() -> list[dict[str, Any]]:
-    """The project list, each with whether its folder is gone, its scenes' names and their shots."""
+    """The project list, each with whether its folder is gone, its scenes' names, their shots and
+    when each was last edited."""
     return [project_item(p) for p in read_registry()]
 
 
 def project_item(p: dict[str, Any]) -> dict[str, Any]:
     """A registry entry as GET /api/projects lists it."""
-    from geumul.scene.files import find_scenes, shots_listed
+    from geumul.scene.files import find_scenes, last_edited, shots_listed
 
-    missing = not Path(p["path"]).is_dir()
-    scenes = [] if missing else find_scenes(Path(p["path"]))
+    root = Path(p["path"])
+    missing = not root.is_dir()
+    scenes = [] if missing else find_scenes(root)
     shots = {s.name: listed for s in scenes if (listed := shots_listed(s.file))}
+    edited = {s.name: when for s in scenes if (when := last_edited(root, s))}
     return {
         **p,
         "missing": missing,
         "scenes": [s.name for s in scenes],
         "shots": shots,
+        "edited": edited,
         "room": None if missing else project_room(Path(p["path"])),
     }
 

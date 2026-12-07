@@ -17,7 +17,7 @@ import { SearchBox, useUrlQuery } from "@/components/search-box";
 import { Button } from "@/components/ui/button";
 import { RoomAvatar } from "@/components/ui/room-avatar";
 import { Select } from "@/components/ui/select";
-import { cardAt, cardStart, cardWho, folderOf, groupActivity, isRestore, type ActivityEvent, type AssetEvent, type Card, type CardKind } from "@/lib/activity";
+import { cardAt, cardKind, cardStart, cardWho, folderOf, groupActivity, isRestore, type ActivityEvent, type AssetEvent, type Card, type CardKind } from "@/lib/activity";
 import { dayLabel, localDay } from "@/lib/asset-files";
 import type { Asset } from "@/lib/asset-model";
 import { studioPath } from "@/lib/paths";
@@ -66,13 +66,13 @@ export function ActivityFeed({
   const [query, setQuery] = useUrlQuery();
 
   const byKey = useMemo(() => new Map(assets.map((a) => [keyOf(a.place, a.id), a])), [assets]);
-  const people = useMemo(() => [...new Set(events.map((e) => `${e.agent ? "@" : ""}${e.by}`))].sort((a, b) => Number(a.startsWith("@")) - Number(b.startsWith("@")) || a.localeCompare(b)), [events]);
+  const people = useMemo(() => [...new Set(events.filter((e) => e.by).map((e) => `${e.agent ? "@" : ""}${e.by}`))].sort((a, b) => Number(a.startsWith("@")) - Number(b.startsWith("@")) || a.localeCompare(b)), [events]);
   // The search picks the changes, then they're grouped: a card for a model shows the versions that match.
   const cards = useMemo(() => {
     const words = wordsOf(query);
     return groupActivity(words.length ? events.filter((e) => eventMatches(words, e, e.kind === "asset" ? byKey.get(keyOf(e.project, e.id)) : undefined)) : events);
   }, [events, query, byKey]);
-  const shown = useMemo(() => cards.filter((c) => (!who || cardWho(c) === who) && (what === "all" || c.kind === what)), [cards, who, what]);
+  const shown = useMemo(() => cards.filter((c) => (!who || cardWho(c) === who) && (what === "all" || cardKind(c) === what)), [cards, who, what]);
   const days = useMemo(() => {
     const out: { label: string; cards: Card[] }[] = [];
     for (const c of shown.slice(0, count)) {
@@ -266,7 +266,7 @@ function CardView({ card: c, byKey, across, go }: { card: Card; byKey: Map<strin
         <Link to={studioPath(project, c.scene)} className="font-mono text-[12px] text-text hover:underline">
           {c.scene}
         </Link>{" "}
-        · {c.events.length} {c.events.length === 1 ? "edit" : "edits"}
+        · {c.events.length} {c.events.length === 1 ? "change" : "changes"}
       </>,
       <More items={c.events} render={(e) => (
         <div className="flex items-center gap-2 px-3 py-1.5 font-mono text-micro">
@@ -277,6 +277,27 @@ function CardView({ card: c, byKey, across, go }: { card: Card; byKey: Map<strin
           <span className="truncate text-text">{show(e.to)}</span>
         </div>
       )} />,
+    );
+  }
+
+  if (c.kind === "scene-file") {
+    // nobody's recorded as doing it: the scene, and what happened to its file
+    return (
+      <article className="flex items-center gap-2.5">
+        <span className="ml-1.5 flex size-5 flex-shrink-0 items-center justify-center">
+          <Clapperboard className="size-3.5 text-faint" />
+        </span>
+        <span className="min-w-0 flex-1 truncate text-label">
+          <Link to={studioPath(project, c.scene)} className="font-mono text-[12px] text-text hover:underline">
+            {c.scene}
+          </Link>{" "}
+          <span className="text-muted-foreground">{c.events[0].made ? "added" : "changed on disk"}</span>
+          {across && <span className="text-faint"> · {project}</span>}
+        </span>
+        <time dateTime={new Date(cardAt(c)).toISOString()} title={new Date(cardAt(c)).toLocaleString()} className="flex-shrink-0 tabular text-micro text-faint">
+          {time}
+        </time>
+      </article>
     );
   }
 

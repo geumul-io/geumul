@@ -19,7 +19,7 @@ import type { Project } from "@/lib/api";
 import type { LogEntry } from "../scene/changes.ts";
 import { readScene } from "../scene/validate.ts";
 import { ANIMATED, MODELS, SAMPLES, type SampleName } from "./samples.ts";
-import { fold, newHash, newId, type MockEvent, type MockProject, type MockScene } from "./store.ts";
+import { fold, newHash, newId, sceneEdited, type MockEvent, type MockProject, type MockScene } from "./store.ts";
 
 /** When the mock started; every fixture time is minutes before it. */
 export const NOW = Date.now();
@@ -48,7 +48,7 @@ class Story {
   constructor(slug: string, opts: { name?: string; addedMinutesAgo: number; seed: number; missing?: boolean }) {
     this.r = rng(opts.seed);
     this.p = {
-      project: { slug, name: opts.name ?? slug, path: `${HOME}/${slug}`, addedAt: iso(opts.addedMinutesAgo), missing: opts.missing ?? false, scenes: [], shots: {}, room: null },
+      project: { slug, name: opts.name ?? slug, path: `${HOME}/${slug}`, addedAt: iso(opts.addedMinutesAgo), missing: opts.missing ?? false, scenes: [], shots: {}, edited: {}, room: null },
       events: [],
       scenes: new Map(),
       samples: new Map(),
@@ -81,8 +81,9 @@ class Story {
     this.p.events.push({ ...rest, at: iso(minutesAgo) });
   }
 
-  scene(name: string, text: string, log: LogEntry[] = []): void {
-    this.p.scenes.set(name, { name, file: `scenes/${name}.scene.json`, text, log, version: 0 });
+  /** A scene; `fileMinutesAgo` when its file was written after its last change (or it has none). */
+  scene(name: string, text: string, log: LogEntry[] = [], fileMinutesAgo?: number): void {
+    this.p.scenes.set(name, { name, file: `scenes/${name}.scene.json`, text, log, version: 0, ...(fileMinutesAgo !== undefined && { fileAt: iso(fileMinutesAgo) }) });
   }
 
   /** A model's own lighting. */
@@ -203,6 +204,24 @@ function furnitureStudio(): MockProject {
 `,
     [entry("agent", 10, "camera.view", [30, 10], [35, 12])],
   );
+  // a scene just made (an agent wrote the file), with no changes yet
+  s.scene(
+    "side-table",
+    `{
+  "geumul": 1,
+  "units": "cm",
+  "objects": {
+    "top": { "build": { "primitive": "cylinder", "radius": 25, "height": 3 }, "at": [0, 55, 0], "material": "oak" },
+    "leg": { "build": { "primitive": "cylinder", "radius": 2.5, "height": 54 }, "at": [0, 27, 0], "material": "oak" }
+  },
+  "materials": { "oak": { "baseColor": "#b8875a", "roughness": 0.6 } },
+  "lights": { "key": { "type": "directional", "intensity": 3 } },
+  "environment": { "hdri": "studio" }
+}
+`,
+    [],
+    2,
+  );
   return s.done();
 }
 
@@ -232,6 +251,7 @@ function pendantLamp(): MockProject {
 }
 `,
     [entry("agent", 20, "lights.bulb.intensity", 50, 30), entry("agent", 8, "objects.pendant.at", [0, 130, 0], [0, 120, 0])],
+    3, // and then written on disk, not through geumul
   );
   PENDANT.story = s;
   return s.done();
@@ -417,7 +437,17 @@ export function exampleFolder(world: MockWorld): MockProject {
 
 /** The projects as GET /api/projects lists them: in the order they were registered (geumul-cli's home.py). */
 export function projectList(world: MockWorld): Project[] {
-  return [...world.projects.values()].map((p) => ({ ...p.project, shots: shotsOf(p) })).sort((a, b) => a.addedAt.localeCompare(b.addedAt));
+  return [...world.projects.values()].map((p) => ({ ...p.project, shots: shotsOf(p), edited: editedOf(p) })).sort((a, b) => a.addedAt.localeCompare(b.addedAt));
+}
+
+/** When each scene was last edited, as geumul-cli's project_item lists it. */
+function editedOf(p: MockProject): Project["edited"] {
+  const out: Project["edited"] = {};
+  for (const s of p.scenes.values()) {
+    const e = sceneEdited(s, p.project.addedAt);
+    out[s.name] = e.who ? { at: e.at, who: e.who } : { at: e.at };
+  }
+  return out;
 }
 
 /** Each scene's shots, as geumul-cli's project_item lists them: names and lengths, for scenes that have any. */

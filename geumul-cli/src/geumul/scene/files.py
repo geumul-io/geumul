@@ -273,6 +273,69 @@ def iso(now: datetime) -> str:
     return now.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
+# ── when a scene was last edited ─────────────────────────────────────────────
+
+#: A scene's file this much newer than its last change was changed on disk, not through geumul:
+#: geumul writes a change's log line (its time taken first) and then the file, a moment apart.
+DISK_SLACK_MS = 2000
+#: How much of a log's end last_change reads: one line is far shorter.
+_TAIL = 64 * 1024
+
+
+def file_time_ms(ref: SceneRef) -> float:
+    """When the scene's files were last written, epoch ms: its file, and a USD scene's layers
+    (``<name>/*.usda`` beside it) too. NaN when it can't be read."""
+    files = [ref.file]
+    if is_usd(ref.file):
+        from geumul.scene import usd
+
+        layers = usd.base_path(ref.file).parent
+        if layers.is_dir():
+            files += sorted(layers.glob("*.usda"))
+    times = []
+    for f in files:
+        try:
+            times.append(f.stat().st_mtime * 1000)
+        except OSError:
+            continue
+    return max(times) if times else math.nan
+
+
+def last_change(root: Path, ref: SceneRef) -> dict[str, Any] | None:
+    """The scene's newest change-log entry, read from the log's end only; None for none."""
+    try:
+        with open(log_file(root, ref), "rb") as f:
+            f.seek(0, os.SEEK_END)
+            f.seek(max(0, f.tell() - _TAIL))
+            tail = f.read().decode("utf-8", "replace")
+    except OSError:
+        return None
+    for line in reversed(tail.split("\n")):
+        if line.strip():
+            try:
+                entry = _json_line(line)
+            except ValueError:
+                continue  # a torn last line from a crash, or the first, cut by the seek
+            if isinstance(entry, dict):
+                return entry
+    return None
+
+
+def last_edited(root: Path, ref: SceneRef) -> dict[str, Any] | None:
+    """When the scene was last edited, and who did it: ``{ at, who }`` from its newest change,
+    or ``{ at }`` from its files' time when they're newer (changed on disk) or it has no changes.
+    None when neither can be read."""
+    entry = last_change(root, ref)
+    file_ms = file_time_ms(ref)
+    entry_ms = parse_time_ms(entry.get("at")) if entry else math.nan
+    if entry is not None and not math.isnan(entry_ms) and not (file_ms - entry_ms > DISK_SLACK_MS):
+        who = entry.get("who")
+        return {"at": entry["at"], **({"who": who} if isinstance(who, str) else {})}
+    if math.isnan(file_ms):
+        return None
+    return {"at": iso(datetime.fromtimestamp(file_ms / 1000, UTC))}
+
+
 def unlogged(
     root: Path, ref: SceneRef, changes: list[dict[str, Any]], now: datetime, window_ms: float = 5000
 ) -> list[dict[str, Any]]:

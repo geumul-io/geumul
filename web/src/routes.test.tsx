@@ -61,18 +61,42 @@ describe("Home", () => {
     expect(screen.queryByText("Recent models")).not.toBeInTheDocument();
   });
 
-  it("lists the registered projects, and counts them in the status bar", async () => {
-    renderApp("/", { projects: [project("shelf", { scenes: ["logo", "hero"] }), project("lamp")] });
-    expect(await screen.findByText("/work/shelf")).toBeInTheDocument();
-    expect(screen.getByText("2 projects · 2 scenes")).toBeInTheDocument();
+  it("lists every scene, newest edit first, and counts them in the status bar", async () => {
+    const edited = { logo: { at: "2026-12-06T09:00:00Z", who: "agent:coder" as const }, hero: { at: "2026-12-07T09:00:00Z" } };
+    renderApp("/", { projects: [project("shelf", { scenes: ["hero", "logo"], edited }), project("lamp", { scenes: ["arc"], edited: { arc: { at: "2026-12-05T09:00:00Z", who: "julia" } } })] });
+    const list = await screen.findByRole("list", { name: "Scenes" });
+    const names = () => within(list).getAllByRole("link").map((a) => a.textContent);
+    await waitFor(() => expect(names()).toEqual(["hero", "logo", "arc"]));
+    expect(within(list).getByText("@coder")).toBeInTheDocument();
+    expect(screen.getByText("2 projects · 3 scenes")).toBeInTheDocument();
+    // by name, chosen once for every scene list
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Sort scenes" }), "name");
+    expect(names()).toEqual(["arc", "hero", "logo"]);
+    expect(localStorage.getItem("geumul:scenes-sort")).toBe('"name"');
+    localStorage.removeItem("geumul:scenes-sort");
   });
+
+  it("streams scene work with the library's: changes by one person in a row, a scene made, one changed on disk (dev:mock)", async () => {
+    renderApp("/", { mock: true });
+    const changed = await screen.findByRole("region", { name: "Recently changed" }, { timeout: 5000 });
+    const rows = await waitFor(() => {
+      const found = within(changed).getAllByRole("listitem").map((li) => li.textContent ?? "");
+      expect(found.some((t) => t.includes("side-table") && t.includes("added"))).toBe(true);
+      return found;
+    }, { timeout: 5000 });
+    expect(rows.some((t) => t.includes("pendant") && t.includes("changed on disk"))).toBe(true);
+    // newest first: the scene made 2 minutes ago, then the pendant written 3 minutes ago
+    const at = (name: string, what: string) => rows.findIndex((t) => t.includes(name) && t.includes(what));
+    expect(at("side-table", "added")).toBeLessThan(at("pendant", "changed on disk"));
+    expect(within(changed).getByRole("link", { name: /side-table/ })).toHaveAttribute("href", "/studio/furniture-studio/side-table");
+  }, 15_000);
 
   it("shows a project a command added while the page was open, with no reload", async () => {
     const { server } = renderApp("/");
     expect(await screen.findByText("Start with a folder")).toBeInTheDocument();
     // `geumul app` run in a folder in another terminal: the server pushes the new list
     act(() => server.push({ type: "projects", projects: [project("3d-playground", { scenes: ["desk"] })] }));
-    expect(await screen.findByText("/work/3d-playground")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "desk" })).toHaveAttribute("href", "/studio/3d-playground/desk");
     expect(screen.getByText("1 project · 1 scene")).toBeInTheDocument();
     expect(screen.queryByText("Start with a folder")).not.toBeInTheDocument();
   });
@@ -439,7 +463,7 @@ describe("other pages", () => {
     await userEvent.type(search, "vase", { skipClick: true });
     await waitFor(() => expect(within(main).queryByRole("link", { name: /^chair-hero/ })).toBeNull());
     expect(within(main).getByRole("link", { name: /^showroom/ })).toBeInTheDocument();
-    expect(within(main).getByText("1 of 2 scenes")).toBeInTheDocument();
+    expect(within(main).getByText("1 of 3 scenes")).toBeInTheDocument();
     expect(router.state.location.search).toBe("?q=vase");
     await userEvent.clear(search);
     await userEvent.type(search, "zebra", { skipClick: true });
