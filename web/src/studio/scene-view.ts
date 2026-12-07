@@ -5,12 +5,12 @@
 // file changed. That keeps an edit to one value well under a frame.
 
 import * as THREE from "three";
-import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import type { Light, Material, Primitive, Scene, SceneObject } from "@/scene/types.ts";
 import { DEFAULT_MATERIAL } from "@/scene/validate.ts";
+import { formatOf, loadModel, type ModelFormat, type ParsedModel } from "@/viewer/load-model.ts";
 import { isRobot } from "@/scene/robot.ts";
 import type { URDFRobot } from "urdf-loader";
 import { loadRobot, poseRobot } from "./robot.ts";
@@ -44,8 +44,7 @@ export class SceneView {
   private lookHidden: ReadonlySet<string> = new Set();
   private materials = new Map<string, THREE.MeshPhysicalMaterial>();
   private defaultMaterial = makeMaterial("default");
-  private gltf = new GLTFLoader();
-  private glbCache = new Map<string, Promise<GLTF>>();
+  private glbCache = new Map<string, Promise<ParsedModel>>();
   private textures = new Map<string, THREE.Texture>();
   private pmrem: THREE.PMREMGenerator;
   private envKey = "";
@@ -268,7 +267,7 @@ export class SceneView {
         node.robot = undefined;
         clearChildren(group);
         if (shape && isRobot(def.source)) this.loadRobot(shape, file.meshes ?? {}, group, node, key, data);
-        else if (shape) this.loadGlb(shape, group, node, key, data);
+        else if (shape) this.loadGlb(shape, formatOf(def.source), group, node, key, data);
       }
       if (node.robot && node.pose) poseRobot(node.robot, node.pose.joints, node.pose.units);
     }
@@ -301,11 +300,12 @@ export class SceneView {
     for (const load of [...this.loads.values()]) if (load.state === "failed") load.retry();
   }
 
-  private loadGlb(url: string, group: THREE.Group, node: Node, key: SelectKey, data: Scene) {
-    this.loads.set(key, { url, state: "loading", retry: () => this.loadGlb(url, group, node, key, data) });
+  /** Loads a model file (glTF, STL or OBJ, by the scene's name for it) into the object's group. */
+  private loadGlb(url: string, format: ModelFormat, group: THREE.Group, node: Node, key: SelectKey, data: Scene) {
+    this.loads.set(key, { url, state: "loading", retry: () => this.loadGlb(url, format, group, node, key, data) });
     let promise = this.glbCache.get(url);
     if (!promise) {
-      promise = this.gltf.loadAsync(url);
+      promise = loadModel(url, format);
       this.glbCache.set(url, promise);
     }
     this.pending++;

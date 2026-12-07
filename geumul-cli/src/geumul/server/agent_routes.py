@@ -34,13 +34,13 @@ from urllib.parse import parse_qs
 
 from aiohttp import web
 
+from geumul.assets.derived import MODEL, ROBOT
 from geumul.assets.ops import BadOp, perform
 from geumul.assets.store import AssetError, AssetStore
 from geumul.exceptions import UsageError
 from geumul.home import AGENT_HEADER, AGENT_NAME, home_id, read_registry
 from geumul.lock import LockedError
 from geumul.scene.files import inside, read_log, resolve_scene
-from geumul.scene.validate import MODEL_FILE
 from geumul.server.base import URIError, decode_uri_component
 from geumul.server.http import TYPES, BadRequest, Reply, is_json, json_reply, read_body, send
 
@@ -163,7 +163,7 @@ class AgentRoutes:
             target, options = body.get("target"), body.get("options")
             if not isinstance(target, str) or not isinstance(options, dict):
                 return json_reply(400, {"error": "send { target, options }"})
-            if MODEL_FILE.search(target) and not _rel_ok(target):
+            if (MODEL.search(target) or ROBOT.search(target)) and not _rel_ok(target):
                 return json_reply(422, {"error": f"{target} isn't a path inside the project"})
             done = await self.render(project, target, str(root), options)
             if done.status != 200:

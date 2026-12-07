@@ -5,6 +5,7 @@
 src/assets/derived.ts keeps it: delete .geumul/stats/ and it all comes back.
 
     .geumul/stats/<hash>.json    a model's size, triangles and clips, read as `geumul inspect` reads it
+    .geumul/display/<hash>.glb   an FBX or USD as a GLB, to show it by (assets/display.py)
 
     .geumul/thumbs/<hash>.r<rev>.webp    a model version's thumbnail (and .strip. its hover strip)
     .geumul/thumbs/scene-<key>.webp      a scene's picture, keyed by its text and its files' change times
@@ -24,7 +25,16 @@ from geumul.assets.objects import geumul_dir, has_object, object_path
 from geumul.js import fixed, stringify
 from geumul.scene.gltf import read_gltf
 
-MODEL = re.compile(r"\.(glb|gltf)$", re.I)
+#: Every model format geumul shows: in the viewer, its thumbnail, `render` and `inspect`.
+MODEL = re.compile(r"\.(glb|gltf|stl|obj|fbx|usd|usda|usdc|usdz)$", re.I)
+#: A robot: its links and joints read by scene/robot.py, drawn by urdf-loader. Not an asset kind of its own yet.
+ROBOT = re.compile(r"\.urdf$", re.I)
+#: Read as glTF.
+GLTF = re.compile(r"\.(glb|gltf)$", re.I)
+#: Read by three.js's STLLoader and OBJLoader in the browser, and by scene/meshes.py here.
+MESH = re.compile(r"\.(stl|obj)$", re.I)
+#: Shown through a GLB that Blender makes (assets/display.py).
+CONVERTED = re.compile(r"\.(fbx|usd|usda|usdc|usdz)$", re.I)
 #: Bumped when the stats gain a field, so cached stats are read again (the TypeScript's number).
 STATS_VERSION = 2
 #: How thumbnails are drawn (the TypeScript's THUMB_REV); their file names carry it.
@@ -98,7 +108,8 @@ def has_stats(root: Path, h: str) -> bool:
 def model_stats(root: Path, h: str, rel: str) -> dict[str, Any] | None:
     """A model version's stats, from the cache or read now and cached. None for a
     file that isn't a model, one whose bytes aren't here, or one that won't read
-    (that's cached too, so it isn't tried again)."""
+    (that's cached too, so it isn't tried again). An FBX or USD is read from the
+    GLB it's shown by, and has none until that's made (its thumbnail makes it)."""
     if not is_model(rel):
         return None
     file = stats_path(root, h)
@@ -110,9 +121,21 @@ def model_stats(root: Path, h: str, rel: str) -> dict[str, Any] | None:
         pass  # not made yet
     if not has_object(root, h):
         return None
+    source = object_path(root, h)
+    if CONVERTED.search(rel):
+        from geumul.assets.display import display_path
+
+        source = display_path(root, h)
+        if not source.exists():
+            return None  # not cached: it's read once the GLB is made
     stats: dict[str, Any] | None = None
     try:
-        g = read_gltf(object_path(root, h))
+        if MESH.search(rel):
+            from geumul.scene.meshes import read_mesh
+
+            g = read_mesh(source, os.path.splitext(rel)[1])
+        else:
+            g = read_gltf(source)
         stats = {
             "triangles": g["triangles"],
             "vertices": g["vertices"],

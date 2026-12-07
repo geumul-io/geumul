@@ -490,7 +490,7 @@
     "/api/projects/{slug}/files/{path}": {
       "get": {
         "operationId": "file",
-        "description": "A file in the project, as a scene names it, with byte ranges. The mock answers 302 to a sample file.",
+        "description": "A file in the project, as a scene names it, or an STL or OBJ model, with byte ranges. An FBX or USD with as=glb is a GLB made of it in Blender. The mock answers 302 to a sample file.",
         "parameters": [
           {
             "name": "slug",
@@ -509,6 +509,18 @@
               "type": "string"
             },
             "description": "From the project's top; may contain slashes."
+          },
+          {
+            "name": "as",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "glb"
+              ]
+            },
+            "description": "glb: an FBX or USD file as a GLB, for one no version holds yet."
           }
         ],
         "responses": {
@@ -523,6 +535,26 @@
           },
           "404": {
             "description": "No such file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Blender couldn't read it; the error says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "as=glb without Blender on the machine; the error says how to get it.",
             "content": {
               "application/json": {
                 "schema": {
@@ -668,7 +700,7 @@
     "/api/projects/{slug}/assets/{id}/v/{v}": {
       "get": {
         "operationId": "versionBytes",
-        "description": "That version's bytes, with byte ranges. The mock answers 302 to a sample file.",
+        "description": "That version's bytes, with byte ranges. With as=glb, an FBX or USD version as a GLB, made in Blender the first time it's asked for and then served from .geumul/display/. The mock answers 302 to a sample file.",
         "parameters": [
           {
             "name": "slug",
@@ -694,6 +726,18 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "as",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "glb"
+              ]
+            },
+            "description": "glb: the version as a GLB, for an FBX or USD (.fbx, .usd, .usda, .usdc, .usdz) only."
           }
         ],
         "responses": {
@@ -705,6 +749,36 @@
           },
           "404": {
             "description": "No such version, or its bytes aren't here.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "as=glb for a version that isn't an FBX or USD.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Blender couldn't read it; the error says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "as=glb without Blender on the machine; the error says how to get it.",
             "content": {
               "application/json": {
                 "schema": {

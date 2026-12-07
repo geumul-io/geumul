@@ -8,6 +8,7 @@ sends its writes here.
   GET  /api/projects/:slug/assets?q=&tag=&format=&animated=1|0   { assets, offset }
   GET  /api/projects/:slug/assets/:id/versions                  { asset, versions }
   GET  /api/projects/:slug/assets/:id/v/:v                      that version's bytes
+  GET  /api/projects/:slug/assets/:id/v/:v?as=glb               an FBX or USD version as a GLB, made in Blender
   GET  /api/projects/:slug/objects/:hash                        an object a version names
   GET  /api/projects/:slug/thumbs/:hash.webp, :hash.strip.webp  a model's thumbnail and hover strip
   GET  /api/projects/:slug/thumbs/scene-:key.webp                a scene's picture (app.py's …/scenes/:scene/thumb names it)
@@ -35,6 +36,7 @@ from urllib.parse import parse_qs
 from aiohttp import web
 
 from geumul.assets.derived import (
+    CONVERTED,
     MODEL,
     THUMB_REV,
     has_stats,
@@ -44,6 +46,7 @@ from geumul.assets.derived import (
     strip_path,
     thumb_path,
 )
+from geumul.assets.display import CantShow, can_show, display_glb
 from geumul.assets.history import missing_note
 from geumul.assets.log import Asset, log_path
 from geumul.assets.objects import HASH, has_object, object_path
@@ -65,6 +68,7 @@ from geumul.server.http import (
     send_file,
 )
 from geumul.setup.browser import NoBrowserError
+from geumul.toolkit import NoBlender
 
 #: Asset writes carry file lists: bigger than a scene edit.
 MAX_BODY = 8 * 1024 * 1024
@@ -113,6 +117,7 @@ class AssetRoutes:
         self.watchers: dict[str, list[Push]] = {}
         self.renderer: Renderer | None = None
         self._thumbs: dict[str, asyncio.Future[bool]] = {}
+        self._displays: dict[str, asyncio.Future[Path]] = {}
         self._warm: list[tuple[AssetStore, str, str]] = []
         self._tasks: list[asyncio.Task[None]] = []
         self._warm_task: asyncio.Task[None] | None = None
@@ -270,6 +275,20 @@ class AssetRoutes:
             fut.add_done_callback(lambda _f, k=key: self._thumbs.pop(k, None))
         return await fut
 
+    async def display(self, store: AssetStore, h: str, rel: str) -> Path:
+        """The GLB an FBX or USD version is shown by, made once in Blender however many ask at the
+        same time (assets/display.py). Raises NoBlender or CantShow."""
+        key = f"{store.root}/{h}"
+        fut = self._displays.get(key)
+        if fut is None:
+            ext = os.path.splitext(rel)[1]
+            fut = asyncio.ensure_future(
+                asyncio.to_thread(display_glb, store.root, h, object_path(store.root, h), ext)
+            )
+            self._displays[key] = fut
+            fut.add_done_callback(lambda _f, k=key: self._displays.pop(k, None))
+        return await fut
+
     async def handle(
         self, req: web.BaseRequest, pathname: str, search: str
     ) -> web.StreamResponse | Reply | None:
@@ -295,8 +314,10 @@ class AssetRoutes:
             return await self._read(req, store, slug, kind, rest, base, pathname, search)
         except AssetError as e:
             return json_reply(404, {"error": str(e)})
-        except (NoRenderer, NoBrowserError) as e:
+        except (NoRenderer, NoBrowserError, NoBlender) as e:
             return json_reply(503, {"error": str(e)})
+        except CantShow as e:
+            return json_reply(422, {"error": str(e)})
         except Exception as e:  # noqa: BLE001
             return json_reply(500, {"error": str(e).split("\n")[0]})
 
@@ -351,6 +372,15 @@ class AssetRoutes:
             if not ver["present"]:
                 return json_reply(404, {"error": missing_note(store.root, asset["path"], ver["v"])})
             name = posixpath.basename(asset["path"])
+            as_ = parse_qs(search[1:]).get("as", [None])[0]
+            if as_ is not None:
+                if as_ != "glb" or not CONVERTED.search(name):
+                    return json_reply(400, {"error": "as=glb is for an FBX or USD version"})
+                shown = await self.display(store, ver["hash"], asset["path"])
+                return await send_file(req, shown, {
+                    "Content-Type": TYPES[".glb"],
+                    "Cache-Control": "private, max-age=31536000, immutable",
+                })  # fmt: skip
             return await send_file(req, object_path(store.root, ver["hash"]), {
                 "Content-Type": TYPES.get(os.path.splitext(name)[1].lower(), "application/octet-stream"),
                 "Content-Disposition": f"inline; filename*=UTF-8''{encode_uri_component(name)}",
@@ -374,6 +404,7 @@ class AssetRoutes:
                     or not has_object(store.root, h)
                     or not a
                     or not MODEL.search(a.path)
+                    or not can_show(store.root, h, a.path)
                 ):
                     return json_reply(404, {"error": "no model version with that hash here"})
                 if not await self._derived(slug, store, h, a.path, True):
@@ -395,6 +426,8 @@ class AssetRoutes:
                 if h not in store.log.referenced() or not has_object(store.root, h):
                     return json_reply(404, {"error": "no version with that hash here"})
                 a = next((x for x in store.log.in_use() if x.head["hash"] == h), None)
+                if a and not can_show(store.root, h, a.path):
+                    return json_reply(404, {"error": f"{a.path} can't be shown here"})
                 await self._derived(slug, store, h, a.path if a else "", False)
             return await send_file(
                 req, file, {"Cache-Control": "private, max-age=31536000, immutable"}
@@ -404,13 +437,10 @@ class AssetRoutes:
     def _row(self, store: AssetStore, r: dict[str, Any], base: str) -> dict[str, Any]:
         h = r["head"]["hash"]
         present = has_object(store.root, h)
-        clip = (
-            strip_clip((r.get("stats") or {}).get("clips") or [])
-            if MODEL.search(r["path"]) and present
-            else None
-        )
+        shown = present and MODEL.search(r["path"]) and can_show(store.root, h, r["path"])
+        clip = strip_clip((r.get("stats") or {}).get("clips") or []) if shown else None
         thumb = None
-        if present and MODEL.search(r["path"]):
+        if shown:
             thumb = f"{base}/thumbs/{h}.webp?r={THUMB_REV}"
         elif present and IMAGE.search(r["path"]):
             thumb = f"{base}/assets/{r['id']}/v/{r['head']['v']}"

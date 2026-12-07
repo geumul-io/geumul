@@ -17,8 +17,8 @@ import pytest
 
 from geumul.js import stringify
 from geumul.scene.paths import MISSING, format_path, get_at, parse_path, set_at
-from geumul.scene.units import to_metres
 from geumul.scene.robot import RobotFile, robot_file
+from geumul.scene.units import to_metres
 from geumul.scene.validate import ReadResult, read_scene, variant_scene
 
 REPO = Path(__file__).resolve().parents[2]

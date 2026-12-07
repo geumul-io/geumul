@@ -41,7 +41,7 @@ from geumul.scene.files import (
     resolve_scene,
     write_scene,
 )
-from geumul.scene.validate import MODEL_FILE
+from geumul.scene.validate import SOURCE_FILE
 from geumul.server.base import encode_uri_component
 from geumul.server.client import call, choose_server, port_from, write_locally
 
@@ -125,7 +125,7 @@ def create_scene(
         given = given or model
         if not os.path.exists(model):
             raise UsageError(f"no such file {given}")
-        if not MODEL_FILE.search(model):
+        if not SOURCE_FILE.search(model):
             raise UsageError("--from takes a .glb, .gltf or .urdf file")
         if not inside(project, model):
             raise UsageError(f"{given} is outside the project; copy it in first")
@@ -133,7 +133,7 @@ def create_scene(
             re.sub(
                 r"[^\w-]",
                 "_",
-                MODEL_FILE.sub("", os.path.basename(model)),
+                SOURCE_FILE.sub("", os.path.basename(model)),
                 flags=re.ASCII,
             )
             or "model"

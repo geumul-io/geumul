@@ -1,19 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Julia Valenti
 
-"""``geumul inspect <scene|model.glb>``: the scene or model as text, on stdout.
+"""``geumul inspect <scene|model>``: the scene or model as text, on stdout.
 Ported from src/cli/inspect-command.ts: the same report, ``--json`` data,
-messages and exit codes (2 when the scene has errors, each its own line)."""
+messages and exit codes (2 when the scene has errors, each its own line).
+
+A model is a GLB or glTF, an STL or OBJ (read by scene/meshes.py), or an FBX or
+USD, read from the GLB Blender makes of it (assets/display.py)."""
 
 from __future__ import annotations
 
 import os
-import re
 import time
 from pathlib import Path
 
 import typer
 
+from geumul.assets.derived import MODEL, ROBOT
 from geumul.cli_options import emits_json, in_project
 from geumul.exceptions import UsageError
 from geumul.output import OK, USAGE, err, out, out_json, timing
@@ -28,7 +31,8 @@ from geumul.scene.robot import RobotError
 def inspect(
     ctx: typer.Context,
     args: list[str] | None = typer.Argument(
-        None, help="A scene (its name or file) or a model (.glb or .gltf)."
+        None,
+        help="A scene (its name or file) or a model (.glb, .gltf, .stl, .obj, .fbx, .usd, .usdz).",
     ),
     project: Path | None = None,
 ) -> None:
@@ -40,13 +44,13 @@ def inspect(
     args = args or []
     if not args:
         raise UsageError(
-            "inspect needs a scene (its name or file) or a model (.glb, .gltf or .urdf)"
+            "inspect needs a scene (its name or file) or a model (.glb, .stl, .obj, .fbx, .usdz…) or a robot (.urdf)"
         )
     if len(args) > 1:
         raise UsageError(f'inspect takes one scene or model, got "{args[1]}" as well')
     target = args[0]
     cwd = os.getcwd()
-    if re.search(r"\.urdf$", target, re.I):
+    if ROBOT.search(target):
         file = os.path.abspath(os.path.join(cwd, target))
         if not os.path.exists(file):
             raise UsageError(f"no such file {target}")
@@ -55,12 +59,12 @@ def inspect(
             report = inspect_robot(file, cwd, project or Path(os.path.dirname(file)))
         except RobotError as e:
             raise UsageError(f"couldn't read {target} as a robot: {e}") from None
-    elif re.search(r"\.(glb|gltf)$", target, re.I):
+    elif MODEL.search(target):
         file = os.path.abspath(os.path.join(cwd, target))
         if not os.path.exists(file):
             raise UsageError(f"no such file {target}")
         try:
-            report = inspect_model(file, cwd)
+            report = inspect_model(file, cwd, project or Path(cwd))
         except (GltfError, ValueError) as e:
             raise UsageError(str(e)) from None
     else:

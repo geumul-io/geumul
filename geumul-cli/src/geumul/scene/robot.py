@@ -481,56 +481,24 @@ def robots_in(root: Path, scene_file: Path) -> Callable[[str], RobotFile | str |
 
 
 def _mesh_box(file: Path) -> tuple[list[float], list[float], int] | None:
-    """A mesh file's bounds in its own frame and its triangles, for the kinds
-    read here (STL, OBJ, glTF); None for the rest (DAE)."""
+    """A mesh file's bounds in the frame its link draws it in, and its triangles,
+    for the kinds geumul reads (glTF, STL, OBJ: scene/meshes.py); None for the rest (DAE)."""
     ext = file.suffix.lower()
     if ext in (".glb", ".gltf"):
         from geumul.scene.gltf import read_gltf
 
         g = read_gltf(file)
-        return g["min"], g["max"], int(g["triangles"])
+    elif ext in (".stl", ".obj"):
+        from geumul.scene.meshes import read_mesh
+
+        g = read_mesh(file)
+    else:
+        return None
+    lo, hi = g["min"], g["max"]
     if ext == ".stl":
-        return _stl_box(file.read_bytes())
-    if ext == ".obj":
-        return _obj_box(file.read_text("utf-8", "replace"))
-    return None
-
-
-def _stl_box(data: bytes) -> tuple[list[float], list[float], int] | None:
-    import struct
-
-    lo, hi = [math.inf] * 3, [-math.inf] * 3
-    if len(data) >= 84 and len(data) == 84 + 50 * struct.unpack_from("<I", data, 80)[0]:
-        n = struct.unpack_from("<I", data, 80)[0]
-        for i in range(n):
-            vs = struct.unpack_from("<9f", data, 84 + 50 * i + 12)
-            for k in range(9):
-                lo[k % 3] = min(lo[k % 3], vs[k])
-                hi[k % 3] = max(hi[k % 3], vs[k])
-        return (lo, hi, n) if n else None
-    n = 0
-    for line in data.decode("ascii", "replace").splitlines():
-        parts = line.split()
-        if len(parts) == 4 and parts[0] == "vertex":
-            n += 1
-            for k in range(3):
-                x = float(parts[k + 1])
-                lo[k], hi[k] = min(lo[k], x), max(hi[k], x)
-    return (lo, hi, n // 3) if n else None
-
-
-def _obj_box(text: str) -> tuple[list[float], list[float], int] | None:
-    lo, hi = [math.inf] * 3, [-math.inf] * 3
-    tris = 0
-    for line in text.splitlines():
-        if line.startswith("v "):
-            parts = line.split()
-            for k in range(3):
-                x = float(parts[k + 1])
-                lo[k], hi[k] = min(lo[k], x), max(hi[k], x)
-        elif line.startswith("f "):
-            tris += max(0, len(line.split()) - 3)
-    return (lo, hi, tris) if math.isfinite(lo[0]) else None
+        # read_mesh stands an STL up y; a robot's link draws it as written, z-up
+        lo, hi = [lo[0], -hi[2], lo[1]], [hi[0], -lo[2], hi[1]]
+    return lo, hi, int(g["triangles"])
 
 
 @dataclass

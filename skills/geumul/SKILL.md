@@ -1,6 +1,6 @@
 ---
 name: geumul
-description: Build, light, render and version 3D assets from the command line with geumul. Use when a task involves 3D models (GLB/glTF), scene files (*.scene.json), rendering a picture of a model or scene to look at, or versioning 3D assets, textures and other project files.
+description: Build, light, render and version 3D assets from the command line with geumul. Use when a task involves 3D models (GLB/glTF, STL, OBJ, FBX, USD/USDZ), scene files (*.scene.json), rendering a picture of a model or scene to look at, or versioning 3D assets, textures and other project files.
 ---
 
 # geumul
@@ -33,6 +33,29 @@ geumul render models/chair.glb --view iso     # a model on its own
 geumul inspect shelf                          # the scene as text: warnings, objects, sizes, materials
 geumul changes shelf --since 10m              # who changed what (you, or the person in the studio)
 ```
+
+`render` and `inspect` take a model as GLB, glTF, STL or OBJ, or as FBX or USD
+(.usd, .usda, .usdc, .usdz), which they read through Blender (see the toolkit,
+below). An STL is read Z-up and shown Y-up; STL and OBJ don't say their units,
+so they're read as metres, and `inspect` warns when that makes a model over
+100 m across (an STL saved in millimetres).
+
+A robot comes from a URDF (`.urdf`). `geumul new cell --from arm.urdf` starts a
+scene with it, and its object takes `joints`, by joint name:
+
+```bash
+geumul inspect arm_description/urdf/arm.urdf   # joints, their limits, where the end links are at rest
+geumul set cell 'objects.arm.joints.shoulder=40' 'objects.arm.joints.elbow=0.4rad' 'objects.arm.joints.slide=5cm'
+geumul inspect cell                            # each robot's joint values, and its end links in the scene
+```
+
+A turning joint (revolute, continuous) takes degrees, or a string such as
+`"0.4rad"`; a sliding one (prismatic) takes a length, like `at`. A joint left
+out rests at 0, or at its nearest limit. `set` refuses a value past a limit, a
+joint the robot doesn't have, a fixed joint and a mimic (set the joint it
+follows), one line each. Its meshes (STL, OBJ, DAE, glTF) are found from the
+`.urdf`'s folder, or as `package://name/…` in a folder called `name` at or
+above it, never outside the project. A URDF is z-up; geumul stands it up y.
 
 Open the PNG `render` prints and look at it before deciding what to change.
 `set` leaves the file's comments in place and refuses a value that would break the
@@ -127,7 +150,8 @@ Decimating a model with only a few hundred triangles often breaks its shape:
 it warns, and `geumul render` shows you. `--json` gives the exact settings and
 the triangles before and after. They
 need Blender: `geumul install --blender` downloads 4.5 LTS. Blender 5 reads no
-DAE files.
+DAE files. The same Blender shows FBX and USD models in the studio, their
+thumbnails, `render` and `inspect`; without it, those say how to get it.
 
 ## Working on someone else's geumul
 

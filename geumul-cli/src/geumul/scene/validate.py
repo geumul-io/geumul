@@ -49,10 +49,8 @@ PRIMITIVES = ("box", "sphere", "cylinder", "cone", "torus", "plane")
 #: An object's source: a model, or a robot (scene/robot.py).
 ROBOT_KINDS = (".urdf",)
 SOURCE_KINDS = (".glb", ".gltf", *ROBOT_KINDS)
-#: A model file a command takes in place of a scene.
-MODEL_FILE = re.compile(r"\.(glb|gltf|urdf)$", re.I)
-#: The mesh files a robot's links can draw (web/src/studio/robot.ts loads them).
-MESH_KINDS = (".stl", ".dae", ".obj", ".glb", ".gltf")
+#: A file a scene's object can take as its source (SOURCE_KINDS).
+SOURCE_FILE = re.compile(r"\.(glb|gltf|urdf)$", re.I)
 TOP_LEVEL = frozenset({"geumul", "units", "up", "objects", "materials", "lights", "environment", "look", "camera", "variants", "checks", "$schema"})  # fmt: skip
 #: Number.MIN_VALUE, the least number above 0.
 MIN_VALUE = 5e-324

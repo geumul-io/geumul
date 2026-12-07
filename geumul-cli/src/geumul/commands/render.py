@@ -22,15 +22,16 @@ from typing import Any
 import typer
 
 from geumul import cli_options, remote
+from geumul.assets.derived import MODEL, ROBOT
 from geumul.cli_options import emits_json, in_project
 from geumul.commands.scenes import ScenesProblems
 from geumul.exceptions import GeumulError, UsageError
 from geumul.output import OK, note, out, out_json, timing, warn
 from geumul.render.jobs import parse_view
-from geumul.scene.validate import MODEL_FILE
 from geumul.server.client import call, choose_server, port_from
 
-RENDER_USAGE = """geumul render <scene|model.glb|robot.urdf> [options]
+RENDER_USAGE = """geumul render <scene|model|robot> [options]
+  a model: .glb, .gltf, .stl, .obj, or .fbx, .usd, .usdz (read in Blender); a robot: .urdf
   --view front|back|left|right|top|iso|3/4|<az>,<el>   repeatable; default iso
   --fit 0.85               how much of the frame the scene fills
   --camera scene|studio    studio: the camera Julia has open in the studio
@@ -199,7 +200,7 @@ def _render_remote(
     """Renders on the remote, then downloads the pictures into the folder this runs in."""
     assert remote.ACTIVE is not None
     c = remote.client()
-    if MODEL_FILE.search(target):
+    if MODEL.search(target) or ROBOT.search(target):
         target = remote.upload_path(os.path.abspath(target), Path.cwd())
     body = c.render(target, options)
     here = [str(c.download(p, Path.cwd() / os.path.basename(p))) for p in body["paths"]]
@@ -223,7 +224,8 @@ def _render_remote(
 def render(
     ctx: typer.Context,
     args: list[str] | None = typer.Argument(
-        None, help="The scene (its name or file) or a model (.glb, .gltf, .urdf)."
+        None,
+        help="The scene (its name or file), a model (.glb, .gltf, .stl, .obj, .fbx, .usd, .usdz) or a robot (.urdf).",
     ),
     view: list[str] | None = typer.Option(
         None, "--view", help="front|back|left|right|top|iso|3/4|<az>,<el>; repeatable."

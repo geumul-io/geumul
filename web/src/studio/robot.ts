@@ -1,14 +1,36 @@
 // A robot (.urdf) as three.js objects, posed by a scene's joint values.
 // urdf-loader builds the links and joints; their meshes come through
-// mesh-files.ts, from the URLs the server found for them (it resolves
+// viewer/load-model.ts, from the URLs the server found for them (it resolves
 // package:// and relative paths inside the project: geumul-cli's
 // scene/robot.py). URDF is z-up; the robot is turned -90° about x so it
 // stands up the scene's y, as the CLI turns it.
 
 import * as THREE from "three";
 import URDFLoader, { type URDFRobot } from "urdf-loader";
+import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { jointValue } from "@/scene/robot.ts";
-import { loadMesh } from "./mesh-files.ts";
+import { formatOf, loadModel, type ParsedModel } from "@/viewer/load-model.ts";
+
+/** Each mesh file, read once however many links and robots draw it. */
+const meshCache = new Map<string, Promise<ParsedModel>>();
+
+/** A link's own copy of a mesh, as its file writes it (an STL stays z-up: the link's frame is). */
+async function linkMesh(url: string): Promise<THREE.Object3D> {
+  let promise = meshCache.get(url);
+  if (!promise) {
+    promise = loadModel(url, formatOf(url), { standUp: false });
+    meshCache.set(url, promise);
+    promise.then(
+      (m) =>
+        m.scene.traverse((o) => {
+          // the copies share it: never dispose it
+          if (o instanceof THREE.Mesh) o.geometry.userData.shared = true;
+        }),
+      () => meshCache.delete(url),
+    );
+  }
+  return cloneSkinned((await promise).scene);
+}
 
 export interface LoadedRobot {
   /** The robot, stood up: add this to the scene. */
@@ -37,12 +59,13 @@ export async function loadRobot(url: string, meshes: Record<string, string>): Pr
       return;
     }
     waits.push(
-      loadMesh(meshUrl).then(
+      linkMesh(meshUrl).then(
         (obj) => {
-          // a file with no materials of its own (STL) takes the link's
-          obj.traverse((o) => {
-            if (o instanceof THREE.Mesh && o.userData.noMaterial) o.material = material;
-          });
+          // an STL has no materials of its own: it takes the link's <material>
+          if (formatOf(meshUrl) === "stl")
+            obj.traverse((o) => {
+              if (o instanceof THREE.Mesh) o.material = material;
+            });
           done(obj);
         },
         (e: Error) => {
