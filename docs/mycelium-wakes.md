@@ -88,5 +88,5 @@ page says so.
   need a change in Mycelium: a chat message carrying data that a wake prints
   and Mycelium's app can draw as a card. Today only events can carry data,
   and they don't wake anyone. The text line covers everything above, so
-  geumul asks for this only if the line ever gets too long to read or keeps
-  breaking. Changes to Mycelium are Julia's to approve.
+  geumul asks for this only if the line ever gets too long to read or breaks
+  often. Changes to Mycelium are Julia's to approve.

@@ -90,7 +90,7 @@ geumul app
 
 ```bash
 geumul update            # download and verify the latest release (--rollback restores the previous one)
-geumul uninstall         # remove geumul; keeps ~/.geumul/config.toml and every project's .geumul/
+geumul uninstall         # remove geumul; ~/.geumul/config.toml and every project's .geumul/ stay
 geumul uninstall --purge # also remove ~/.geumul/config.toml and projects.json
 ```
 
@@ -141,7 +141,7 @@ in brackets: `materials["wire.red"].roughness=0.3`.
 Open a scene in the studio at `/studio/<project>/<scene>` and it stays live. The
 server watches the scene file and every asset it references: any save (from
 `geumul set`, an agent's editor, or by hand) updates the viewport within a frame
-or two while keeping the camera and selection intact. A broken edit leaves the
+or two, and the camera and selection don't move. A broken edit leaves the
 last good scene on screen with the error overlaid. Edits in the studio's
 properties panel write back to the same file, and every change is logged in
 `.geumul/studio/<scene>.log.jsonl` with who made it (the user or an agent).
@@ -162,8 +162,8 @@ geumul inspect arm                        # the scene as text: warnings, objects
 geumul inspect robot-arm.glb              # a model, the same way
 ```
 
-Renders are produced by the studio's own scene code in a headless Chromium kept
-open by the geumul server, so the agent's PNG and the interactive viewport match
+Renders are produced by the studio's own scene code in a headless Chromium that
+the geumul server holds open, so the agent's PNG and the interactive viewport match
 pixel for pixel. If no server is running, `geumul render` starts one in the
 background and stops it after 15 quiet minutes. If another version of geumul is
 already listening on port `5180`, `geumul render` leaves it alone and uses a
@@ -171,8 +171,8 @@ private background server on a free port.
 
 The first render pays for browser startup (the stderr timing line says `cold` or
 `warm`). Working renders include a floor grid, axis triad, scale bar, and
-caption; `--clean` leaves them out. Background colours are composited after tone
-mapping so hex colours come out exact.
+caption; `--clean` leaves them out. Background colors are composited after tone
+mapping so hex colors come out exact.
 
 `geumul doctor` checks that headless Chromium can launch. If you skipped the
 download during setup, run `geumul install` later or set `GEUMUL_CHROMIUM` to an
@@ -188,10 +188,10 @@ geumul add models/ 'textures/*.png' --tag chair --note "first pass"   # asset fi
 geumul assets chair --format glb           # id, version, path, size, clips, tags, "changed on disk"
 geumul assets walk --animated              # models with animation clips; query matches clip names too
 geumul versions models/chair.glb           # v1, v2, … who, when, and the note
-geumul ref models/chair.glb --version      # geumul:shelf/7k2p9qxm@v2, a stable reference token
+geumul ref models/chair.glb --version      # geumul:shelf/7k2p9qxm@v2, a link that survives renames
 geumul restore models/chair.glb v1         # v1's bytes back, recorded as a new version
 geumul tag models/chair.glb hero           # add a tag (`geumul untag` removes it)
-geumul mv models/chair.glb models/old/     # move a file and keep its history
+geumul mv models/chair.glb models/old/     # move a file; its versions move too
 geumul rm models/chair.glb                 # stop tracking; the file and its versions stay
 geumul rm models/chair.glb --delete        # delete the working file too; its versions still stay
 geumul gc                                  # delete stored bytes that no version names
@@ -202,7 +202,7 @@ geumul gc                                  # delete stored bytes that no version
   made it: `agent:<name>` from `GEUMUL_AGENT` (or `MYCELIUM_AGENT_HANDLE`),
   otherwise `[user] name` from settings. Every asset gets a stable opaque id
   (`a_7k2p9qxm`), so renaming or moving a file preserves its history. Commands
-  accept a path, id, or token (`geumul:shelf/7k2p9qxm@v3`, or the older `geumul:7k2p9qxm`).
+  accept a path, id, or link (`geumul:shelf/7k2p9qxm@v3`, or the older `geumul:7k2p9qxm`).
 - **The bytes.** Each version is stored once by SHA-256 in `.geumul/objects/`
   and fsynced before the log line is written, so a crash never leaves a dangling
   reference (`geumul gc` cleans up unreferenced objects).
@@ -213,11 +213,11 @@ geumul gc                                  # delete stored bytes that no version
   count on stderr; `--all` includes them. A file named directly is always added.
 - **Changes outside geumul.** Files edited on disk show as *changed on disk*
   until `geumul add` records a new version. Nothing is versioned implicitly.
-- **One writer.** The running geumul server serialises writes to the log and
+- **One writer.** The running geumul server serializes writes to the log and
   object store; when no server is running, the CLI writes locally under
   `.geumul/assets.lock` (and `.geumul/scenes.lock` for `geumul set`).
-- **Git.** `.geumul/.gitignore` keeps stored bytes, thumbnails, and caches out
-  of git. A fresh clone keeps the version log, and `geumul versions` notes when
+- **Git.** `.geumul/.gitignore` leaves stored bytes, thumbnails, and caches out
+  of git. A fresh clone has the version log, and `geumul versions` notes when
   an older version's bytes are not on the local machine.
 
 ### Agent skill
@@ -282,12 +282,12 @@ defines the HTTP API, `test/api-contract.test.ts` holds both the mock and the
 server to it, and `docs/screenshots/contact-sheet.png` combines every screenshot
 into one sheet.
 
-## Licence
+## License
 
 geumul is licensed under the Apache License 2.0; see [LICENSE](LICENSE).
 
 The web app's shell and themes come from
-[Mycelium](https://github.com/mycelium-io/mycelium), also Apache-2.0, and keep
+[Mycelium](https://github.com/mycelium-io/mycelium), also Apache-2.0, and carry
 their own copyright lines. [NOTICE](NOTICE) lists them.
 
 ## The name

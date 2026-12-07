@@ -76,7 +76,7 @@ export const KEYMAP: Binding[] = [
   { id: "search.focus", keys: ["/"], label: "Search this page", group: "Help", scope: "global" },
 
   // ── Navigate ──────────────────────────────────────────────────────────────
-  { id: "rail.toggle", keys: ["alt+b"], label: "Collapse / expand the rail", group: "Navigate", scope: "global" },
+  { id: "rail.toggle", keys: ["alt+b"], label: "Collapse / expand the sidebar", group: "Navigate", scope: "global" },
   {
     id: "projects.digit",
     keys: PROJECT_DIGIT_KEYS,

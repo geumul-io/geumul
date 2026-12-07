@@ -13,5 +13,5 @@ From a terminal in this folder:
 ```sh
 geumul set example lights.key.intensity=4   # change a value; the studio follows
 geumul render example                       # a picture of the scene
-geumul add model.glb                        # keep versions of a model
+geumul add model.glb                        # save versions of a model
 ```

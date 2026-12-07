@@ -179,9 +179,7 @@ def update(
         assert info is not None  # refusal() said it is an install
         back = info.get("previous")
         if not back or not version_dir(back).is_dir():
-            raise UsageError(
-                f"there's no earlier version to go back to ({current} is the only one kept)"
-            )
+            raise UsageError(f"there's no earlier version installed to go back to, only {current}")
         swap_current(back)
         write_install({**info, "version": back, "previous": current})
         say({"version": back, "previous": current, "rolledBack": True}, back)

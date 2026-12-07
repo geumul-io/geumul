@@ -35,7 +35,7 @@ RENDER_USAGE = """geumul render <scene|model.glb> [options]
   --camera scene|studio    studio: the camera Julia has open in the studio
   --size 1600x1200         or one number for a square
   --background transparent|#hex   laid under the picture after tone mapping
-  --theme dark|light       the working render's colours
+  --theme dark|light       the working render's colors
   --sheet [light+dark|light|dark]   front, right, top and iso on one image
   --variant <name>         render one variant;  --variants [A,C]  a lineup of them
   --turntable [24] [--swing 35] [--gif]
@@ -98,7 +98,7 @@ def render_options(flags: dict[str, Any], views_given: list[str]) -> dict[str, A
         r"theme|transparent|#[0-9a-f]{3}|#[0-9a-f]{6}|#[0-9a-f]{8}", background, re.I
     ):
         raise UsageError(
-            f'--background must be transparent or a colour such as #ffffff, not "{background}"'
+            f'--background must be transparent or a color such as #ffffff, not "{background}"'
         )
 
     theme = flags.get("theme") or "dark"
@@ -149,7 +149,7 @@ def render_options(flags: dict[str, Any], views_given: list[str]) -> dict[str, A
         }
     elif flags.get("swing") is not None or flags.get("gif"):
         raise UsageError(
-            f"--{'swing' if flags.get('swing') is not None else 'gif'} goes with --turntable"
+            f"--{'swing' if flags.get('swing') is not None else 'gif'} needs --turntable"
         )
 
     kinds = [

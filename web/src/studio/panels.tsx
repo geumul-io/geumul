@@ -390,7 +390,7 @@ export function PropertiesFor({ data, raw, selected, io }: { data: Scene; raw: u
           options={["point", "spot", "directional"].map((v) => ({ value: v, label: v }))}
           io={io}
         />
-        <ColorField label="Colour" path={[...base, "color"]} value={l.color} io={io} />
+        <ColorField label="Color" path={[...base, "color"]} value={l.color} io={io} />
         <NumberField label="Intensity" path={[...base, "intensity"]} value={l.intensity} io={io} step={0.1} min={0} suffix={l.type === "directional" ? "lx" : "cd"} />
         {l.type === "directional" ? (
           <Vec3Field label="Direction" path={[...base, "direction"]} value={l.direction} io={io} step={0.02} unit />
@@ -410,7 +410,7 @@ function MaterialSection({ name, data, io }: { name: string; data: Scene; io: Fi
   const base: Path = ["materials", name];
   return (
     <Section title="Material" path={`materials.${name}`}>
-      <ColorField label="Base colour" path={[...base, "baseColor"]} value={m.baseColor} io={io} />
+      <ColorField label="Base color" path={[...base, "baseColor"]} value={m.baseColor} io={io} />
       <SliderField label="Roughness" path={[...base, "roughness"]} value={m.roughness} io={io} min={0} max={1} />
       <SliderField label="Metallic" path={[...base, "metallic"]} value={m.metallic} io={io} min={0} max={1} />
       <ColorField label="Emissive" path={[...base, "emissive"]} value={m.emissive} io={io} />

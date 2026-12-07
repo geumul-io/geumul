@@ -104,7 +104,7 @@ describe("reading a scene", () => {
         "camera": { "view": "sideways" }
       }`, (f) => f !== "seat.glb"),
     ).toEqual([
-      'materials.wire.baseColor: must be a hex colour such as "#d9d9d9"',
+      'materials.wire.baseColor: must be a hex color such as "#d9d9d9"',
       "materials.wire.roughness: must be between 0 and 1",
       "objects.seat.source: no such file seat.glb",
       'objects.seat.at.1: "tall" isn\'t a length; write a number, or one with a unit such as "44cm"',

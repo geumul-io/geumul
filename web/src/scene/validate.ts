@@ -193,7 +193,7 @@ class Checker {
   }
 
   private color(v: unknown, path: Path): string | undefined {
-    if (typeof v !== "string" || !HEX.test(v)) return void this.error(path, 'must be a hex colour such as "#d9d9d9"');
+    if (typeof v !== "string" || !HEX.test(v)) return void this.error(path, 'must be a hex color such as "#d9d9d9"');
     return v.length === 4 ? `#${v[1]}${v[1]}${v[2]}${v[2]}${v[3]}${v[3]}`.toLowerCase() : v.toLowerCase();
   }
 

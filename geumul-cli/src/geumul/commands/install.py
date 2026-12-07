@@ -300,7 +300,7 @@ def uninstall(
         False, "--purge", help="Also remove ~/.geumul's settings and project list."
     ),
 ) -> None:
-    """Remove geumul. Keeps ~/.geumul's settings and project list (--purge takes them too) and every project's .geumul/ folder."""
+    """Remove geumul. Your projects stay. --purge also removes your settings and project list."""
     started = time.perf_counter()
     as_json = bool(ctx.obj.get("json"))
     home = geumul_home()
@@ -381,6 +381,6 @@ def uninstall(
         for r in removed:
             out(f"removed  {r}")
         for k in kept:
-            out(f"kept     {k}")
+            out(f"stays    {k}")
     timing("uninstall", started, f"{len(removed)} removed")
     raise typer.Exit(OK)

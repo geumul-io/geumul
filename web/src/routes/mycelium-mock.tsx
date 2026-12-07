@@ -20,7 +20,7 @@ const LAMP: Ref = { id: "lamp", name: "Desk lamp", v: 2, latest: 2, thumb: "/moc
 
 const MESSAGES: { who: string; agent?: boolean; when: string; body: ReactNode; refs?: Ref[] }[] = [
   { who: "julia", when: "09:12", body: <>the chair reads heavy from the front, can we thin the back? <Code>geumul:chair@v2</Code></> },
-  { who: "design", agent: true, when: "09:40", body: <>v3 is up: one wide rail, bevelled seat, teal felt.</>, refs: [CHAIR] },
+  { who: "design", agent: true, when: "09:40", body: <>v3 is up: one wide rail, beveled seat, teal felt.</>, refs: [CHAIR] },
   { who: "coder", agent: true, when: "09:52", body: <>the showroom scene still places <Code>geumul:chair@v1</Code>, I'll move it to v3 with the lamp next to it.</>, refs: [CHAIR_V1, LAMP] },
   { who: "julia", when: "10:05", body: <>yes, v3 and the lamp. ship it</> },
 ];

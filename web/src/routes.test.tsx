@@ -133,14 +133,14 @@ describe("the rail", () => {
     expect(router.state.location.pathname).toBe("/p/shelf");
   });
 
-  it("puts a missing project under Missing, greyed, with Forget in its menu", async () => {
+  it("puts a missing project under Missing, greyed, with Remove from geumul in its menu", async () => {
     renderApp("/", { projects: [project("shelf"), project("gone", { missing: true })] });
     const nav = await projectsNav();
     expect(await within(nav).findByText("Missing")).toBeInTheDocument();
     const gone = within(nav).getByRole("link", { name: /gone/ });
     expect(gone).toHaveAttribute("aria-disabled", "true");
     await userEvent.pointer({ keys: "[MouseRight]", target: gone });
-    expect(await screen.findByRole("menuitem", { name: /Forget/ })).toBeInTheDocument();
+    expect(await screen.findByRole("menuitem", { name: /Remove from geumul/ })).toBeInTheDocument();
   });
 
   it("files a project in a new folder from its menu, and keeps it there", async () => {
@@ -160,7 +160,7 @@ describe("the rail", () => {
     await projectsNav();
     await userEvent.keyboard("{Alt>}b{/Alt}");
     expect(localStorage.getItem("geumul:rail-open")).toBe("false");
-    expect(await screen.findByRole("button", { name: /Expand the rail/ })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /Expand the sidebar/ })).toBeInTheDocument();
   });
 });
 
@@ -343,12 +343,12 @@ describe("other pages", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/studio/shelf/desk"));
   });
 
-  it("says plainly when a reference isn't here", async () => {
+  it("says plainly when a link isn't here", async () => {
     renderApp(`/a/${encodeURIComponent("elsewhere/00000003@v2")}`, { projects: [project("shelf")] });
     expect(await screen.findByText("Nothing here is geumul:elsewhere/00000003@v2")).toBeInTheDocument();
     expect(screen.getByText(/someone else's computer/)).toBeInTheDocument();
     renderApp("/a/chair", { projects: [project("shelf")] });
-    expect(await screen.findByText("That isn't a geumul reference.")).toBeInTheDocument();
+    expect(await screen.findByText("That isn't a geumul link.")).toBeInTheDocument();
   });
 
   it("the Scenes page says what each scene is: its file, what's in it, its checks and its last edit (dev:mock's furniture studio)", async () => {
@@ -484,7 +484,7 @@ describe("other pages", () => {
     expect(await within(dialog).findByRole("tab", { name: /Versions/, selected: true })).toBeInTheDocument();
   });
 
-  it("selects several assets to copy their tokens", async () => {
+  it("selects several assets to copy their links", async () => {
     const writeText = vi.fn(async () => {});
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
     renderApp("/library", { projects: [project("shelf")], assets: { shelf: [
@@ -495,7 +495,7 @@ describe("other pages", () => {
     await userEvent.click(screen.getByRole("checkbox", { name: "Select lamp.glb" }));
     const bar = screen.getByRole("toolbar", { name: "Selected assets" });
     expect(within(bar).getByText("2 selected")).toBeInTheDocument();
-    await userEvent.click(within(bar).getByRole("button", { name: /Copy tokens/ }));
+    await userEvent.click(within(bar).getByRole("button", { name: /Copy links/ }));
     expect(writeText).toHaveBeenCalledWith("geumul:shelf/00000001@v3\ngeumul:shelf/00000002@v1");
   });
 

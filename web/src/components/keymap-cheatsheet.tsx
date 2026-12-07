@@ -102,7 +102,7 @@ export function KeymapCheatsheet({ open, onClose, scopes, mac, answered = () => 
           ))}
         </div>
         <footer className="border-t border-border px-5 py-2.5 text-micro text-faint">
-          Here: the keys of this page and the app. A changed key is kept in this browser (<code className="font-mono">geumul:keys</code>).
+          Shortcuts for this page and the app.
         </footer>
       </DialogContent>
     </Dialog>
