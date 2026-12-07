@@ -16,8 +16,9 @@ import { SceneList } from "@/components/scene-list";
 import { EmptyState } from "@/components/empty-state";
 import { ShellSlot } from "@/components/shell-slots";
 import { Crumb } from "@/components/title-bar";
-import { useActivity } from "@/lib/activity";
-import { useAssets, type Asset } from "@/lib/asset-model";
+import { headsOf, useActivity } from "@/lib/activity";
+import { editedKey } from "@/lib/scene-edited";
+import { useAssets } from "@/lib/asset-model";
 import { PROJECT_VIEWS, projectPath, studioPath, type ProjectView } from "@/lib/paths";
 import { usePlaces, type Place } from "@/lib/places";
 import { NotFoundPage } from "@/routes/not-found";
@@ -30,7 +31,7 @@ export function ProjectPage() {
   const place = places.find((p) => p.place === slug);
   const own = useMemo(() => assets.filter((a) => a.place === slug), [assets, slug]);
   const projects = useMemo(() => [slug], [slug]);
-  const activity = useActivity(projects, headsOf(own));
+  const activity = useActivity(projects, `${headsOf(own)}\n${editedKey(place ? [place.project] : [])}`);
 
   if (!PROJECT_VIEWS.includes(view)) return <NotFoundPage />;
   if (!place) return loading ? null : <NotFoundPage />;
@@ -90,7 +91,7 @@ function Scenes({ place }: { place: Place }) {
         description={<>A scene is a <code className="font-mono">scenes/*.json</code> file in the project.</>}
       />
     );
-  return <SceneList project={place.place} names={scenes} />;
+  return <SceneList project={place.place} names={scenes} edited={place.project.edited} />;
 }
 
 function Shots({ place }: { place: Place }) {
@@ -118,16 +119,11 @@ function Shots({ place }: { place: Place }) {
   );
 }
 
-/** Changes when a version comes in, so the feed asks again. */
-function headsOf(assets: Asset[]): string {
-  return assets.map((a) => `${a.place}/${a.id}@${a.head.v}`).join(" ");
-}
-
 /** Everything that's happened, across every project. */
 export function ActivityPage() {
   const { places, assets } = usePlaces();
   const projects = useMemo(() => places.map((p) => p.place), [places]);
-  const activity = useActivity(projects, headsOf(assets));
+  const activity = useActivity(projects, `${headsOf(assets)}\n${editedKey(places.map((p) => p.project))}`);
   return (
     <>
       <ShellSlot name="crumb">

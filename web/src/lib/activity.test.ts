@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fromApi, groupActivity, type ActivityEvent } from "@/lib/activity";
+import { cardKind, fromApi, groupActivity, tagsOf, type ActivityEvent } from "@/lib/activity";
 import { whoName } from "@/scene/changes";
 
 const T = new Date(2026, 11, 6, 10, 0).getTime();
@@ -21,6 +21,18 @@ describe("groupActivity", () => {
     expect(groupActivity([v("chair", 2, T), v("chair", 3, T + 3 * 60 * min)])).toHaveLength(2);
     const late = new Date(2026, 11, 6, 23, 50).getTime();
     expect(groupActivity([v("chair", 2, late), v("chair", 3, late + 20 * min)])).toHaveLength(2);
+  });
+
+  it("gathers one person's tags on one asset into one line, those put on and those taken off", () => {
+    const tag = (op: "tag" | "untag", t: string, at: number, by = "design"): ActivityEvent => ({ kind: "asset", op, project: "p", id: "rock", path: "models/rock.fbx", tag: t, at, by, agent: true });
+    const cards = groupActivity([tag("tag", "scan", T), tag("tag", "nature", T + min), tag("untag", "wip", T + 2 * min), tag("tag", "hero", T + 3 * min, "julia")]);
+    expect(cards.map((c) => [c.kind, c.by, c.events.length])).toEqual([
+      ["tags", "julia", 1],
+      ["tags", "design", 3],
+    ]);
+    const design = cards[1];
+    expect(design.kind === "tags" && tagsOf(design)).toEqual({ on: ["#scan", "#nature"], off: ["#wip"] });
+    expect(cardKind(design)).toBe("line"); // "Other changes", as before
   });
 
   it("keeps people, and projects, apart", () => {
