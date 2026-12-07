@@ -10,6 +10,8 @@ export interface Project {
   addedAt: string;
   missing: boolean;
   scenes: string[];
+  /** Each scene's shots, by the scene's name: only scenes that have any. */
+  shots: Record<string, { name: string; duration: number }[]>;
   /** Its Mycelium room: mycelium.room in its own .geumul/config.toml. Null: none yet, so the thread panel asks. */
   room: string | null;
 }

@@ -3524,6 +3524,30 @@
             },
             "description": "Scene names: file names without .scene.json."
           },
+          "shots": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "duration": {
+                    "type": "number",
+                    "description": "Seconds."
+                  }
+                },
+                "required": [
+                  "name",
+                  "duration"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "description": "Each scene's shots, by the scene's name, as its file has them: their names and lengths. Only scenes with shots are here."
+          },
           "room": {
             "anyOf": [
               {
@@ -3543,6 +3567,7 @@
           "addedAt",
           "missing",
           "scenes",
+          "shots",
           "room"
         ],
         "additionalProperties": false

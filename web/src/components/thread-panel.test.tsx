@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderApp } from "@/test/render-app";
+import { STUDIO_FOLD_WIDTH } from "@/lib/panel-layout";
 
 // dev:mock's furniture studio, whose room is furniture-kit: the chair's v1 was
 // made in the channel, v2 in "Felt colors across the kit", v3 in "Chair: a
@@ -141,6 +142,58 @@ describe("the thread panel", { timeout: 15_000 }, () => {
     await waitFor(() => expect(screen.queryByRole("region", { name: "Threads" })).toBeNull());
     await userEvent.keyboard("{Control>}/{/Control}");
     await panel();
+  });
+
+  it("is on every page, open at first: the project's channel on its pages, the last project's elsewhere", async () => {
+    localStorage.clear();
+    const { router } = renderApp("/p/furniture-studio", { mock: true });
+    // a project's own page: its room's channel
+    const p = await panel();
+    expect(await within(p).findByRole("textbox", { name: /^Message #?furniture-kit$/ }, { timeout: 5000 })).toBeInTheDocument();
+    // a page outside any project: the room of the last one opened
+    await act(() => router.navigate("/library"));
+    expect(await within(await panel()).findByRole("textbox", { name: /^Message #?furniture-kit$/ }, { timeout: 5000 })).toBeInTheDocument();
+    // hidden once, hidden on every page
+    await userEvent.keyboard("{Control>}/{/Control}");
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Threads" })).toBeNull());
+    await act(() => router.navigate("/p/furniture-studio"));
+    await screen.findByRole("button", { name: "Show threads" });
+    expect(screen.queryByRole("region", { name: "Threads" })).toBeNull();
+  });
+
+  it("is open in the studio at first", async () => {
+    localStorage.clear();
+    renderApp("/studio/furniture-studio/showroom", { mock: true });
+    expect(await screen.findByRole("region", { name: "Threads" }, { timeout: 5000 })).toBeInTheDocument();
+  });
+
+  it("folds the sidebar in the studio on a narrow window, unless it's opened again there", async () => {
+    localStorage.clear();
+    // a window under STUDIO_FOLD_WIDTH, and wide enough for everything else
+    const wide = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ ...wide(query), matches: query === `(max-width: ${STUDIO_FOLD_WIDTH - 1}px)` })) as typeof window.matchMedia;
+    try {
+      const { router } = renderApp("/studio/furniture-studio/showroom", { mock: true });
+      await panel();
+      // folded for the studio, the remembered choice untouched
+      const show = await screen.findByRole("button", { name: "Show the sidebar" });
+      expect(localStorage.getItem("geumul:rail-open")).not.toBe("false");
+      // opened again here, it stays open
+      await userEvent.click(show);
+      await screen.findByRole("button", { name: "Hide the sidebar" });
+      await act(() => router.navigate("/studio/furniture-studio/gallery"));
+      expect(screen.getByRole("button", { name: "Hide the sidebar" })).toBeInTheDocument();
+      // out of the studio and back: it folds again
+      await act(() => router.navigate("/p/furniture-studio"));
+      await screen.findByRole("button", { name: "Hide the sidebar" });
+      await act(() => router.navigate("/studio/furniture-studio/showroom"));
+      await screen.findByRole("button", { name: "Show the sidebar" });
+      // and with the panel hidden, nothing folds
+      await userEvent.keyboard("{Control>}/{/Control}");
+      await screen.findByRole("button", { name: "Hide the sidebar" });
+    } finally {
+      window.matchMedia = wide;
+    }
   });
 
   it("asks a project with no room which room is its, once", async () => {

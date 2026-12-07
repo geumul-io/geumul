@@ -156,6 +156,11 @@ export function useThreadMessages(t: { room: string; thread_id: string | null } 
 }
 
 /** The threads an asset or scene was worked on in, newest first; undefined while it asks. A change in `stamp` (its versions) asks again. */
+/** Whether the thread panel is shown: one setting for every page, shown at first. */
+export const THREADS_OPEN = "geumul:threads-open";
+/** The last project the page was in: the panel's room on pages outside any. */
+export const THREADS_LAST = "geumul:threads-last-project";
+
 export function useWorkedOn(ref: string | null, stamp = ""): { workedOn?: WorkedOn[]; again: () => void } {
   const [n, setN] = useState(0);
   const [got, setGot] = useState<{ key: string; list: WorkedOn[] }>();
