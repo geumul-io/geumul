@@ -307,6 +307,7 @@ geumul doctor                                 # what geumul needs, and whether i
 geumul config --sources                       # settings, and where each came from
 geumul update                                 # a newer release, verified; --rollback undoes it
 geumul project ls                             # the projects the studio shows; add, rm <name>, rm --gone
+geumul find kitchen                           # which project a scene or asset is in, and its file
 ```
 
 Commands work in any project folder without putting it on the studio's
@@ -314,6 +315,12 @@ project list, so a scratch copy you render in doesn't show up for the person.
 `geumul app` run in a project, `geumul project add` and the app's Add a
 folder… put one there. `geumul ref` names an unlisted project by its folder's
 name, so a link made in your clone of `furniture-studio` opens in theirs.
+
+When you work in a git worktree of the person's project, the studio sees it:
+their project's page says "N scenes in another checkout of this repository"
+and offers to add it. A separate clone isn't tied to their repository that
+way. When they should see your copy, run `geumul project add` in it and say
+so.
 
 If a render fails with "no browser", run `geumul install --yes`, which fetches
 the headless Chromium geumul renders with.
