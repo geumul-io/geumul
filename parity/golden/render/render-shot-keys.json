@@ -1,0 +1,22 @@
+{
+  "exit": 0,
+  "stdout": {
+    "paths": [
+      "<project>/.geumul/renders/example.lift.keys.png"
+    ],
+    "cold": "<volatile>",
+    "startMs": "<volatile>",
+    "size": [
+      240,
+      180
+    ],
+    "what": "shot lift · keys at 0, 2, 4 s",
+    "warnings": [],
+    "ms": "<volatile>",
+    "browser": "<volatile>",
+    "serverStarted": "<volatile>"
+  },
+  "stderr": [
+    "[geumul] render · <n>ms · warm · preview · 240x180 · shot lift · keys at 0, 2, 4 s · example"
+  ]
+}

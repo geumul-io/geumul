@@ -218,7 +218,7 @@ def parse_urdf(text: str | bytes) -> Robot:
             warnings.append(f'joint {j.name} mimics "{j.mimic[0]}", which the file doesn\'t have')
             j.mimic = None
         if j.type not in (*MOVING, "fixed"):
-            warnings.append(f"joint {j.name} is {j.type}; geumul draws it at rest and can't set it")
+            warnings.append(f"joint {j.name} is {j.type}; Geumul draws it at rest and can't set it")
     return Robot(root.get("name") or "", links, joints, roots[0], meshes, visuals, warnings)
 
 
@@ -311,7 +311,7 @@ def mesh_path(root: Path, urdf: Path, filename: str) -> Path | str:
             d = d.parent
         return f'{filename}: no package "{pkg}" in the project holds {rest}'
     if "://" in filename or os.path.isabs(filename):
-        return f"{filename}: geumul reads meshes inside the project, written from the model's folder or as package://"
+        return f"{filename}: Geumul reads meshes inside the project, written from the model's folder or as package://"
     full = Path(os.path.abspath(urdf.parent / filename))
     if not inside(root, full):
         return f"{filename}: it's outside the project"
@@ -373,7 +373,7 @@ def joint_value(robot: Robot, file: str, name: str, raw: Any, units: str) -> flo
     if j.type == "fixed":
         return "is a fixed joint; it doesn't move"
     if j.type not in MOVING:
-        return f"is a {j.type} joint; geumul can't set those yet"
+        return f"is a {j.type} joint; Geumul can't set those yet"
     if j.mimic:
         return f"follows {j.mimic[0]}; set that one"
     if j.angular:

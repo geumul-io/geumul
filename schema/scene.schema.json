@@ -9,7 +9,7 @@
     "$schema": { "type": "string" },
     "geumul": { "const": 1, "description": "The format version; the first line of every scene." },
     "units": { "enum": ["mm", "cm", "m", "km", "in", "ft"], "default": "m", "description": "What a bare number means where a length goes." },
-    "up": { "const": "+y", "description": "glTF's convention; geumul converts imports to it." },
+    "up": { "const": "+y", "description": "glTF's convention; Geumul converts imports to it." },
     "objects": {
       "type": "object",
       "description": "Keyed by name.",

@@ -1,6 +1,6 @@
 geumul
 Copyright 2026 Julia Valenti. Licensed under the Apache License, Version 2.0
-(see LICENSE). The files listed below keep their own copyright and licence lines.
+(see LICENSE). The files listed below keep their own copyright and license lines.
 
 The web app's shell, its theme tokens and some of its components come from
 Mycelium (https://github.com/mycelium-io/mycelium), Copyright 2026 Mycelium
@@ -24,6 +24,7 @@ changed. Unless it says otherwise, each was taken at mycelium-io/mycelium
   web/src/components/ui/tooltip.tsx
   web/src/lib/avatar-color.ts
   web/src/lib/custom-themes.ts
+  web/src/lib/desktop.ts                (changed: the update, IPC and the machine; Start at Login)
   web/src/lib/panel-layout.ts           (rewritten: geumul's panels)
   web/src/lib/theme-contrast.ts
   web/src/lib/theme-contrast.test.ts
@@ -69,7 +70,7 @@ changed. Unless it says otherwise, each was taken at mycelium-io/mycelium
 
 The Python CLI (geumul-cli/, phase 1 of the port from TypeScript), its
 installer and its release build also come from Mycelium, under the same
-licence and the same rule: each file keeps Mycelium's copyright line beside
+license and the same rule: each file keeps Mycelium's copyright line beside
 geumul's, and says at the top what it took and what geumul changed. All were
 taken from Mycelium at commit 380f195160240271e9f08b4e478f6491719f3571
 (2026-12-06); a later sync starts by diffing Mycelium from there. They are:
@@ -97,7 +98,7 @@ taken from Mycelium at commit 380f195160240271e9f08b4e478f6491719f3571
 
 The mock mode the UI is designed on, its contract test, the screenshot
 pipeline and the screenshot skill also come from Mycelium, under the same
-licence and the same rule, taken at commit
+license and the same rule, taken at commit
 93221371832170920781a47403ca10b991c03564 (2026-12-06). They are:
 
   web/src/mocks/handlers.ts             (geumul's routes; the server's shapes)
@@ -115,7 +116,7 @@ licence and the same rule, taken at commit
 
 The keymap (one table for the keys, the `?` cheatsheet, the palette's
 shortcut column and the ⌥ badges) also comes from Mycelium, under the same
-licence and the same rule, taken at commit
+license and the same rule, taken at commit
 78d801c15260b2ac2c6d749b123be39b2f721971 (2026-12-05). They are:
 
   web/src/lib/keymap.ts                      (geumul's table and scopes; held and
@@ -125,6 +126,16 @@ licence and the same rule, taken at commit
                                               live in a dialog with a key scope)
   web/src/components/keymap-provider.test.tsx (geumul's actions)
   web/src/components/keymap-cheatsheet.tsx   (geumul's Dialog; W A S D drawn whole)
+
+The settings page is from mycelium-frontend/src/components/settings/, under
+the same license and the same rule, taken at commit
+93221371832170920781a47403ca10b991c03564 (2026-12-07). They are:
+
+  web/src/routes/settings.tsx                (from settings-screen.tsx: Keys, and the app's page)
+  web/src/settings/settings-ui.tsx           (the page frame, a section, a row and a switch)
+  web/src/settings/keys-page.tsx             (the camera style first; geumul's keymap;
+                                              no desktop app, tips or Messages)
+  web/src/settings/app-page.tsx              (from app-connection.tsx: Start at Login alone)
 
 Sending in the thread panel, and its loading rows, are from
 mycelium-frontend/src/, under the same license and the same rule, taken at
@@ -152,7 +163,7 @@ components/pending-message-rows.tsx, and its loading rows the room view's
 (components/event-stream.tsx), in geumul's message row.
 
 The desktop app (geumul-desktop/) is a cut-down copy of Mycelium's
-(mycelium-desktop/), under the same licence and the same rule, taken at
+(mycelium-desktop/), under the same license and the same rule, taken at
 commit 93221371832170920781a47403ca10b991c03564 (2026-12-06). They are:
 
   geumul-desktop/src-tauri/src/lib.rs        (the window, the tray and the macOS

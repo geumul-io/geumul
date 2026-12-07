@@ -57,6 +57,7 @@ import { FeedBar } from "@/studio/feed-bar";
 import { useFeed, type FeedState } from "@/studio/use-feed";
 import { handleEdit } from "@/studio/handles";
 import { useKeyAction, useKeyScope } from "@/components/keymap-provider";
+import { renderShot } from "@/lib/api";
 import { ShotCameraBar, ShotDock, ShotsSection, keyedEdit, newShot, newShotName, renamedShots, shotCamera, shownAt, useShotClock, viewKeyed, type ShotClock } from "@/studio/shots";
 import type { Path } from "@/scene/paths.ts";
 import type { Scene } from "@/scene/types.ts";
@@ -238,7 +239,8 @@ function Studio({ project, scene }: { project: string; scene: string }) {
   );
   const dock = shot && shotName && shown ? (
     <ShotDock name={shotName} shot={shot} clock={clock} shown={shown} units={units} selected={shownSelection}
-      onTrack={onTrack} onDuration={onDuration} onMarkers={onMarkers} onClose={() => openShot(undefined)} />
+      onTrack={onTrack} onDuration={onDuration} onMarkers={onMarkers} onClose={() => openShot(undefined)}
+      onRender={(draft, heard) => renderShot(project, scene, shotName, draft, heard).then((made) => ({ ...made, to: `/view/${encodeURIComponent(project)}?asset=${encodeURIComponent(made.id)}` }))} />
   ) : undefined;
   const cameraBar = shotName ? (
     <ShotCameraBar name={shotName} free={free} hasCamera={!!driven} onKeyView={onKeyView} onBack={() => setFreeIn(undefined)} />

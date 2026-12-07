@@ -156,14 +156,14 @@ def test_what_isnt_drawn_or_set_is_said() -> None:
         "<geom type='mesh' mesh='nope'/><geom type='hfield'/></body></worldbody></mujoco>"
     )
     assert r.warnings == [
-        "<include> isn't read by geumul yet; what it adds isn't drawn",
-        "equality constraints aren't read by geumul yet; a joint that follows another moves on its own",
+        "<include> isn't read by Geumul yet; what it adds isn't drawn",
+        "equality constraints aren't read by Geumul yet; a joint that follows another moves on its own",
         "geom in world is a plane with no size (endless); it isn't drawn",
         "geom in b draws a mesh \"nope\" the file's <asset> doesn't have",
-        "geom in b is a hfield, which geumul doesn't draw yet",
-        "joint b is a free joint; geumul draws it at rest and can't set it",
+        "geom in b is a hfield, which Geumul doesn't draw yet",
+        "joint b is a free joint; Geumul draws it at rest and can't set it",
     ]
-    assert joint_value(r, "m.xml", "b", 0, "m") == "is a floating joint; geumul can't set those yet"
+    assert joint_value(r, "m.xml", "b", 0, "m") == "is a floating joint; Geumul can't set those yet"
 
 
 @pytest.mark.parametrize(

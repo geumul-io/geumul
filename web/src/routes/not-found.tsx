@@ -15,7 +15,7 @@ export function NotFoundPage() {
       </ShellSlot>
       <div className="flex h-full flex-col items-center justify-center gap-6 p-6">
         <figure className="flex flex-col items-center gap-2">
-          <Mark height={64} label="geumul (그물)" />
+          <Mark height={64} label="Geumul (그물)" />
           <figcaption className="text-label text-muted-foreground">{APP_GLOSS}</figcaption>
         </figure>
         <EmptyState
