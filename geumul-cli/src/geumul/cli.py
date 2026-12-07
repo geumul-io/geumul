@@ -24,6 +24,7 @@ from geumul.commands import (
     assets,
     config,
     doctor,
+    export,
     inspect,
     install,
     render,
@@ -142,6 +143,7 @@ for _name in (
 ):
     app.command(name=_name)(getattr(assets, _name))
 app.command(name="inspect")(inspect.inspect)
+app.command(name="export")(export.export)
 app.command(name="app")(serve.app)
 app.command(name="render")(render.render)
 for _name in ("new", "set", "changes"):
