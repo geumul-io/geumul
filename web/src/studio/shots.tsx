@@ -9,7 +9,8 @@
 // from the viewport (Key this view), where it's framed.
 
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Clapperboard, Diamond, Flag, KeyRound, Pause, Pencil, Play, Plus, SkipBack, SkipForward, Trash2, X as Close } from "lucide-react";
+import { Clapperboard, Diamond, Film, Flag, KeyRound, Loader2, Pause, Pencil, Play, Plus, SkipBack, SkipForward, Trash2, X as Close } from "lucide-react";
+import { Link } from "react-router";
 import { useKeyAction } from "@/components/keymap-provider";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -20,6 +21,7 @@ import { sceneAt } from "@/scene/shots.ts";
 import type { Key, Scene, Shot } from "@/scene/types.ts";
 import { isLengthUnit, LENGTH_UNITS } from "@/scene/units.ts";
 import { KEYABLE, SHOT_NAME, SHOT_WORDS } from "@/scene/validate.ts";
+import type { RenderedShot } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { isGroupKey } from "@/studio/groups";
 import type { SelectKey } from "@/studio/scene-view";
@@ -301,9 +303,14 @@ export interface ShotDockProps {
   /** The shot's markers, in time order, written. */
   onMarkers: (markers: Marker[]) => void;
   onClose: () => void;
+  /** Renders the shot as a video and adds it as a version; with none, no Render button. */
+  onRender?: ShotRender;
 }
 
-export function ShotDock({ name, shot, clock, shown, units, selected, onTrack, onDuration, onMarkers, onClose }: ShotDockProps) {
+/** Renders the shot (a draft at half size, or full size), hearing of each frame: the version made, and a link to it. */
+export type ShotRender = (draft: boolean, heard: (frame: number, of: number) => void) => Promise<RenderedShot & { to: string }>;
+
+export function ShotDock({ name, shot, clock, shown, units, selected, onTrack, onDuration, onMarkers, onClose, onRender }: ShotDockProps) {
   // a marker being named: one that's there (its index), or a new one at t
   const [naming, setNaming] = useState<{ index: number | null; t: number }>();
   const [picked, setPicked] = useState<{ track: string; t: number }>();
@@ -326,25 +333,27 @@ export function ShotDock({ name, shot, clock, shown, units, selected, onTrack, o
   };
 
   return (
-    <section aria-label="Shot" className="flex min-h-0 flex-1 flex-col bg-bg">
-      <div className="flex h-9 flex-shrink-0 items-center gap-1 border-y border-border bg-surface px-2 text-label">
-        <span className="mr-2 flex items-center gap-1.5 text-label font-medium text-text"><Clapperboard className="size-3.5 text-muted-foreground" />{name}</span>
+    <section aria-label="Shot" className="@container flex min-h-0 flex-1 flex-col bg-bg">
+      {/* one line at any width: the name shortens, and a narrow dock drops the frame count and two buttons' words */}
+      <div className="flex h-9 min-w-0 flex-shrink-0 items-center gap-1 overflow-hidden whitespace-nowrap border-y border-border bg-surface px-2 text-label [&>*:not(:first-child)]:flex-shrink-0">
+        <span className="mr-2 flex min-w-12 items-center gap-1.5 text-label font-medium text-text" title={name}><Clapperboard className="size-3.5 flex-shrink-0 text-muted-foreground" /><span className="truncate">{name}</span></span>
         <button type="button" aria-label="To the start" onClick={() => clock.scrub(0)} className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-hairline hover:text-text"><SkipBack className="size-3.5" /></button>
         <Tooltip content={<span className="flex items-center gap-1.5">{clock.playing ? "Pause" : "Play"}<KbdChord size="xs" tone="muted" action="anim.play" /></span>}>
           <button type="button" aria-label={clock.playing ? "Pause" : "Play"} onClick={clock.toggle} className="btn-accent flex size-7 items-center justify-center rounded-md">{clock.playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}</button>
         </Tooltip>
         <button type="button" aria-label="To the end" onClick={() => clock.scrub(shot.duration)} className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-hairline hover:text-text"><SkipForward className="size-3.5" /></button>
         <span className="ml-2 font-mono text-label font-semibold tabular-nums" aria-label="Playhead">{clock.t.toFixed(2)} s</span>
-        <span className="ml-1 font-mono text-micro text-faint tabular-nums">frame {Math.round(clock.t * shot.fps)} of {Math.round(shot.duration * shot.fps)}</span>
+        <span className="ml-1 hidden font-mono text-micro text-faint tabular-nums @2xl:inline">frame {Math.round(clock.t * shot.fps)} of {Math.round(shot.duration * shot.fps)}</span>
         <span className="flex-1" />
         {pick && (
           <button type="button" onClick={deleteKey} className="flex h-7 items-center gap-1 rounded-md px-2 text-micro text-muted-foreground hover:bg-hairline hover:text-text"><Trash2 className="size-3.5" />Delete key</button>
         )}
         <Tooltip content="Add a marker at the playhead (or double-click the ruler)">
-          <button type="button" onClick={() => setNaming(markerAt(shot, clock.t))} className="flex h-7 items-center gap-1 rounded-md px-2 text-micro text-text hover:bg-hairline"><Flag className="size-3.5" />Marker</button>
+          <button type="button" aria-label="Marker" onClick={() => setNaming(markerAt(shot, clock.t))} className="flex h-7 items-center gap-1 rounded-md px-2 text-micro text-text hover:bg-hairline"><Flag className="size-3.5" /><span className="hidden @2xl:inline">Marker</span></button>
         </Tooltip>
         <KeyMenu selected={selected} onKey={keyField} />
         <Length seconds={shot.duration} onChange={onDuration} />
+        {onRender && <RenderMenu key={name} onRender={onRender} />}
         <Tooltip content="Close the shot">
           <button type="button" aria-label="Close the shot" onClick={onClose} className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-hairline hover:text-text"><Close className="size-3.5" /></button>
         </Tooltip>
@@ -362,6 +371,68 @@ export function ShotDock({ name, shot, clock, shown, units, selected, onTrack, o
 }
 
 /** Key: the selected thing's fields, each keyed at the playhead with the value it has there. */
+type RenderState = { at: "idle" } | { at: "rendering"; frame: number; of: number } | { at: "done"; made: RenderedShot & { to: string } } | { at: "failed"; why: string };
+
+/**
+ * Render: the shot as an MP4, added as a version (`geumul render <scene> --shot <name> --video`).
+ * A draft, at half size, unless Full size is picked. While it runs it says which frame it's on;
+ * then the version, with a link to it.
+ */
+function RenderMenu({ onRender }: { onRender: ShotRender }) {
+  const [open, setOpen] = useState(false);
+  const [state, setState] = useState<RenderState>({ at: "idle" });
+  const go = (draft: boolean) => {
+    setOpen(false);
+    setState({ at: "rendering", frame: 0, of: 0 });
+    onRender(draft, (frame, of) => setState({ at: "rendering", frame, of })).then(
+      (made) => setState({ at: "done", made }),
+      (e: unknown) => setState({ at: "failed", why: e instanceof Error ? e.message : String(e) }),
+    );
+  };
+  if (state.at === "rendering")
+    return (
+      <span role="status" aria-label={state.of ? `Rendering ${state.frame} of ${state.of}` : "Rendering…"} className="flex h-7 items-center gap-1 whitespace-nowrap px-1 font-mono text-micro text-muted-foreground tabular-nums">
+        <Loader2 className="size-3.5 animate-spin" />
+        {state.of ? (
+          <>
+            <span className="hidden @2xl:inline">Rendering {state.frame} of {state.of}</span>
+            <span className="@2xl:hidden" aria-hidden>{state.frame}/{state.of}</span>
+          </>
+        ) : (
+          <span className="hidden @2xl:inline">Rendering…</span>
+        )}
+      </span>
+    );
+  return (
+    <>
+      {state.at === "done" && (
+        <Link to={state.made.to} aria-label={`Open v${state.made.v}`} className="flex h-7 items-center whitespace-nowrap rounded-md px-2 text-micro text-accent hover:bg-hairline" title={`${state.made.path}: ${state.made.note}`}>
+          <span className="hidden @2xl:inline">Open&nbsp;</span>v{state.made.v}
+        </Link>
+      )}
+      {state.at === "failed" && (
+        <Tooltip content={state.why}>
+          <span role="alert" className="max-w-56 truncate px-2 text-micro text-red">Couldn't render: {state.why}</span>
+        </Tooltip>
+      )}
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger aria-label="Render" className="flex h-7 items-center gap-1 rounded-md px-2 text-micro text-text hover:bg-hairline data-[popup-open]:bg-hairline">
+          <Film className="size-3.5" /><span className="hidden @2xl:inline">Render</span>
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-52 p-1">
+          <p className="px-2 py-1 text-micro text-faint">An MP4, added as a version</p>
+          <button type="button" onClick={() => go(true)} className="flex w-full items-center justify-between rounded-md px-2 py-1 text-left text-label text-text hover:bg-hairline">
+            Draft<span className="text-micro text-faint">half size</span>
+          </button>
+          <button type="button" onClick={() => go(false)} className="flex w-full items-center rounded-md px-2 py-1 text-left text-label text-text hover:bg-hairline">
+            Full size
+          </button>
+        </PopoverContent>
+      </Popover>
+    </>
+  );
+}
+
 function KeyMenu({ selected, onKey }: { selected?: SelectKey; onKey: (track: string, field: string) => void }) {
   const [open, setOpen] = useState(false);
   const fields = keyableOf(selected);
@@ -400,7 +471,7 @@ function Length({ seconds, onChange }: { seconds: number; onChange: (s: number) 
   };
   return (
     <label className="ml-1 flex items-center gap-1 text-micro text-muted-foreground">
-      Length
+      <span className="hidden @2xl:inline">Length</span>
       <input aria-label="Length, seconds" inputMode="decimal" value={text ?? String(seconds)} onChange={(e) => setText(e.target.value)} onBlur={done}
         onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") { setText(undefined); (e.target as HTMLInputElement).blur(); } }}
         className="h-6 w-12 rounded border border-border bg-bg px-1 text-right font-mono text-micro text-text tabular-nums outline-none focus:border-border2" />

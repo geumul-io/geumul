@@ -246,6 +246,9 @@ class AssetRoutes:
 
     # ── routes ───────────────────────────────────────────────────────────────
 
+    def who(self, req: web.BaseRequest, by: Any, root: Path) -> str:
+        return self._who(req, by, root)
+
     def _who(self, req: web.BaseRequest, by: Any, root: Path) -> str:
         """Who a write is by: the CLI says (an agent, or the person at the machine); the app is the person."""
         if self.cli_ok(req) and isinstance(by, str) and WHO.match(by):

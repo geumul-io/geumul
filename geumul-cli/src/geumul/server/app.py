@@ -73,6 +73,7 @@ from geumul.assets.derived import (
 from geumul.assets.display import CantShow, display_file
 from geumul.assets.lighting import file_lighting
 from geumul.assets.log import thread_of
+from geumul.assets.ops import BadOp, perform
 from geumul.assets.store import AssetError
 from geumul.config import ConfigError, drop_value, project_config_path, set_value
 from geumul.exceptions import GeumulError
@@ -89,6 +90,7 @@ from geumul.home import (
 )
 from geumul.js import js_round, stringify
 from geumul.linked import render_target
+from geumul.lock import LockedError
 from geumul.render.engine import RenderEngine
 from geumul.render.jobs import (
     RenderInputError,
@@ -786,9 +788,12 @@ async def start_app_server(
         # draw that others may be waiting on; it finishes and is kept either way.
         return {"src": src, "size": await asyncio.shield(fut)}
 
-    async def render_route(req: web.BaseRequest) -> Reply:
+    async def render_route(req: web.BaseRequest) -> Reply | web.StreamResponse:
         """``{ root, target, cwd, options }``: the project's folder, the scene or
-        model to render, the folder `geumul render` ran in, and its flags."""
+        model to render, the folder `geumul render` ran in, and its flags; or
+        ``{ project, target, options }`` from the app, by the project's slug.
+        With ``progress: true``, NDJSON: a line a frame of a shot's video,
+        ``{ frame, of, ms }``, then ``{ status, body }``, the answer."""
         try:
             body = json.loads(await read_body(req))
         except BadRequest as e:
@@ -797,6 +802,12 @@ async def start_app_server(
             return json_reply(400, {"error": "the body isn't JSON"})
         b = body if isinstance(body, dict) else {}
         root_, target, cwd, options = b.get("root"), b.get("target"), b.get("cwd"), b.get("options")
+        if isinstance(b.get("project"), str) and root_ is None and cwd is None:
+            # the app's Render button: the project by its slug, a scene by its name
+            known = next((p for p in read_registry() if p["slug"] == b["project"]), None)
+            if not known:
+                return json_reply(404, {"error": f'no project "{b["project"]}"'})
+            root_ = cwd = known["path"]
         if (
             not isinstance(root_, str)
             or not isinstance(target, str)
@@ -809,9 +820,51 @@ async def start_app_server(
             return json_reply(
                 422, {"error": f"{root_} isn't in a project (no git repository above it)"}
             )
-        return await run_render(project, target, cwd, options)
+        if isinstance(options, dict) and (options.get("video") or options.get("gif")):
+            # a shot's video is added as a version: by whoever asked (the CLI says; the app is the person)
+            options = {**options, "by": assets.who(req, options.get("by"), Path(project["path"]))}
+        if b.get("progress") is not True:
+            return await run_render(project, target, cwd, options)
+        out = web.StreamResponse(
+            status=200,
+            headers={
+                "Content-Type": "application/x-ndjson; charset=utf-8",
+                "Cache-Control": "no-store",
+            },
+        )
+        out.enable_chunked_encoding()
+        await out.prepare(req)
+        lines: asyncio.Queue[bytes | None] = asyncio.Queue()
 
-    async def run_render(project: dict[str, Any], target: str, cwd: str, options: Any) -> Reply:
+        def heard(i: int, n: int, ms: float) -> None:
+            lines.put_nowait(stringify({"frame": i, "of": n, "ms": js_round(ms)}).encode() + b"\n")
+
+        async def rendered() -> None:
+            try:
+                r = await run_render(project, target, cwd, options, heard)
+                lines.put_nowait(
+                    stringify({"status": r.status, "body": json.loads(r.body or b"{}")}).encode()
+                    + b"\n"
+                )
+            finally:
+                lines.put_nowait(None)
+
+        task = asyncio.create_task(rendered())
+        try:
+            while (line := await lines.get()) is not None:
+                await out.write(line)
+        finally:
+            await task
+        await out.write_eof()
+        return out
+
+    async def run_render(
+        project: dict[str, Any],
+        target: str,
+        cwd: str,
+        options: Any,
+        progress: Any = None,
+    ) -> Reply:
         """Renders ``target`` (a scene's name or file, or a model) in ``project``, for `geumul render`, here or over a link."""
         proot = Path(project["path"])
         said: list[str] = []
@@ -859,10 +912,16 @@ async def start_app_server(
         try:
             studio = cameras.get(f"{project['slug']}/{what.ref.name}") if what.ref else None
             done = await render_jobs(
-                engine(), what, options if isinstance(options, dict) else {}, studio
+                engine(), what, options if isinstance(options, dict) else {}, studio, progress
             )
+            if made := done.pop("asset", None):
+                done["added"] = await add_render(project["slug"], made, options)
         except SceneError as e:
             return json_reply(422, {"errors": str(e).split("\n")})
+        except (AssetError, BadOp) as e:
+            return json_reply(422, {"error": f"rendered, but not added as a version: {e}"})
+        except LockedError as e:
+            return json_reply(409, {"error": f"rendered, but not added as a version: {e}"})
         except RenderInputError as e:
             return json_reply(422, {"error": str(e)})
         except NoBrowserError as e:
@@ -878,6 +937,34 @@ async def start_app_server(
         if said:
             done = {**done, "warnings": [*said, *(done.get("warnings") or [])]}
         return json_reply(200, {**done, "ms": ms, "browser": engine().which})
+
+    async def add_render(
+        slug: str, made: dict[str, Any], options: dict[str, Any]
+    ) -> dict[str, Any]:
+        """A shot's video, added as the next version of its asset (renders/<scene>/<shot>.mp4),
+        as toolkit adds its results: the note says the change it was made at; the thread, if
+        it was made from one. The library hears of it at once."""
+        store = assets.store_for(slug)
+        if store is None:
+            raise AssetError(f'no project "{slug}"')
+        body: dict[str, Any] = {
+            "files": [made["file"]],
+            "note": options.get("note") or made["note"],
+            "tags": [],
+        }
+        if isinstance(options.get("thread"), dict):
+            body["thread"] = options["thread"]
+        result, ids = await asyncio.to_thread(perform, store, "add", body, options["by"])
+        if ids:
+            assets.push(slug, ids)
+        a = result["assets"][0]
+        return {
+            "id": a["id"],
+            "path": a["path"],
+            "v": a["v"],
+            "result": a["result"],
+            "note": body["note"],
+        }
 
     async def serve_project_file(
         req: web.BaseRequest, slug_part: str, rel_part: str
