@@ -276,6 +276,9 @@ function guessSample(rel: string): SampleName {
   return hit ?? "chair";
 }
 
+/** The files each project's exports have written, so a second one to the same file is refused. */
+const exported = new WeakMap<MockProject, Set<string>>();
+
 /** POST …/assets/<op>: the server's writes, over the mock's log. */
 export function perform(p: MockProject, op: string, b: Record<string, unknown>, by: string, at = new Date().toISOString()): Written {
   const str = (k: string) => (typeof b[k] === "string" && b[k] !== "" ? (b[k] as string) : undefined);
@@ -355,6 +358,40 @@ export function perform(p: MockProject, op: string, b: Record<string, unknown>, 
     }
     case "gc":
       return { result: { removed: [], bytes: 0, parts: 0 }, ids: [] };
+    case "export": {
+      // as geumul-cli's toolkit/export.py: a file written beside the asset, not added (no Blender here)
+      const format = String(b.format ?? "").toLowerCase();
+      if (!["glb", "usdz", "stl"].includes(format)) throw new MockError(422, `export writes glb, usdz or stl, not ${format || "nothing"}`);
+      const scale = b.scale === undefined ? 1 : Number(b.scale);
+      if (!(scale > 0) || !Number.isFinite(scale)) throw new MockError(422, "the scale is above 0, such as 0.001");
+      const up = String(b.up ?? (format === "stl" ? "z" : "y")).toLowerCase();
+      if (up !== "y" && up !== "z") throw new MockError(422, `the up axis is y or z, not ${up}`);
+      const f = resolve(p, need(str("asset"), "{ asset, format }"));
+      if (!/\.glb$/i.test(f.asset.path)) throw new MockError(422, `export works on .glb assets, and ${f.asset.path} isn't one`);
+      const ver = b.v === undefined || b.v === "" ? f.asset.head : pick(f, String(b.v));
+      const stem = f.asset.path.replace(/\.glb$/i, "");
+      const out = str("out");
+      const rel = out ? (out.startsWith(root + "/") ? out.slice(root.length + 1) : out.replace(/^\/+/, "")) : format === "glb" ? `${stem}-export.glb` : `${stem}.${format}`;
+      const written = (exported.get(p) ?? exported.set(p, new Set()).get(p))!;
+      if (written.has(rel) && b.force !== true) throw new MockError(422, `${rel} is there already.`);
+      written.add(rel);
+      const stats = sampleOf(p, ver.hash)?.stats;
+      return {
+        result: {
+          path: rel,
+          file: `${root}/${rel}`,
+          format,
+          scale,
+          up,
+          from: { id: f.asset.id, path: f.asset.path, v: ver.v },
+          size: stats ? stats.size.map((n) => Math.round(n * scale * 1e6) / 1e6) : null,
+          triangles: stats?.triangles ?? null,
+          bytes: Math.round((sampleOf(p, ver.hash)?.bytes ?? 40_000) * (format === "stl" ? 2.1 : format === "usdz" ? 1.3 : 1)),
+          blender: null,
+        },
+        ids: [],
+      };
+    }
     case "sync":
       // the mock's files never change outside it: nothing to pick up
       return { result: { merged: false, changed: [], missing: [], dryRun: b.dryRun === true }, ids: [] };

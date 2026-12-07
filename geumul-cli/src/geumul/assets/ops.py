@@ -13,7 +13,7 @@ from typing import Any
 from geumul.assets.store import AssetStore
 from geumul.exceptions import UsageError
 
-OPS = ("add", "restore", "meta", "sync", "tag", "untag", "mv", "rm", "gc")
+OPS = ("add", "restore", "meta", "sync", "tag", "untag", "mv", "rm", "gc", "export")
 
 
 class BadOp(UsageError):
@@ -103,4 +103,9 @@ def perform(store: AssetStore, op: str, b: dict[str, Any], by: str) -> tuple[Any
         return out, [out["id"]]
     if op == "gc":
         return store.gc(dry_run=b.get("dryRun") is True), []
+    if op == "export":
+        # a file written, not a change to any asset: nothing to push (toolkit/export.py)
+        from geumul.toolkit import export
+
+        return export.write(export.plan(store, b)), []
     raise BadOp(f'no asset operation "{op}"')

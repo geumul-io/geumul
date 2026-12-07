@@ -564,7 +564,9 @@ async def start_app_server(
             return await room_route(req, m.group(1))
         if pathname.startswith("/api/mycelium/"):
             return await mycelium_route(req, route, search)
-        if cli_ok(req) and (r0 := await agents.route(req, pathname, search)) is not None:
+        if (cli_ok(req) or (origin_ok(req) and agents.for_page(req, pathname))) and (
+            r0 := await agents.route(req, pathname, search)
+        ) is not None:
             return r0
         if route == "POST /api/render":
             if not local_ok(req):

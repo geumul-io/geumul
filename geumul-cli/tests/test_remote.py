@@ -160,8 +160,9 @@ def test_a_name_that_isnt_one_signs_as_agent(web: None, projects: dict[str, Path
 
 
 def test_a_page_never_reaches_them(web: None, projects: dict[str, Path]) -> None:
-    """A browser sends Sec-Fetch-Site always, and Origin on every POST: neither
-    another site nor the app's own page gets these routes."""
+    """A browser sends Sec-Fetch-Site always, and Origin on every POST: another site never
+    gets these routes, and the app's own page only the model page's two (a new scene, a
+    render; #109)."""
     root = projects["root"]
 
     async def t(server: AppServer, s: aiohttp.ClientSession, url: str) -> None:
@@ -179,10 +180,22 @@ def test_a_page_never_reaches_them(web: None, projects: dict[str, Path]) -> None
                 headers={**page, **RAW},
             )
             assert r.status in (403, 404), page
+            if page.get("Origin", "").startswith("http://127.0.0.1"):
+                continue
             r = await s.post(f"{url}/api/projects/proj/scenes", json={"name": "x"}, headers=page)
             assert r.status in (403, 404), page
         assert not (root / "models" / "x.glb").exists()
         assert not (root / "scenes" / "x.scene.json").exists()
+        # the app's own page: Make a scene from it, and Render a sheet's refusal in its words
+        own = {"Origin": f"http://127.0.0.1:{server.port}", "Sec-Fetch-Site": "same-origin"}
+        r = await s.post(f"{url}/api/projects/proj/scenes", json={"name": "x"}, headers=own)
+        assert r.status == 200 and (await r.json())["path"] == "scenes/x.scene.json"
+        r = await s.post(
+            f"{url}/api/projects/proj/render",
+            json={"target": "../outside.glb", "options": {}},
+            headers=own,
+        )
+        assert r.status == 422
         # another Host (DNS rebinding): nothing
         port = url.rsplit(":", 1)[1]
         r = await s.get(f"{url}/api/hello", headers={"Host": f"evil.example:{port}"})

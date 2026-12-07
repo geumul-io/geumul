@@ -143,6 +143,12 @@ function routes(p: Params, writes: boolean): Route[] {
     { path: "/api/projects/{slug}/room", method: "post", url: `/api/projects/${s}/room`, body: { room: p.room } },
     { path: "/api/projects/{slug}/room", method: "post", url: `/api/projects/${s}/room`, body: { room: 3 }, status: 400 },
     { path: "/api/projects/{slug}/room", method: "post", url: "/api/projects/no-such-project/room", body: { room: p.room }, status: 404 },
+    // the model page's actions (#109): Make a scene from it and Render a sheet ask as the page does;
+    // Export… needs Blender, so here only its refusal (the mock's 200 is checked below)
+    { path: "/api/projects/{slug}/scenes", method: "post", url: `/api/projects/${s}/scenes`, body: { name: `from-the-page-${Date.now().toString(36)}`, from: p.file } },
+    { path: "/api/projects/{slug}/scenes", method: "post", url: `/api/projects/${s}/scenes`, body: { name: "not a name" }, status: 422 },
+    { path: "/api/projects/{slug}/render", method: "post", url: `/api/projects/${s}/render`, body: { target: "../outside.glb", options: { sheet: ["light", "dark"] } }, status: 422 },
+    { path: a("export"), method: "post", url: at("export"), body: { asset: p.id, format: "obj" }, status: 422 },
     { path: a("rm"), method: "post", url: at("rm"), body: { asset: p.file } },
     { path: a("gc"), method: "post", url: at("gc"), body: { dryRun: true } },
     { path: a("sync"), method: "post", url: at("sync"), body: { dryRun: true } },
@@ -199,6 +205,25 @@ describe("the mock against the spec", () => {
     const { checked, problems } = await check(f, list, { skipSpecOnly: false });
     expect(problems).toEqual([]);
     expect(checked.length).toBe(list.length);
+  });
+
+  it("answers the model page's Export… and Render a sheet in the spec's shapes", async () => {
+    const p = mock();
+    const s = encodeURIComponent(p.slug);
+    const problems: string[] = [];
+    const made = await f(`/api/projects/${s}/assets/export`, json({ asset: p.id, format: "usdz", scale: 1, up: "y", v: 1 }));
+    expect(made.status).toBe(200);
+    problems.push(...validate(await made.json(), ref("Exported"), SPEC, OPTIONS));
+    const again = await f(`/api/projects/${s}/assets/export`, json({ asset: p.id, format: "usdz", v: 1 }));
+    expect(again.status).toBe(422);
+    expect(((await again.json()) as { error: string }).error).toMatch(/ is there already\.$/);
+    // the route test before this one moves and removes assets: render one that's there
+    const listed = (await (await f(`/api/projects/${s}/assets`)).json()) as { assets: { path: string }[] };
+    const model = listed.assets.find((x) => x.path.endsWith(".glb"))!.path;
+    const sheet = await f(`/api/projects/${s}/render`, json({ target: model, options: { sheet: ["light", "dark"] } }));
+    expect(sheet.status).toBe(200);
+    problems.push(...validate(await sheet.json(), ref("ProjectRendered"), SPEC, OPTIONS));
+    expect(problems).toEqual([]);
   });
 
   it("covers every JSON route in the spec", () => {

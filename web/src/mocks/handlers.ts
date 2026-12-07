@@ -30,6 +30,7 @@ import { PROJECT as DIRECTED, cue } from "./director.ts";
 import { EXAMPLE, PENDANT, exampleFolder, makeWorld, pickedFolder, addFolder, projectList, type MockWorld } from "./fixtures.ts";
 import { channel, publish } from "./live.ts";
 import { makeMycelium, newTask, post, roomThreads, rooms, threadMessages, threads, workedOn, type MyceliumState } from "./mycelium.ts";
+import { SAMPLES } from "./samples.ts";
 import { MockError, fold, list, logBytes, perform, resolve, sampleOf, versions, type MockProject, type MockScene } from "./store.ts";
 
 /** Set on every response the mock answered, so it can be told from a real one (shotkit's probe reads it). */
@@ -126,6 +127,43 @@ export function scenePush(p: MockProject, s: MockScene, changed: string[] = []):
     changed,
     log: s.log.slice(-50),
   };
+}
+
+/** A new scene: geumul-cli's create_scene, over the mock's project (a model as its one object, or a cube). */
+function newScene(p: MockProject, b: Record<string, unknown>): { path: string; name: string } {
+  const name = b.name;
+  if (typeof name !== "string" || (b.from !== undefined && typeof b.from !== "string")) throw new MockError(400, "send { name, from? }");
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(name)) throw new MockError(422, `"${name}" isn't a scene name; use letters, digits, - and _`);
+  const file = `scenes/${name}.scene.json`;
+  if (p.scenes.has(name)) throw new MockError(422, `${file} already exists`);
+  const from = b.from as string | undefined;
+  if (from !== undefined && !/\.(glb|gltf)$/i.test(from)) throw new MockError(422, "--from takes a .glb or .gltf file");
+  if (from !== undefined && !fileSample(p, from)) throw new MockError(422, `no such file ${from}`);
+  const obj = from ? from.split("/").pop()!.replace(/\.(glb|gltf)$/i, "").replace(/[^\w-]/g, "_") || "model" : "cube";
+  const object = from ? `{ "source": "${from}" }` : `{ "build": { "primitive": "box", "size": "20cm" }, "at": [0, "10cm", 0], "material": "clay" }`;
+  const text = `// ${name}: a geumul scene. Bare lengths are in "units"; others say theirs ("44cm").
+// Edit it by hand, with \`geumul set\`, or in the studio (\`geumul app\`).
+{
+  "geumul": 1,
+  "units": "m",
+  "up": "+y",
+  "objects": {
+    "${obj}": ${object}
+  },
+  "materials": {
+    "clay": { "baseColor": "#d9d9d9", "roughness": 0.6 }
+  },
+  "lights": {
+    "key": { "type": "directional", "intensity": 3, "direction": [-0.4, -1, -0.3], "shadow": true }
+  },
+  "environment": { "hdri": "studio", "intensity": 1 },
+  "look": { "toneMapping": "pbr-neutral", "exposure": 0 },
+  "camera": { "view": "iso", "fit": 0.8, "fov": 35 }
+}
+`;
+  p.scenes.set(name, { name, file, text, log: [], version: 0 });
+  p.project = { ...p.project, scenes: [...p.project.scenes, name].sort() };
+  return { path: file, name };
 }
 
 /** Writes edits into a scene and pushes it, as the hub's write does. `who` is the writer, as the log records it. */
@@ -283,9 +321,27 @@ export async function handleMock(req: Request): Promise<Response | null> {
     p.project = { ...p.project, room: b.room === null ? null : (b.room as string).trim() };
     return json(p.project);
   }
-  if (!["scenes", "files", "assets", "objects", "thumbs", "activity"].includes(what)) return null;
+  if (!["scenes", "files", "assets", "objects", "thumbs", "activity", "render"].includes(what)) return null;
   if (!p || p.project.missing) return notFound(`no project "${slug}"`);
   try {
+    // a new scene, from a model (the model page's Make a scene from it; `geumul new --from`)
+    if (what === "scenes" && tail.length === 0 && method === "POST") {
+      const b = await body(req);
+      if (b instanceof Response) return b;
+      return json(newScene(p, b));
+    }
+    // a render: the mock has no renderer, so a sheet is the chair's still (…/files serves it)
+    if (what === "render" && tail.length === 0 && method === "POST") {
+      const b = await body(req);
+      if (b instanceof Response) return b;
+      if (typeof b.target !== "string" || !b.options || typeof b.options !== "object") return json({ error: "send { target, options }" }, 400);
+      const target = b.target;
+      const name = target.split("/").pop()!.replace(/\.(glb|gltf)$/i, "").replace(/\.scene\.json$/, "");
+      if (/\.(glb|gltf)$/i.test(target) ? !fileSample(p, target) : !p.scenes.has(target)) return json({ error: /\.(glb|gltf)$/i.test(target) ? `no such file ${target}` : `no scene "${target}" in ${slug}` }, 422);
+      const sheet = (b.options as Record<string, unknown>).sheet;
+      const paths = [`.geumul/renders/${name}.${sheet ? "sheet" : "iso"}.png`];
+      return json({ paths, size: sheet ? [2400, 1200] : [1600, 1200], what: sheet ? `sheet ${(sheet as string[]).join("+")}` : "iso", cold: false, startMs: 0, warnings: [], ms: 900, browser: "mock" });
+    }
     // scenes: GET …/scenes/:name, GET …/scenes/:name/thumb, POST …/scenes/:name/set
     if (what === "scenes" && tail.length >= 1 && tail.length <= 2) {
       const s = p.scenes.get(tail[0]);
@@ -314,6 +370,7 @@ export async function handleMock(req: Request): Promise<Response | null> {
     // a project file, as a scene names it: the sample its asset stands for
     if (what === "files" && tail.length && get) {
       const rel = tail.join("/");
+      if (rel.startsWith(".geumul/renders/")) return redirect(SAMPLES["chair-render"].file);
       const sample = fileSample(p, rel);
       return sample ? redirect(sample.file) : notFound(`no file ${rel} in ${slug}`);
     }
