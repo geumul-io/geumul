@@ -116,7 +116,7 @@ function Panel({ own }: { own?: boolean }) {
 
       <Group title="Lights">
         <Light name="key" kind="directional" color="#fff4e0" strength={own ? "3.2" : "2.5"} shadow open={own} />
-        <Light name="rim" kind="directional" color="#cfe0ff" strength="1.0" />
+        <Light name="rim" kind="directional" color="#cfe0ff" strength="7" />
       </Group>
 
       <Group title="Camera">
