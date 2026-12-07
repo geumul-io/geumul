@@ -1,17 +1,17 @@
 // A model on its own, without a scene: what the Viewer shows. It loads one
-// GLB, frames it, and can draw it four ways (shaded, wireframe, normals,
+// model (glTF, STL or OBJ; an FBX or USD as the GLB the server makes), frames it, and can draw it four ways (shaded, wireframe, normals,
 // UVs). It also measures between two clicked points, and reports what the
 // inspect panel shows: size, triangles, materials and a few checks.
 
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { fetchWithProgress, LoadError, type Progress } from "@/lib/fetch-progress";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { rgb } from "@/studio/grid";
 import { readViewportColors, watchTheme } from "@/studio/viewport-colors";
 import { CameraRig } from "@/viewer/camera-rig";
 import { setXray } from "@/viewer/xray";
+import { parseModel, type ModelFormat, type ParsedModel } from "@/viewer/load-model";
 
 /** Where Home (and a first load) looks from: three-quarters above, as the turntables do. */
 const HOME_DIRECTION = new THREE.Vector3(0.9, 0.55, 1.2).normalize();
@@ -136,16 +136,16 @@ export class ModelView {
 
   /**
    * Loads a model, saying how far along it is: `onProgress` as its bytes arrive, then `onPreparing` while three.js
-   * reads them. Throws a LoadError whose message says why, in words.
+   * reads them. `format` says how to read them (glTF when not given). Throws a LoadError whose message says why, in words.
    */
-  async load(url: string, { onProgress, onPreparing, signal, bytes }: { onProgress?: (p: Progress) => void; onPreparing?: () => void; signal?: AbortSignal; bytes?: number } = {}): Promise<ModelStats> {
+  async load(url: string, { onProgress, onPreparing, signal, bytes, format = "gltf" }: { onProgress?: (p: Progress) => void; onPreparing?: () => void; signal?: AbortSignal; bytes?: number; format?: ModelFormat } = {}): Promise<ModelStats> {
     const buf = await fetchWithProgress(url, (p) => onProgress?.(p), { signal, size: bytes });
     onPreparing?.();
     // a frame for "Preparing" to show before the parse holds the thread
     await new Promise((r) => requestAnimationFrame(() => r(undefined)));
-    let gltf: GLTF;
+    let gltf: ParsedModel;
     try {
-      gltf = await new GLTFLoader().parseAsync(buf, "");
+      gltf = await parseModel(buf, format);
     } catch (e) {
       throw new LoadError(`it isn't a model three.js can read (${(e as Error).message})`);
     }

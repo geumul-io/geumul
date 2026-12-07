@@ -15,7 +15,8 @@ to hear about scene and asset changes.
                                                its file and the files it names, and its size in metres
   POST /api/projects/:slug/scenes/:scene/set  { edits: [{ path, value } | { path, remove: true }] }: as the person from the app,
                                               as the agent from the CLI; the server is the one writer
-  GET  /api/projects/:slug/files/<path>       a GLB, texture, HDRI or video from the project
+  GET  /api/projects/:slug/files/<path>       a GLB, STL, OBJ, texture, HDRI or video from the project
+                                              (an FBX or USD with ?as=glb: a GLB made of it in Blender)
   …/assets, …/objects, …/thumbs               see assets.py
   GET  /api/theme                             ~/.mycelium/theme.json, or 204
   GET  /api/projects/:slug/activity           the project's record, newest first (see activity.py)
@@ -55,6 +56,8 @@ from aiohttp import WSMsgType, web
 
 from geumul import __version__
 from geumul.assets.derived import (
+    CONVERTED,
+    MESH,
     MODEL,
     model_stats,
     scene_thumb_key,
@@ -65,6 +68,7 @@ from geumul.assets.derived import (
     thumb_path,
     write_derived,
 )
+from geumul.assets.display import CantShow, display_file
 from geumul.assets.log import thread_of
 from geumul.assets.store import AssetError
 from geumul.config import ConfigError, drop_value, project_config_path, set_value
@@ -120,6 +124,7 @@ from geumul.server.picker import NoPicker, Picker, PickerBusy
 from geumul.server.projects import ProjectList
 from geumul.setup.browser import NoBrowserError
 from geumul.setup.layout import package_dir, web_dir
+from geumul.toolkit import NoBlender
 
 #: A post may carry a snapshot: a PNG as a data URL, a third bigger than the PNG.
 POST_LIMIT = MAX_SNAPSHOT * 4 // 3 + 64 * 1024
@@ -128,6 +133,8 @@ POST_LIMIT = MAX_SNAPSHOT * 4 // 3 + 64 * 1024
 PROJECT_FILE_TYPES = {
     ".glb",
     ".gltf",
+    ".stl",
+    ".obj",
     ".bin",
     ".png",
     ".jpg",
@@ -308,8 +315,17 @@ async def start_app_server(
         return held["engine"]
 
     async def make_derived(slug: str, store: Any, h: str, rel: str, strip: bool) -> bool:
-        """A model version's thumbnail or hover strip, rendered and kept by hash."""
-        url = f"http://{HOST}:{bound['port']}/api/projects/{encode_uri_component(slug)}/objects/{h}"
+        """A model version's thumbnail or hover strip, rendered and kept by hash. An STL or OBJ is
+        read as itself; an FBX or USD by the GLB Blender makes of it."""
+        base = f"http://{HOST}:{bound['port']}/api/projects/{encode_uri_component(slug)}"
+        url, ext = f"{base}/objects/{h}", "glb"
+        if rel and MESH.search(rel):
+            ext = os.path.splitext(rel)[1].lstrip(".").lower()
+        elif rel and CONVERTED.search(rel):
+            shown = await assets.display(store, h, rel)
+            url = f"{base}/files/" + "/".join(
+                encode_uri_component(p) for p in Path(os.path.relpath(shown, store.root)).parts
+            )
         clip = (
             strip_clip((model_stats(store.root, h, rel) or {}).get("clips") or [])
             if rel and MODEL.search(rel)
@@ -319,7 +335,13 @@ async def start_app_server(
             if not clip:
                 return False
             _v, webp = await render_strip(
-                engine(), hash=h, url=url, size=STRIP_PX, clip=clip["name"], frames=STRIP_FRAMES
+                engine(),
+                hash=h,
+                url=url,
+                ext=ext,
+                size=STRIP_PX,
+                clip=clip["name"],
+                frames=STRIP_FRAMES,
             )
             write_derived(strip_path(store.root, h), webp)
             return True
@@ -329,13 +351,14 @@ async def start_app_server(
                 engine(),
                 hash=h,
                 url=url,
+                ext=ext,
                 size=THUMB_PX,
                 clip=clip["name"],
                 frames=STRIP_FRAMES,
                 still=True,
             )
         else:
-            webp = await render_thumb(engine(), hash=h, url=url, size=THUMB_PX)
+            webp = await render_thumb(engine(), hash=h, url=url, ext=ext, size=THUMB_PX)
         write_derived(thumb_path(store.root, h), webp)
         return True
 
@@ -735,7 +758,7 @@ async def start_app_server(
     async def run_render(project: dict[str, Any], target: str, cwd: str, options: Any) -> Reply:
         """Renders ``target`` (a scene's name or file, or a model) in ``project``, for `geumul render`, here or over a link."""
         proot = Path(project["path"])
-        if re.search(r"\.(glb|gltf)$", target, re.I):
+        if MODEL.search(target):
             file = Path(os.path.abspath(os.path.join(cwd, target)))
             if not inside(proot, file):
                 return json_reply(
@@ -743,7 +766,13 @@ async def start_app_server(
                 )
             if not file.exists():
                 return json_reply(422, {"error": f"no such file {target}"})
-            what = Target("model", proot, project["slug"], file=file)
+            shown = None
+            if CONVERTED.search(target):
+                try:
+                    shown = await asyncio.to_thread(display_file, proot, file)
+                except (NoBlender, CantShow) as e:
+                    return json_reply(422, {"error": str(e)})
+            what = Target("model", proot, project["slug"], file=file, shown=shown)
         else:
             ref = resolve_scene(proot, target, Path(cwd))
             if not ref:
@@ -787,6 +816,16 @@ async def start_app_server(
             return send(403)
         proot = Path(project["path"])
         target = Path(os.path.normpath(os.path.join(proot, *segments)))
+        if CONVERTED.search(target.name) and inside(proot, target) and req.query.get("as") == "glb":
+            # an FBX or USD that no version holds yet, opened in the viewer: its GLB, by its bytes
+            if not target.is_file():
+                return send(404)
+            try:
+                target = await asyncio.to_thread(display_file, proot, target)
+            except NoBlender as e:
+                return json_reply(503, {"error": str(e)})
+            except CantShow as e:
+                return json_reply(422, {"error": str(e)})
         if os.path.splitext(target)[1].lower() not in PROJECT_FILE_TYPES or not inside(
             proot, target
         ):

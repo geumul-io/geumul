@@ -1,6 +1,6 @@
 ---
 name: geumul
-description: Build, light, render and version 3D assets from the command line with geumul. Use when a task involves 3D models (GLB/glTF), scene files (*.scene.json), rendering a picture of a model or scene to look at, or versioning 3D assets, textures and other project files.
+description: Build, light, render and version 3D assets from the command line with geumul. Use when a task involves 3D models (GLB/glTF, STL, OBJ, FBX, USD/USDZ), scene files (*.scene.json), rendering a picture of a model or scene to look at, or versioning 3D assets, textures and other project files.
 ---
 
 # geumul
@@ -33,6 +33,12 @@ geumul render models/chair.glb --view iso     # a model on its own
 geumul inspect shelf                          # the scene as text: warnings, objects, sizes, materials
 geumul changes shelf --since 10m              # who changed what (you, or the person in the studio)
 ```
+
+`render` and `inspect` take a model as GLB, glTF, STL or OBJ, or as FBX or USD
+(.usd, .usda, .usdc, .usdz), which they read through Blender (see the toolkit,
+below). An STL is read Z-up and shown Y-up; STL and OBJ don't say their units,
+so they're read as metres, and `inspect` warns when that makes a model over
+100 m across (an STL saved in millimetres).
 
 Open the PNG `render` prints and look at it before deciding what to change.
 `set` leaves the file's comments in place and refuses a value that would break the
@@ -127,7 +133,8 @@ Decimating a model with only a few hundred triangles often breaks its shape:
 it warns, and `geumul render` shows you. `--json` gives the exact settings and
 the triangles before and after. They
 need Blender: `geumul install --blender` downloads 4.5 LTS. Blender 5 reads no
-DAE files.
+DAE files. The same Blender shows FBX and USD models in the studio, their
+thumbnails, `render` and `inspect`; without it, those say how to get it.
 
 ## Working on someone else's geumul
 

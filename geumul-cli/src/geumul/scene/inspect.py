@@ -161,15 +161,42 @@ def _round(n: float) -> str:
     return js_str(fixed(n, 3))
 
 
-def inspect_model(file: str, cwd: str) -> InspectReport:
+def _read_model(file: str, root: Path | None) -> tuple[dict[str, Any], str]:
+    """The model described as read_gltf describes a GLB, and what its first line says of how it
+    was read: STL and OBJ here, FBX and USD from the GLB Blender makes (assets/display.py)."""
+    from geumul.assets.derived import CONVERTED, MESH
+
+    if MESH.search(file):
+        from geumul.scene.meshes import read_mesh
+
+        g = read_mesh(file)
+        if file.lower().endswith(".stl"):
+            return g, "STL · z-up, shown y-up · read as metres"
+        return g, "OBJ · y-up · read as metres"
+    if CONVERTED.search(file):
+        from geumul.assets.display import FORMATS, display_file
+
+        shown = display_file(root or Path(file).parent, Path(file))
+        g = read_gltf(shown)
+        g = {**g, "file": file, "bytes": os.path.getsize(file)}
+        ext = os.path.splitext(file)[1].lower()
+        return g, f"{FORMATS.get(ext, ext)} · read in Blender as glTF · y-up · metres"
     g = read_gltf(file)
+    return g, f"glTF {g['version']}"
+
+
+def inspect_model(file: str, cwd: str, root: Path | None = None) -> InspectReport:
+    g, read_as = _read_model(file, root)
+    gltf = read_as.startswith("glTF ")
     box = {"min": g["min"], "max": g["max"]}
     # glTF is in metres; sizes read best in the unit that fits the model.
     biggest = max(size_of(box))
     unit = "m" if biggest >= 1 else "cm" if biggest >= 0.01 else "mm"
     objects = sum(1 for n in g["nodes"] if n["triangles"] is not None)
+    head = f"{read_as} · y-up · metres" if gltf else read_as
+    where = os.path.relpath(file, cwd) or os.path.basename(file)
     lines = [
-        f"{os.path.relpath(file, cwd) or os.path.basename(file)}  · glTF {g['version']} · {size_text(g['bytes'])} · y-up · metres",
+        f"{where}  · {head.split(' · ', 1)[0]} · {size_text(g['bytes'])} · {head.split(' · ', 1)[1]}",
         f"size       {dims(box, unit)}  (w × h × d)   origin: {origin(box, unit)}",
         f"triangles  {num(g['triangles'])}   vertices {num(g['vertices'])}   objects {objects}   "
         f"materials {len(g['materials'])}   textures {len(g['textures'])}{_tex_sizes(g)}",
@@ -189,7 +216,10 @@ def inspect_model(file: str, cwd: str) -> InspectReport:
         lines += ["materials", *material_rows(g)]
     if g["extensionsUsed"]:
         lines.append(f"extensions  {', '.join(g['extensionsUsed'])}")
-    return InspectReport("\n".join(lines), {"kind": "model", **g, "size": size_of(box)})
+    data = {"kind": "model", **g, "size": size_of(box)}
+    if not gltf:
+        data["format"] = os.path.splitext(file)[1].lstrip(".").lower()
+    return InspectReport("\n".join(lines), data)
 
 
 def _tex_sizes(g: dict[str, Any]) -> str:

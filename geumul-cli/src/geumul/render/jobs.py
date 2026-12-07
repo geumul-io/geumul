@@ -97,6 +97,8 @@ class Target:
     slug: str
     ref: SceneRef | None = None
     file: Path | None = None
+    #: The file the page loads for a model, when it isn't ``file``: an FBX or USD's GLB.
+    shown: Path | None = None
 
 
 @dataclass
@@ -148,8 +150,12 @@ def model_scene(rel: str, *, rim: bool = False) -> tuple[dict[str, Any], dict[st
         "environment": {"hdri": "studio", "intensity": 0.8},
         "camera": {"view": "iso", "fit": 0.85, "fov": 30, "size": [1024, 1024]},
     }
-    scene = check_scene(raw, lambda _p: True).scene
+    # A scene's source is a glTF file, but the page reads an STL or OBJ model too (by its
+    # extension), so the check sees a glTF name and the scene then names the real file.
+    checked = {**raw, "objects": {"model": {"source": "model.glb"}}}
+    scene = check_scene(checked, lambda _p: True).scene
     assert scene is not None
+    scene["objects"]["model"]["source"] = rel
     return raw, scene
 
 
@@ -169,9 +175,11 @@ def _load(target: Target) -> Loaded:
             warnings=[problem_line(target.ref, p) for p in loaded.problems if p["level"] == "warn"],
         )
     assert target.file is not None
-    rel = "/".join(Path(os.path.relpath(target.file, target.root)).parts)
+    shown = target.shown or target.file
+    rel = "/".join(Path(os.path.relpath(shown, target.root)).parts)
     raw, data = model_scene(rel)
     return Loaded(
+        # chair.glb's pictures are chair.*.png; chair.stl's are chair.stl.*.png, so the two don't overwrite each other
         name=re.sub(r"\.(glb|gltf)$", "", target.file.name, flags=re.I),
         file=target.file.name,
         data=data,
@@ -179,7 +187,7 @@ def _load(target: Target) -> Loaded:
         files=_file_map(
             target.root,
             target.slug,
-            [{"ref": rel, "file": target.file, "mtime": _mtime(target.file)}],
+            [{"ref": rel, "file": shown, "mtime": _mtime(shown)}],
         ),
         key=f"{target.slug}/{rel}",
         warnings=[],
@@ -228,11 +236,19 @@ def _thumb_job(key: str, data: dict[str, Any], ref: str, url: str, size: int) ->
     }
 
 
-async def render_thumb(engine: RenderEngine, *, hash: str, url: str, size: int) -> bytes:  # noqa: A002 - the TypeScript's name
+async def render_thumb(
+    engine: RenderEngine,
+    *,
+    hash: str,  # noqa: A002 - the TypeScript's name
+    url: str,
+    size: int,
+    ext: str = "glb",
+) -> bytes:
     """A model version's thumbnail, as WebP: the model on its own from the iso
     view, clean, on a transparent background. ``url`` is where the page fetches
-    the bytes: the server's object route."""
-    ref = f"{hash}.glb"
+    the bytes: the server's object route. ``ext`` says how the page reads them
+    (glb, stl or obj)."""
+    ref = f"{hash}.{ext}"
     _raw, data = model_scene(ref, rim=True)
     value, _cold, _ms = await engine.run(
         lambda page: page.render(_thumb_job(f"thumb/{hash}", data, ref, url, size))
@@ -279,11 +295,12 @@ async def render_strip(
     clip: str,
     frames: int,
     still: bool = False,  # noqa: A002
+    ext: str = "glb",
 ) -> tuple[dict[str, Any], bytes]:
     """A model version's hover strip, as WebP: ``clip`` posed at ``frames``
     times across it, each drawn as the thumbnail is, from one camera that
     frames every pose, laid left to right."""
-    ref = f"{hash}.glb"
+    ref = f"{hash}.{ext}"
     _raw, data = model_scene(ref, rim=True)
     job = {
         "clip": clip,

@@ -28,6 +28,8 @@ import { Action, useModelActions } from "@/viewer/model-actions";
 import { OPPOSITE_ANGLES, VIEW_ANGLES } from "@/viewer/camera-rig";
 import { backdropProps, useBackdrop, type Backdrop } from "@/viewer/backdrop";
 import { ModelView, type Measure, type ModelStats, type ViewStyle } from "@/viewer/model-view";
+import { CONVERTED_FORMATS, shownSrc } from "@/lib/model-formats";
+import { formatOf } from "@/viewer/load-model";
 import { LoadingCard, type LoadPhase } from "@/components/model-loading";
 import { LoadError } from "@/lib/fetch-progress";
 import { useProvideScreenContext, type ScreenContext } from "@/lib/room-context";
@@ -244,12 +246,12 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
               </>
             ) : other ? (
               <>
-                <Stage key={`c${other.v}`} src={other.src} name={`${modelName} v${other.v}`} bytes={other.bytes} style={style} xray={xray} backdrop={backdrop} label={<VersionLabel ver={other} />} follow={getLeader} />
+                <Stage key={`c${other.v}`} src={other.src} name={`${modelName} v${other.v}`} bytes={other.bytes} format={asset.format} style={style} xray={xray} backdrop={backdrop} label={<VersionLabel ver={other} />} follow={getLeader} />
                 <div className="w-px bg-border" />
-                <Stage key={`m${v}`} src={version.src} name={`${modelName} v${version.v}`} bytes={version.bytes} style={style} xray={xray} backdrop={backdrop} label={<VersionLabel ver={version} />} onView={setLeader} onStats={setStats} />
+                <Stage key={`m${v}`} src={version.src} name={`${modelName} v${version.v}`} bytes={version.bytes} format={asset.format} style={style} xray={xray} backdrop={backdrop} label={<VersionLabel ver={version} />} onView={setLeader} onStats={setStats} />
               </>
             ) : (
-              <Stage key={`m${v}`} src={version.src} name={modelName} bytes={version.bytes} style={style} xray={xray} backdrop={backdrop} measuring={measuring} onStats={setStats} onView={setLeader}
+              <Stage key={`m${v}`} src={version.src} name={modelName} bytes={version.bytes} format={asset.format} style={style} xray={xray} backdrop={backdrop} measuring={measuring} onStats={setStats} onView={setLeader}
                 poster={v === asset.head.v ? asset.thumb ?? undefined : undefined} />
             )}
             {!image && (
@@ -306,12 +308,15 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
 }
 
 /** One canvas and its ModelView. `onView` receives the view; `follow` gives the view this one's camera moves with. */
-function Stage({ src, name, bytes, style, xray = false, backdrop = "theme", measuring = false, label, onStats, onView, follow, poster }: {
+function Stage({ src, name, bytes, format = "glb", style, xray = false, backdrop = "theme", measuring = false, label, onStats, onView, follow, poster }: {
   /** Null when this machine doesn't have the version's bytes. */
   src: string | null;
   /** What the loading card calls it ("robot-spot.glb"), and its size in bytes when the server doesn't say. */
   name: string;
-  bytes?: number; style: ViewStyle; xray?: boolean; backdrop?: Backdrop; measuring?: boolean; label?: ReactNode; onStats?: (s: ModelStats) => void;
+  bytes?: number;
+  /** The asset's format ("stl"): how its bytes are read, and for an FBX or USD, that the server sends a GLB of them. */
+  format?: string;
+  style: ViewStyle; xray?: boolean; backdrop?: Backdrop; measuring?: boolean; label?: ReactNode; onStats?: (s: ModelStats) => void;
   onView?: (v: ModelView) => void; follow?: () => ModelView | null;
   /** A still to show until the model has loaded. */
   poster?: string;
@@ -344,13 +349,16 @@ function Stage({ src, name, bytes, style, xray = false, backdrop = "theme", meas
     v.onMeasure = setMeasure;
     if (!src) return () => v.dispose();
     const abort = new AbortController();
-    v.load(src, {
+    v.load(shownSrc(src, format), {
       signal: abort.signal,
-      bytes,
+      // an FBX or USD's GLB is made on the server, so its size isn't the version's
+      bytes: CONVERTED_FORMATS.has(format) ? undefined : bytes,
+      format: formatOf(format),
       onProgress: (progress) => setLoad({ phase: "fetching", progress }),
       onPreparing: () => setLoad({ phase: "preparing" }),
     }).then(
-      (s) => { setLoad({ phase: "ready" }); statsCb.current?.(s); },
+      // an FBX or USD's file is the version's, not the GLB it was shown by
+      (s) => { setLoad({ phase: "ready" }); statsCb.current?.(CONVERTED_FORMATS.has(format) && bytes ? { ...s, bytes } : s); },
       (e: Error) => { if (!abort.signal.aborted) setLoad({ phase: "failed", reason: `Couldn't load it: ${e instanceof LoadError ? e.message : `something went wrong (${e.message})`}.` }); },
     );
     (window as unknown as { __viewer?: ModelView }).__viewer = v;

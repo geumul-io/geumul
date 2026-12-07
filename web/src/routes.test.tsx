@@ -573,14 +573,18 @@ describe("other pages", () => {
     await waitFor(() => expect(again.querySelectorAll("[data-viewer-canvas]")).toHaveLength(1));
   });
 
-  it("says why a card has no picture: a format geumul doesn't picture, or bytes on another machine", async () => {
+  it("says why a card has no picture: a format geumul doesn't picture, Blender missing, or bytes on another machine", async () => {
     renderApp("/library", { projects: [project("shelf")], assets: { shelf: [
       apiAsset("a_00000001", "models/rig.fbx", { thumb: null }),
       apiAsset("a_00000002", "models/chair.glb", { thumb: null }),
+      apiAsset("a_00000003", "models/part.stl", { thumb: null }),
+      apiAsset("a_00000004", "models/rig.blend", { thumb: null }),
     ] } });
     const fbx = await screen.findByRole("link", { name: "Open rig.fbx" });
-    expect(fbx).toHaveTextContent("fbxno preview for this format");
+    expect(fbx).toHaveTextContent("fbxneeds Blender");
     expect(screen.getByRole("link", { name: "Open chair.glb" })).toHaveTextContent("glbnot on this machine");
+    expect(screen.getByRole("link", { name: "Open part.stl" })).toHaveTextContent("stlnot on this machine");
+    expect(screen.getByRole("link", { name: "Open rig.blend" })).toHaveTextContent("blendno preview for this format");
   });
 
   it("opens the full page on its versions from a card's versions line", async () => {
