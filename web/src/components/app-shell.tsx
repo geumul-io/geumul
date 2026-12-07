@@ -10,8 +10,8 @@
 // download, docs, hub, machines, metrics and agent controls are gone.
 
 import { useCallback, useMemo, useRef, type PointerEvent as ReactPointerEvent } from "react";
-import { Outlet, useLocation } from "react-router";
-import { MessageSquare, PanelLeft, Search } from "lucide-react";
+import { Link, Outlet, useLocation, useNavigate } from "react-router";
+import { MessageSquare, PanelLeft, Search, Settings } from "lucide-react";
 import { useDefaultLayout } from "react-resizable-panels";
 import { ProjectsSidebar } from "@/components/projects-sidebar";
 import { RoomAsk, ThreadPanel } from "@/components/thread-panel";
@@ -22,6 +22,7 @@ import { PALETTE_KEY, PaletteProvider, usePalette, usePaletteCommands } from "@/
 import { OfflineBanner, ServerDot } from "@/components/server-status";
 import { ShellSlotsProvider, SlotTarget } from "@/components/shell-slots";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { Tooltip } from "@/components/ui/tooltip";
 import { TitleBar } from "@/components/title-bar";
 import { RailSheet } from "@/components/rail-sheet";
 import { IconButton } from "@/components/ui/icon-button";
@@ -92,6 +93,7 @@ function Frame() {
     panelIds: SHELL_PANEL_IDS,
   });
 
+  const navigate = useNavigate();
   // Remembered, as Mycelium remembers the rooms rail: the studio never folds it on its own.
   const [railOpen, setRailOpen] = useStoredState("geumul:rail-open", true);
   const { panelRef, size, onResize } = useCollapsibleRail({
@@ -102,8 +104,11 @@ function Frame() {
   });
   useKeyAction("rail.toggle", () => setRailOpen((open) => !open));
   const railCommand = useMemo<PaletteCommand[]>(
-    () => [{ id: "rail.toggle", title: railOpen ? "Hide the sidebar" : "Show the sidebar", group: "Preferences", keywords: ["sidebar", "navigation"], run: () => setRailOpen((open) => !open) }],
-    [railOpen, setRailOpen],
+    () => [
+      { id: "rail.toggle", title: railOpen ? "Hide the sidebar" : "Show the sidebar", group: "Preferences", keywords: ["sidebar", "navigation"], run: () => setRailOpen((open) => !open) },
+      { id: "settings.keys", title: "Settings: Keys", group: "Preferences", keywords: ["keyboard", "shortcuts", "camera style", "gaming", "3d"], run: () => navigate("/settings/keys") },
+    ],
+    [railOpen, setRailOpen, navigate],
   );
   usePaletteCommands(railCommand);
   const palette = usePalette();
@@ -125,6 +130,12 @@ function Frame() {
               <span className="hidden sm:inline">Search</span>
               <Kbd size="xs" tone="muted">{PALETTE_KEY}</Kbd>
             </button>
+            <Tooltip content="Settings">
+              <Link to="/settings/keys" aria-label="Settings"
+                className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-surface hover:text-text">
+                <Settings className="size-4" />
+              </Link>
+            </Tooltip>
             <ThemeToggle />
           </>
         }

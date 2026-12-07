@@ -72,7 +72,7 @@ export function useShot(active: boolean) {
     setPlaying(false);
     setT(Math.min(SHOT.duration - 1 / SHOT.fps, Math.max(0, Math.round(x * SHOT.fps) / SHOT.fps)));
   };
-  // Space plays; , . and ← → step a frame; Esc lets go of the track (lib/keymap.ts)
+  // K (Gaming) or Space (3D) plays; , . and ← → step a frame; Esc lets go of the track (lib/keymap.ts)
   useKeyAction("anim.play", () => setPlaying((p) => !p), { enabled: active });
   useKeyAction("anim.stepForward", () => scrub(t + 1 / SHOT.fps), { enabled: active });
   useKeyAction("anim.stepBack", () => scrub(t - 1 / SHOT.fps), { enabled: active });

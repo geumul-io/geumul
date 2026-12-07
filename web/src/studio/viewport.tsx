@@ -562,6 +562,7 @@ function useStudioCameraKeys(
   };
   useKeyAction("camera.move", () => {}, { enabled });
   useKeyAction("camera.rise", () => {}, { enabled });
+  useKeyAction("camera.turn", () => {}, { enabled });
   useKeyAction("camera.faster", () => {}, { enabled });
   useKeyAction("camera.walk", () => stage.current && stage.current.rig.toggleWalk(stage.current.canvas), { enabled });
   useKeyAction("camera.frame", () => {

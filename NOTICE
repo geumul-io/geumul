@@ -126,6 +126,15 @@ licence and the same rule, taken at commit
   web/src/components/keymap-provider.test.tsx (geumul's actions)
   web/src/components/keymap-cheatsheet.tsx   (geumul's Dialog; W A S D drawn whole)
 
+The settings page is from mycelium-frontend/src/components/settings/, under
+the same licence and the same rule, taken at commit
+93221371832170920781a47403ca10b991c03564 (2026-12-07). They are:
+
+  web/src/routes/settings.tsx                (from settings-screen.tsx: one page, Keys)
+  web/src/settings/settings-ui.tsx           (the page frame, a section and a row)
+  web/src/settings/keys-page.tsx             (the camera style first; geumul's keymap;
+                                              no desktop app, tips or Messages)
+
 The desktop app (geumul-desktop/) is a cut-down copy of Mycelium's
 (mycelium-desktop/), under the same licence and the same rule, taken at
 commit 93221371832170920781a47403ca10b991c03564 (2026-12-06). They are:
