@@ -24,6 +24,7 @@ changed. Unless it says otherwise, each was taken at mycelium-io/mycelium
   web/src/components/ui/tooltip.tsx
   web/src/lib/avatar-color.ts
   web/src/lib/custom-themes.ts
+  web/src/lib/desktop-update.ts         (from lib/desktop.ts: useDesktopUpdate and updateLink)
   web/src/lib/panel-layout.ts           (rewritten: geumul's panels)
   web/src/lib/theme-contrast.ts
   web/src/lib/theme-contrast.test.ts
