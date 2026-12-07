@@ -1404,37 +1404,3 @@ def _clear(stage: Any, before: dict[str, Any], after: dict[str, Any], part: KeyP
         spec.ClearInfo(key)
     for child in list(spec.nameChildren):
         del spec.nameChildren[child.name]
-
-
-def move_scene(old: Path, new: Path) -> None:
-    """After a USD scene's files have moved (``<old>.scene.usda`` and its ``<old>/`` folder to
-    ``<new>.scene.usda`` and ``<new>/``): every asset path in its two layers made right again, as
-    each was relative to its layer's old folder. That covers the scene file's reference to its
-    base, a USD source's Model reference, textures and the HDRI. The scene's own paths (its
-    written parts, ``geumul:source``) are the scene's edits to make, as for a JSON scene."""
-    import importlib
-
-    Sdf: Any = importlib.import_module("pxr.Sdf")
-    UsdUtils: Any = importlib.import_module("pxr.UsdUtils")
-    old_base, new_base = base_path(old).parent, base_path(new).parent
-
-    def fix(layer_file: Path, old_dir: Path) -> None:
-        new_dir = layer_file.parent
-
-        def moved(p: str) -> str:
-            if not p.startswith(("./", "../")):
-                return p
-            file = Path(os.path.normpath(os.path.join(old_dir, p)))
-            if file == old_base or old_base in file.parents:
-                file = new_base / file.relative_to(old_base)
-            rel = os.path.relpath(file, new_dir).replace(os.sep, "/")
-            return rel if rel.startswith("../") else f"./{rel}"
-
-        layer = Sdf.Layer.FindOrOpen(str(layer_file))
-        if layer is None:
-            return
-        UsdUtils.ModifyAssetPaths(layer, moved)
-        layer.Save()
-
-    fix(new, old.parent)
-    fix(base_path(new), old_base)
