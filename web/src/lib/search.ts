@@ -25,6 +25,7 @@ export function matchesAll(words: string[], texts: (string | undefined | null)[]
 export function eventMatches(words: string[], e: ActivityEvent, asset?: Asset): boolean {
   if (!words.length) return true;
   const who = e.agent ? [e.by, `@${e.by}`] : [e.by];
+  if (e.kind === "scene-file") return matchesAll(words, [e.scene]);
   if (e.kind === "scene") return matchesAll(words, [e.scene, e.path, ...who]);
   if (e.kind === "move") return matchesAll(words, [...e.moved.flatMap((m) => [m.from, m.path]), ...who]);
   return matchesAll(words, [e.path, e.was, e.note, e.tag && `#${e.tag}`, asset?.name, ...(asset?.tags.map((t) => `#${t}`) ?? []), ...who]);

@@ -16,7 +16,7 @@ import { handleMock, mockSocket, resetMock } from "@/mocks";
 import { routes } from "@/routes";
 
 export function project(slug: string, extra: Partial<Project> = {}): Project {
-  return { slug, name: slug, path: `/work/${slug}`, addedAt: "2026-12-05T00:00:00Z", missing: false, scenes: [], shots: {}, room: null, ...extra };
+  return { slug, name: slug, path: `/work/${slug}`, addedAt: "2026-12-05T00:00:00Z", missing: false, scenes: [], shots: {}, edited: {}, room: null, ...extra };
 }
 
 /** A scene as the server would push it, read from the file's text. */
