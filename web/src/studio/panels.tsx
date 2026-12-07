@@ -12,6 +12,8 @@ import { EmptyNote } from "@/components/empty-state";
 import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/lib/utils";
 import { ColorField, NumberField, ReadOnlyField, Section, SelectField, SliderField, ToggleField, Vec3Field, round, type FieldIo } from "@/studio/fields";
+import { isRobot } from "@/scene/robot.ts";
+import { JointsSection, jointsOf, type JointDef } from "@/studio/joints";
 import { groupsAround, groupTree, isGroupKey, membersOf, shownIn, soloHidden, toggleHidden, type GroupNode } from "@/studio/groups";
 import { filterLights, filterObjects, markWords, pruneTree, queryWords } from "@/studio/outliner-filter";
 import type { SelectKey } from "@/studio/scene-view";
@@ -298,7 +300,20 @@ export function lengthWriter(raw: unknown, units: string) {
   };
 }
 
-export function PropertiesFor({ data, raw, selected, io }: { data: Scene; raw: unknown; selected?: SelectKey; io: FieldIo }) {
+export function PropertiesFor({
+  data,
+  raw,
+  selected,
+  io,
+  robots = {},
+}: {
+  data: Scene;
+  raw: unknown;
+  selected?: SelectKey;
+  io: FieldIo;
+  /** Each loaded robot's joints, by object name, as the viewport reports them. */
+  robots?: Record<string, JointDef[]>;
+}) {
   if (!selected) return <PanelNote>Select something to edit it.</PanelNote>;
   if (isGroupKey(selected)) {
     const n = membersOf(data, selected).length;
@@ -367,11 +382,12 @@ export function PropertiesFor({ data, raw, selected, io }: { data: Scene; raw: u
           <Vec3Field label="Rotation" path={[...base, "rotate"]} value={o.rotate} io={io} step={1} suffix="°" />
           <Vec3Field label="Scale" path={[...base, "scale"]} value={o.scale} io={io} />
         </Section>
+        {robots[name] && <JointsSection object={name} joints={jointsOf(robots[name], o.joints, data.units)} units={data.units} io={io} />}
         {o.material && material ? (
           <MaterialSection name={o.material} io={io} data={data} />
         ) : (
           <Section title="Material">
-            <EmptyNote>{o.material ? `No material named ${o.material}.` : o.source ? "The GLB's own materials." : "The default clay."}</EmptyNote>
+            <EmptyNote>{o.material ? `No material named ${o.material}.` : o.source ? (isRobot(o.source) ? "The robot's own materials." : "The GLB's own materials.") : "The default clay."}</EmptyNote>
           </Section>
         )}
       </>

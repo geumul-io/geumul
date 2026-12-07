@@ -9,6 +9,7 @@ import * as THREE from "three";
 import URDFLoader, { type URDFRobot } from "urdf-loader";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { jointValue } from "@/scene/robot.ts";
+import type { JointDef } from "@/studio/joints";
 import { formatOf, loadModel, type ParsedModel } from "@/viewer/load-model.ts";
 
 /** Each mesh file, read once however many links and robots draw it. */
@@ -96,4 +97,13 @@ export function poseRobot(robot: URDFRobot, joints: Record<string, number | stri
     if (given === undefined && joint.jointType !== "continuous") v = Math.min(Math.max(0, joint.limit.lower), joint.limit.upper);
     joint.setJointValue(v);
   }
+}
+
+/** The robot's joints as the properties panel lists them, in the file's order; a continuous joint has no limits. */
+export function jointDefs(robot: URDFRobot): JointDef[] {
+  return Object.values(robot.joints).map((j) => {
+    const mimic = (j as { mimicJoint?: string }).mimicJoint;
+    const limited = j.jointType === "revolute" || j.jointType === "prismatic";
+    return { name: j.name, type: j.jointType, ...(limited && { lower: j.limit.lower, upper: j.limit.upper }), ...(mimic && { mimic }) };
+  });
 }

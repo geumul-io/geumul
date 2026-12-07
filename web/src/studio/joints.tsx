@@ -2,14 +2,16 @@
 // slider across the joint's limits and the exact number beside it. Dragging
 // either moves the robot; letting go writes objects.<name>.joints.<joint>.
 //
-// The section knows nothing of URDF or urdf-loader: the studio hands it each
-// joint as the robot reads it (type, limits and value in radians or meters)
-// and as the scene file writes it (raw), and it shows them in the scene's
-// own units (degrees for a turning joint, the file's units for a sliding one),
-// writing back in the form the file used ("0.4rad" stays in radians, "5cm" in cm).
+// The section knows nothing of urdf-loader: the viewport reports each robot's
+// joints as it loads them (studio/robot.ts jointDefs), and their values come
+// from the scene file, read as the robot is posed (scene/robot.ts jointValue).
+// It shows them in the scene's own units (degrees for a turning joint, the
+// file's units for a sliding one), writing back in the form the file used
+// ("0.4rad" stays in radians, "5cm" in cm).
 
 import { useRef, useState } from "react";
 import type { Path } from "@/scene/paths.ts";
+import { jointValue } from "@/scene/robot.ts";
 import { isLengthUnit, LENGTH_UNITS } from "@/scene/units.ts";
 import { NumberInput, round, Row, Section, type FieldIo } from "@/studio/fields";
 
@@ -25,6 +27,22 @@ export interface JointInfo {
   value: number;
   /** As the scene file writes it; undefined when it isn't written (the joint is at rest). */
   raw?: number | string;
+}
+
+/** A joint as the robot defines it: what the viewport reports once a robot has loaded. */
+export type JointDef = Omit<JointInfo, "value" | "raw">;
+
+/**
+ * The joints with their values, from the scene file's `joints`: as written, or
+ * at rest (0, or the nearest limit), as the robot is posed (studio/robot.ts).
+ */
+export function jointsOf(defs: JointDef[], written: Record<string, number | string> | undefined, units: string): JointInfo[] {
+  return defs.map((d) => {
+    const raw = written?.[d.name];
+    const given = raw === undefined ? undefined : jointValue(d.type, raw, units);
+    const rest = d.lower !== undefined && d.upper !== undefined ? Math.min(Math.max(0, d.lower), d.upper) : 0;
+    return { ...d, raw, value: given ?? rest };
+  });
 }
 
 const DEG = 180 / Math.PI;

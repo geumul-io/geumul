@@ -49,6 +49,7 @@ import { groupExists, isGroupKey, objectsOf, stillHidden, toggleHidden } from "@
 import { NotFoundPage } from "@/routes/not-found";
 import { NewModelVersion } from "@/studio/new-version";
 import { LogList, OutlinerList, PropertiesFor, SceneErrors } from "@/studio/panels";
+import type { JointDef } from "@/studio/joints";
 import type { SelectKey } from "@/studio/scene-view";
 import { useScene, type SceneState } from "@/studio/use-scene";
 import { Viewport } from "@/studio/viewport";
@@ -66,6 +67,7 @@ interface Docks {
 }
 
 const NO_HIDDEN: ReadonlySet<string> = new Set();
+const NO_ROBOTS: Record<string, JointDef[]> = {};
 
 /** A field that types text, whose own undo ⌘Z is (not a checkbox, a slider or a colour). */
 function typesText(el: Element | null): boolean {
@@ -111,6 +113,9 @@ function Studio({ project, scene }: { project: string; scene: string }) {
   // A selection whose thing is gone (renamed or removed in the file) clears.
   const shownSelection = selected && live.data && (selected === "camera" || exists(live.data, selected)) ? selected : undefined;
   // What the outliner's eyes hide, in this scene: for looking only, never saved in the file.
+  // each loaded robot's joints, as the viewport reports them: for this scene only
+  const [robotsIn, setRobotsIn] = useState<{ scene: string; robots: Record<string, JointDef[]> }>({ scene, robots: {} });
+  const robots = robotsIn.scene === scene ? robotsIn.robots : NO_ROBOTS;
   const [hiddenIn, setHiddenIn] = useState<{ scene: string; names: ReadonlySet<string> }>({ scene, names: NO_HIDDEN });
   const lookHidden = useMemo(
     () => (hiddenIn.scene === scene && live.data ? stillHidden(live.data, hiddenIn.names) : NO_HIDDEN),
@@ -165,7 +170,7 @@ function Studio({ project, scene }: { project: string; scene: string }) {
         </p>
       )}
       {live.data ? (
-        <PropertiesFor data={live.data} raw={live.push?.raw} selected={shownSelection} io={io} />
+        <PropertiesFor data={live.data} raw={live.push?.raw} selected={shownSelection} io={io} robots={robots} />
       ) : (
         <div className="px-3 py-2">
           <EmptyNote>Loading the scene…</EmptyNote>
@@ -173,7 +178,7 @@ function Studio({ project, scene }: { project: string; scene: string }) {
       )}
     </Panel>
   );
-  const centre = <Centre log={docks.log} live={live} cameraRef={camera} selected={shownSelection} onSelect={setSelected} lookHidden={lookHidden} shot={shotOpen ? shot : undefined} animating={animating} onCloseAnimate={() => animate(false)} />;
+  const centre = <Centre log={docks.log} live={live} cameraRef={camera} selected={shownSelection} onSelect={setSelected} lookHidden={lookHidden} onRobots={(r) => setRobotsIn({ scene, robots: r })} shot={shotOpen ? shot : undefined} animating={animating} onCloseAnimate={() => animate(false)} />;
 
   return (
     <>
@@ -303,6 +308,7 @@ function Centre({
   selected,
   onSelect,
   lookHidden,
+  onRobots,
   shot,
   animating,
   onCloseAnimate,
@@ -314,6 +320,8 @@ function Centre({
   selected?: SelectKey;
   onSelect: (key: SelectKey | undefined) => void;
   lookHidden: ReadonlySet<string>;
+  /** Each robot's joints, as the viewport reports them. */
+  onRobots: (robots: Record<string, JointDef[]>) => void;
   /** An open shot: the preview takes the viewport, and its dock takes the log's place, with the log as a tab. */
   shot?: Shot;
   /** Animate on a scene without shots: the viewport over an empty dock. */
@@ -342,6 +350,7 @@ function Centre({
               const e = live.data && handleEdit(live.push?.raw, live.data.units, name, tool, now, before);
               if (e) void live.commit(e.path, e.value);
             }}
+            onRobots={onRobots}
             onCamera={(c) => {
             cameraRef.current = c;
             live.reportCamera(c);
