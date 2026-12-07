@@ -57,7 +57,7 @@ import { FeedBar } from "@/studio/feed-bar";
 import { useFeed, type FeedState } from "@/studio/use-feed";
 import { handleEdit } from "@/studio/handles";
 import { useKeyAction, useKeyScope } from "@/components/keymap-provider";
-import { ShotCameraBar, ShotDock, ShotsSection, keyedEdit, newShot, newShotName, shotCamera, shownAt, useShotClock, viewKeyed, type ShotClock } from "@/studio/shots";
+import { ShotCameraBar, ShotDock, ShotsSection, keyedEdit, newShot, newShotName, renamedShots, shotCamera, shownAt, useShotClock, viewKeyed, type ShotClock } from "@/studio/shots";
 import type { Path } from "@/scene/paths.ts";
 import type { Scene } from "@/scene/types.ts";
 
@@ -179,6 +179,22 @@ function Studio({ project, scene }: { project: string; scene: string }) {
     void commit(["shots", name], newShot()).then(() => openShot(name));
   }, [live.data, commit, openShot]);
   const rawShots = (live.push?.raw as { shots?: Record<string, { tracks?: Record<string, unknown> }> } | undefined)?.shots;
+  // a rename is the whole section, in one change, so the shot keeps its place in the file
+  const onRenameShot = useCallback(
+    (old: string, name: string) => {
+      if (!rawShots) return;
+      void commit(["shots"], renamedShots(rawShots, old, name)).then(() => shotName === old && openShot(name));
+    },
+    [rawShots, commit, shotName, openShot],
+  );
+  const onDeleteShot = useCallback(
+    (name: string) => {
+      if (shotName === name) openShot(undefined);
+      void remove(["shots", name]);
+    },
+    [shotName, openShot, remove],
+  );
+  const onMarkers = useCallback((markers: unknown[]) => shotName && void commit(["shots", shotName, "markers"], markers), [shotName, commit]);
   // the view where it is, keyed at the playhead; the shot's camera takes it from there
   const onKeyView = useCallback(() => {
     const view = camera.current;
@@ -196,7 +212,7 @@ function Studio({ project, scene }: { project: string; scene: string }) {
   const outliner = (
     <Panel title="Outliner">
       {live.data ? <OutlinerList data={live.data} selected={shownSelection} onSelect={setSelected} hidden={lookHidden} onHidden={setLookHidden} filterRef={filterRef} /> : <EmptyNote>Loading the scene…</EmptyNote>}
-      {live.data && <ShotsSection shots={live.data.shots} open={shotName} onOpen={openShot} onNew={onNewShot} />}
+      {live.data && <ShotsSection shots={live.data.shots} open={shotName} onOpen={openShot} onNew={onNewShot} onRename={onRenameShot} onDelete={onDeleteShot} />}
     </Panel>
   );
   const properties = (
@@ -222,7 +238,7 @@ function Studio({ project, scene }: { project: string; scene: string }) {
   );
   const dock = shot && shotName && shown ? (
     <ShotDock name={shotName} shot={shot} clock={clock} shown={shown} units={units} selected={shownSelection}
-      onTrack={onTrack} onDuration={onDuration} onClose={() => openShot(undefined)} />
+      onTrack={onTrack} onDuration={onDuration} onMarkers={onMarkers} onClose={() => openShot(undefined)} />
   ) : undefined;
   const cameraBar = shotName ? (
     <ShotCameraBar name={shotName} free={free} hasCamera={!!driven} onKeyView={onKeyView} onBack={() => setFreeIn(undefined)} />
