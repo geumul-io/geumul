@@ -32,13 +32,14 @@ was changed for it.
 
 ## What a message from geumul carries
 
-The person's text, then one line saying what was on screen, then the picture
-of it:
+The person's text, then one line saying what was on screen, a line for
+agents, then the picture of it:
 
 ```text
 can the back rail go thinner?
 
 ↳ geumul:furniture-studio/scene/kitchen · change 12 · selected: chair · pins: ① top rail · view from 1.2,0.9,2 to 0,0.4,0 at 50° · point 0.1,0.7,0 · pinned ① 0.4,0.8,0
+(agents: run geumul ref or geumul render on the line above)
 [[uploads/geumul-view-20261206-193200.png]]
 ```
 
@@ -57,7 +58,10 @@ glance in Mycelium:
 | `pinned ① …` | Where each pin is. |
 
 An agent woken by it gets all of that, and can download the picture with
-`mycelium file download`.
+`mycelium file download`. The line under it is the same in every message: a
+wake shows the message, so the agent learns there, without the skill, which
+two commands read the line. geumul's thread panel hides it from people, and
+readers of the line pass it by (schema/context-line.json `helpers`).
 
 **Older messages** say the reference without its project, or name a version by
 its label: `geumul:7k2p9qxm@v3` (the 3rd version by time), `geumul:scene/kitchen`.
