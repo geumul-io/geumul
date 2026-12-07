@@ -65,7 +65,18 @@ changed. Unless it says otherwise, each was taken at mycelium-io/mycelium
 
   The thread panel's composer, at mycelium-io/mycelium 93221371:
   web/src/components/composer-hints.tsx   (changed: CandidateList and WorkingDot only;
-                                           no mention-mode line, no Signature)
+                                           no Signature)
+  web/src/components/mention-layer.tsx    (as it is)
+  web/src/components/ui/grow-textarea.tsx (as it is)
+  web/src/lib/composer-mentions.ts        (as it is)
+  web/src/lib/composer-mentions.test.ts   (as it is)
+  web/src/lib/drafts.ts                   (as it is)
+  web/src/lib/recent-mentions.ts          (as it is)
+  web/src/lib/people.ts                   (mentionRank only)
+  web/src/lib/mentions.test.ts            (as it is)
+
+  and its logic in the Composer in web/src/components/thread-panel.tsx: the
+  @ list's order, @~ and @!, drafts, and Up through what was sent.
 
 The Python CLI (geumul-cli/, phase 1 of the port from TypeScript), its
 installer and its release build also come from Mycelium, under the same
@@ -143,7 +154,7 @@ and the same rule, taken at the same commit. They are:
                                               ids; every image a link; no inline mode)
   web/src/components/markdown-table.tsx      (as it is)
   web/src/lib/typeset.ts                     (as it is)
-  web/src/lib/mentions.ts                    (the sigils and the handle's pattern only)
+  web/src/lib/mentions.ts                    (as it is)
 
 with its styles (.markdown-body) in web/src/styles/geumul.css.
 
