@@ -664,3 +664,16 @@ def test_worked_on_in_the_threads_its_versions_and_a_scenes_changes_were_made_in
         assert r.status == 403
 
     run(t)
+
+
+def test_who_posts_is_asked_once(calls: Callable[[], list[list[str]]]) -> None:
+    async def t(server: AppServer, s: aiohttp.ClientSession, page: dict[str, str]) -> None:
+        for _ in range(2):
+            r = await s.get(f"{server.url}api/mycelium/me", headers=page)
+            assert (r.status, await r.json()) == (200, {"handle": "julia"})
+        assert [c for c in calls() if "whoami" in c] == [["--json", "whoami"]]
+        # another site: refused, as every Mycelium route is
+        r = await s.get(f"{server.url}api/mycelium/me", headers={"Origin": "https://evil.example"})
+        assert r.status == 403
+
+    run(t)
