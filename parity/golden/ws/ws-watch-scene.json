@@ -510,28 +510,32 @@
             "from": 0.3,
             "to": 0.25,
             "who": "agent:tester",
-            "at": "<time>"
+            "at": "<time>",
+            "v": 1
           },
           {
             "path": "lights.key.intensity",
             "from": 3,
             "to": 4,
             "who": "agent:tester",
-            "at": "<time>"
+            "at": "<time>",
+            "v": 1
           },
           {
             "path": "materials.glaze.roughness",
             "from": 0.15,
             "to": 0.2,
             "who": "agent",
-            "at": "<time>"
+            "at": "<time>",
+            "v": 2
           },
           {
             "path": "lights.rim.intensity",
             "from": 40,
             "to": 55,
             "who": "agent",
-            "at": "<time>"
+            "at": "<time>",
+            "v": 2
           },
           {
             "path": "objects.ball.at",
@@ -546,7 +550,8 @@
               3
             ],
             "who": "agent",
-            "at": "<time>"
+            "at": "<time>",
+            "v": 3
           },
           {
             "path": "objects.ball.at",
@@ -561,7 +566,8 @@
               2
             ],
             "who": "julia",
-            "at": "<time>"
+            "at": "<time>",
+            "v": 4
           }
         ]
       }
@@ -1072,28 +1078,32 @@
             "from": 0.3,
             "to": 0.25,
             "who": "agent:tester",
-            "at": "<time>"
+            "at": "<time>",
+            "v": 1
           },
           {
             "path": "lights.key.intensity",
             "from": 3,
             "to": 4,
             "who": "agent:tester",
-            "at": "<time>"
+            "at": "<time>",
+            "v": 1
           },
           {
             "path": "materials.glaze.roughness",
             "from": 0.15,
             "to": 0.2,
             "who": "agent",
-            "at": "<time>"
+            "at": "<time>",
+            "v": 2
           },
           {
             "path": "lights.rim.intensity",
             "from": 40,
             "to": 55,
             "who": "agent",
-            "at": "<time>"
+            "at": "<time>",
+            "v": 2
           },
           {
             "path": "objects.ball.at",
@@ -1108,7 +1118,8 @@
               3
             ],
             "who": "agent",
-            "at": "<time>"
+            "at": "<time>",
+            "v": 3
           },
           {
             "path": "objects.ball.at",
@@ -1123,14 +1134,16 @@
               2
             ],
             "who": "julia",
-            "at": "<time>"
+            "at": "<time>",
+            "v": 4
           },
           {
             "path": "lights.key.intensity",
             "from": 4,
             "to": 5,
             "who": "agent",
-            "at": "<time>"
+            "at": "<time>",
+            "v": 5
           }
         ]
       },
@@ -1144,7 +1157,8 @@
             "from": 4,
             "to": 5,
             "who": "agent",
-            "at": "<time>"
+            "at": "<time>",
+            "v": 5
           }
         ]
       }

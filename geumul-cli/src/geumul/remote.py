@@ -231,8 +231,12 @@ class Client:
 
     # ---- the commands' work
 
-    def set(self, name: str, edits: list[dict[str, Any]]) -> dict[str, Any]:
-        status, body = self.json("POST", f"{self.scene(name)}/set", {"edits": edits})
+    def set(
+        self, name: str, edits: list[dict[str, Any]], said: dict[str, str] | None = None
+    ) -> dict[str, Any]:
+        status, body = self.json(
+            "POST", f"{self.scene(name)}/set", {"edits": edits, **(said or {})}
+        )
         if status != 200:
             raise self.fail(status, body)
         return body
@@ -278,9 +282,17 @@ class Client:
                 raise GeumulError(f"{self.remote.name} answered {status}") from None
         return got.decode("utf-8")
 
-    def new(self, name: str, model: str | None) -> dict[str, Any]:
+    def new(
+        self, name: str, model: str | None, thread: dict[str, str] | None = None
+    ) -> dict[str, Any]:
         status, body = self.json(
-            "POST", f"{self.base()}/scenes", {"name": name, **({"from": model} if model else {})}
+            "POST",
+            f"{self.base()}/scenes",
+            {
+                "name": name,
+                **({"from": model} if model else {}),
+                **({"thread": thread} if thread else {}),
+            },
         )
         if status != 200:
             raise self.fail(status, body)

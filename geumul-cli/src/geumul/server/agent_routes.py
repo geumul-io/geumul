@@ -37,6 +37,7 @@ from urllib.parse import parse_qs
 from aiohttp import web
 
 from geumul.assets.derived import MODEL, ROBOT
+from geumul.assets.log import thread_of
 from geumul.assets.ops import BadOp, perform
 from geumul.assets.store import AssetError, AssetStore
 from geumul.exceptions import UsageError
@@ -214,11 +215,15 @@ class AgentRoutes:
             return json_reply(422, {"error": "this project's scenes folder is outside it"})
         try:
             file = create_scene(
-                root, name, None if model is None else os.path.join(root, *model.split("/")), model
+                root,
+                name,
+                None if model is None else os.path.join(root, *model.split("/")),
+                model,
+                by,
+                thread_of(body.get("thread")),
             )
         except UsageError as e:
             return json_reply(422, {"error": str(e)})
-        _ = by  # a new file has no change log yet: its first set says who
         return json_reply(
             200, {"path": os.path.relpath(file, root).replace(os.sep, "/"), "name": name}
         )

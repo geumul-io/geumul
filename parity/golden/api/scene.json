@@ -507,14 +507,16 @@
         "from": 0.3,
         "to": 0.25,
         "who": "agent:tester",
-        "at": "<time>"
+        "at": "<time>",
+        "v": 1
       },
       {
         "path": "lights.key.intensity",
         "from": 3,
         "to": 4,
         "who": "agent:tester",
-        "at": "<time>"
+        "at": "<time>",
+        "v": 1
       }
     ]
   }

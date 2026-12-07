@@ -383,7 +383,7 @@ async def render(
     run_opts = {**opts, "at": None} if shot is not None and opts.get("run") is None else opts
     pose, at_words, at_warnings = _pose_at(target, run_opts)
     if isinstance(opts.get("seen"), int) and target.kind == "scene":
-        base, then, said = _as_at_change(base, target, opts["seen"])
+        base, then, said = _as_at_change(base, target, opts["seen"], opts.get("version"))
         at_words = at_words or then
         at_warnings = [*at_warnings, *said]
     out_dir = target.root / ".geumul" / "renders"
@@ -631,10 +631,13 @@ def shot_range(s: dict[str, Any], opts: dict[str, Any]) -> tuple[float, float, f
     return lo, hi, length
 
 
-def _as_at_change(base: Loaded, target: Target, seen: int) -> tuple[Loaded, str, list[str]]:
-    """The scene as it was at change ``seen`` (what a message's line saw), rebuilt from
-    its log; as it is now, and said so, when the file changed in ways the log doesn't
-    have. The caption's words, and what to say."""
+def _as_at_change(
+    base: Loaded, target: Target, seen: int, version: int | None = None
+) -> tuple[Loaded, str, list[str]]:
+    """The scene as it was at change ``seen`` (what a message's line saw), or after
+    version ``version`` (its ``seen`` is that version's change count: scene/versions.py),
+    rebuilt from its log; as it is now, and said so, when the file changed in ways the log
+    doesn't have. The caption's words, and what to say."""
     from geumul.linked import scene_at
     from geumul.scene.files import read_log, scene_files
     from geumul.scene.robot import robots_in
@@ -657,6 +660,20 @@ def _as_at_change(base: Loaded, target: Target, seen: int) -> tuple[Loaded, str,
         if raw is not None
         else None
     )
+    if version is not None:
+        from geumul.scene.files import read_lines
+        from geumul.scene.versions import groups
+
+        latest = len(groups(read_lines(target.root, target.ref)))
+        if read is None or read.scene is None:
+            return (
+                base,
+                "",
+                [
+                    f"{base.name}'s file was changed outside geumul since v{version}, "
+                    "so this is the scene now"
+                ],
+            )
     if read is None or read.scene is None:
         later = now - seen
         return (
@@ -679,6 +696,8 @@ def _as_at_change(base: Loaded, target: Target, seen: int) -> tuple[Loaded, str,
         files=_file_map(target.root, target.slug, files),
         key=f"{base.key}@{seen}",
     )
+    if version is not None:
+        return then, f"as at v{version}", [f"{base.name} as at v{version}; it's at v{latest} now"]
     return (
         then,
         f"as at change {seen}",
