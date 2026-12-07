@@ -65,6 +65,11 @@ def test_the_options_as_the_server_gets_them() -> None:
         "swing": 35,
         "gif": True,
     }
+    assert opts(shot="push-in")["shot"] == "push-in"
+    assert (opts(shot="push-in", at="2.5")["shot"], opts(shot="push-in", at="2.5")["at"]) == (
+        "push-in",
+        2.5,
+    )
     # Keys in renderOptions' order, the unset ones left out.
     assert list(opts(variant="B", fit="1", size="64")) == [
         "views", "variant", "camera", "fit", "size", "background", "theme", "clean", "unique",
@@ -100,6 +105,12 @@ def test_the_options_as_the_server_gets_them() -> None:
             "--camera studio and --view both say where the camera is",
         ),
         ({"views": ["0,95"]}, "--view elevation 95 is out of range"),
+        ({"shot": "add"}, '--shot takes a shot\'s name, such as push-in, not "add"'),
+        ({"shot": "a b"}, '--shot takes a shot\'s name, such as push-in, not "a b"'),
+        ({"shot": "x", "sheet": True}, "--shot and --sheet make different pictures"),
+        ({"shot": "x", "turntable": True}, "--shot and --turntable make different pictures"),
+        ({"shot": "x", "camera": "studio"}, "--camera studio and --shot both say"),
+        ({"shot": "x", "views": ["front", "top"]}, "--shot renders from one --view at a time"),
     ],
 )
 def test_what_render_refuses(flags: dict[str, Any], message: str) -> None:

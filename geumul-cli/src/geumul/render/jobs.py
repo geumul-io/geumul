@@ -41,6 +41,7 @@ from geumul.scene.files import (
     pushed_file,
     resolve_ref,
 )
+from geumul.scene.shots import scene_at_time
 from geumul.scene.validate import check_scene, variant_scene
 
 NAMED: dict[str, list[float]] = {
@@ -365,7 +366,17 @@ async def render(
 ) -> dict[str, Any]:
     """Makes the pictures ``opts`` asks for: { paths, cold, startMs, size, what, warnings }."""
     base = _load(target)
-    pose, at_words, at_warnings = _pose_at(target, opts)
+    shot: str | None = opts.get("shot")
+    if shot is not None:
+        if target.kind != "scene":
+            raise RenderInputError("--shot is for a scene; a model has no shots")
+        shots = base.data.get("shots") or {}
+        if shot not in shots:
+            have = ", ".join(shots) or "none yet; `geumul shot <scene> add <name>` makes one"
+            raise RenderInputError(f'{base.file} has no shot "{shot}" (its shots: {have})')
+    # With --shot, --at is the shot's time; a run plays under it only when --run names one.
+    run_opts = {**opts, "at": None} if shot is not None and opts.get("run") is None else opts
+    pose, at_words, at_warnings = _pose_at(target, run_opts)
     if isinstance(opts.get("seen"), int) and target.kind == "scene":
         base, then, said = _as_at_change(base, target, opts["seen"])
         at_words = at_words or then
@@ -404,7 +415,9 @@ async def render(
     turn: dict[str, Any] | None = opts.get("turntable")
     variant: str | None = opts.get("variant")
     size = opts.get("size") or (
-        [800, 600] if sheet or variants_opt is not None else base.data["camera"]["size"]
+        [800, 600]
+        if sheet or variants_opt is not None or (shot is not None and opts.get("at") is None)
+        else base.data["camera"]["size"]
     )
     fit = opts.get("fit") if opts.get("fit") is not None else base.data["camera"]["fit"]
 
@@ -445,6 +458,8 @@ async def render(
         return studio_camera if camera == "studio" else v
 
     async def work(page: PageCalls) -> tuple[list[str], str]:
+        if shot is not None:
+            return await _shot(page, scene, shot, opts, job, out(f"{name}.{shot}"), write, note, studio_camera if look else None)  # fmt: skip
         if turn:
             return await _turntable(page, scene, opts, job, out(f"{name}.turntable"), write, note)
 
@@ -677,6 +692,69 @@ async def _shared_distance(page: PageCalls, jobs: list[dict[str, Any]]) -> float
         if f:
             d = max(d, f["distance"])
     return d or None
+
+
+def key_times(shot: dict[str, Any]) -> list[float]:
+    """Every time a shot has a key at, on any track, in order: the moments its sheet shows."""
+    return sorted({k["t"] for keys in shot["tracks"].values() for k in keys})
+
+
+async def _shot(
+    page: PageCalls,
+    scene: Loaded,
+    shot: str,
+    opts: dict[str, Any],
+    job: Any,
+    stem: str,
+    write: Any,
+    note: Any,
+    look: dict[str, Any] | None,
+) -> tuple[list[str], str]:
+    """A shot's sheet (a tile at each key's time) or, with --at, one frame of it: the scene
+    as the shot has it then (scene/shots.py, the studio's own arithmetic), seen from the
+    shot's camera, unless --view or a message's line says where to look from."""
+    s = scene.data["shots"][shot]
+    views = opts.get("views") or []
+    theme = opts.get("theme", "dark")
+
+    def at(t: float) -> tuple[Loaded, Any, str]:
+        """The scene at t, where it's seen from, and what the caption calls that."""
+        posed = replace(scene, data=scene_at_time(scene.data, shot, t))
+        if look:
+            return posed, look, "the message's view"
+        own = _own_camera(posed.data["camera"])
+        if views or not own:
+            v = views[0] if views else posed.data["camera"]["view"]
+            return posed, v, view_label(v)
+        return posed, own, "the shot's camera"
+
+    words = f"shot {shot}"
+    if opts.get("at") is not None:
+        t = float(opts["at"])
+        posed, placed, seen = at(t)
+        caption = f"{scene.file}  ·  {words} at {t:g} s"
+        r = await page.render(job(posed, placed, theme, caption=caption, viewName=seen))
+        note(r)
+        side = f".{file_label(views[0])}" if views and not look else ""
+        return [write(f"{stem}{side}.{t:g}s.png", r["png"])], f"{words} at {t:g} s"
+
+    times = key_times(s) or [0.0]
+    frames = [(t, *at(t)) for t in times]
+    # One scale for every tile when the camera fits the scene, so a move reads as a move.
+    fitted = [job(p, v, theme) for _, p, v, _ in frames if isinstance(v, str | list)]
+    distance = await _shared_distance(page, fitted) if len(fitted) == len(frames) else None
+    tiles = []
+    for t, posed, placed, _ in frames:
+        r = await page.render(
+            job(posed, placed, theme, distance=distance, label=f"{shot} at {t:g} s", caption=None)
+        )
+        note(r)
+        tiles.append(r["png"])
+    composed = await page.compose(
+        {"tiles": tiles, "cols": min(4, len(tiles)), "gap": 2, "gapColor": "#808080"}
+    )
+    keys = ", ".join(f"{t:g}" for t in times)
+    return [write(f"{stem}.keys.png", composed)], f"{words} · keys at {keys} s"
 
 
 async def _turntable(
