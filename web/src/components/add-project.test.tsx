@@ -23,13 +23,14 @@ const home = () => screen.findByText("Start with a folder").then((t) => within(t
 const rail = () => within(screen.getByRole("complementary", { name: "Projects" }));
 
 describe("a first launch", () => {
-  it("offers a folder or the example, on Home and in the rail", async () => {
+  it("offers a folder, on Home and in the rail, and no example", async () => {
     renderApp("/", { mock: true });
     const h = await home();
     expect(h.getByRole("button", { name: "Add a folder…" })).toBeEnabled();
-    expect(h.getByRole("button", { name: "Try an example" })).toBeEnabled();
     expect(rail().getByText("No projects yet")).toBeInTheDocument();
-    expect(rail().getByRole("button", { name: "Add a folder…" })).toBeInTheDocument();
+    // the header's + and the empty list's link
+    expect(rail().getAllByRole("button", { name: "Add a folder…" })).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: /example/i })).toBeNull();
   });
 
   it("opens the folder picked, which joins the list", async () => {
@@ -37,12 +38,6 @@ describe("a first launch", () => {
     await userEvent.click((await home()).getByRole("button", { name: "Add a folder…" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/p/chair"));
     expect(await rail().findByText("chair")).toBeInTheDocument();
-  });
-
-  it("opens the example's scene in the studio", async () => {
-    const { router } = renderApp("/", { mock: true });
-    await userEvent.click((await home()).getByRole("button", { name: "Try an example" }));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/studio/geumul-example/example"));
   });
 
   it("stays put when the picker is cancelled", async () => {
@@ -60,7 +55,7 @@ describe("a first launch", () => {
     await userEvent.click((await home()).getByRole("button", { name: "Add a folder…" }));
     expect(await screen.findByText("Choose a folder in the window that opened…")).toBeInTheDocument();
     // every button waits, the rail's too
-    for (const b of screen.getAllByRole("button", { name: /Try an example|Add a/ })) expect(b).toBeDisabled();
+    for (const b of screen.getAllByRole("button", { name: /Add a/ })) expect(b).toBeDisabled();
   });
 
   it("gives the terminal line when this machine has no folder picker", async () => {
@@ -70,18 +65,17 @@ describe("a first launch", () => {
     const h = await home();
     expect(await h.findByDisplayValue("geumul app")).toBeInTheDocument();
     expect(h.queryByRole("button", { name: "Add a folder…" })).toBeNull();
-    expect(h.getByRole("button", { name: "Try an example" })).toBeEnabled();
   });
 });
 
 describe("the sidebar's +", () => {
-  it("adds a folder once there are projects too, from its menu", async () => {
+  it("opens the folder picker straight away, once there are projects too", async () => {
     env({ GEUMUL_UI_MOCK_WORLD: undefined });
     const { router } = renderApp("/", { mock: true });
-    await userEvent.click(await within(await screen.findByRole("complementary", { name: "Projects" })).findByRole("button", { name: "Add a project" }));
-    // the menu: a folder of yours, or the example
-    expect(await screen.findByRole("button", { name: "Try an example" })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Add a folder…" }));
+    const r = within(await screen.findByRole("complementary", { name: "Projects" }));
+    // the +, and no New folder beside it (folders come from a project's menu, or the palette)
+    expect(r.queryByRole("button", { name: "New folder" })).toBeNull();
+    await userEvent.click(await r.findByRole("button", { name: "Add a folder…" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/p/chair"));
   });
 });
