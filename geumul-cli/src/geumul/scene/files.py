@@ -239,10 +239,11 @@ def log_file(root: Path, ref: SceneRef) -> Path:
     return Path(root) / ".geumul" / "studio" / f"{ref.name}.log.jsonl"
 
 
-def append_log(root: Path, ref: SceneRef, entries: list[dict[str, Any]]) -> None:
-    """Appends one save's lines: each gets the save's version number, ``v`` (scene/versions.py)."""
+def append_log(root: Path, ref: SceneRef, entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Appends one save's lines: each gets the save's version number, ``v`` (scene/versions.py).
+    Returns them as written."""
     if not entries:
-        return
+        return []
     from geumul.scene.versions import next_v
 
     v = next_v(read_lines(root, ref))
@@ -251,6 +252,75 @@ def append_log(root: Path, ref: SceneRef, entries: list[dict[str, Any]]) -> None
     file.parent.mkdir(parents=True, exist_ok=True)
     with open(file, "ab") as f:
         f.write("".join(stringify(e) + "\n" for e in entries).encode("utf-8"))
+    return entries
+
+
+# ── the scene as last saved: what an edit outside geumul is found against ────
+
+
+def saved_file(root: Path, ref: SceneRef) -> Path:
+    """The scene's values as they read after its newest version (``<name>.saved.json``,
+    beside its log): a file that reads otherwise was edited outside geumul since."""
+    return Path(root) / ".geumul" / "studio" / f"{ref.name}.saved.json"
+
+
+def _read_saved(root: Path, ref: SceneRef) -> tuple[bool, Any]:
+    try:
+        return True, json.loads(saved_file(root, ref).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False, None
+
+
+def _scene_now(root: Path, ref: SceneRef) -> tuple[bool, Any]:
+    """The scene's values as its file reads now; (False, None) when it can't be read."""
+    try:
+        return True, load_scene(root, ref).raw
+    except Exception:  # noqa: BLE001 - a file mid-edit, gone, or not a scene yet
+        return False, None
+
+
+def note_saved(root: Path, ref: SceneRef) -> None:
+    """Keeps the scene's values as its file reads now, after a version was logged."""
+    ok, raw = _scene_now(root, ref)
+    if not ok:
+        return
+    file = saved_file(root, ref)
+    file.parent.mkdir(parents=True, exist_ok=True)
+    tmp = file.with_name(f"{file.name}.{os.getpid()}.{secrets.token_hex(3)}.tmp")
+    try:
+        tmp.write_text(json.dumps(raw), encoding="utf-8")
+        tmp.replace(file)
+    except OSError:
+        tmp.unlink(missing_ok=True)
+
+
+def log_outside(
+    root: Path, ref: SceneRef, now: datetime | None = None, *, before: Any = MISSING
+) -> list[dict[str, Any]]:
+    """Logs an edit made to the scene's file outside geumul since its newest version, as a
+    version of its own (``via: "disk"``), and returns its lines (none when there was none).
+    A scene with nothing kept yet (from before versions) is compared with ``before`` when
+    given (the studio's last reading of it), else has its values kept, unlogged."""
+    root = Path(root)
+    with locked(scenes_lock(root)):
+        ok, raw = _scene_now(root, ref)
+        if not ok:
+            return []
+        had, saved = _read_saved(root, ref)
+        if not had:
+            if before is MISSING:
+                note_saved(root, ref)
+                return []
+            saved = before
+        changes = diff_scenes(saved, raw)
+        if not changes:
+            return []
+        at = iso(now or datetime.now(UTC))
+        written = append_log(
+            root, ref, [{**c, "who": "agent", "at": at, "via": "disk"} for c in changes]
+        )
+        note_saved(root, ref)
+        return written
 
 
 def log_made(
@@ -265,6 +335,7 @@ def log_made(
     ref = SceneRef(_base_name(file), file, _rel(root, file))
     line: dict[str, Any] = {"op": "create", "who": who, "at": iso(now or datetime.now(UTC))}
     append_log(root, ref, [{**line, **({"thread": thread} if thread else {})}])
+    note_saved(root, ref)
 
 
 def _json_line(line: str) -> Any:
@@ -382,23 +453,6 @@ def last_edited(root: Path, ref: SceneRef) -> dict[str, Any] | None:
     return {"at": iso(datetime.fromtimestamp(file_ms / 1000, UTC))}
 
 
-def unlogged(
-    root: Path, ref: SceneRef, changes: list[dict[str, Any]], now: datetime, window_ms: float = 5000
-) -> list[dict[str, Any]]:
-    """The changes from a diff that the log doesn't hold yet."""
-    now_ms = now.timestamp() * 1000
-    recent = [e for e in read_log(root, ref) if now_ms - parse_time_ms(e.get("at")) < window_ms]
-    return [
-        c for c in changes
-        if not any(e.get("path") == c["path"] and _json(e.get("to", MISSING)) == _json(c.get("to", MISSING)) for e in recent)
-    ]  # fmt: skip
-
-
-def _json(v: Any) -> str | None:
-    """JSON.stringify, with undefined (MISSING) as None."""
-    return None if v is MISSING else stringify(v)
-
-
 # ── writing ──────────────────────────────────────────────────────────────────
 
 
@@ -451,6 +505,8 @@ def _write_locked(
     from geumul.scene.validate import read_scene
 
     ref = _still(root, ref)
+    # an edit made to the file outside geumul since its newest version is a version first
+    log_outside(root, ref, now)
     exists = lambda f: exists_file(resolve_ref(root, ref.file, f))  # noqa: E731
     if is_usd(ref.file):
         from geumul.scene import usd
@@ -495,10 +551,12 @@ def _write_locked(
         usd.write_scene_raw(ref.file, before_raw, after.raw, parts, project=root)
         made_in = {**({"thread": thread} if thread else {}), **(said or {})}
         append_log(root, ref, [{**c, "who": who, "at": iso(now), **made_in} for c in changes])
+        note_saved(root, ref)
     elif convert and changes and (moved := _to_usd(root, ref, after.raw)):
         # A JSON scene's first change makes it USD (0.1.4): the change goes in the new file.
         made_in = {**({"thread": thread} if thread else {}), **(said or {})}
         append_log(root, moved[0], [{**c, "who": who, "at": iso(now), **made_in} for c in changes])
+        note_saved(root, moved[0])
         return WriteResult("", after.raw, changes, warnings, moved[0], moved[1])
     elif text != before:
         tmp = ref.file.with_name(f"{ref.file.name}.{os.getpid()}.{secrets.token_hex(3)}.tmp")
@@ -511,6 +569,7 @@ def _write_locked(
         # the thread the change was made in, as a version says it (assets/log.py)
         made_in = {**({"thread": thread} if thread else {}), **(said or {})}
         append_log(root, ref, [{**c, "who": who, "at": iso(now), **made_in} for c in changes])
+        note_saved(root, ref)
     return WriteResult(text, after.raw, changes, warnings, ref)
 
 

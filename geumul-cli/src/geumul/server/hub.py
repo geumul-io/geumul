@@ -18,7 +18,6 @@ import contextlib
 import os
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -28,14 +27,12 @@ from geumul.scene.edit import Edit
 from geumul.scene.files import (
     LoadedScene,
     SceneRef,
-    append_log,
-    iso,
     load_scene,
+    log_outside,
     problem_line,
     pushed_file,
     read_log,
     resolve_scene,
-    unlogged,
     write_scene,
 )
 from geumul.server.base import encode_uri_component
@@ -222,11 +219,10 @@ class SceneHub:
                     if before.get(f["file"]) != (f["mtime"], f.get("stamp"))
                 ]
             if log and diff:
-                now = datetime.now(UTC)
-                fresh = unlogged(entry.root, entry.ref, diff, now)
-                if fresh:
-                    entries = [{**c, "who": "agent", "at": iso(now)} for c in fresh]
-                    append_log(entry.root, entry.ref, entries)
+                # an edit outside geumul: a version of its own (scene/files.log_outside)
+                assert entry.last is not None
+                entries = log_outside(entry.root, entry.ref, before=entry.last[0])
+                if entries:
                     self._emit(
                         entry,
                         {

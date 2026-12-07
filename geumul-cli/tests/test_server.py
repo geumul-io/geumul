@@ -229,6 +229,11 @@ def test_the_live_socket(served: dict[str, Any]) -> None:
             f.write_text(f.read_text().replace("inputs:intensity = 7", "inputs:intensity = 8"))
             got = [await ws.receive_json(timeout=3), await ws.receive_json(timeout=3)]
             assert {m["type"] for m in got} == {"scene", "log"}
+            # a version of its own, said to be from outside geumul (scene/versions.py)
+            seen = next(m for m in got if m["type"] == "log")["entries"]
+            assert [(e["path"], e["to"], e["via"], e["v"]) for e in seen] == [
+                ("lights.key.intensity", 8, "disk", 2)
+            ]
             await ws.send_json({"type": "watch", "project": slug, "scene": "nope"})
             assert (await ws.receive_json(timeout=3))["type"] == "scene-missing"
 

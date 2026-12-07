@@ -468,10 +468,11 @@ def versions(
         else _scene_named(project, asset[0] if asset else None)
     )
     if scene is not None:
-        from geumul.scene.files import read_lines
+        from geumul.scene.files import log_outside, read_lines
         from geumul.scene.versions import versions as scene_versions
 
         assert project is not None
+        log_outside(project, scene)  # an edit made outside geumul since is a version too
         rows = scene_versions(read_lines(project, scene))
         if ctx.obj.get("json"):
             out_json({"scene": {"name": scene.name, "path": scene.rel}, "versions": rows})
@@ -629,8 +630,9 @@ def _restore_scene(
         ref = _scene_named(project, name)
         if ref is None:
             return False
-        from geumul.scene.files import load_scene, read_log
+        from geumul.scene.files import load_scene, log_outside, read_log
 
+        log_outside(project, ref)  # so the log can rebuild across an edit made outside geumul
         name, rel = ref.name, ref.rel
         raw, lines = load_scene(project, ref).raw, read_log(project, ref)
     if v is None or not re.fullmatch(r"v?\d+", v):
