@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import math
+import shutil
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -23,6 +24,7 @@ from geumul.home import register_project
 from geumul.render.jobs import RenderInputError, Target, _pose_at
 from geumul.scene.feeds import (
     FeedError,
+    FeedRobot,
     RunFile,
     check_frame,
     feeds_dir,
@@ -33,6 +35,7 @@ from geumul.scene.feeds import (
     remove_runs,
 )
 from geumul.scene.files import resolve_scene
+from geumul.scene.robot import read_robot
 from geumul.server.app import AppServer, start_app_server
 
 SCENE = """{
@@ -73,7 +76,7 @@ def test_a_frame_is_checked_and_a_quaternion_made_unit_length() -> None:
         ({"t": 1, "objects": {"cart": {"rot": [1, 2]}}}, None, "four (a quaternion x, y, z, w)"),
         ({"t": 1, "objects": {"cart": {"at": [0, "1m", 0]}}}, None, "at must be three numbers"),
         ({"t": 1, "objects": {"cart": {"scale": [1, 1, 1]}}}, None, 'not "scale"'),
-        ({"t": 1, "objects": {"cart": {}}}, None, "must have at, rot or both"),
+        ({"t": 1, "objects": {"cart": {}}}, None, "must have at, rot or joints"),
         ({"t": "1", "objects": {}}, None, "t must be a number"),
         ({"t": math.inf, "objects": {}}, None, "t must be a number"),
         ({"t": 1, "objects": {}}, 2, "t 1 is before the frame before it (2)"),
@@ -323,3 +326,120 @@ def test_geumul_feed_and_render_at_check_their_input(project: Path, geumul: Any)
     assert (code, "--run needs --at" in err) == (2, True)
     code, _, err = geumul("render", "demo", "--at", "soon")
     assert (code, "--at must be a time in seconds" in err) == (2, True)
+
+
+# ── a robot's joints ──────────────────────────────────────────────────────────
+
+ARM = Path(__file__).parent / "fixtures" / "robot" / "arm_description"
+
+
+def _arm() -> FeedRobot:
+    return FeedRobot(read_robot(ARM / "urdf" / "arm.urdf"), "arm_description/urdf/arm.urdf")
+
+
+def test_joints_are_checked_as_the_scenes_own_and_recorded_as_numbers() -> None:
+    robots = {"arm": _arm()}
+    f = check_frame(
+        {"t": 0, "objects": {"arm": {"joints": {"shoulder": 40, "elbow": "0.5rad", "slide": "5cm"}}}},
+        {"arm"}, robots=robots, units="cm",
+    )  # fmt: skip
+    joints = f["objects"]["arm"]["joints"]
+    # degrees for one that turns, the scene's units (cm here) for one that slides
+    assert joints["shoulder"] == 40
+    assert joints["elbow"] == pytest.approx(math.degrees(0.5))
+    assert joints["slide"] == pytest.approx(5)
+
+
+@pytest.mark.parametrize(
+    ("joints", "says"),
+    [
+        ({"shoulder": 100}, "objects.arm.joints.shoulder: 100° is past the joint's limit"),
+        ({"slide": "50cm"}, "objects.arm.joints.slide: "),
+        ({"knee": 1}, 'objects.arm.joints: no joint "knee"'),
+        ({"tool_point": 1}, "is a fixed joint"),
+        ({"grip_mirror": 0}, "follows grip; set that one"),
+        ({"shoulder": [1]}, "must be a number, or a string"),
+    ],
+)
+def test_a_joint_that_cant_be_used_says_why(joints: dict[str, Any], says: str) -> None:
+    with pytest.raises(FeedError) as e:
+        check_frame(
+            {"t": 0, "objects": {"arm": {"joints": joints}}}, {"arm"}, robots={"arm": _arm()}
+        )
+    assert says in str(e.value)
+
+
+def test_only_a_robot_takes_joints() -> None:
+    with pytest.raises(FeedError, match="objects.cart isn't a robot"):
+        check_frame({"t": 0, "objects": {"cart": {"joints": {"a": 1}}}}, NAMES)
+
+
+def test_frames_at_picks_each_joint_on_its_own() -> None:
+    frames = [
+        {"t": 0, "objects": {"arm": {"joints": {"shoulder": 0, "elbow": 0}}}},
+        {"t": 1, "objects": {"arm": {"joints": {"shoulder": 10}}}},
+        {"t": 2, "objects": {"arm": {"joints": {"shoulder": 20, "elbow": 40}}}},
+    ]
+    assert frames_at(frames, 1.5) == [
+        {"t": 0, "objects": {"arm": {"joints": {"elbow": 0}}}},
+        {"t": 1, "objects": {"arm": {"joints": {"shoulder": 10}}}},
+        {"t": 2, "objects": {"arm": {"joints": {"shoulder": 20, "elbow": 40}}}},
+    ]
+
+
+def test_a_feed_moves_a_robots_joints(
+    project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    web = tmp_path / "web"
+    web.mkdir()
+    (web / "index.html").write_text("<!doctype html><title>geumul</title>")
+    monkeypatch.setenv("GEUMUL_WEB_DIR", str(web))
+    shutil.copytree(ARM, project / "arm_description")
+    (project / "scenes").mkdir()
+    (project / "scenes" / "bench.scene.json").write_text(
+        '{"geumul": 1, "objects": {"arm": {"source": "../arm_description/urdf/arm.urdf"}}}'
+    )
+    p = register_project(project)
+    assert p
+    slug = p["slug"]
+
+    async def t(server: AppServer, s: aiohttp.ClientSession) -> None:
+        own = f"http://127.0.0.1:{server.port}"
+        url = f"{server.url}api/projects/{slug}/scenes/bench/feed"
+        async with s.ws_connect(f"{server.url}api/live", origin=own) as ws:
+            await ws.receive_json(timeout=3)
+            await ws.send_json({"type": "watch", "project": slug, "scene": "bench"})
+            assert (await ws.receive_json(timeout=3))["type"] == "scene"
+            r = await s.post(
+                url, json={"frames": [{"t": 0, "objects": {"arm": {"joints": {"shoulder": 30}}}}]}
+            )
+            assert r.status == 200, await r.text()
+            run_id = (await r.json())["run"]
+            assert (await ws.receive_json(timeout=3))["objects"] == {
+                "arm": {"joints": {"shoulder": 30}}
+            }
+            # the pose holds each joint's newest value
+            await asyncio.sleep(0.05)
+            r = await s.post(
+                url,
+                json={
+                    "run": run_id,
+                    "frames": [{"t": 1, "objects": {"arm": {"joints": {"elbow": 10}}}}],
+                },
+            )
+            assert (await ws.receive_json(timeout=3))["objects"] == {
+                "arm": {"joints": {"shoulder": 30, "elbow": 10}}
+            }
+            # past a limit: an error on that line, like a bad name
+            r = await s.post(
+                url,
+                json={
+                    "run": run_id,
+                    "frames": [{"t": 2, "objects": {"arm": {"joints": {"shoulder": 120}}}}],
+                },
+            )
+            assert r.status == 422
+            assert (await r.json())["index"] == 0
+            assert "past the joint's limit" in (await r.json())["error"]
+
+    run(t)

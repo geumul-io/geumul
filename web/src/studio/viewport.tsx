@@ -24,6 +24,7 @@ import { AxisTriad, type AxisTriadHandle } from "@/studio/axis-triad";
 import { LoadingCard, type LoadPhase } from "@/components/model-loading";
 import { isGroupKey, membersOf } from "@/studio/groups";
 import { SceneView, type FileUrls, type SelectKey } from "@/studio/scene-view";
+import type { JointDef } from "@/studio/joints";
 import { readViewportColors, watchTheme, type ViewportColors } from "@/studio/viewport-colors";
 import { useHeldKeys, useKeyAction } from "@/components/keymap-provider";
 import { CameraRig, OPPOSITE_ANGLES, VIEW_ANGLES } from "@/viewer/camera-rig";
@@ -53,6 +54,8 @@ export interface ViewportProps {
   onTransform?: (name: string, tool: Tool, now: [number, number, number], before: [number, number, number]) => void;
   /** Julia's camera, each time she stops moving it (and once it's first framed): `geumul render --camera studio` uses it. */
   onCamera?: (camera: { position: [number, number, number]; target: [number, number, number]; fov: number }) => void;
+  /** Each robot's joints, by object name, whenever a robot loads or goes. */
+  onRobots?: (robots: Record<string, JointDef[]>) => void;
 }
 
 interface Stage {
@@ -80,13 +83,26 @@ interface Stage {
 const MODES = { move: "translate", rotate: "rotate", scale: "scale" } as const;
 const DEG = Math.PI / 180;
 
-export function Viewport({ data, files = {}, pose = null, selected, onSelect, lookHidden, frameRequest = 0, onCamera, onTransform }: ViewportProps) {
+export function Viewport({ data, files = {}, pose = null, selected, onSelect, lookHidden, frameRequest = 0, onCamera, onTransform, onRobots }: ViewportProps) {
   const host = useRef<HTMLDivElement>(null);
   const triad = useRef<AxisTriadHandle>(null);
   const stage = useRef<Stage | null>(null);
   const onSelectRef = useRef(onSelect);
   const onCameraRef = useRef(onCamera);
   const onTransformRef = useRef(onTransform);
+  const onRobotsRef = useRef(onRobots);
+  useEffect(() => {
+    onRobotsRef.current = onRobots;
+  });
+  // reported only when they change: a robot loaded, or went
+  const robotsSaid = useRef("{}");
+  const reportRobots = (view: SceneView) => {
+    const robots = view.robots();
+    const said = JSON.stringify(robots);
+    if (said === robotsSaid.current) return;
+    robotsSaid.current = said;
+    onRobotsRef.current?.(robots);
+  };
   const [failed, setFailed] = useState(false);
   const [drawn, setDrawn] = useState(0);
   /** How the scene's models are loading, as of the last change. */
@@ -238,6 +254,7 @@ export function Viewport({ data, files = {}, pose = null, selected, onSelect, lo
       request();
       setDrawn((n) => n + 1);
       setLoads(view.progress());
+      reportRobots(view);
     });
     rig.onSettle = reportCamera;
     stage.current = { view, camera, controls, rig, canvas: renderer.domElement, outline, outlined: [], transform, request, framed: false, settled: false, touched: false, reportCamera, measure, applyColors: () => applyColors() };
@@ -342,6 +359,7 @@ export function Viewport({ data, files = {}, pose = null, selected, onSelect, lo
     s.measure();
     // its models have started loading: show how far along they are
     setLoads(s.view.progress());
+    reportRobots(s.view);
     if (!s.framed) {
       s.framed = frameCamera(s, data.camera);
       if (s.framed) s.reportCamera();

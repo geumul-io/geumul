@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "beyond-joint-limit.scene.json",
+    "errors": [
+      "beyond-joint-limit.scene.json objects.arm.joints.shoulder: 120° is past the joint's limit, -90° to 90°"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · beyond-joint-limit.scene.json",
+    "[geumul] error: beyond-joint-limit.scene.json objects.arm.joints.shoulder: 120° is past the joint's limit, -90° to 90°"
+  ]
+}

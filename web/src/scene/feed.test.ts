@@ -46,6 +46,19 @@ describe("poseAt", () => {
   });
 });
 
+describe("a robot's joints", () => {
+  it("blend between samples, each joint on its own", () => {
+    const tr = tracks([
+      { t: 0, objects: { arm: { joints: { shoulder: 0, elbow: 0 } } } },
+      { t: 1, objects: { arm: { joints: { shoulder: 10 } } } },
+      { t: 2, objects: { arm: { joints: { shoulder: 20, elbow: 40 } } } },
+    ], "m");
+    expect(poseAt(tr, 1.5).arm.joints).toEqual({ shoulder: 15, elbow: 30 });
+    expect(poseAt(tr, 9).arm.joints).toEqual({ shoulder: 20, elbow: 40 });
+    expect(poseAt(tr, 1.5).arm.at).toBeUndefined();
+  });
+});
+
 describe("a feed's rot", () => {
   it("is degrees XYZ as the scene's rotate, or a quaternion [x, y, z, w]", () => {
     const fromDeg = quaternionOf([0, 90, 0]);

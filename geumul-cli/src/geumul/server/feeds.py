@@ -31,12 +31,15 @@ from typing import Any
 from geumul.exceptions import UsageError
 from geumul.scene.feeds import (
     FeedError,
+    FeedRobot,
     RunFile,
     check_frame,
     list_runs,
     read_run,
     remove_runs,
 )
+from geumul.scene.files import resolve_scene
+from geumul.scene.robot import RobotFile, is_robot, robots_in
 from geumul.server.base import URIError, decode_uri_component
 from geumul.server.http import BadRequest, Reply, is_json, json_reply, read_body, send
 from geumul.server.hub import SceneHub, SceneNotFound
@@ -50,12 +53,21 @@ POSE_HZ = 30
 MAX_BATCH = 4 * 1024 * 1024
 
 
+@dataclass
+class SceneShape:
+    """What a frame is checked against: the scene's objects, its robots and its units."""
+
+    names: set[str]
+    robots: dict[str, FeedRobot]
+    units: str
+
+
 @dataclass(eq=False)
 class OpenRun:
     file: RunFile
     slug: str
     scene: str
-    names: set[str]
+    shape: SceneShape
     last_t: float | None = None
     #: Every object's newest place in the run, sent as the pose.
     places: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -146,8 +158,8 @@ class Feeds:
         if not isinstance(frames, list) or (run_id is not None and not isinstance(run_id, str)):
             return json_reply(400, {"error": "send { run?, frames: [...], end? }"})
         if run_id is None:
-            names = self._names(slug, scene)
-            o = OpenRun(RunFile(root, scene, signed_by(req)), slug, scene, names)
+            shape = self._shape(root, slug, scene)
+            o = OpenRun(RunFile(root, scene, signed_by(req)), slug, scene, shape)
             self.open[o.file.id] = o
         else:
             o = self.open.get(run_id)
@@ -160,21 +172,25 @@ class Feeds:
         for i, f in enumerate(frames):
             try:
                 try:
-                    checked = check_frame(f, o.names, o.last_t)
+                    checked = self._check(f, o)
                 except FeedError:
-                    # The scene may have gained an object since the run started: look once more.
-                    fresh = self._names(slug, scene)
-                    if fresh == o.names:
+                    # The scene may have changed since the run started: look once more.
+                    fresh = self._shape(root, slug, scene)
+                    if fresh == o.shape:
                         raise
-                    o.names = fresh
-                    checked = check_frame(f, o.names, o.last_t)
+                    o.shape = fresh
+                    checked = self._check(f, o)
             except FeedError as e:
                 problem = (i, str(e))
                 break
             good.append(checked)
             o.last_t = checked["t"]
             for name, place in checked["objects"].items():
-                o.places.setdefault(name, {}).update(place)
+                now = o.places.setdefault(name, {})
+                joints = {**now.get("joints", {}), **place.get("joints", {})}
+                now.update(place)
+                if joints:
+                    now["joints"] = joints
         if good:
             o.file.add(good)
             self._pose(o, good[-1]["t"])
@@ -190,11 +206,27 @@ class Feeds:
             return json_reply(422, {**reply, "error": problem[1], "index": problem[0]})
         return json_reply(200, reply)
 
-    def _names(self, slug: str, scene: str) -> set[str]:
+    @staticmethod
+    def _check(f: Any, o: OpenRun) -> dict[str, Any]:
+        s = o.shape
+        return check_frame(f, s.names, o.last_t, s.robots, s.units)
+
+    def _shape(self, root: Any, slug: str, scene: str) -> SceneShape:
         data = self.hub.snapshot(slug, scene).get("data")
         if not isinstance(data, dict):
             raise BadRequest(f"{scene} doesn't read cleanly yet; fix its file, then feed it")
-        return set(data.get("objects") or {})
+        objects = data.get("objects") or {}
+        robots: dict[str, FeedRobot] = {}
+        ref = resolve_scene(root, scene, root)
+        if ref:
+            find = robots_in(root, ref.file)
+            for name, obj in objects.items():
+                source = obj.get("source")
+                if isinstance(source, str) and is_robot(source):
+                    rf = find(source)
+                    if isinstance(rf, RobotFile):
+                        robots[name] = FeedRobot(rf.robot, source)
+        return SceneShape(set(objects), robots, str(data.get("units") or "m"))
 
     def _touch(self, o: OpenRun) -> None:
         if o.idle:

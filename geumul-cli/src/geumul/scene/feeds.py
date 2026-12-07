@@ -33,6 +33,7 @@ import json
 import math
 import re
 import shutil
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -40,11 +41,22 @@ from typing import Any
 from geumul.assets.derived import write_derived
 from geumul.assets.objects import geumul_dir
 from geumul.exceptions import UsageError
+from geumul.scene.robot import Robot, joint_value
+from geumul.scene.units import LENGTH_UNITS
 
 #: A run's id: when it started, in UTC, with a count for a second run in the same second.
 RUN_ID = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z(-\d+)?$")
-#: What a frame may say of an object (joints come with #110's robots).
-PLACE_KEYS = ("at", "rot")
+#: What a frame may say of an object: its place, its turn, and a robot's joints.
+PLACE_KEYS = ("at", "rot", "joints")
+
+
+@dataclass
+class FeedRobot:
+    """A robot object in the scene, for checking a frame's joints: its URDF and the
+    source as the scene writes it (for messages)."""
+
+    robot: Robot
+    source: str
 
 
 class FeedError(UsageError):
@@ -66,11 +78,18 @@ def _numbers(v: Any, n: tuple[int, ...]) -> list[float] | None:
 
 
 def check_frame(
-    frame: Any, objects: set[str] | list[str], after: float | None = None
+    frame: Any,
+    objects: set[str] | list[str],
+    after: float | None = None,
+    robots: dict[str, FeedRobot] | None = None,
+    units: str = "m",
 ) -> dict[str, Any]:
     """``frame`` checked against the scene's object names, as it will be recorded: ``t`` a
     number not before ``after``, each named object in the scene, ``at`` three numbers, ``rot``
-    three (degrees) or four (a quaternion, made unit length). Raises FeedError saying what's wrong."""
+    three (degrees) or four (a quaternion, made unit length), and ``joints`` a robot's, each
+    within its limits as the scene's own are (``robots``, by object name). A joint is recorded
+    as a number: degrees for one that turns, ``units`` for one that slides. Raises FeedError
+    saying what's wrong."""
     if not isinstance(frame, dict):
         raise FeedError('a frame is an object, such as {"t": 0, "objects": {…}}')
     extra = [k for k in frame if k not in ("t", "objects")]
@@ -92,10 +111,10 @@ def check_frame(
             have = ", ".join(sorted(objects)[:8]) or "none"
             raise FeedError(f'the scene has no object "{name}" (it has {have})')
         if not isinstance(place, dict) or not place:
-            raise FeedError(f"objects.{name} must have at, rot or both")
+            raise FeedError(f"objects.{name} must have at, rot or joints")
         bad = [k for k in place if k not in PLACE_KEYS]
         if bad:
-            raise FeedError(f'objects.{name} has at and rot, not "{bad[0]}"')
+            raise FeedError(f'objects.{name} has at, rot and joints, not "{bad[0]}"')
         p: dict[str, Any] = {}
         if "at" in place:
             at = _numbers(place["at"], (3,))
@@ -118,8 +137,36 @@ def check_frame(
                     )
                 rot = [c / length for c in rot]
             p["rot"] = rot
+        if "joints" in place:
+            p["joints"] = _joints(name, place["joints"], (robots or {}).get(name), units)
         out[name] = p
     return {"t": float(t) if not float(t).is_integer() else int(t), "objects": out}
+
+
+def _joints(name: str, given: Any, robot: FeedRobot | None, units: str) -> dict[str, float]:
+    """A frame's joints for a robot object, checked as the scene's own are, as numbers."""
+    if robot is None:
+        raise FeedError(f"objects.{name} isn't a robot: only an object from a .urdf has joints")
+    if not isinstance(given, dict):
+        raise FeedError(f'objects.{name}.joints must be an object, such as {{"shoulder": 40}}')
+    out: dict[str, float] = {}
+    for joint, raw in given.items():
+        if not (_finite(raw) or isinstance(raw, str)):
+            raise FeedError(
+                f'objects.{name}.joints.{joint} must be a number, or a string such as "0.4rad" or "5cm"'
+            )
+        got = joint_value(robot.robot, robot.source, joint, raw, units)
+        if isinstance(got, str):
+            where = (
+                f"objects.{name}.joints"
+                if got.startswith("no joint")
+                else f"objects.{name}.joints.{joint}"
+            )
+            raise FeedError(f"{where}: {got}")
+        j = robot.robot.joints[joint]
+        v = math.degrees(got) if j.angular else got / LENGTH_UNITS.get(units, 1)
+        out[joint] = round(v, 9)
+    return out
 
 
 def _num(n: float) -> str:
@@ -251,20 +298,26 @@ def remove_runs(root: Path, scene: str, runs: list[str]) -> list[str]:
 
 
 def frames_at(frames: list[dict[str, Any]], t: float) -> list[dict[str, Any]]:
-    """The few frames feed.ts's poseAt needs for time t: for each object, its sample of ``at`` and
-    of ``rot`` at or before t and the one after (or its first, when t is before them). poseAt over
-    these gives what it gives over the whole run."""
-    by_track: dict[tuple[str, str], list[tuple[float, Any]]] = {}
+    """The few frames feed.ts's poseAt needs for time t: for each object's ``at``, ``rot`` and
+    each of its joints, the sample at or before t and the one after (or its first, when t is
+    before them). poseAt over these gives what it gives over the whole run."""
+    by_track: dict[tuple[str, str, str | None], list[tuple[float, Any]]] = {}
     for f in frames:
         for name, place in f["objects"].items():
-            for key in PLACE_KEYS:
+            for key in ("at", "rot"):
                 if key in place:
-                    by_track.setdefault((name, key), []).append((f["t"], place[key]))
+                    by_track.setdefault((name, key, None), []).append((f["t"], place[key]))
+            for joint, v in (place.get("joints") or {}).items():
+                by_track.setdefault((name, "joints", joint), []).append((f["t"], v))
     picked: dict[float, dict[str, dict[str, Any]]] = {}
-    for (name, key), samples in by_track.items():
+    for (name, key, joint), samples in by_track.items():
         samples.sort(key=lambda s: s[0])
         i = max((j for j, s in enumerate(samples) if s[0] <= t), default=-1)
         for j in {max(i, 0), min(i + 1, len(samples) - 1)}:
             st, value = samples[j]
-            picked.setdefault(st, {}).setdefault(name, {})[key] = value
+            place = picked.setdefault(st, {}).setdefault(name, {})
+            if joint is None:
+                place[key] = value
+            else:
+                place.setdefault("joints", {})[joint] = value
     return [{"t": st, "objects": objs} for st, objs in sorted(picked.items())]

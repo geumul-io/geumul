@@ -33,6 +33,12 @@ describe("load-model", () => {
     expect(mesh.material).toBeInstanceOf(THREE.MeshStandardMaterial);
   });
 
+  it("leaves an STL as written for a robot's link, whose frame is z-up", async () => {
+    const { scene } = await parseModel(stl(), "stl", { standUp: false });
+    expect(size(scene)).toEqual([1, 2, 3]);
+    expect(formatOf("package://arm/meshes/link.DAE")).toBe("dae");
+  });
+
   it("reads an OBJ's objects with standard materials named as the file names them", async () => {
     const text = "v 0 0 0\nv 1 0 0\nv 1 2 0\nv 0 2 3\no panel\nusemtl wood\nf 1 2 3 4\n";
     const { scene } = await parseModel(new TextEncoder().encode(text).buffer, "obj");

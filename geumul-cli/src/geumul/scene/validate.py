@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, TypeGuard
 
@@ -26,6 +26,9 @@ from geumul.scene.paths import MISSING, Path, format_path, js_keys, set_at
 from geumul.scene.units import is_finite, is_length_unit, is_number, to_metres
 
 Exists = Callable[[str], bool]
+#: A robot source as its joints (robot.RobotFile), a message when it can't be
+#: read as one, or None to skip the check. Joint limits are checked only with it.
+Robots = Callable[[str], Any]
 Problem = dict[str, str]  # {"path", "message", "level"}; level is "error" or "warn"
 Scene = dict[str, Any]
 
@@ -43,6 +46,11 @@ _HEX = re.compile(r"#(?:[0-9a-f]{3}|[0-9a-f]{6})", re.I | re.ASCII)
 _URL = re.compile(r"[a-z]+:", re.I | re.ASCII)
 VIEWS = ("front", "back", "left", "right", "top", "iso")
 PRIMITIVES = ("box", "sphere", "cylinder", "cone", "torus", "plane")
+#: An object's source: a model, or a robot (scene/robot.py).
+ROBOT_KINDS = (".urdf",)
+SOURCE_KINDS = (".glb", ".gltf", *ROBOT_KINDS)
+#: A file a scene's object can take as its source (SOURCE_KINDS).
+SOURCE_FILE = re.compile(r"\.(glb|gltf|urdf)$", re.I)
 TOP_LEVEL = frozenset({"geumul", "units", "up", "objects", "materials", "lights", "environment", "look", "camera", "variants", "checks", "$schema"})  # fmt: skip
 #: Number.MIN_VALUE, the least number above 0.
 MIN_VALUE = 5e-324
@@ -72,7 +80,7 @@ _PLAIN_MESSAGES = {
 }
 
 
-def read_scene(text: str, exists: Exists | None = None) -> ReadResult:
+def read_scene(text: str, exists: Exists | None = None, robots: Robots | None = None) -> ReadResult:
     errors: list[ParseError] = []
     raw = parse(text, errors, allow_trailing_comma=True)
     if errors:
@@ -88,18 +96,20 @@ def read_scene(text: str, exists: Exists | None = None) -> ReadResult:
                 for e in errors
             ],
         )
-    return check_scene(raw, exists)
+    return check_scene(raw, exists, robots)
 
 
-def check_scene(raw: Any, exists: Exists | None = None) -> ReadResult:
+def check_scene(raw: Any, exists: Exists | None = None, robots: Robots | None = None) -> ReadResult:
     """Checks parsed JSON; used on its own for a variant merged over its base."""
-    c = _Checker(exists)
+    c = _Checker(exists, robots)
     scene = c.scene(raw)
     has_error = any(p["level"] == "error" for p in c.problems)
     return ReadResult(raw=raw, scene=None if has_error else scene, problems=c.problems)
 
 
-def variant_scene(raw: Any, name: str, exists: Exists | None = None) -> ReadResult | None:
+def variant_scene(
+    raw: Any, name: str, exists: Exists | None = None, robots: Robots | None = None
+) -> ReadResult | None:
     """A variant as a scene of its own: its overrides laid over the base file, and
     read like any scene. None when the base has no such variant."""
     variants = raw.get("variants") if _is_obj(raw) else None
@@ -109,7 +119,7 @@ def variant_scene(raw: Any, name: str, exists: Exists | None = None) -> ReadResu
     merged: Any = raw
     for p, value in _leaves(overrides):
         merged = set_at(merged, p, value)
-    return check_scene(_without_variants(merged), exists)
+    return check_scene(_without_variants(merged), exists, robots)
 
 
 def _without_variants(o: dict[str, Any]) -> dict[str, Any]:
@@ -144,10 +154,11 @@ def _has(record: dict[str, Any], name: str) -> bool:
 
 
 class _Checker:
-    def __init__(self, exists: Exists | None) -> None:
+    def __init__(self, exists: Exists | None, robots: Robots | None = None) -> None:
         self.problems: list[Problem] = []
         self.units = "m"
         self.exists = exists
+        self.robots = robots
 
     def error(self, path: Path, message: str) -> None:
         self.problems.append({"path": format_path(path), "message": message, "level": "error"})
@@ -281,7 +292,7 @@ class _Checker:
             return None
         return (f"#{v[1]}{v[1]}{v[2]}{v[2]}{v[3]}{v[3]}" if len(v) == 4 else v).lower()
 
-    def _file(self, v: Any, path: Path, kinds: list[str]) -> str | None:
+    def _file(self, v: Any, path: Path, kinds: Sequence[str]) -> str | None:
         if not isinstance(v, str) or not v:
             self.error(path, "must be a file path")
             return None
@@ -289,7 +300,7 @@ class _Checker:
             self.error(path, "must be a path inside the project, not an absolute path or URL")
             return None
         if not any(v.lower().endswith(k) for k in kinds):
-            self.error(path, f"must be a {' or '.join(kinds)} file")
+            self.error(path, f"must be a {_either(kinds)} file")
             return None
         if self.exists and not self.exists(v):
             self.error(path, f"no such file {v}")
@@ -297,7 +308,7 @@ class _Checker:
         return v
 
     def _object(self, v: Any, path: Path) -> dict[str, Any] | None:
-        if not self._fields(v, path, ["source", "build", "at", "rotate", "scale", "material", "visible", "group"]):  # fmt: skip
+        if not self._fields(v, path, ["source", "build", "at", "rotate", "scale", "material", "visible", "group", "joints"]):  # fmt: skip
             return None
         o: dict[str, Any] = {"at": [0, 0, 0], "rotate": [0, 0, 0], "scale": [1, 1, 1], "visible": True}  # fmt: skip
         source, build = _get(v, "source"), _get(v, "build")
@@ -306,7 +317,7 @@ class _Checker:
         elif source is MISSING and build is MISSING:
             self.error(path, 'needs a source (a .glb file) or a build (such as { "primitive": "box" })')  # fmt: skip
         if source is not MISSING:
-            _put(o, "source", self._file(source, [*path, "source"], [".glb", ".gltf"]))
+            _put(o, "source", self._file(source, [*path, "source"], SOURCE_KINDS))
         if build is not MISSING:
             _put(o, "build", self._build(build, [*path, "build"]))
         if (at := _get(v, "at")) is not MISSING:
@@ -336,7 +347,49 @@ class _Checker:
                 self.error(
                     [*path, "group"], 'must be a path like "Floor 2/Kitchen", with no empty part'
                 )
+        robot = self._robot(o.get("source"), [*path, "source"])
+        if (joints := _get(v, "joints")) is not MISSING:
+            _put(o, "joints", self._joints(joints, [*path, "joints"], source, robot))
         return o
+
+    def _robot(self, source: str | None, path: Path) -> Any:
+        """A robot source as its joints, with what's wrong with it said; None when it isn't one or isn't read."""
+        if not source or not source.lower().endswith(ROBOT_KINDS) or self.robots is None:
+            return None
+        robot = self.robots(source)
+        if isinstance(robot, str):
+            self.error(path, robot)
+            return None
+        for w in robot.warnings if robot else []:
+            self.warn(path, w)
+        return robot
+
+    def _joints(self, v: Any, path: Path, written: Any, robot: Any) -> dict[str, Any] | None:
+        """A robot's joint values, as written: degrees or "0.4rad" for a turning
+        joint, a length for a sliding one. Checked against the joints themselves
+        when the robot can be read (self.robots)."""
+        if not _is_obj(v):
+            self.error(path, 'must be an object of joint values, such as { "shoulder": 40 }')
+            return None
+        if isinstance(written, str) and not written.lower().endswith(ROBOT_KINDS):
+            self.error(path, "only a robot has joints: its source must be a .urdf file")
+            return None
+        out: dict[str, Any] = {}
+        for name in js_keys(v):
+            x = v[name]
+            if is_finite(x) or isinstance(x, str):
+                out[name] = x
+            else:
+                self.error([*path, name], 'must be a number, or a string such as "0.4rad" or "5cm"')
+        if robot is None:
+            return out
+        from geumul.scene.robot import joint_value
+
+        for name, x in out.items():
+            got = joint_value(robot.robot, written, name, x, self.units)
+            if isinstance(got, str):
+                self.error([*path, name], got)
+        return out
 
     def _build(self, v: Any, path: Path) -> dict[str, Any] | None:
         if not _is_obj(v):
@@ -556,13 +609,18 @@ class _Checker:
                         self.error([*path, *p[:2]], f'the base scene has no {str(p[0]).removesuffix("s")} named "{p[1]}"; a variant can only change what\'s there')  # fmt: skip
                         continue
                 merged = set_at(merged, p, value)
-            check = _Checker(self.exists)
+            check = _Checker(self.exists, self.robots)
             check.scene(_without_variants(merged))
             prefix = format_path(path)
             for problem in check.problems:
                 if problem["level"] == "error":
                     self.problems.append({**problem, "path": f"{prefix} → {problem['path']}"})
         return v
+
+
+def _either(kinds: Sequence[str]) -> str:
+    """ ".glb or .gltf"; ".glb, .gltf or .urdf"."""
+    return " or ".join(kinds) if len(kinds) < 3 else f"{', '.join(kinds[:-1])} or {kinds[-1]}"
 
 
 def _leaves(o: dict[str, Any], prefix: Path | None = None) -> list[tuple[Path, Any]]:

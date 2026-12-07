@@ -15,11 +15,13 @@ import { LENGTH_UNITS, isLengthUnit } from "./units.ts";
 
 export type Vec3 = [number, number, number];
 
-/** One object's place in a frame: either or both of `at` and `rot`. */
+/** One object's place in a frame: any of `at`, `rot` and a robot's `joints`. */
 export interface FeedPlace {
   at?: Vec3;
   /** Degrees XYZ, or a quaternion [x, y, z, w]. */
   rot?: Vec3 | [number, number, number, number];
+  /** A robot's joints, as the server records them: degrees, or the scene's units for one that slides. */
+  joints?: Record<string, number>;
 }
 
 export interface FeedFrame {
@@ -32,6 +34,8 @@ export interface FeedFrame {
 export interface Placed {
   at?: THREE.Vector3;
   rot?: THREE.Quaternion;
+  /** Joint values as the scene writes them (degrees, or its units), over the scene's own. */
+  joints?: Record<string, number>;
 }
 
 export type Pose = Record<string, Placed>;
@@ -53,6 +57,8 @@ interface Sample<T> {
 export interface Tracks {
   at: Map<string, Sample<THREE.Vector3>[]>;
   rot: Map<string, Sample<THREE.Quaternion>[]>;
+  /** Each object's joints, each its own samples. */
+  joints: Map<string, Map<string, Sample<number>[]>>;
   /** The first and last t. */
   span: [number, number];
 }
@@ -62,6 +68,7 @@ export function tracks(frames: FeedFrame[], units: string): Tracks {
   const scale = isLengthUnit(units) ? LENGTH_UNITS[units] : 1;
   const at = new Map<string, Sample<THREE.Vector3>[]>();
   const rot = new Map<string, Sample<THREE.Quaternion>[]>();
+  const joints = new Map<string, Map<string, Sample<number>[]>>();
   const push = <T>(m: Map<string, Sample<T>[]>, name: string, s: Sample<T>) => {
     const list = m.get(name) ?? [];
     list.push(s);
@@ -72,9 +79,13 @@ export function tracks(frames: FeedFrame[], units: string): Tracks {
     for (const [name, p] of Object.entries(f.objects)) {
       if (p.at) push(at, name, { t: f.t, value: new THREE.Vector3(...p.at).multiplyScalar(scale) });
       if (p.rot) push(rot, name, { t: f.t, value: quaternionOf(p.rot) });
+      for (const [joint, v] of Object.entries(p.joints ?? {})) {
+        if (!joints.has(name)) joints.set(name, new Map());
+        push(joints.get(name)!, joint, { t: f.t, value: v });
+      }
     }
   }
-  return { at, rot, span: sorted.length ? [sorted[0].t, sorted[sorted.length - 1].t] : [0, 0] };
+  return { at, rot, joints, span: sorted.length ? [sorted[0].t, sorted[sorted.length - 1].t] : [0, 0] };
 }
 
 /** The index of the last sample at or before t; -1 when t is before them all. */
@@ -111,6 +122,11 @@ export function poseAt(tr: Tracks, t: number): Pose {
   const pose: Pose = {};
   for (const [name, list] of tr.at) (pose[name] ??= {}).at = sampleAt(list, t, (a, b, k) => a.clone().lerp(b, k));
   for (const [name, list] of tr.rot) (pose[name] ??= {}).rot = sampleAt(list, t, (a, b, k) => a.clone().slerp(b, k));
+  for (const [name, byJoint] of tr.joints) {
+    const js: Record<string, number> = {};
+    for (const [joint, list] of byJoint) js[joint] = sampleAt(list, t, (a, b, k) => a + (b - a) * k);
+    (pose[name] ??= {}).joints = js;
+  }
   return pose;
 }
 

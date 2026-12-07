@@ -32,6 +32,7 @@ from geumul.scene.files import (
     iso,
     load_scene,
     problem_line,
+    pushed_file,
     read_log,
     resolve_scene,
     unlogged,
@@ -246,10 +247,7 @@ class SceneHub:
             "warnings": [p for p in shown[2].problems if p["level"] == "warn"] if shown else [],
             "errors": errors,
             "files": {
-                f["ref"]: {
-                    "url": file_url(entry.slug, os.path.relpath(f["file"], entry.root)),
-                    "mtime": f["mtime"],
-                }
+                f["ref"]: pushed_file(entry.slug, entry.root, f)
                 for f in (shown[2].files if shown else [])
             },
             "changed": changed,
@@ -259,6 +257,11 @@ class SceneHub:
         files = [
             entry.ref.file,
             *(f["file"] for f in ((loaded or (shown[2] if shown else None)) or _NO_FILES).files),
+            *(
+                m
+                for f in ((loaded or (shown[2] if shown else None)) or _NO_FILES).files
+                for m in f.get("meshes", {}).values()
+            ),
         ]
         entry.watched = {Path(f): _stat_key(Path(f)) for f in files}
 

@@ -13,7 +13,7 @@ export type Primitive =
   | { primitive: "plane"; size: [number, number] };
 
 export interface SceneObject {
-  /** A GLB, relative to the project root (or to the scene file, with ./ or ../). */
+  /** A GLB or a robot (.urdf), relative to the project root (or to the scene file, with ./ or ../). */
   source?: string;
   build?: Primitive;
   at: Vec3;
@@ -24,6 +24,8 @@ export interface SceneObject {
   visible: boolean;
   /** Where it sits in the outliner: "Floor 2/Kitchen". Organisation only. Read it with groupPath. */
   group?: string;
+  /** A robot's joint values, as written: degrees or "0.4rad" for a turning joint, a length for a sliding one. See robot.ts. */
+  joints?: Record<string, number | string>;
 }
 
 export interface Material {

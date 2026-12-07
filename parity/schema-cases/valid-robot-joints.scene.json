@@ -1,0 +1,11 @@
+{
+  "geumul": 1,
+  "units": "cm",
+  "objects": {
+    "arm": {
+      "source": "arm_description/urdf/arm.urdf",
+      "joints": { "shoulder": 40, "elbow": "0.4rad", "slide": "5cm", "wrist": -720 }
+    }
+  },
+  "environment": { "hdri": "studio" }
+}

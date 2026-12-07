@@ -30,9 +30,16 @@ from geumul.exceptions import UsageError
 from geumul.js import to_fixed
 from geumul.render.engine import PageCalls, RenderEngine
 from geumul.scene.feeds import frames_at, list_runs, read_run
-from geumul.scene.files import SceneError, SceneRef, load_scene, problem_line, resolve_ref
+from geumul.scene.files import (
+    SceneError,
+    SceneRef,
+    file_entry,
+    load_scene,
+    problem_line,
+    pushed_file,
+    resolve_ref,
+)
 from geumul.scene.validate import check_scene, variant_scene
-from geumul.server.hub import file_url
 
 NAMED: dict[str, list[float]] = {
     "front": [0, 0],
@@ -125,10 +132,7 @@ def _mtime(file: Path) -> float:
 
 
 def _file_map(root: Path, slug: str, files: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    return {
-        f["ref"]: {"url": file_url(slug, os.path.relpath(f["file"], root)), "mtime": f["mtime"]}
-        for f in files
-    }
+    return {f["ref"]: pushed_file(slug, root, f) for f in files}
 
 
 def model_scene(rel: str, *, rim: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -189,7 +193,7 @@ def _load(target: Target) -> Loaded:
         files=_file_map(
             target.root,
             target.slug,
-            [{"ref": rel, "file": shown, "mtime": _mtime(shown)}],
+            [file_entry(target.root, rel, shown)],
         ),
         key=f"{target.slug}/{rel}",
         warnings=[],
@@ -215,8 +219,10 @@ def _with_variant(base: Loaded, target: Target, variant: str) -> Loaded:
             if r and r not in files:
                 file = resolve_ref(target.root, target.ref.file, r)
                 if file:
-                    url = file_url(target.slug, os.path.relpath(file, target.root))
-                    files = {**files, r: {"url": url, "mtime": _mtime(file)}}
+                    files = {
+                        **files,
+                        r: pushed_file(target.slug, target.root, file_entry(target.root, r, file)),
+                    }
     return replace(base, data=read.scene, raw=read.raw, files=files)
 
 
