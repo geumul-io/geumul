@@ -21,8 +21,9 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs
 
-from geumul.assets.derived import MODEL, THUMB_REV
+from geumul.assets.derived import MODEL, thumb_url
 from geumul.assets.display import can_show
+from geumul.assets.lighting import lit_by
 from geumul.assets.log import parse_line
 from geumul.assets.objects import has_object
 from geumul.assets.store import AssetStore
@@ -56,6 +57,14 @@ def _asset_events(store: AssetStore, slug: str, who: str | None) -> list[dict[st
     # Versions are labelled by time (log.py): each line's label, by its asset, time and hash.
     labels: dict[str, dict[tuple[Any, str], int]] = {}
 
+    # Each model's pictures are named by its lighting (assets/lighting.py).
+    fps: dict[str, str | None] = {}
+
+    def fp_of(aid: str) -> str | None:
+        if aid not in fps:
+            fps[aid] = lit_by(store.root, aid)[1]
+        return fps[aid]
+
     def label(aid: str, at: Any, h: Any) -> int | None:
         if aid not in labels:
             labels[aid] = {(r["at"], r["hash"]): r["v"] for r in store.log.versions(aid)}
@@ -84,7 +93,7 @@ def _asset_events(store: AssetStore, slug: str, who: str | None) -> list[dict[st
         path = asset.path
         thumb = None
         if present and MODEL.search(path) and can_show(store.root, h, path):
-            thumb = f"{base}/thumbs/{h}.webp?r={THUMB_REV}"
+            thumb = thumb_url(base, h, fp_of(asset.id))
         elif present and IMAGE.search(path):
             thumb = f"{base}/assets/{e['id']}/v/{e.get('v')}"
         # { kind, ...line, path, thumb }: the line's own keys keep their places

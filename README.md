@@ -265,6 +265,12 @@ geumul gc                                  # delete stored bytes that no version
   version never committed, or a repository that stores models in Git LFS).
   Versions added on two branches can make git stop a merge on
   `.geumul/assets.jsonl`; `geumul sync` takes both sides.
+- **Lighting.** A model on its own is lit the same way in the viewer, its
+  thumbnail and `geumul render`: by the default, or by its own lighting in
+  `.geumul/lighting/<asset id>.json` (a scene's `lights`, `environment` and
+  `look`). `geumul lighting models/chair.glb` shows it; `--set key.intensity=4`
+  changes it and `--reset` goes back to the default. Commit the file with the
+  project.
 
 ### Agent skill
 

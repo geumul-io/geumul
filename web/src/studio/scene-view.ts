@@ -6,10 +6,10 @@
 
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
-import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import type { Light, Material, Primitive, Scene, SceneObject } from "@/scene/types.ts";
 import { DEFAULT_MATERIAL } from "@/scene/validate.ts";
+export { aimDirectional, fitDirectionalShadow } from "@/scene/light-rig.ts";
+import { applyLook, boxReach, EnvironmentMap, fitDirectionalShadow, makeLight, setLight } from "@/scene/light-rig.ts";
 import { formatOf, loadModel, type ModelFormat, type ParsedModel } from "@/viewer/load-model.ts";
 import type { Pose } from "@/scene/feed.ts";
 import { isRobot } from "@/scene/robot.ts";
@@ -57,13 +57,16 @@ export class SceneView {
   private glbCache = new Map<string, Promise<ParsedModel>>();
   private textures = new Map<string, THREE.Texture>();
   private pmrem: THREE.PMREMGenerator;
-  private envKey = "";
-  private envTexture: THREE.Texture | null = null;
+  private env: EnvironmentMap;
   private shadowCatcher: THREE.Mesh;
   /** Something moved, loaded or changed since the shadows were last fitted to the scene. */
   private shadowsStale = true;
-  /** Loads in flight; the studio waits on this before it says it's drawn. */
-  pending = 0;
+  /** Model loads in flight. */
+  private loading = 0;
+  /** Loads in flight, models and the environment's; the studio waits on this before it says it's drawn. */
+  get pending(): number {
+    return this.loading + this.env.pending;
+  }
   /** Each object's model file, as it loads: for "12 of 54 loaded", and what failed and why. */
   private loads = new Map<SelectKey, { url: string; state: "loading" | "done" | "failed"; reason?: string; retry: () => void }>();
   /** Problems the file is fine with but this renderer can't show; the page lists them. */
@@ -77,6 +80,7 @@ export class SceneView {
       onChange();
     };
     this.pmrem = new THREE.PMREMGenerator(renderer);
+    this.env = new EnvironmentMap(scene, () => this.pmrem, () => this.onChange(), (why) => this.notes.push(why));
     this.root.name = "scene";
     scene.add(this.root);
     renderer.shadowMap.enabled = true;
@@ -118,8 +122,7 @@ export class SceneView {
       }
     }
     this.applyEnvironment(data, files);
-    this.renderer.toneMapping = data.look.toneMapping === "pbr-neutral" ? THREE.NeutralToneMapping : THREE.NoToneMapping;
-    this.renderer.toneMappingExposure = 2 ** data.look.exposure;
+    applyLook(this.renderer, data.look);
     this.onChange();
   }
 
@@ -200,7 +203,7 @@ export class SceneView {
     for (const m of this.materials.values()) m.dispose();
     for (const t of this.textures.values()) t.dispose();
     this.defaultMaterial.dispose();
-    this.envTexture?.dispose();
+    this.env.dispose();
     this.pmrem.dispose();
     this.shadowCatcher.geometry.dispose();
     (this.shadowCatcher.material as THREE.Material).dispose();
@@ -228,16 +231,16 @@ export class SceneView {
     if (!url) return null;
     let t = this.textures.get(url);
     if (!t) {
-      this.pending++;
+      this.loading++;
       t = new THREE.TextureLoader().load(
         url,
         () => {
-          this.pending--;
+          this.loading--;
           this.onChange();
         },
         undefined,
         () => {
-          this.pending--;
+          this.loading--;
           this.notes.push(`couldn't load ${url}`);
         },
       );
@@ -366,10 +369,10 @@ export class SceneView {
       promise = loadModel(url, format, { beside });
       this.glbCache.set(url, promise);
     }
-    this.pending++;
+    this.loading++;
     promise.then(
       (gltf) => {
-        this.pending--;
+        this.loading--;
         if (node.shape !== url || this.nodes.get(key) !== node) return; // replaced meanwhile
         const load = this.loads.get(key);
         if (load?.url === url) load.state = "done";
@@ -398,7 +401,7 @@ export class SceneView {
         this.onChange();
       },
       (e: Error) => {
-        this.pending--;
+        this.loading--;
         this.glbCache.delete(url);
         this.notes.push(`couldn't load ${url.split("?")[0]}`);
         const load = this.loads.get(key);
@@ -410,10 +413,10 @@ export class SceneView {
 
   private loadRobot(url: string, meshes: Record<string, string>, group: THREE.Group, node: Node, key: SelectKey, data: Scene) {
     this.loads.set(key, { url, state: "loading", retry: () => this.loadRobot(url, meshes, group, node, key, data) });
-    this.pending++;
+    this.loading++;
     loadRobot(url, meshes).then(
       ({ object, robot, problems }) => {
-        this.pending--;
+        this.loading--;
         if (node.shape !== url || this.nodes.get(key) !== node) return; // replaced meanwhile
         const load = this.loads.get(key);
         if (load?.url === url) load.state = "done";
@@ -431,7 +434,7 @@ export class SceneView {
         this.onChange();
       },
       (e: Error) => {
-        this.pending--;
+        this.loading--;
         this.notes.push(`couldn't load ${url.split("?")[0]}`);
         const load = this.loads.get(key);
         if (load?.url === url) Object.assign(load, { state: "failed", reason: loadReason(e) });
@@ -455,72 +458,13 @@ export class SceneView {
       this.root.add(node.object);
       this.nodes.set(key, node);
     }
-    const holder = node.object;
-    const light = holder.userData.light as THREE.PointLight | THREE.SpotLight | THREE.DirectionalLight;
-    light.color.set(def.color);
-    // glTF's units are three's physical units: candela for point and spot, lux for directional.
-    light.intensity = def.intensity;
-    light.castShadow = def.shadow;
-    holder.visible = true;
-    if (light instanceof THREE.DirectionalLight) {
-      aimDirectional(holder, light, def.direction);
-    } else {
-      holder.position.set(...def.at);
-      if (light instanceof THREE.SpotLight) {
-        light.angle = def.angle * DEG;
-        light.penumbra = 0.25;
-        const target =
-          typeof def.target === "string" ? new THREE.Vector3(...data.objects[def.target].at) : def.target ? new THREE.Vector3(...def.target) : new THREE.Vector3();
-        light.target.position.copy(target);
-        light.target.updateMatrixWorld();
-      }
-    }
-    if (light.shadow) {
-      // A directional light's map size and shadow box are fitted to the scene before it draws (fitShadows).
-      if (!(light instanceof THREE.DirectionalLight)) light.shadow.mapSize.set(1024, 1024);
-      light.shadow.bias = -0.0005;
-    }
+    setLight(node.object, def, data.objects);
   }
 
   // ---- environment ----
 
   private applyEnvironment(data: Scene, files: FileUrls) {
-    const { hdri, intensity, rotate } = data.environment;
-    const file = hdri !== "studio" && hdri !== "none" ? files[hdri] : undefined;
-    const key = file ? `${file.url}?v=${file.mtime}` : hdri;
-    this.scene.environmentIntensity = intensity;
-    this.scene.environmentRotation.set(0, rotate * DEG, 0);
-    if (key === this.envKey) return;
-    this.envKey = key;
-    this.envTexture?.dispose();
-    this.envTexture = null;
-    this.scene.environment = null;
-    if (hdri === "none") return;
-    if (hdri === "studio") {
-      const room = new RoomEnvironment();
-      this.envTexture = this.pmrem.fromScene(room, 0.04).texture;
-      room.dispose();
-      this.scene.environment = this.envTexture;
-      return;
-    }
-    if (!file) return;
-    this.pending++;
-    new HDRLoader().load(
-      key,
-      (hdr) => {
-        this.pending--;
-        if (this.envKey !== key) return hdr.dispose();
-        this.envTexture = this.pmrem.fromEquirectangular(hdr).texture;
-        hdr.dispose();
-        this.scene.environment = this.envTexture;
-        this.onChange();
-      },
-      undefined,
-      () => {
-        this.pending--;
-        this.notes.push(`couldn't load ${hdri}`);
-      },
-    );
+    this.env.apply(data.environment, files);
   }
 }
 
@@ -561,67 +505,6 @@ function primitiveGeometry(p: Primitive): THREE.BufferGeometry {
   }
 }
 
-/** A light, inside a group that also holds a small marker the viewport can pick. */
-/**
- * Points a directional light's holder along `direction`, 6 m from the origin, its +z (and its marker) facing the
- * origin. The light sits on the holder and its target at the origin, so it travels along `direction`. (A
- * DirectionalLight starts at (0, 1, 0): left there, it travelled along the holder's -y, at right angles to it.)
- */
-export function aimDirectional(holder: THREE.Object3D, light: THREE.DirectionalLight, direction: readonly [number, number, number]) {
-  holder.position.copy(new THREE.Vector3(...direction).normalize().multiplyScalar(-6));
-  holder.lookAt(0, 0, 0);
-  light.position.set(0, 0, 0);
-  light.target.position.set(0, 0, holder.position.length());
-}
-
-/** The longest side of a box, at least a metre. */
-function boxReach(box: THREE.Box3): number {
-  const size = box.getSize(new THREE.Vector3());
-  return Math.max(size.x, size.y, size.z, 1);
-}
-
-/**
- * Fits a directional light's shadow camera to `box` (in world space, the light's matrices current): what casts, and
- * where its shadow lands on the floor (y = 0). The camera stays on the light's line, so its marker stays put: an
- * orthographic box can sit off its axis, and its near plane behind it. A fixed box clips a big scene's shadow to a
- * wedge, and blurs a small one's.
- */
-export function fitDirectionalShadow(light: THREE.DirectionalLight, box: THREE.Box3) {
-  const reach = boxReach(box);
-  const corners: THREE.Vector3[] = [];
-  for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) corners.push(new THREE.Vector3(x, y, z));
-  const from = light.getWorldPosition(new THREE.Vector3());
-  const to = light.target.getWorldPosition(new THREE.Vector3());
-  const travel = to.clone().sub(from).normalize();
-  const points = [...corners];
-  if (travel.y < -1e-3) for (const c of corners) if (c.y > 0) points.push(c.clone().addScaledVector(travel, -c.y / travel.y));
-  // The shadow camera's view, as three sets it: at the light, looking at the target, y up.
-  const cam = light.shadow.camera;
-  cam.position.copy(from);
-  cam.lookAt(to);
-  cam.updateMatrixWorld();
-  const view = cam.matrixWorldInverse;
-  const inView = new THREE.Box3().setFromPoints(points.map((p) => p.clone().applyMatrix4(view)));
-  const margin = reach * 0.02;
-  cam.left = inView.min.x - margin;
-  cam.right = inView.max.x + margin;
-  cam.bottom = inView.min.y - margin;
-  cam.top = inView.max.y + margin;
-  // The camera looks down -z.
-  cam.near = -inView.max.z - margin;
-  cam.far = -inView.min.z + margin;
-  cam.updateProjectionMatrix();
-  // Past a room's size, a bigger map keeps the texels from growing past a few centimetres.
-  const map = reach > 12 ? 2048 : 1024;
-  if (light.shadow.mapSize.x !== map) {
-    light.shadow.mapSize.set(map, map);
-    light.shadow.map?.dispose();
-    light.shadow.map = null;
-  }
-  // A texel spans more of a big scene: push the lookup out along the normal by about one, or a flat floor shadows itself.
-  light.shadow.normalBias = (Math.max(cam.right - cam.left, cam.top - cam.bottom) / map) * 1.5;
-}
-
 /** Why a model file didn't load, in words: three's loader says "fetch for … responded with 404: Not Found". */
 function loadReason(e: Error): string {
   const status = /responded with (\d+)/.exec(e.message)?.[1];
@@ -629,19 +512,6 @@ function loadReason(e: Error): string {
   if (status) return `the server said ${status}`;
   if (e instanceof TypeError) return "the server didn't answer";
   return `it isn't a model three.js can read (${e.message})`;
-}
-
-function makeLight(type: Light["type"]): THREE.Object3D {
-  const holder = new THREE.Group();
-  const light = type === "point" ? new THREE.PointLight() : type === "spot" ? new THREE.SpotLight() : new THREE.DirectionalLight();
-  if (light instanceof THREE.PointLight || light instanceof THREE.SpotLight) light.decay = 2;
-  holder.add(light);
-  if (light instanceof THREE.SpotLight || light instanceof THREE.DirectionalLight) holder.add(light.target);
-  const marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.05), new THREE.MeshBasicMaterial({ color: 0xffd27a, wireframe: true }));
-  marker.userData.marker = true;
-  holder.add(marker);
-  holder.userData.light = light;
-  return holder;
 }
 
 function clearChildren(group: THREE.Object3D) {

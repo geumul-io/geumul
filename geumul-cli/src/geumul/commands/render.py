@@ -47,6 +47,7 @@ geumul render "<the line under a message: ↳ geumul:…>"   that view of that v
   --variant <name>         render one variant;  --variants [A,C]  a lineup of them
   --turntable [24] [--swing 35] [--gif]
   --at 12.5 [--run <id>]   a scene at that time in a run (the newest, unless --run says)
+  --lighting default       a model lit by the default, not its own (`geumul lighting`)
   --clean                  no grid, triad, scale bar or caption
   --unique                 a timestamp in the file name, so nothing is overwritten
   --json"""
@@ -200,6 +201,12 @@ def render_options(flags: dict[str, Any], views_given: list[str]) -> dict[str, A
                 f'--run takes a run id such as 2026-12-07T04-31-05Z, not "{flags["run"]}"'
             )
         opts["run"] = flags["run"]
+    if flags.get("lighting") is not None:
+        if flags["lighting"] != "default":
+            raise UsageError(
+                f'--lighting takes "default" (a model\'s own lighting is used otherwise), not "{flags["lighting"]}"'
+            )
+        opts["lighting"] = "default"
     if fit is not None:
         opts["fit"] = fit
     if size is not None:
@@ -318,6 +325,11 @@ def render(
     run: str | None = typer.Option(
         None, "--run", help="With --at: the run (`geumul runs <scene>`); the newest by default."
     ),
+    lighting: str | None = typer.Option(
+        None,
+        "--lighting",
+        help="default: light a model by the default, not its own lighting (`geumul lighting`).",
+    ),
     clean: bool = typer.Option(False, "--clean", help="No grid, triad, scale bar or caption."),
     unique: bool = typer.Option(
         False, "--unique", help="A timestamp in the file name, so nothing is overwritten."
@@ -336,7 +348,7 @@ def render(
     flags: dict[str, Any] = {
         "fit": fit, "camera": camera, "size": size, "background": background, "theme": theme,
         "variant": variant, "swing": swing, "gif": gif, "clean": clean, "unique": unique,
-        "at": at, "run": run,
+        "at": at, "run": run, "lighting": lighting,
     }  # fmt: skip
     for flag, on in (("--sheet", sheet), ("--variants", variants), ("--turntable", turntable)):
         if not on:

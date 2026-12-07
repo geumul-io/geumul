@@ -12,6 +12,7 @@ them to (server/client.py).
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import time
@@ -81,7 +82,33 @@ def _scene_arg(root: Path, name: str | None, command: str) -> SceneRef:
     return ref
 
 
-def template(name: str, source: tuple[str, str] | None = None) -> str:
+#: A new scene's lighting, when it isn't a model's own.
+DEFAULT_LIT = """  "lights": {
+    "key": { "type": "directional", "intensity": 3, "direction": [-0.4, -1, -0.3], "shadow": true }
+  },
+  "environment": { "hdri": "studio", "intensity": 1 },
+  "look": { "toneMapping": "pbr-neutral", "exposure": 0 }"""
+
+
+def _lit(lighting: dict[str, Any]) -> str:
+    """The three blocks as the template writes them: one light to a line."""
+
+    def one(v: Any) -> str:
+        return json.dumps(v, separators=(", ", ": "))
+
+    parts = []
+    if "lights" in lighting:
+        each = ",\n".join(f"    {json.dumps(n)}: {one(v)}" for n, v in lighting["lights"].items())
+        parts.append(f'  "lights": {{\n{each}\n  }}' if each else '  "lights": {}')
+    parts += [f'  "{k}": {one(lighting[k])}' for k in ("environment", "look") if k in lighting]
+    return ",\n".join(parts)
+
+
+def template(
+    name: str, source: tuple[str, str] | None = None, lighting: dict[str, Any] | None = None
+) -> str:
+    """A new scene's text; ``lighting`` (a model's own, assets/lighting.py) lights it in place of the usual key light."""
+    lit = _lit(lighting) if lighting else None
     obj = (
         f'    "{source[0]}": {{ "source": "{source[1]}" }}'
         if source
@@ -99,11 +126,7 @@ def template(name: str, source: tuple[str, str] | None = None) -> str:
   "materials": {{
     "clay": {{ "baseColor": "#d9d9d9", "roughness": 0.6 }}
   }},
-  "lights": {{
-    "key": {{ "type": "directional", "intensity": 3, "direction": [-0.4, -1, -0.3], "shadow": true }}
-  }},
-  "environment": {{ "hdri": "studio", "intensity": 1 }},
-  "look": {{ "toneMapping": "pbr-neutral", "exposure": 0 }},
+{lit or DEFAULT_LIT},
   "camera": {{ "view": "iso", "fit": 0.8, "fov": 35 }}
 }}
 """
@@ -139,10 +162,22 @@ def create_scene(
             or "model"
         )
         source = (obj, os.path.relpath(model, project).replace(os.sep, "/"))
+    lighting = _own_lighting(project, source[1]) if source else None
     file.parent.mkdir(parents=True, exist_ok=True)
     with open(file, "x", encoding="utf-8", newline="") as f:
-        f.write(template(name, source))
+        f.write(template(name, source, lighting))
     return file
+
+
+def _own_lighting(project: Path, rel: str) -> dict[str, Any] | None:
+    """The model's own lighting, when it's an asset with lighting of its own."""
+    from geumul.assets.lighting import read_lighting
+    from geumul.assets.log import AssetLog
+
+    log = AssetLog(project)
+    log.refresh()
+    a = log.at_path(rel)
+    return read_lighting(project, a.id)[0] if a and not a.removed else None
 
 
 @in_project(folder=True)

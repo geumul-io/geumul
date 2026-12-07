@@ -54,6 +54,8 @@ export interface MockProject {
   /** Versions whose bytes aren't on this machine. */
   absent: Set<string>;
   folded?: Map<string, Folded>;
+  /** Models' own lighting, by asset id (geumul-cli's .geumul/lighting/<id>.json). */
+  lighting?: Map<string, Record<string, unknown>>;
 }
 
 interface Folded {
@@ -72,7 +74,14 @@ export class MockError extends Error {
 const MODEL = /\.(glb|gltf)$/i;
 const IMAGE = /\.(png|jpe?g|webp|gif|avif)$/i;
 /** geumul-cli's assets/derived.py: bumped when thumbnails are drawn differently. */
-const THUMB_REV = 3;
+const THUMB_REV = 4;
+
+/** A stand-in for the server's lighting fingerprint (assets/lighting.py): 12 hex characters that change with the setup. */
+export function lightingPrint(setup: Record<string, unknown>): string {
+  let h = 0xcbf29ce484222325n;
+  for (const c of new TextEncoder().encode(JSON.stringify(setup))) h = BigInt.asUintN(64, (h ^ BigInt(c)) * 0x100000001b3n);
+  return h.toString(16).padStart(16, "0").slice(0, 12);
+}
 const STRIP_FRAMES = 24;
 
 export const extOf = (p: string) => (p.match(/\.([^./]+)$/)?.[1] ?? "").toLowerCase();
@@ -175,6 +184,8 @@ export function row(p: MockProject, f: Folded): ApiAsset {
   const here = present(p, a.head.hash);
   const stats = MODEL.test(a.path) && here ? (sample?.stats ?? null) : null;
   const clip = stats?.clips.find((c) => !/^(idle|rest|t-?pose|bind)/i.test(c.name)) ?? stats?.clips[0];
+  const own = p.lighting?.get(a.id);
+  const lit = own ? `.l${lightingPrint(own)}` : "";
   return {
     ...a,
     name: a.path.split("/").pop()!,
@@ -182,8 +193,9 @@ export function row(p: MockProject, f: Folded): ApiAsset {
     disk: p.disk.get(a.id) ?? "ok",
     stats,
     url: `${base(slug)}/assets/${a.id}/v/${a.head.v}`,
-    strip: clip && here ? { src: `${base(slug)}/thumbs/${a.head.hash}.strip.webp?r=${THUMB_REV}`, frames: STRIP_FRAMES, clip: clip.name, duration: clip.duration } : null,
-    thumb: !here ? null : MODEL.test(a.path) ? `${base(slug)}/thumbs/${a.head.hash}.webp?r=${THUMB_REV}` : IMAGE.test(a.path) ? `${base(slug)}/assets/${a.id}/v/${a.head.v}` : null,
+    ...(own ? { lighting: own } : {}),
+    strip: clip && here ? { src: `${base(slug)}/thumbs/${a.head.hash}${lit}.strip.webp?r=${THUMB_REV}`, frames: STRIP_FRAMES, clip: clip.name, duration: clip.duration } : null,
+    thumb: !here ? null : MODEL.test(a.path) ? `${base(slug)}/thumbs/${a.head.hash}${lit}.webp?r=${THUMB_REV}` : IMAGE.test(a.path) ? `${base(slug)}/assets/${a.id}/v/${a.head.v}` : null,
   };
 }
 
@@ -355,6 +367,18 @@ export function perform(p: MockProject, op: string, b: Record<string, unknown>, 
       const f = resolve(p, need(str("asset"), "{ asset }"));
       append(p, [{ id: f.asset.id, op: "remove", at, by }]);
       return { result: { id: f.asset.id, path: f.asset.path, deleted: b.delete === true }, ids: [f.asset.id] };
+    }
+    case "lighting": {
+      const f = resolve(p, need(str("asset"), "{ asset, lighting }"));
+      const setup = b.lighting;
+      if (setup === undefined) throw new MockError(400, "send { asset, lighting }: lighting is the whole setup, or null for the default");
+      if (setup !== null && (typeof setup !== "object" || Array.isArray(setup))) throw new MockError(400, "send lighting as { lights, environment, look }, or null for the default");
+      if (!/\.(glb|gltf|stl|obj|fbx|usdz?|usda|usdc|urdf|xml)$/i.test(f.asset.path)) throw new MockError(422, `${f.asset.path} isn't a model or a robot; lighting is for those`);
+      const all = (p.lighting ??= new Map());
+      if (setup === null) all.delete(f.asset.id);
+      else all.set(f.asset.id, setup as Record<string, unknown>);
+      const own = all.get(f.asset.id) ?? null;
+      return { result: { asset: f.asset.id, lighting: own, fingerprint: own ? lightingPrint(own) : null }, ids: [f.asset.id] };
     }
     case "gc":
       return { result: { removed: [], bytes: 0, parts: 0 }, ids: [] };

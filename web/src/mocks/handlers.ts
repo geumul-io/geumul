@@ -31,7 +31,7 @@ import { EXAMPLE, PENDANT, exampleFolder, makeWorld, pickedFolder, addFolder, pr
 import { channel, publish } from "./live.ts";
 import { makeMycelium, newTask, post, roomThreads, rooms, threadMessages, threads, workedOn, type MyceliumState } from "./mycelium.ts";
 import { SAMPLES } from "./samples.ts";
-import { MockError, fold, list, logBytes, perform, resolve, sampleOf, versions, type MockProject, type MockScene } from "./store.ts";
+import { MockError, fold, lightingPrint, list, logBytes, perform, resolve, sampleOf, versions, type MockProject, type MockScene } from "./store.ts";
 
 /** Set on every response the mock answered, so it can be told from a real one (shotkit's probe reads it). */
 export const MOCK_HEADER = "x-geumul-mock";
@@ -229,7 +229,7 @@ export function activity(p: MockProject, q: URLSearchParams) {
       const thumb = !present
         ? null
         : /\.(glb|gltf)$/i.test(path)
-          ? `${base}/thumbs/${hash}.webp?r=3`
+          ? `${base}/thumbs/${hash}${p.lighting?.get(e.id) ? `.l${lightingPrint(p.lighting.get(e.id)!)}` : ""}.webp?r=4`
           : /\.(png|jpe?g|webp|gif|avif)$/i.test(path)
             ? `${base}/assets/${e.id}/v/${e.v}`
             : null;
@@ -418,12 +418,12 @@ export async function handleMock(req: Request): Promise<Response | null> {
       const sample = sampleOf(p, tail[0]);
       return sample ? redirect(sample.file) : notFound("no version names that object");
     }
-    const strip = what === "thumbs" && tail.length === 1 ? tail[0].match(/^([0-9a-f]{64})\.strip\.webp$/) : null;
+    const strip = what === "thumbs" && tail.length === 1 ? tail[0].match(/^([0-9a-f]{64})(?:\.l[0-9a-f]{12})?\.strip\.webp$/) : null;
     if (strip) {
       const sample = sampleOf(p, strip[1]);
       return sample?.strip ? redirect(sample.strip) : notFound("no model version with that hash here");
     }
-    const thumb = what === "thumbs" && tail.length === 1 ? tail[0].match(/^([0-9a-f]{64})\.webp$/) : null;
+    const thumb = what === "thumbs" && tail.length === 1 ? tail[0].match(/^([0-9a-f]{64})(?:\.l[0-9a-f]{12})?\.webp$/) : null;
     if (thumb) {
       const sample = sampleOf(p, thumb[1]);
       return sample && sample.stats ? redirect(sample.still) : notFound("no version with that hash here");

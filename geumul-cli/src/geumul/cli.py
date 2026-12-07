@@ -28,6 +28,7 @@ from geumul.commands import (
     feeds,
     inspect,
     install,
+    lighting,
     render,
     scenes,
     serve,
@@ -149,6 +150,7 @@ app.command(name="app")(serve.app)
 app.command(name="render")(render.render)
 app.command(name="feed")(feeds.feed)
 app.command(name="runs")(feeds.runs)
+app.command(name="lighting")(lighting.lighting)
 for _name in ("new", "set", "changes"):
     app.command(name=_name)(getattr(scenes, _name))
 app.add_typer(remote_command.app, name="remote")
