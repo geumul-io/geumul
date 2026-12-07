@@ -74,7 +74,21 @@ interface Props {
   loading?: boolean;
   /** Shown when there are no assets at all (not when a filter leaves none). */
   empty: React.ReactNode;
+  /**
+   * A project's folder (from its top; "" is the top): the gallery shows what's directly in it,
+   * and a search searches everything below it. Its own folders go in `before`.
+   */
+  dir?: string;
+  /** Drawn above the cards when not searching: a folder's own folders. */
+  before?: React.ReactNode;
+  /** More buttons for the selection bar, such as Move to…. */
+  actions?: (chosen: Asset[], clear: () => void) => React.ReactNode;
+  /** Cards drag (onto a folder) as their paths: the selection's, when the card is in it. */
+  draggable?: boolean;
 }
+
+/** What a dragged card carries: the paths, from the project's top, of the assets it moves. */
+export const ASSET_PATHS = "application/x-geumul-paths";
 
 /** Where a gallery was left, by history entry: Back from a model's page returns to it. */
 interface Left {
@@ -92,7 +106,7 @@ function readLeft(entry: string): Left | null {
   }
 }
 
-export function AssetGallery({ assets, places, where, loading, empty }: Props) {
+export function AssetGallery({ assets, places, where, loading, empty, dir, before, actions, draggable }: Props) {
   const navigate = useNavigate();
   // by history entry and page: a tab's first entry is always "default", whichever page it is
   const at = useLocation();
@@ -120,9 +134,10 @@ export function AssetGallery({ assets, places, where, loading, empty }: Props) {
   }
 
   const full = useMemo(() => ({ ...filter, where }), [filter, where]);
+  const searching = filter.query.trim() !== "";
   // What the page holds before the filters: the count's "of".
-  const inScope = useMemo(() => filterAssets(assets, { ...NO_FILTER, where }, layout), [assets, where, layout]);
-  const shown = useMemo(() => filterAssets(assets, full, layout), [assets, full, layout]);
+  const inScope = useMemo(() => inDir(filterAssets(assets, { ...NO_FILTER, where }, layout), dir, false), [assets, where, layout, dir]);
+  const shown = useMemo(() => inDir(filterAssets(assets, full, layout), dir, searching), [assets, full, layout, dir, searching]);
   const drawn = useMemo(() => shown.slice(0, count), [shown, count]);
   const groups = useMemo(() => groupByDay(drawn), [drawn]);
   const more = drawn.length < shown.length;
@@ -233,7 +248,7 @@ export function AssetGallery({ assets, places, where, loading, empty }: Props) {
     else navigate(`/library?in=${encodeURIComponent(w.folder)}`);
   };
 
-  if (!loading && inScope.length === 0 && !isFiltered(filter)) return <>{empty}</>;
+  if (dir === undefined && !loading && inScope.length === 0 && !isFiltered(filter)) return <>{empty}</>;
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-bg">
@@ -268,7 +283,7 @@ export function AssetGallery({ assets, places, where, loading, empty }: Props) {
         <Select aria-label="In" value={whereValue(where)} onChange={(e) => goWhere(whereFrom(e.target.value))} size="xs" className="max-w-56">
           <option value="any">Anywhere</option>
           {layout.folders.length > 0 && (
-            <optgroup label="Your folders">
+            <optgroup label="Groups">
               {layout.folders.map((f) => (
                 <option key={f.id} value={`folder:${f.id}`}>
                   {f.name}
@@ -300,6 +315,7 @@ export function AssetGallery({ assets, places, where, loading, empty }: Props) {
           <Button variant="outline" size="xs" onClick={downloadChosen}>
             <Download className="size-3.5" /> Download
           </Button>
+          {actions?.(chosen, () => setSelected(new Set()))}
           <Button variant="ghost" size="xs" className="ml-auto" onClick={() => setSelected(new Set())}>
             <X className="size-3.5" /> Clear
           </Button>
@@ -307,7 +323,12 @@ export function AssetGallery({ assets, places, where, loading, empty }: Props) {
       )}
 
       <ScrollArea className="min-h-0 flex-1" viewportRef={viewport}>
-        {shown.length === 0 && !loading ? (
+        {shown.length === 0 && !loading && dir !== undefined && !isFiltered(filter) ? (
+          <div className="flex flex-col gap-4 px-3 py-3">
+            {before}
+            {empty}
+          </div>
+        ) : shown.length === 0 && !loading ? (
           <EmptyState
             icon={SearchX}
             title="No assets match these filters"
@@ -321,6 +342,7 @@ export function AssetGallery({ assets, places, where, loading, empty }: Props) {
           <p className="px-3 py-3 text-label text-faint">Reading each project&apos;s assets…</p>
         ) : (
           <div className="flex flex-col gap-5 px-3 py-3" data-library-grid>
+            {!searching && before}
             {groups.map((g) => (
               <section key={g.day} aria-label={g.label}>
                 <h3 className="mb-2 text-micro font-medium text-muted-foreground">{g.label}</h3>
@@ -334,6 +356,15 @@ export function AssetGallery({ assets, places, where, loading, empty }: Props) {
                       onSelect={(on) => toggle(keyOf(a), on)}
                       quickLook={quick.target({ asset: a })}
                       inProject={where !== "any" && "project" in where}
+                      onDragStart={
+                        draggable
+                          ? (e) => {
+                              const paths = selected.has(keyOf(a)) ? chosen.map((c) => c.path) : [a.path];
+                              e.dataTransfer.setData(ASSET_PATHS, JSON.stringify(paths));
+                              e.dataTransfer.effectAllowed = "move";
+                            }
+                          : undefined
+                      }
                     />
                   ))}
                 </ul>
@@ -366,6 +397,7 @@ export function AssetCard({
   quickLook,
   inProject = false,
   as: Tag = "li",
+  onDragStart,
 }: {
   a: Asset;
   selected?: boolean;
@@ -377,6 +409,8 @@ export function AssetCard({
   /** Drawn in its project's own Library, so it needn't say which. */
   inProject?: boolean;
   as?: "li" | "div";
+  /** Given, the card drags (onto a folder), carrying what this sets. */
+  onDragStart?: (e: React.DragEvent) => void;
 }) {
   const time = new Date(a.head.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
   const who = posterOf(a);
@@ -406,6 +440,8 @@ export function AssetCard({
   return (
     <Tag
       {...quickLook}
+      draggable={onDragStart ? true : undefined}
+      onDragStart={onDragStart}
       className={cn(
         // A card off screen skips layout and paint; `auto` keeps each card's
         // last drawn size once it has one.
@@ -449,6 +485,13 @@ export function AssetCard({
   );
 }
 
+
+/** A project's folder's assets: those directly in it, or with a search, all below it. */
+function inDir(list: Asset[], dir: string | undefined, below: boolean): Asset[] {
+  if (dir === undefined) return list;
+  if (below) return dir === "" ? list : list.filter((a) => a.path.startsWith(`${dir}/`));
+  return list.filter((a) => (a.path.includes("/") ? a.path.slice(0, a.path.lastIndexOf("/")) : "") === dir);
+}
 
 /** No assets yet: how to add some. */
 export function NoAssets({ errors = [], where }: { errors?: string[]; where?: string }) {

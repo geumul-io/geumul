@@ -3,7 +3,7 @@
 //
 // From mycelium-frontend/src/components/rooms-sidebar.tsx (mycelium-io/mycelium
 // 3b7a7013), with projects in the part of rooms: most recently changed first,
-// a filter that narrows them, your folders to file them in, a monogram each,
+// a filter that narrows them, your groups to file them in, a monogram each,
 // the open project's views under its row (Home, Library, Scenes, Shots,
 // each with a count and its key), ⌥1..9 and ⌥[ ⌥] to move between them, and
 // folded (⌥B) a strip of monograms.
@@ -171,7 +171,7 @@ export function ProjectsSidebar({ collapsed = false, onCollapsedChange }: Props)
       })),
       {
         id: "project.folder",
-        title: "Create a folder for projects",
+        title: "Create a group for projects",
         group: "Projects",
         keywords: ["new", "group", "organize", "sidebar"],
         run: () => {
@@ -190,7 +190,7 @@ export function ProjectsSidebar({ collapsed = false, onCollapsedChange }: Props)
     onMove: (place: string, to: string | null) => updateFolders((l) => moveProject(l, place, to)),
     onNewFolder: (place: string) => {
       const id = newFolderId();
-      updateFolders((l) => moveProject(addFolder(l, "New folder", id), place, id));
+      updateFolders((l) => moveProject(addFolder(l, "New group", id), place, id));
       onCollapsedChange?.(false);
       setRenamingFolder(id);
     },
@@ -519,7 +519,7 @@ function ProjectViewIcons({ place, view }: { place: Place; view: ProjectView | n
 const PROJECT_DRAG = "application/x-geumul-project";
 
 /** A name typed in place: Enter keeps it, Esc (or leaving it empty) doesn't. */
-function NameField({
+export function NameField({
   initial = "",
   placeholder,
   label,
@@ -557,7 +557,7 @@ function InlineNewFolder({ onCreate, onCancel }: { onCreate: (name: string) => v
   return (
     <div className="mb-0.5 flex h-7 items-center gap-2 rounded bg-hairline px-1.5 ring-1 ring-border">
       <Folder className="size-3.5 flex-shrink-0 text-muted-foreground" />
-      <NameField placeholder="Folder name" label="New folder name" onSubmit={onCreate} onCancel={onCancel} />
+      <NameField placeholder="Group name" label="New group name" onSubmit={onCreate} onCancel={onCancel} />
     </div>
   );
 }
@@ -637,7 +637,7 @@ function FolderHeader({
     return (
       <div className="flex h-7 items-center gap-1.5 rounded bg-hairline px-1.5 ring-1 ring-border">
         <Folder className="size-3.5 flex-shrink-0 text-muted-foreground" />
-        <NameField initial={folder.name} placeholder="Folder name" label="Folder name" onSubmit={onRename} onCancel={onCancelRename} />
+        <NameField initial={folder.name} placeholder="Group name" label="Group name" onSubmit={onRename} onCancel={onCancelRename} />
       </div>
     );
   }
@@ -661,7 +661,7 @@ function FolderHeader({
       </ContextMenuTrigger>
       <ContextMenuContent>
         <ContextMenuItem icon={Library} onClick={onOpenAssets}>
-          Assets in this folder
+          Assets in this group
         </ContextMenuItem>
         <ContextMenuItem icon={Pencil} onClick={onStartRename}>
           Rename
@@ -675,7 +675,7 @@ function FolderHeader({
         </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem icon={FolderMinus} destructive onClick={onDelete}>
-          Delete folder
+          Delete group
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
@@ -708,7 +708,7 @@ function ProjectContextMenu({
         <ContextMenuItem icon={ArrowRight} onClick={onOpen}>
           Open
         </ContextMenuItem>
-        <ContextMenuSub label="Move to folder" icon={FolderInput}>
+        <ContextMenuSub label="Move to group" icon={FolderInput}>
           {folders.map((f) => (
             <ContextMenuItem key={f.id} icon={f.id === current ? Check : Folder} disabled={f.id === current} onClick={() => onMove(place.place, f.id)}>
               {f.name}
@@ -716,11 +716,11 @@ function ProjectContextMenu({
           ))}
           {folders.length > 0 && <ContextMenuSeparator />}
           <ContextMenuItem icon={FolderPlus} onClick={() => onNewFolder(place.place)}>
-            New folder…
+            New group…
           </ContextMenuItem>
           {current && (
             <ContextMenuItem icon={FolderMinus} onClick={() => onMove(place.place, null)}>
-              Take out of folder
+              Take out of group
             </ContextMenuItem>
           )}
         </ContextMenuSub>
