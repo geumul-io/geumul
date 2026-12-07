@@ -460,7 +460,8 @@ describe("other pages", () => {
     const lines = screen.getAllByRole("article").map((x) => x.textContent ?? "");
     expect(lines.some((t) => /julia\s*tagged\s*chair\.glb/.test(t))).toBe(true);
     expect(lines.some((t) => /changed\s*showroom/.test(t))).toBe(false);
-  });
+    // three pages and a dialog: ~2.3s alone, and past the 5s default on a loaded CI runner (#116's check)
+  }, 15_000);
 
   it("/library shows the busy machine's ~2,400 assets newest first, by day, a page at a time, with a search (dev:mock)", async () => {
     renderApp("/library", { mock: true });
