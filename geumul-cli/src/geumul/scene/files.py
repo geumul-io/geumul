@@ -253,6 +253,20 @@ def append_log(root: Path, ref: SceneRef, entries: list[dict[str, Any]]) -> None
         f.write("".join(stringify(e) + "\n" for e in entries).encode("utf-8"))
 
 
+def log_made(
+    root: Path,
+    file: Path,
+    who: str,
+    thread: dict[str, str] | None = None,
+    now: datetime | None = None,
+) -> None:
+    """Logs a new scene's v1: who made it, when, and in which thread (scene/versions.py)."""
+    root = Path(root)
+    ref = SceneRef(_base_name(file), file, _rel(root, file))
+    line: dict[str, Any] = {"op": "create", "who": who, "at": iso(now or datetime.now(UTC))}
+    append_log(root, ref, [{**line, **({"thread": thread} if thread else {})}])
+
+
 def _json_line(line: str) -> Any:
     def reject(c: str) -> Any:
         raise ValueError(c)
@@ -409,14 +423,18 @@ def write_scene(
     now: datetime | None = None,
     thread: dict[str, str] | None = None,
     convert: bool = True,
+    said: dict[str, str] | None = None,
 ) -> WriteResult:
     """Writes edits into a scene file and logs them, holding the project's scenes
     lock, so another process writing the same file waits its turn. Refuses any
     edit that would leave the file with an error; the write is atomic. A JSON
     scene's first change makes it USD, unless ``convert`` is off: `geumul mv`'s
-    path fix-ups, which its own undo has to be able to put back."""
+    path fix-ups, which its own undo has to be able to put back. ``said`` is the
+    version's own words, on each of its lines: ``note``, ``restored`` (scene/versions.py)."""
     with locked(scenes_lock(Path(root))):
-        return _write_locked(Path(root), ref, edits, who, now or datetime.now(UTC), thread, convert)
+        return _write_locked(
+            Path(root), ref, edits, who, now or datetime.now(UTC), thread, convert, said
+        )
 
 
 def _write_locked(
@@ -427,6 +445,7 @@ def _write_locked(
     now: datetime,
     thread: dict[str, str] | None = None,
     convert: bool = True,
+    said: dict[str, str] | None = None,
 ) -> WriteResult:
     from geumul.scene.robot import robots_in
     from geumul.scene.validate import read_scene
@@ -474,11 +493,11 @@ def _write_locked(
             }.values()
         )
         usd.write_scene_raw(ref.file, before_raw, after.raw, parts, project=root)
-        made_in = {"thread": thread} if thread else {}
+        made_in = {**({"thread": thread} if thread else {}), **(said or {})}
         append_log(root, ref, [{**c, "who": who, "at": iso(now), **made_in} for c in changes])
     elif convert and changes and (moved := _to_usd(root, ref, after.raw)):
         # A JSON scene's first change makes it USD (0.1.4): the change goes in the new file.
-        made_in = {"thread": thread} if thread else {}
+        made_in = {**({"thread": thread} if thread else {}), **(said or {})}
         append_log(root, moved[0], [{**c, "who": who, "at": iso(now), **made_in} for c in changes])
         return WriteResult("", after.raw, changes, warnings, moved[0], moved[1])
     elif text != before:
@@ -490,7 +509,7 @@ def _write_locked(
             tmp.unlink(missing_ok=True)
             raise
         # the thread the change was made in, as a version says it (assets/log.py)
-        made_in = {"thread": thread} if thread else {}
+        made_in = {**({"thread": thread} if thread else {}), **(said or {})}
         append_log(root, ref, [{**c, "who": who, "at": iso(now), **made_in} for c in changes])
     return WriteResult(text, after.raw, changes, warnings, ref)
 

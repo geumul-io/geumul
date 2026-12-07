@@ -4016,6 +4016,15 @@
           },
           "thread": {
             "$ref": "#/components/schemas/VersionThread"
+          },
+          "note": {
+            "type": "string",
+            "description": "A note for the version this write makes (scene/versions.py)."
+          },
+          "restored": {
+            "type": "string",
+            "pattern": "^v[1-9][0-9]*$",
+            "description": "For a restore: the version the edits put back, as \"v3\"."
           }
         },
         "required": [
@@ -5630,6 +5639,10 @@
           "from": {
             "type": "string",
             "description": "A .glb or .gltf in the project, from its top."
+          },
+          "thread": {
+            "$ref": "#/components/schemas/VersionThread",
+            "description": "The thread the scene was made in, on its v1."
           }
         },
         "required": [

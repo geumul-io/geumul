@@ -598,6 +598,61 @@ def _uri(s: str) -> str:
     return quote(s, safe="-_.!~*'()")
 
 
+def _restore_scene(
+    ctx: typer.Context,
+    args: list[str],
+    note: str | None,
+    thread: str | None,
+    port: str | None,
+    project: Path | None,
+    started: float,
+) -> bool:
+    """`restore` for a scene (scene/versions.py); False when ``args`` don't name one."""
+    from geumul.commands.scenes import write_edits
+    from geumul.scene.versions import restore_edits, said_of
+
+    if not args or len(args) > 2:
+        return False
+    m = re.fullmatch(r"(.+)@v(\d+)", args[0])
+    name, v = (m[1], m[2]) if m else (args[0], args[1] if len(args) == 2 else None)
+    if parse_ref(name):
+        return False
+    if remote.ACTIVE:
+        c = remote.client()
+        try:
+            got = c.read(name)
+        except GeumulError:
+            return False  # not a scene there: an asset
+        raw, lines, rel = got.get("raw"), c.changes(name).get("changes") or [], got.get("file")
+    else:
+        assert project is not None
+        ref = _scene_named(project, name)
+        if ref is None:
+            return False
+        from geumul.scene.files import load_scene, read_log
+
+        name, rel = ref.name, ref.rel
+        raw, lines = load_scene(project, ref).raw, read_log(project, ref)
+    if v is None or not re.fullmatch(r"v?\d+", v):
+        raise UsageError(
+            f"restore needs the version too, such as `geumul restore {name} v3` (`geumul versions {name}` lists them)"
+        )
+    n = int(v.lstrip("v"))
+    try:
+        edits = restore_edits(raw, lines, n)
+    except ValueError as e:
+        raise GeumulError(f"{rel or name}: {e}") from None
+    if not edits:
+        out(str(rel or name))
+        timing("restore", started, f"already as at v{n}", str(rel or name))
+        _done()
+    said = {"restored": f"v{n}", **said_of({"note": note})}
+    write_edits(
+        ctx, project, name, edits, port, thread_arg(thread), started, "restore", f"to v{n}", said
+    )
+    return True
+
+
 @in_project(folder=True)
 @emits_json()
 def restore(
@@ -614,9 +669,15 @@ def restore(
     port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
-    """Restore an old version, as a new version."""
+    """Restore an old version, as a new version.
+
+    A scene too: `geumul restore kitchen v3` (or kitchen@v3) writes the differences
+    as one new version, which can be undone like any other.
+    """
     started = time.perf_counter()
     args = args or []
+    if _restore_scene(ctx, args, note, thread, port, project, started):
+        return
     asset = args[0] if args else None
     v = args[1] if len(args) > 1 else None
     named = parse_ref(asset) if asset else None

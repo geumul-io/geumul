@@ -24,6 +24,7 @@ N. A version's ``through`` is that count for the scene after it, so both name a 
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 
@@ -59,8 +60,12 @@ def versions(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
     ``through`` (the change count after it) and ``made`` (it made the scene)."""
     rows: list[dict[str, Any]] = []
     through = 0
-    for n, group in enumerate(groups(lines), 1):
+    n = 0
+    for group in groups(lines):
         first = group[0]
+        # its own number when its lines say it (so the value lines alone, without a
+        # version's own line, number the same); counted for lines from before versions
+        n = first["v"] if isinstance(first.get("v"), int) else n + 1
         changed = sum(1 for line in group if is_change(line))
         through += changed
         row: dict[str, Any] = {"v": n, "at": first.get("at"), "by": first.get("who")}
@@ -82,16 +87,21 @@ def versions(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def next_v(lines: list[dict[str, Any]]) -> int:
     """The number the next save gets."""
-    return len(groups(lines)) + 1
+    rows = versions(lines)
+    return rows[-1]["v"] + 1 if rows else 1
 
 
 def through(lines: list[dict[str, Any]], v: int) -> int | None:
     """How many value lines the log has up to and with version ``v``: what
     linked.scene_at rebuilds the scene at. None for a version the log doesn't have."""
-    rows = versions(lines)
     if v == 0:
         return 0
-    return rows[v - 1]["through"] if 1 <= v <= len(rows) else None
+    rows = versions(lines)
+    if not rows or not 1 <= v <= rows[-1]["v"]:
+        return None
+    # the last version at or before v: one with no value lines (the scene being made)
+    # isn't among the value lines a server sends
+    return max((r["through"] for r in rows if r["v"] <= v), default=0)
 
 
 def version_at(lines: list[dict[str, Any]], change: int) -> int:
@@ -101,7 +111,50 @@ def version_at(lines: list[dict[str, Any]], change: int) -> int:
     if change <= 0:
         rows = versions(lines)
         return 1 if rows and rows[0].get("made") else 0
-    for row in versions(lines):
+    rows = versions(lines)
+    for row in rows:
         if row["through"] >= change:
             return row["v"]
-    return len(groups(lines))
+    return rows[-1]["v"] if rows else 0
+
+
+def said_of(body: Any) -> dict[str, str]:
+    """A save's own words from a request or a command: ``note`` (a line of text) and
+    ``restored`` ("v3"), when they are those; nothing else."""
+    out: dict[str, str] = {}
+    if not isinstance(body, dict):
+        return out
+    note = body.get("note")
+    if isinstance(note, str) and note.strip():
+        out["note"] = " ".join(note.split())[:200]
+    restored = body.get("restored")
+    if isinstance(restored, str) and re.fullmatch(r"v[1-9][0-9]*", restored):
+        out["restored"] = restored
+    return out
+
+
+def restore_edits(raw: Any, lines: list[dict[str, Any]], v: int) -> list[Any]:
+    """The edits that put a scene (``raw``, as it is now) back as it was after version ``v``:
+    a restore, written as one new version. Raises ValueError, saying why, for a version the
+    log doesn't have, or one it can't rebuild (the file was changed outside geumul since)."""
+    from geumul.linked import scene_at
+    from geumul.scene.changes import diff_scenes
+    from geumul.scene.edit import Edit
+    from geumul.scene.paths import parse_path
+
+    seen = through(lines, v)
+    if seen is None:
+        rows = versions(lines)
+        have = rows[-1]["v"] if rows else 0
+        raise ValueError(f"there's no v{v}; it has {have} {'version' if have == 1 else 'versions'}")
+    then = scene_at(raw, [e for e in lines if is_change(e)], seen)
+    if then is None:
+        raise ValueError(
+            f"its file was changed outside geumul since v{v}, so the log can't rebuild v{v}"
+        )
+    return [
+        Edit(parse_path(c["path"]), c["to"])
+        if "to" in c
+        else Edit(parse_path(c["path"]), None, remove=True)
+        for c in diff_scenes(raw, then)
+    ]

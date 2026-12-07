@@ -782,11 +782,17 @@ async def start_app_server(
                 body = await read_body(req)
                 edits = parse_edits(body)
                 thread = thread_of(json_parse(body).get("thread")) if cli_ok(req) else None
+                said = scene_versions.said_of(json_parse(body))
                 try:
                     return json_reply(
                         200,
                         hub.write(
-                            slug, name, edits, signed_by(req) if cli_ok(req) else "julia", thread
+                            slug,
+                            name,
+                            edits,
+                            signed_by(req) if cli_ok(req) else "julia",
+                            thread,
+                            said,
                         ),
                     )
                 except (SceneError, SceneNotFound):

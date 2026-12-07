@@ -7,11 +7,12 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 from geumul.render.jobs import Target, _as_at_change, _load
 from geumul.scene import versions as sv
 from geumul.scene.edit import Edit
-from geumul.scene.files import SceneRef, read_lines, write_scene
+from geumul.scene.files import SceneRef, load_scene, read_lines, write_scene
 
 T = {"room": "geumul", "task": "work/kitchen"}
 
@@ -69,6 +70,12 @@ def test_a_made_scene_is_v1_with_who_made_it() -> None:
     }
     assert sv.through(log, 1) == 0
     assert sv.through(log, 2) == 1
+    # the value lines alone, as the server's changes route sends them, number the same
+    values = [e for e in log if sv.is_change(e)]
+    assert [r["v"] for r in sv.versions(values)] == [2]
+    assert sv.through(values, 1) == 0
+    assert sv.through(values, 2) == 1
+    assert sv.next_v(log) == 3
 
 
 def test_a_restore_an_outside_edit_and_a_note_say_so() -> None:
@@ -108,7 +115,10 @@ def _saved(tmp_path: Path) -> tuple[Path, SceneRef]:
         )
     )
     ref = SceneRef("desk", file, "scenes/desk.scene.json")
-    write_scene(tmp_path, ref, [Edit(["objects", "box", "at"], [1, 0, 0])], "agent")
+    # its first change makes it USD (0.1.4): the scene is the .scene.usda after it
+    ref = (
+        write_scene(tmp_path, ref, [Edit(["objects", "box", "at"], [1, 0, 0])], "agent").ref or ref
+    )
     write_scene(
         tmp_path,
         ref,
@@ -136,3 +146,53 @@ def test_a_scene_renders_as_it_was_at_a_version(tmp_path: Path) -> None:
     assert "scale" not in then.raw["objects"]["box"]
     assert words == "as at v1"
     assert said == ["desk as at v1; it's at v2 now"]
+
+
+def test_a_set_with_a_note_says_it_on_its_version(project: Path, geumul: Any) -> None:
+    root, ref = _saved(project)
+    code, _, err = geumul(
+        "set", "desk", "objects.box.at=[3,0,0]", "--note", "before the lighting pass"
+    )
+    assert code == 0, err
+    rows = sv.versions(read_lines(root, ref))
+    assert rows[-1]["note"] == "before the lighting pass"
+    assert rows[-1]["v"] == 3
+
+
+def test_a_scene_restores_an_old_version_as_a_new_one(project: Path, geumul: Any) -> None:
+    root, ref = _saved(project)  # v1: box at x 1; v2: at x 2, scale 2
+    code, _, err = geumul("set", "desk", 'objects.lamp={"build":{"primitive":"sphere"}}')
+    assert code == 0, err  # v3: a lamp
+    code, _, err = geumul("restore", "desk@v1", "--note", "back to the first layout")
+    assert code == 0, err
+    rows = sv.versions(read_lines(root, ref))
+    assert rows[-1]["v"] == 4
+    assert rows[-1]["from"] == "v1"
+    assert rows[-1]["note"] == "back to the first layout"
+    raw = load_scene(root, ref).raw
+    assert raw["objects"]["box"]["at"] == [1, 0, 0]
+    assert "scale" not in raw["objects"]["box"] and "lamp" not in raw["objects"]
+    # and taken back, by restoring the version before it
+    assert geumul("restore", "desk", "v3")[0] == 0
+    assert "lamp" in load_scene(root, ref).raw["objects"]
+
+
+def test_restoring_a_version_the_scene_hasnt_says_so(project: Path, geumul: Any) -> None:
+    _saved(project)
+    code, _, err = geumul("restore", "desk", "v9")
+    assert code != 0
+    assert "there's no v9; it has 2 versions" in err
+
+
+def test_a_new_scene_is_its_v1_with_who_made_it(project: Path, geumul: Any) -> None:
+    code, _, err = geumul("new", "desk", "--thread", "work/kitchen")
+    assert code == 0, err
+    ref = SceneRef("desk", project / "scenes" / "desk.scene.usda", "scenes/desk.scene.usda")
+    rows = sv.versions(read_lines(project, ref))
+    assert len(rows) == 1 and rows[0]["made"] and rows[0]["changes"] == 0
+    assert rows[0]["by"].startswith("agent")
+    assert geumul("set", "desk", "look.exposure=1")[0] == 0
+    assert [r["v"] for r in sv.versions(read_lines(project, ref))] == [1, 2]
+    code, out, _ = geumul("versions", "desk")
+    first = out.splitlines()[0]
+    assert first.startswith("v1 ") and "  made  in " in first and first.endswith("/work/kitchen")
