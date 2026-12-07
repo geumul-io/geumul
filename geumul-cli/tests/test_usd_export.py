@@ -250,6 +250,7 @@ def test_the_studio_environment_is_a_real_image() -> None:
 
 def test_the_example_scene_packages_whole(tmp_path: Path) -> None:
     raw = parse(REPO / "parity/project/scenes/example.scene.json")
+    raw.pop("shots", None)  # still: a shot's own test is below
     out = tmp_path / "example.usdz"
     built = usd_export.build(raw, out, models={}, hdri=STUDIO)
     assert built.objects == 4 and built.left_out == [] and built.hdri == "studio.exr"
