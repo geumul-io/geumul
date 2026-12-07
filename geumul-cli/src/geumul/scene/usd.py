@@ -234,6 +234,60 @@ def prim_name(name: str) -> str:
 # ── writing ──────────────────────────────────────────────────────────────────
 
 
+class Anchor:
+    """A layer's place in a project: what its asset paths are relative to (its folder), and what
+    a scene's own paths are (the project's top, or ./ from the scene file)."""
+
+    def __init__(self, project: Path, scene_file: Path, layer_dir: Path) -> None:
+        self.project, self.scene_file, self.layer_dir = project, scene_file, layer_dir
+
+    def to_usd(self, ref: str) -> str:
+        from geumul.scene.files import resolve_ref
+
+        file = resolve_ref(self.project, self.scene_file, ref)
+        if file is None:
+            return ref
+        rel = os.path.relpath(file, self.layer_dir).replace(os.sep, "/")
+        return rel if rel.startswith("../") else f"./{rel}"
+
+    def to_scene(self, file: str) -> str:
+        """An absolute file as the scene names it: from the project's top."""
+        rel = os.path.relpath(file, self.project).replace(os.sep, "/")
+        return file if rel.startswith("../") else rel
+
+
+def anchor_of(layer: Any, project: Path | None = None) -> Anchor | None:
+    """The anchor of a scene's layer on disk: its scene file (``<name>.scene.usda``, or the one
+    whose ``<name>/base.usda`` it is) and project (given, or found from it). None for a layer
+    that isn't a file, or one outside any project."""
+    real = getattr(layer, "realPath", "") if layer is not None else ""
+    if not real:
+        return None
+    path = Path(real)
+    scene = path.parent.parent / f"{path.parent.name}{SUFFIX}" if path.name == "base.usda" else path
+    if project is None:
+        from geumul.home import project_root
+
+        project = project_root(scene.parent)
+    return Anchor(project, scene, path.parent) if project is not None else None
+
+
+def _asset_file(a: Any, anchor_dir: Path | None) -> str | None:
+    """An asset attribute's file as an absolute path, from the layer it's written in (or
+    ``anchor_dir``, for a layer in memory); None if it has no value."""
+    v = a.Get()
+    p = getattr(v, "path", None)
+    if not p:
+        return None
+    if p.startswith(("./", "../")):
+        stack = a.GetPropertyStack()
+        real = stack[0].layer.realPath if stack else ""
+        base = Path(real).parent if real else anchor_dir
+        if base is not None:
+            return os.path.normpath(os.path.join(base, p))
+    return p
+
+
 class Writer:
     """Writes a scene's parts into a stage, at its edit target (the base layer, a
     variant, or a time in a shot). ``context`` is the whole scene as written, for
@@ -245,6 +299,7 @@ class Writer:
         context: dict[str, Any],
         time: float | None = None,
         project: Path | None = None,
+        anchor: Anchor | None = None,
     ) -> None:
         self.Gf, self.Sdf, self.Usd, self.UsdGeom, self.UsdLux, self.UsdShade = _pxr()
         self.stage = stage
@@ -259,6 +314,13 @@ class Writer:
         self.keys: list[str] | None = list(context) if isinstance(context, dict) else None
         #: The project's folder: a USD source is referenced from it (usd_foreign.write_model).
         self.project = project
+        #: Where asset paths are written from: the layer being written (asset_path).
+        self.anchor = anchor or anchor_of(stage.GetEditTarget().GetLayer(), project)
+
+    def asset_path(self, ref: str) -> str:
+        """A file the scene names, in its own form (from the project's top, or ./ from the scene
+        file), as USD reads it: relative to the layer it's written in, so other tools find it."""
+        return self.anchor.to_usd(ref) if self.anchor else ref
 
     # paths
 
@@ -485,7 +547,7 @@ class Writer:
         if isinstance(m.get("baseColorTexture"), str) and self.time == self.Usd.TimeCode.Default():
             tex = self.UsdShade.Shader(self._prim(f"{path}/Texture", "Shader", True))
             tex.CreateIdAttr("UsdUVTexture")
-            tex.CreateInput("file", ft.Asset).Set(m["baseColorTexture"])
+            tex.CreateInput("file", ft.Asset).Set(self.asset_path(m["baseColorTexture"]))
             st = self.UsdShade.Shader(self._prim(f"{path}/UV", "Shader", True))
             st.CreateIdAttr("UsdPrimvarReader_float2")
             st.CreateInput("varname", ft.Token).Set("st")
@@ -552,7 +614,7 @@ class Writer:
 
         hdri = env.get("hdri")
         if isinstance(hdri, str) and hdri not in BUILT_IN_HDRIS:
-            self._set(prim, "inputs:texture:file", ft.Asset, hdri)
+            self._set(prim, "inputs:texture:file", ft.Asset, self.asset_path(hdri))
         if is_number(env.get("intensity")):
             self._set(prim, "inputs:intensity", ft.Float, float(env["intensity"]))
         if is_number(env.get("rotate")):
@@ -1051,6 +1113,23 @@ class _Probe:
         self.raw = raw
         self.units = raw.get("units", "m")
         self.Gf, self.Sdf, self.Usd, self.UsdGeom, self.UsdLux, self.UsdShade = _pxr()
+        #: The scene's place in its project, for its asset paths.
+        self.anchor = anchor_of(stage.GetRootLayer())
+
+    def _scene_asset(self, attr: Any, written: Any) -> str | None:
+        """An asset attribute's file as the scene names it: as written, when that's still the
+        file; else from the project's top."""
+        file = _asset_file(attr, self.anchor.layer_dir if self.anchor else None)
+        if file is None:
+            return None
+        if self.anchor is None or not os.path.isabs(file):
+            return file
+        if isinstance(written, str):
+            from geumul.scene.files import resolve_ref
+
+            if resolve_ref(self.anchor.project, self.anchor.scene_file, written) == Path(file):
+                return written
+        return self.anchor.to_scene(file)
 
     # Does writing ``written`` again give this prim's values? Written into a scratch stage, compared.
     def _agrees(
@@ -1060,7 +1139,7 @@ class _Probe:
             return False
         scratch = self.Usd.Stage.CreateInMemory()
         self.UsdGeom.SetStageMetersPerUnit(scratch, self.UsdGeom.GetStageMetersPerUnit(self.stage))
-        w = Writer(scratch, context)
+        w = Writer(scratch, context, anchor=self.anchor)
         if kind == "objects":
             w.object(name, written, True)
         elif kind == "materials":
@@ -1076,7 +1155,8 @@ class _Probe:
         )
         if not mine or mine.GetPath() != prim.GetPath():
             return False
-        return _same(_values(mine), _values(prim))
+        here = self.anchor.layer_dir if self.anchor else None
+        return _same(_values(mine, here), _values(prim, here))
 
     def _written(self, prim: Any) -> tuple[str, Any]:
         d = _data(prim)
@@ -1189,7 +1269,14 @@ class _Probe:
             if tex:
                 f = self.UsdShade.Shader(tex).GetInput("file")
                 if f:
-                    m["baseColorTexture"] = f.Get().path
+                    file = self._scene_asset(
+                        f.GetAttr(),
+                        (written or {}).get("baseColorTexture")
+                        if isinstance(written, dict)
+                        else None,
+                    )
+                    if file:
+                        m["baseColorTexture"] = file
         return name, _as_written(m, written, self.units)
 
     def light(self, prim: Any) -> tuple[str, dict[str, Any]]:
@@ -1234,7 +1321,8 @@ class _Probe:
         env: dict[str, Any] = {}
         f = prim.GetAttribute("inputs:texture:file")
         if f and f.HasAuthoredValue():
-            env["hdri"] = f.Get().path
+            given = written.get("hdri") if isinstance(written, dict) else None
+            env["hdri"] = self._scene_asset(f, given) or f.Get().path
         elif isinstance(written, dict) and isinstance(written.get("hdri"), str):
             env["hdri"] = written["hdri"]
         i = prim.GetAttribute("inputs:intensity")
@@ -1265,20 +1353,21 @@ class _Probe:
         return _as_written(cam, written, self.units)
 
 
-def _values(prim: Any) -> dict[str, Any]:
+def _values(prim: Any, anchor_dir: Path | None = None) -> dict[str, Any]:
     """A prim's values that writing sets: its type, attributes (at the default
-    time), schemas, material and its shaders', for comparing two prims."""
+    time), schemas, material and its shaders', for comparing two prims. A file is
+    compared as the file it names (``anchor_dir`` for a layer in memory)."""
     out: dict[str, Any] = {"type": prim.GetTypeName(), "schemas": sorted(prim.GetAppliedSchemas())}
     for a in prim.GetAttributes():
         if a.HasAuthoredValue():
             v = a.Get()
-            out[a.GetName()] = v.path if hasattr(v, "path") else v
+            out[a.GetName()] = _asset_file(a, anchor_dir) if hasattr(v, "path") else v
     for r in prim.GetRelationships():
         if r.HasAuthoredTargets():
             out[r.GetName()] = [t.pathString for t in r.GetTargets()]
     for child in prim.GetChildren():
         if child.GetTypeName() == "Shader":
-            out[f"child:{child.GetName()}"] = _values(child)
+            out[f"child:{child.GetName()}"] = _values(child, anchor_dir)
     return out
 
 
@@ -1434,3 +1523,37 @@ def _clear(stage: Any, before: dict[str, Any], after: dict[str, Any], part: KeyP
         spec.ClearInfo(key)
     for child in list(spec.nameChildren):
         del spec.nameChildren[child.name]
+
+
+def move_scene(old: Path, new: Path) -> None:
+    """After a USD scene's files have moved (``<old>.scene.usda`` and its ``<old>/`` folder to
+    ``<new>.scene.usda`` and ``<new>/``): every asset path in its two layers made right again, as
+    each was relative to its layer's old folder. That covers the scene file's reference to its
+    base, a USD source's Model reference, textures and the HDRI. The scene's own paths (its
+    written parts, ``geumul:source``) are the scene's edits to make, as for a JSON scene."""
+    import importlib
+
+    Sdf: Any = importlib.import_module("pxr.Sdf")
+    UsdUtils: Any = importlib.import_module("pxr.UsdUtils")
+    old_base, new_base = base_path(old).parent, base_path(new).parent
+
+    def fix(layer_file: Path, old_dir: Path) -> None:
+        new_dir = layer_file.parent
+
+        def moved(p: str) -> str:
+            if not p.startswith(("./", "../")):
+                return p
+            file = Path(os.path.normpath(os.path.join(old_dir, p)))
+            if file == old_base or old_base in file.parents:
+                file = new_base / file.relative_to(old_base)
+            rel = os.path.relpath(file, new_dir).replace(os.sep, "/")
+            return rel if rel.startswith("../") else f"./{rel}"
+
+        layer = Sdf.Layer.FindOrOpen(str(layer_file))
+        if layer is None:
+            return
+        UsdUtils.ModifyAssetPaths(layer, moved)
+        layer.Save()
+
+    fix(new, old.parent)
+    fix(base_path(new), old_base)

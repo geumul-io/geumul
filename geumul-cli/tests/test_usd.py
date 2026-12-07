@@ -361,3 +361,85 @@ def test_a_change_to_a_file_a_usd_references_reloads_it(project: Path) -> None:
     second = file_entry(project, "models/kitchen.usda", file)
     assert second["mtime"] == first["mtime"]
     assert pushed_file("p", project, second)["url"] != url  # but the page's URL isn't
+
+
+def test_files_a_scene_names_resolve_for_other_tools(
+    project: Path, monkeypatch: pytest.MonkeyPatch, geumul
+) -> None:
+    import json
+    import shutil
+
+    monkeypatch.setenv(usd.ENV, "1")
+    swatch = Path(__file__).parent.parent.parent / "parity/project/textures/swatch.png"
+    (project / "textures").mkdir()
+    shutil.copy(swatch, project / "textures/swatch.png")
+    (project / "scenes").mkdir()
+    shutil.copy(swatch, project / "scenes/here.png")
+    (project / "hdri").mkdir()
+    (project / "hdri/sky.hdr").write_bytes(b"#?RADIANCE\n")
+    raw = {
+        "geumul": 1,
+        "units": "m",
+        "materials": {
+            "m": {"baseColorTexture": "textures/swatch.png"},
+            "n": {"baseColorTexture": "./here.png"},
+        },
+        "objects": {"a": {"build": {"primitive": "box", "size": [1, 1, 1]}, "material": "m"}},
+        "environment": {"hdri": "hdri/sky.hdr"},
+        "variants": {"other": {"materials": {"m": {"baseColorTexture": "./here.png"}}}},
+    }
+    (project / "scenes/tex.scene.json").write_text(json.dumps(raw))
+    assert geumul("convert", "tex")[0] == 0
+    scene = project / "scenes/tex.scene.usda"
+    stage = Usd.Stage.Open(str(scene))
+
+    def resolved(path: str, attr: str) -> str:
+        return Path(stage.GetPrimAtPath(path).GetAttribute(attr).Get().resolvedPath).name
+
+    # as USD finds them: from the layer each is written in
+    assert resolved("/World/Looks/m/Texture", "inputs:file") == "swatch.png"
+    assert resolved("/World/Looks/n/Texture", "inputs:file") == "here.png"
+    assert resolved("/World/Environment", "inputs:texture:file") == "sky.hdr"
+    stage.GetPrimAtPath("/World").GetVariantSet("variant").SetVariantSelection("other")
+    assert resolved("/World/Looks/m/Texture", "inputs:file") == "here.png"
+    # and geumul reads the scene's own form back
+    assert usd.read(scene) == raw
+    # another tool points the texture elsewhere, relative to the layer, as USD writes it
+    base = Usd.Stage.Open(str(usd.base_path(scene)))
+    base.GetPrimAtPath("/World/Looks/m/Texture").GetAttribute("inputs:file").Set(
+        Sdf.AssetPath("./../here.png")
+    )
+    base.GetRootLayer().Save()
+    assert usd.read(scene)["materials"]["m"]["baseColorTexture"] == "scenes/here.png"
+
+
+def test_a_moved_usd_scene_still_finds_its_base_and_files(
+    project: Path, monkeypatch: pytest.MonkeyPatch, geumul
+) -> None:
+    import json
+    import shutil
+
+    monkeypatch.setenv(usd.ENV, "1")
+    swatch = Path(__file__).parent.parent.parent / "parity/project/textures/swatch.png"
+    (project / "textures").mkdir()
+    shutil.copy(swatch, project / "textures/swatch.png")
+    (project / "scenes").mkdir()
+    raw = {
+        "geumul": 1,
+        "units": "m",
+        "materials": {"m": {"baseColorTexture": "textures/swatch.png"}},
+        "objects": {"a": {"build": {"primitive": "box", "size": [1, 1, 1]}, "material": "m"}},
+    }
+    (project / "scenes/tex.scene.json").write_text(json.dumps(raw))
+    assert geumul("convert", "tex")[0] == 0
+    old = project / "scenes/tex.scene.usda"
+    new = project / "scenes/rooms/kitchen.scene.usda"
+    new.parent.mkdir()
+    old.rename(new)
+    (project / "scenes/tex").rename(project / "scenes/rooms/kitchen")
+    usd.move_scene(old, new)
+    stage = Usd.Stage.Open(str(new))
+    tex = stage.GetPrimAtPath("/World/Looks/m/Texture").GetAttribute("inputs:file").Get()
+    assert Path(tex.resolvedPath) == project / "textures/swatch.png"
+    assert tex.path == "../../../textures/swatch.png"
+    assert usd.read(new) == raw
