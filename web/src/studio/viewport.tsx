@@ -14,6 +14,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { MessageSquare, Move3d, Rotate3d, Scaling } from "lucide-react";
 import { useStoredState } from "@/lib/stored-state";
+import { THREADS_OPEN } from "@/lib/threads";
 import type { Tool } from "@/studio/handles";
 import type { Camera, Scene } from "@/scene/types.ts";
 import type { Pose } from "@/scene/feed.ts";
@@ -490,7 +491,7 @@ function Handles({ tool }: { tool: Tool }) {
 /** The scene's threads (⌘/), hidden at first in the studio: here, they're a button away. */
 function Threads() {
   const act = useRailAction();
-  const [shown] = useStoredState("geumul:threads-open-studio", false);
+  const [shown] = useStoredState(THREADS_OPEN, true);
   return (
     <Section>
       <RailButton icon={MessageSquare} label={shown ? "Hide threads" : "Show threads"} action="rooms.window" corner={false} pressed={shown} onClick={act("rooms.window")} />

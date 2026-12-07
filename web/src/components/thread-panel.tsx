@@ -177,8 +177,8 @@ export interface ThreadPanelProps {
   room: string;
   /** The project open (its slug): the files its messages name link to its assets and scenes. */
   project?: string;
-  /** What's open, without its version: "geumul:furniture-studio/7k2p9qxm" or "…/scene/showroom". */
-  subject: string;
+  /** What's open, without its version: "geumul:furniture-studio/7k2p9qxm" or "…/scene/showroom". None on a page about the project as a whole: the panel opens on the room's channel. */
+  subject?: string | null;
   /** A version's number from its hash, for "Made v3". */
   versionOf?: (hash: string) => number | undefined;
   /** The asset's versions as they are now, in any stable form: a new one asks "Worked on in" again. */
@@ -186,9 +186,14 @@ export interface ThreadPanelProps {
   onClose: () => void;
 }
 
+const NOTHING_WORKED: WorkedOn[] = [];
+
 export function ThreadPanel({ room, project, subject, versionOf, versions = "", onClose }: ThreadPanelProps) {
   const links = useLinkIndex(project);
-  const { workedOn, again: workedAgain } = useWorkedOn(subject, versions);
+  const worked = useWorkedOn(subject ?? null, versions);
+  const { again: workedAgain } = worked;
+  // with nothing open, nothing was worked on here: the room's channel
+  const workedOn = subject ? worked.workedOn : NOTHING_WORKED;
   const [page, setPage] = useState<Page>({ at: "thread", thread: null });
   // the header's thread list, open; the box's "To" opens it too
   const [switching, setSwitching] = useState(false);

@@ -9,8 +9,8 @@
 // toggle and gains the server dot. Mycelium's search, settings, install, app
 // download, docs, hub, machines, metrics and agent controls are gone.
 
-import { useCallback, useMemo, useRef, type PointerEvent as ReactPointerEvent } from "react";
-import { Outlet, useLocation } from "react-router";
+import { useCallback, useEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent } from "react";
+import { Outlet } from "react-router";
 import { MessageSquare, PanelLeft, Search } from "lucide-react";
 import { useDefaultLayout } from "react-resizable-panels";
 import { ProjectsSidebar } from "@/components/projects-sidebar";
@@ -39,7 +39,8 @@ import {
   layoutStorage,
 } from "@/lib/panel-layout";
 import { parseRef, refOf } from "@/lib/context-line";
-import { useProjects } from "@/lib/projects";
+import { usePlaces } from "@/lib/places";
+import { THREADS_LAST, THREADS_OPEN } from "@/lib/threads";
 import { readScreenContext, useScreenContextVersion } from "@/lib/room-context";
 import { useStoredState } from "@/lib/stored-state";
 import { useCollapsibleRail } from "@/lib/use-collapsible-rail";
@@ -203,33 +204,37 @@ function Frame() {
 }
 
 /**
- * The thread panel, beside a model in the viewer and a scene in the studio,
- * when its project has a Mycelium room. ⌘/ (Ctrl+/) shows and hides it, and
- * so does the palette; each page remembers it. The viewer starts with it
- * shown. The studio starts with it hidden: beside the outliner and
- * properties it would leave the viewport too narrow, and the studio would
- * fold them to sheets.
+ * The thread panel, at the right of every page (Julia, 97f975ed): a model's
+ * threads in the viewer, a scene's in the studio, and on any other page the
+ * room's channel: the project's when the page is in one, else the last
+ * project's you were in (at first, the most recently changed with a room).
+ * ⌘/ (Ctrl+/) shows and hides it, and so do the palette and the footer; it
+ * starts shown, and the choice is one for every page, remembered.
  */
 function useThreadPanel(): {
-  /** A page with something to talk about, in a project. */
+  /** There's a project to talk in. */
   here: boolean;
   /** room is null until the project has one: the panel asks which. */
-  shown: { project: string; room: string | null; subject: string; versions: string; versionOf?: (hash: string) => number | undefined } | null;
+  shown: { project: string; room: string | null; subject: string | null; versions: string; versionOf?: (hash: string) => number | undefined } | null;
   toggle: () => void;
   close: () => void;
 } {
   useScreenContextVersion();
-  const studio = useLocation().pathname.startsWith("/studio/");
-  const [viewerOpen, setViewerOpen] = useStoredState("geumul:threads-open", true);
-  const [studioOpen, setStudioOpen] = useStoredState("geumul:threads-open-studio", false);
-  const open = studio ? studioOpen : viewerOpen;
-  const setOpen = studio ? setStudioOpen : setViewerOpen;
-  const { projects } = useProjects();
+  const [open, setOpen] = useStoredState(THREADS_OPEN, true);
+  const { places, active } = usePlaces();
   const ctx = readScreenContext();
   const ref = ctx ? parseRef(ctx.token) : null;
-  const project = ref?.project ? projects?.find((p) => p.slug === ref.project && !p.missing) : undefined;
+  // what the page is about, else the project it's in, else the last one you were in, else the
+  // most recently changed one with a room
+  const inProject = ref?.project ?? active;
+  const [last, setLast] = useStoredState<string | null>(THREADS_LAST, null);
+  useEffect(() => {
+    if (inProject && inProject !== last) setLast(inProject);
+  }, [inProject, last, setLast]);
+  const live = (slug: string | null) => (slug ? places.find((p) => p.place === slug && !p.project.missing)?.project : undefined);
+  const project = inProject ? live(inProject) : (live(last) ?? places.find((p) => !p.project.missing && p.project.room)?.project);
   const room = project?.room ?? null;
-  const subject = ref && project ? refOf(ref.project, ref.asset ? { asset: ref.asset } : { scene: ref.scene! }) : null;
+  const subject = ref?.project && project ? refOf(ref.project, ref.asset ? { asset: ref.asset } : { scene: ref.scene! }) : null;
   // the versions as one string: the context is read afresh each render, so its array is new each time
   const versions = ctx?.versions?.map((x) => `${x.hash}=${x.v}`).join(",") ?? "";
   const versionOf = useMemo(() => {
@@ -237,7 +242,7 @@ function useThreadPanel(): {
     const byHash = new Map(versions.split(",").map((x) => [x.split("=")[0], Number(x.split("=")[1])] as const));
     return (hash: string) => byHash.get(hash);
   }, [versions]);
-  const here = !!subject;
+  const here = !!project;
   const toggle = useCallback(() => setOpen((o) => !o), [setOpen]);
   useKeyAction("rooms.window", toggle, { enabled: here });
   const commands = useMemo<PaletteCommand[]>(
@@ -245,13 +250,13 @@ function useThreadPanel(): {
     [here, open, toggle],
   );
   usePaletteCommands(commands);
-  return { here, shown: here && open ? { project: project!.slug, room, subject: subject!, versions, versionOf } : null, toggle, close: () => setOpen(false) };
+  return { here, shown: here && open ? { project: project!.slug, room, subject, versions, versionOf } : null, toggle, close: () => setOpen(false) };
 }
 
 const DOCK = { default: 400, min: 300, max: 640 };
 
 /** The panel at the window's right edge, as wide as it was left; drag its left edge. */
-function ThreadsDock({ onClose, project, room, ...panel }: { project: string; room: string | null; subject: string; versions: string; versionOf?: (hash: string) => number | undefined; onClose: () => void }) {
+function ThreadsDock({ onClose, project, room, ...panel }: { project: string; room: string | null; subject: string | null; versions: string; versionOf?: (hash: string) => number | undefined; onClose: () => void }) {
   const [width, setWidth] = useStoredState("geumul:threads-width", DOCK.default);
   const drag = useRef<{ x: number; w: number } | null>(null);
   const down = (e: ReactPointerEvent) => {
@@ -267,7 +272,7 @@ function ThreadsDock({ onClose, project, room, ...panel }: { project: string; ro
       <div role="separator" aria-orientation="vertical" aria-label="Resize threads" onPointerDown={down} onPointerMove={move} onPointerUp={() => (drag.current = null)}
         onDoubleClick={() => setWidth(DOCK.default)} className="absolute inset-y-0 -left-1 z-10 w-2 cursor-ew-resize" />
       <div className="min-w-0 flex-1">
-        {room ? <ThreadPanel key={panel.subject} room={room} project={project} {...panel} onClose={onClose} /> : <RoomAsk project={project} onClose={onClose} />}
+        {room ? <ThreadPanel key={panel.subject ?? `${project}|${room}`} room={room} project={project} {...panel} onClose={onClose} /> : <RoomAsk project={project} onClose={onClose} />}
       </div>
     </aside>
   );

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderApp } from "@/test/render-app";
 
@@ -141,6 +141,29 @@ describe("the thread panel", { timeout: 15_000 }, () => {
     await waitFor(() => expect(screen.queryByRole("region", { name: "Threads" })).toBeNull());
     await userEvent.keyboard("{Control>}/{/Control}");
     await panel();
+  });
+
+  it("is on every page, open at first: the project's channel on its pages, the last project's elsewhere", async () => {
+    localStorage.clear();
+    const { router } = renderApp("/p/furniture-studio", { mock: true });
+    // a project's own page: its room's channel
+    const p = await panel();
+    expect(await within(p).findByRole("textbox", { name: /^Message #?furniture-kit$/ }, { timeout: 5000 })).toBeInTheDocument();
+    // a page outside any project: the room of the last one opened
+    await act(() => router.navigate("/library"));
+    expect(await within(await panel()).findByRole("textbox", { name: /^Message #?furniture-kit$/ }, { timeout: 5000 })).toBeInTheDocument();
+    // hidden once, hidden on every page
+    await userEvent.keyboard("{Control>}/{/Control}");
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Threads" })).toBeNull());
+    await act(() => router.navigate("/p/furniture-studio"));
+    await screen.findByRole("button", { name: "Show threads" });
+    expect(screen.queryByRole("region", { name: "Threads" })).toBeNull();
+  });
+
+  it("is open in the studio at first", async () => {
+    localStorage.clear();
+    renderApp("/studio/furniture-studio/showroom", { mock: true });
+    expect(await screen.findByRole("region", { name: "Threads" }, { timeout: 5000 })).toBeInTheDocument();
   });
 
   it("asks a project with no room which room is its, once", async () => {
