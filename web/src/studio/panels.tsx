@@ -65,7 +65,7 @@ export function OutlinerList({ data, selected, onSelect, hidden = NO_HIDDEN, onH
     if (!onHidden) return null;
     const saved = !key.startsWith("objects.") || data.objects[key.slice("objects.".length)]?.visible;
     const shown = shownIn(data, hidden, key);
-    const label = !saved ? `${name} is hidden in the file (Visible is off)` : `${shown ? "Hide" : "Show"} ${name}; Alt-click to show only it`;
+    const label = !saved ? `${name} is hidden in the scene file` : `${shown ? "Hide" : "Show"} ${name}`;
     return (
       <button
         type="button"
@@ -240,7 +240,7 @@ export function OutlinerList({ data, selected, onSelect, hidden = NO_HIDDEN, onH
             {nothing ? <span className="text-muted-foreground">Nothing matches &ldquo;{query.trim()}&rdquo;.</span> : `${objects.length.toLocaleString()} of ${all.length.toLocaleString()}`}
           </span>
           {onHidden && objects.length > 0 && objects.length < all.length && (
-            <button type="button" onClick={() => onHidden(new Set(all.filter((n) => !foundSet?.has(n))))} title="Hide everything else from view (not from the file)" className="flex-shrink-0 rounded px-1 whitespace-nowrap text-muted-foreground hover:text-text">
+            <button type="button" onClick={() => onHidden(new Set(all.filter((n) => !foundSet?.has(n))))} className="flex-shrink-0 rounded px-1 whitespace-nowrap text-muted-foreground hover:text-text">
               Show only these
             </button>
           )}

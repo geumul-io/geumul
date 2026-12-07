@@ -209,7 +209,7 @@ function useRoomsWindow(): { open: boolean; close: () => void } {
   const commands = useMemo<PaletteCommand[]>(
     () =>
       here
-        ? [{ id: "rooms.window", title: open ? "Close the rooms" : "Post to a room about this…", group: "Mycelium", keywords: ["mycelium", "message", "discuss", "thread", "chat"], run: () => setOpen((o) => !o) }]
+        ? [{ id: "rooms.window", title: open ? "Close the rooms" : "Message a room…", group: "Mycelium", keywords: ["mycelium", "message", "discuss", "thread", "chat"], run: () => setOpen((o) => !o) }]
         : [],
     [here, open],
   );

@@ -78,13 +78,13 @@ describe("hiding, for looking only", () => {
   it("puts an eye on every object and group, and a Show all once something's hidden", async () => {
     render(<Eyes />);
     const nav = screen.getByRole("navigation", { name: "Scene contents" });
-    await userEvent.click(within(nav).getByRole("button", { name: /^Hide Floor 1;/ }));
+    await userEvent.click(within(nav).getByRole("button", { name: /^Hide Floor 1$/ }));
     expect([...seen.hidden]).toEqual(["desk-1", "chair-1", "fridge"]);
-    expect(within(nav).getByRole("button", { name: /^Show Floor 1;/ })).toHaveAttribute("aria-pressed", "true");
+    expect(within(nav).getByRole("button", { name: /^Show Floor 1$/ })).toHaveAttribute("aria-pressed", "true");
     // Alt-click: only the slab
     const user = userEvent.setup();
     await user.keyboard("{Alt>}");
-    await user.click(within(nav).getByRole("button", { name: /^Hide slab;/ }));
+    await user.click(within(nav).getByRole("button", { name: /^Hide slab$/ }));
     await user.keyboard("{/Alt}");
     expect([...seen.hidden].sort()).toEqual(["chair-1", "desk-1", "desk-2", "fridge"]);
     await userEvent.click(within(nav).getByRole("button", { name: "4 hidden · Show all" }));
@@ -95,7 +95,7 @@ describe("hiding, for looking only", () => {
   it("can't show, from the eye, an object the file hides", () => {
     const { scene: off } = checkScene({ geumul: 1, objects: { ghost: { ...box, visible: false } } });
     render(<OutlinerList data={off!} onSelect={() => {}} hidden={new Set()} onHidden={() => {}} />);
-    expect(screen.getByRole("button", { name: /ghost is hidden in the file/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /ghost is hidden in the scene file/ })).toBeDisabled();
   });
 });
 

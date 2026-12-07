@@ -147,7 +147,7 @@ function Header({ asset, version, count, onVersions }: { asset: Asset; version: 
             type="button"
             onClick={onVersions}
             disabled={!onVersions}
-            title="Its versions"
+            title="Versions"
             className="rounded bg-muted px-1 font-mono text-micro text-muted-foreground hover:text-text disabled:hover:text-muted-foreground"
           >
             v{version.v}

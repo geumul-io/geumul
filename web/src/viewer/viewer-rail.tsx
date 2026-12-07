@@ -85,7 +85,7 @@ export function ViewerRail(props: RailProps) {
       )}
       <div role="toolbar" aria-label="Viewer" aria-orientation="vertical" hidden={!open}
         className={cn("absolute top-3 left-3 flex flex-col items-center gap-0.5 rounded-xl p-1", shell, !open && "hidden")}>
-        <button type="button" aria-label="Fold the toolbar" onClick={() => { setOpen(false); setShown(undefined); }}
+        <button type="button" aria-label="Hide the toolbar" onClick={() => { setOpen(false); setShown(undefined); }}
           className="flex h-5 w-8 items-center justify-center text-faint hover:text-text">
           <ChevronUp className="size-3.5" />
         </button>
@@ -93,7 +93,7 @@ export function ViewerRail(props: RailProps) {
         <Section>
           <RailButton icon={Focus} label="Frame the model" action="camera.frame" onClick={act("camera.frame")} />
           <RailButton icon={Maximize} label="Frame everything" action="camera.frameAll" onClick={act("camera.frameAll")} />
-          <RailButton icon={Footprints} label="Walk: look with the mouse, WASD to move (Esc stops)" action="camera.walk" onClick={act("camera.walk")} />
+          <RailButton icon={Footprints} label="Walk" action="camera.walk" onClick={act("camera.walk")} />
         </Section>
 
         <Section>
@@ -131,7 +131,7 @@ export function ViewerRail(props: RailProps) {
         </Section>
 
         <Section>
-          <RailButton icon={Ruler} label="Measure: click two points" action="tool.measure" pressed={props.measuring} disabled={!props.canMeasure} onClick={act("tool.measure")} />
+          <RailButton icon={Ruler} label="Measure" action="tool.measure" pressed={props.measuring} disabled={!props.canMeasure} onClick={act("tool.measure")} />
           <RailButton icon={Info} label="Inspect" action="panel.inspect" onClick={act("panel.inspect")} />
         </Section>
 
@@ -220,9 +220,9 @@ function ClipSection({ clips, first, view, flyout }: { clips: { name: string; du
             )}
           </div>
           <div className="flex items-center gap-1.5">
-            <SmallButton label="A frame back" action="anim.frameBack" onClick={() => run("anim.frameBack")}><ChevronsLeft className="size-3.5" /></SmallButton>
+            <SmallButton label="Previous frame" action="anim.frameBack" onClick={() => run("anim.frameBack")}><ChevronsLeft className="size-3.5" /></SmallButton>
             <SmallButton label={playing ? "Pause" : "Play"} action="anim.play" onClick={() => run("anim.play")}>{playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}</SmallButton>
-            <SmallButton label="A frame on" action="anim.frameForward" onClick={() => run("anim.frameForward")}><ChevronsRight className="size-3.5" /></SmallButton>
+            <SmallButton label="Next frame" action="anim.frameForward" onClick={() => run("anim.frameForward")}><ChevronsRight className="size-3.5" /></SmallButton>
             <input type="range" aria-label="Scrub" min={0} max={length} step={1 / 240} value={Math.min(t, length)} className="min-w-0 flex-1 accent-[var(--accent)]"
               onPointerDown={() => { scrubbing.current = true; setPlaying(false); }}
               onPointerUp={() => { scrubbing.current = false; }}

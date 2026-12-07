@@ -405,7 +405,7 @@ export function Viewport({ data, files = {}, selected, onSelect, lookHidden, fra
   if (failed) {
     return (
       <div className="flex size-full items-center justify-center bg-viewport-bg p-6">
-        <EmptyNote>This browser can't show 3D here: WebGL is turned off or unavailable.</EmptyNote>
+        <EmptyNote>This browser can't show 3D. Turn on WebGL, or use another browser.</EmptyNote>
       </div>
     );
   }

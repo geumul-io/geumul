@@ -33,7 +33,7 @@
       "description": "Keyed by variant name: each names only what differs from the base, as a partial scene. It can change what the base has, not add to it, and it can't hold variants.",
       "additionalProperties": { "$ref": "#/$defs/variant" }
     },
-    "checks": { "type": "object", "description": "Kept as written; not checked yet." }
+    "checks": { "type": "object", "description": "Not checked yet." }
   },
 
   "$defs": {

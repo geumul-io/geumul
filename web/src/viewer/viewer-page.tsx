@@ -375,7 +375,7 @@ function Stage({ src, name, bytes, style, xray = false, backdrop = "theme", meas
           {length(measure.label.metres)}
         </span>
       )}
-      {noGl && <p role="alert" className="absolute inset-x-0 bottom-4 px-4 text-center text-label text-muted-foreground">This browser can&apos;t show 3D here: WebGL is turned off or unavailable.</p>}
+      {noGl && <p role="alert" className="absolute inset-x-0 bottom-4 px-4 text-center text-label text-muted-foreground">This browser can&apos;t show 3D. Turn on WebGL, or use another browser.</p>}
       {!src && <p className="absolute inset-x-0 top-1/2 text-center text-label text-muted-foreground">This version's bytes aren't on this machine.</p>}
     </div>
   );
@@ -412,7 +412,7 @@ function MediaStage({ kind, ver, label, follower = false, onMeasure, onVideo }: 
           onLoadedMetadata={(e) => onMeasure({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight, duration: e.currentTarget.duration })} onError={() => setError(true)} />
       )}
       {label && <div className="pointer-events-none absolute bottom-3 left-3">{label}</div>}
-      {error && <p role="alert" className="absolute inset-x-0 top-1/2 text-center text-label text-red">{kind === "video" ? "This browser can't play it (its codec, most likely)." : "Couldn't load it."}</p>}
+      {error && <p role="alert" className="absolute inset-x-0 top-1/2 text-center text-label text-red">{kind === "video" ? "This browser can't play this video." : "Couldn't load it."}</p>}
       {!ver.src && <p className="absolute inset-x-0 top-1/2 text-center text-label text-muted-foreground">This version's bytes aren't on this machine.</p>}
     </div>
   );
@@ -566,7 +566,7 @@ function Inspect({ stats }: { stats: ModelStats }) {
     [span > 0.01 && span < 50, "Real-world scale", `${length(span)} at its largest`],
     [stats.triangles < 100_000, "Triangle budget", "under 100k"],
     [stats.hasNormals, "Normals", stats.hasNormals ? "on every mesh" : "missing on some"],
-    [stats.hasUVs, "UVs", stats.hasUVs ? "on every mesh" : "missing: textures won't map"],
+    [stats.hasUVs, "UVs", stats.hasUVs ? "on every mesh" : "missing on some"],
   ];
   return (
     <>

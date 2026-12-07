@@ -141,7 +141,7 @@ function ThreadRow({ t }: { t: Thread }) {
           </span>
         </span>
         {t.mentions > 0 && (
-          <span className="flex-none rounded bg-accent-soft px-1.5 py-0.5 tabular text-micro text-accent" title={`${t.mentions} of its messages mention this`}>
+          <span className="flex-none rounded bg-accent-soft px-1.5 py-0.5 tabular text-micro text-accent" title={`${t.mentions} ${t.mentions === 1 ? "mention" : "mentions"}`}>
             {t.mentions}
           </span>
         )}
@@ -443,10 +443,10 @@ export function RoomsWindow({ onClose }: { onClose: () => void }) {
         }}
       >
         {rooms && rooms.length > 0 && (
-          <Tooltip content={folded ? "Show the rooms" : "Fold the rooms list"}>
+          <Tooltip content={folded ? "Show the rooms" : "Hide the rooms"}>
             <button
               type="button"
-              aria-label={folded ? "Show the rooms" : "Fold the rooms list"}
+              aria-label={folded ? "Show the rooms" : "Hide the rooms"}
               aria-pressed={!folded}
               onClick={fold}
               className="-ml-1 grid size-6 flex-none place-items-center rounded text-muted-foreground hover:bg-hairline hover:text-text"
@@ -471,7 +471,7 @@ export function RoomsWindow({ onClose }: { onClose: () => void }) {
           icon={MessagesSquare}
           className="flex-1"
           title="No Mycelium on this machine"
-          description="With Mycelium running, its rooms show here, and you can post to them about what's open."
+          description="Start Mycelium to see its rooms here."
         />
       ) : (
         <div className="flex min-h-0 flex-1">

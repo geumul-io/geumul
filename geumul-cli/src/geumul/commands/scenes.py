@@ -193,7 +193,7 @@ def set(  # noqa: A001 - the command's name
     port: str | None = typer.Option(None, "--port", hidden=True, help="The geumul server's port."),
     project: Path | None = None,
 ) -> None:
-    """Change values in a scene file, keeping its comments and layout."""
+    """Change values in a scene file without touching its comments or layout."""
     started = time.perf_counter()
     args = args or []
     name, assignments = (args[0] if args else None), args[1:]

@@ -103,7 +103,7 @@ export function PaletteSources() {
       const v = token.v && token.v <= a.count ? token.v : undefined;
       return {
         id: `jump:${label}`, title: `${a.name}${v ? ` at v${v}` : ""}`, group: "Jump",
-        hint: `${label} · ${a.project} · ${a.path}${token.v && !v ? ` · it has no v${token.v}; opens v${a.head.v}` : ""}`,
+        hint: `${label} · ${a.project} · ${a.path}${token.v && !v ? ` · No v${token.v}. Opens v${a.head.v}.` : ""}`,
         run: () => navigate(v ? withParam(a.to, "v", String(v)) : a.to),
       };
     },

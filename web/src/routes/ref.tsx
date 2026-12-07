@@ -69,7 +69,7 @@ export function RefPage() {
             title={`Nothing here is ${token}`}
             description={
               parsed
-                ? "It may be in a project on someone else's computer, or in one that isn't on your list."
+                ? undefined
                 : "That isn't a geumul link."
             }
             action={

@@ -40,7 +40,7 @@ describe("undo", () => {
     // An agent set the intensity to 40 since.
     const now = { ...file(40), look: { exposure: 1 } };
     const r = h.undo(now);
-    expect(r).toEqual({ refused: "Can't undo lights.key.intensity: it was changed since (it's 40 now, not 5). Skipped that step." });
+    expect(r).toEqual({ refused: "Can't undo lights.key.intensity. It changed since." });
     expect(h.undo(now)).toMatchObject({ edit: { path: "look.exposure", value: 0 } });
   });
 
