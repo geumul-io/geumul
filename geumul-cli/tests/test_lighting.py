@@ -37,6 +37,16 @@ REPO = Path(__file__).resolve().parents[2]
 CHAIR = REPO / "parity" / "project" / "models" / "chair.glb"
 
 
+@pytest.fixture
+def web(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A stand-in for the built web app, as test_server.py's: the server starts without `npm run build`."""
+    d = tmp_path / "web"
+    d.mkdir()
+    (d / "index.html").write_text("<!doctype html><title>geumul</title>")
+    monkeypatch.setenv("GEUMUL_WEB_DIR", str(d))
+    return d
+
+
 def _model(project: Path, rel: str = "models/chair.glb") -> str:
     """Adds a copy of parity's chair at ``rel``; its asset id."""
     f = project / rel
@@ -206,6 +216,7 @@ def test_render_takes_lighting_default_only(project: Path, geumul: Run) -> None:
     assert '--lighting takes "default"' in err
 
 
+@pytest.mark.usefixtures("web")
 def test_the_server_saves_lighting_and_names_pictures_by_it(project: Path) -> None:
     aid = _model(project)
     p = register_project(project)
@@ -270,6 +281,7 @@ def test_the_server_saves_lighting_and_names_pictures_by_it(project: Path) -> No
     asyncio.run(go())
 
 
+@pytest.mark.usefixtures("web")
 def test_a_robots_thumbnail_is_lit_by_its_own_lighting(
     project: Path, geumul: Run, monkeypatch: pytest.MonkeyPatch
 ) -> None:
