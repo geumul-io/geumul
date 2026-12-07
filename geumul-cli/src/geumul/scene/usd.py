@@ -818,24 +818,29 @@ def _same_samples(a: dict[Any, Any], b: dict[Any, Any]) -> bool:
 
 
 def _shot_as_keyed(stage: Any, raw: dict[str, Any], written: Any) -> Any:
-    """A shot as written, when its keys are still the stage's; else its tracks read
-    from the stage's keyed values (a key changed in another tool)."""
+    """A shot as written, with each track whose keys another tool changed read from
+    the stage's keyed values instead. A track whose keys are still as written stays
+    as written (with its easing): one light nudged in Blender leaves the camera's
+    move as it was."""
     _, _, Usd, UsdGeom, _, _ = _pxr()
     actual = _samples(stage)
     scratch = Usd.Stage.CreateInMemory()
     UsdGeom.SetStageMetersPerUnit(scratch, UsdGeom.GetStageMetersPerUnit(stage))
     write_base(scratch, raw)
     _write_shot(scratch, raw, written)
-    if _same_samples(_samples(scratch), actual):
+    expected = _samples(scratch)
+    if _same_samples(expected, actual):
         return written
+    changed = {
+        k: v for k, v in actual.items() if k not in expected or not _same_samples({k: v}, {k: expected[k]})
+    }  # fmt: skip
+    gone = {k: v for k, v in expected.items() if k not in actual}
     shot = dict(written) if isinstance(written, dict) else {}
-    tracks = _tracks(stage, raw, actual)
     given = shot.get("tracks")
-    kept: dict[str, Any] = given if isinstance(given, dict) else {}
-    # a track USD can't give back (a camera's or a spot's target, a light's direction) stays as written
-    for path, keys in kept.items():
-        if path.rsplit(".", 1)[-1] in ("target", "direction") and path not in tracks:
-            tracks[path] = keys
+    tracks: dict[str, Any] = dict(given) if isinstance(given, dict) else {}
+    for path in _tracks(scratch, raw, gone):
+        tracks.pop(path, None)  # its keys were taken out in another tool
+    tracks.update(_tracks(stage, raw, changed))
     shot["tracks"] = tracks
     return shot
 

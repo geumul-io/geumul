@@ -292,6 +292,38 @@ def test_a_shot_key_changed_in_another_tool_is_read_from_usd(lineup: Path, geumu
     assert shot["duration"] == 4
 
 
+def test_only_the_tracks_changed_elsewhere_are_read_from_usd(lineup: Path, geumul) -> None:
+    assert geumul("shot", "lineup", "add", "orbit", "--duration", "4")[0] == 0
+    for t, v in (("0", "60"), ("2", "10")):
+        assert geumul("shot", "lineup", "orbit", "key", "lights.rim.intensity", t, v)[0] == 0
+    for field, t, v in (
+        ("camera.at", "0", "[300, 150, 300]"),
+        ("camera.at", "4", "[-300, 150, 300]"),
+        ("camera.target", "0", "[0, 50, 0]"),
+        ("objects.block.material", "0", "paint"),
+        ("objects.block.material", "2", "floor"),
+        ("objects.ball.scale", "0", "0.6"),
+        ("objects.ball.scale", "4", "0.9"),
+    ):
+        assert geumul("shot", "lineup", "orbit", "key", field, t, v)[0] == 0
+    written = usd.read(lineup)["shots"]["orbit"]["tracks"]
+    stage = Usd.Stage.Open(str(lineup))
+    world = stage.GetPrimAtPath("/World")
+    vs = world.GetVariantSet("shot")
+    vs.SetVariantSelection("orbit")
+    with vs.GetVariantEditContext():
+        rim = stage.GetPrimAtPath("/World/Lights/rim").GetAttribute("inputs:intensity")
+        rim.Set(200.0, Usd.TimeCode(2 * usd.TCPS))  # another tool nudges the light only
+    vs.ClearVariantSelection()
+    stage.GetRootLayer().Save()
+    tracks = usd.read(lineup)["shots"]["orbit"]["tracks"]
+    # every other track is as it was written, the ones USD can't key too (a material swap)
+    assert {k: v for k, v in tracks.items() if k != "lights.rim.intensity"} == {
+        k: v for k, v in written.items() if k != "lights.rim.intensity"
+    }
+    assert tracks["lights.rim.intensity"] == [{"t": 0, "value": 60}, {"t": 2, "value": 50}]
+
+
 def test_a_usd_is_shown_flattened_without_blender(
     project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
