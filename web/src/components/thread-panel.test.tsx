@@ -14,7 +14,10 @@ const LAMP = "/view/furniture-studio?file=models/desk-lamp.glb";
 const viewer = () => waitFor(() => expect(document.querySelector("[data-viewer-canvas]")).not.toBeNull(), { timeout: 5000 });
 const panel = () => screen.findByRole("region", { name: "Threads" });
 
-describe("the thread panel", () => {
+// Each test renders the whole app on the mock backend: about a second alone, and the first
+// also pays for loading its routes. In a busy full run that crossed vitest's 5 s default
+// (about 1 run in 5), so the file gets 15 s, as the /library and Home feed tests (#118) do.
+describe("the thread panel", { timeout: 15_000 }, () => {
   it("sits beside a model, lists where it was worked on, and opens on the latest", async () => {
     localStorage.clear();
     renderApp(CHAIR, { mock: true });
@@ -68,7 +71,7 @@ describe("the thread panel", () => {
     } finally {
       tall.mockRestore();
     }
-  }, 15_000);
+  });
 
   it("sends into the open thread with the view, and completes @mentions", async () => {
     localStorage.clear();
