@@ -47,6 +47,7 @@ import { useStoredState } from "@/lib/stored-state";
 import { cn } from "@/lib/utils";
 import { groupExists, isGroupKey, objectsOf, stillHidden, toggleHidden } from "@/studio/groups";
 import { NotFoundPage } from "@/routes/not-found";
+import { NewModelVersion } from "@/studio/new-version";
 import { LogList, OutlinerList, PropertiesFor, SceneErrors } from "@/studio/panels";
 import type { SelectKey } from "@/studio/scene-view";
 import { useScene, type SceneState } from "@/studio/use-scene";
@@ -345,6 +346,7 @@ function Centre({
             cameraRef.current = c;
             live.reportCamera(c);
           }} />
+          <NewModelVersion project={live.push?.project} data={live.data} files={live.push?.files} onSelect={onSelect} />
         </div>
       </ResizablePanel>
       {animating ? (
