@@ -310,10 +310,6 @@ dependencies = [
     { name = "pydantic" },
     { name = "rich" },
     { name = "typer" },
-]
-
-[package.optional-dependencies]
-usd = [
     { name = "usd-core" },
 ]
 
@@ -332,9 +328,8 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "rich", specifier = ">=15.0.0" },
     { name = "typer", specifier = ">=0.29.3" },
-    { name = "usd-core", marker = "extra == 'usd'", specifier = ">=26.11" },
+    { name = "usd-core", specifier = ">=26.11" },
 ]
-provides-extras = ["usd"]
 
 [package.metadata.requires-dev]
 dev = [

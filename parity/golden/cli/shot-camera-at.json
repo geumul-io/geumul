@@ -1,7 +1,7 @@
 {
   "exit": 0,
   "stdout": {
-    "path": "<project>/scenes/dolly.scene.json",
+    "path": "<project>/scenes/dolly.scene.usda",
     "changes": [
       {
         "path": "camera.at",
@@ -23,6 +23,6 @@
     "warnings": []
   },
   "stderr": [
-    "[geumul] set · <n>ms · 2 changes · scenes/dolly.scene.json"
+    "[geumul] set · <n>ms · 2 changes · scenes/dolly.scene.usda"
   ]
 }

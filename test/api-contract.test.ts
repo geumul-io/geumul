@@ -471,7 +471,11 @@ describe(EXTERNAL ? `the server at ${EXTERNAL} against the spec` : "the server a
     // a scene file, as text; an upload, as bytes
     const file = await agent(`/api/projects/${s}/scenes/from-the-cli/file`);
     expect(file.status).toBe(200);
-    expect(await file.text()).toContain('"source": "models/robot-arm.glb"');
+    // a new scene is USD: its file is the scene's own layer, its values come with the scene
+    expect(await file.text()).toMatch(/^#usda 1\.0/);
+    const made = (await (await agent(`/api/projects/${s}/scenes/from-the-cli`)).json()) as { file: string; raw: { objects: Record<string, { source?: string }> } };
+    expect(made.file).toBe("scenes/from-the-cli.scene.usda");
+    expect(Object.values(made.raw.objects).map((o) => o.source)).toEqual(["models/robot-arm.glb"]);
     const up = await agent(`/api/projects/${s}/upload?path=models/from-the-cli.glb&note=contract`, {
       method: "POST",
       headers: { "content-type": "application/octet-stream" },

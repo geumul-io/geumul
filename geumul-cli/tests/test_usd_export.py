@@ -22,7 +22,7 @@ pytest.importorskip("pxr")
 
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdUtils  # noqa: E402
 
-from geumul.scene import jsonc, usd, usd_export  # noqa: E402
+from geumul.scene import jsonc, usd_export  # noqa: E402
 from geumul.toolkit.export import without_clips  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
@@ -399,7 +399,6 @@ def test_a_shot_is_baked_to_a_sample_a_frame(tmp_path: Path) -> None:
 
 @pytest.fixture
 def example(project: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setenv(usd.ENV, "1")
     (project / "scenes").mkdir()
     shutil.copy(REPO / "parity/project/scenes/example.scene.json", project / "scenes")
     return project
@@ -431,14 +430,6 @@ def test_export_usdz_refuses(example: Path, geumul, argv: list[str], says: str) 
     code, _, err = geumul("export", *argv)
     assert code != 0
     assert says in err
-
-
-def test_export_usdz_needs_the_usd_flag(
-    example: Path, geumul, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.delenv(usd.ENV)
-    code, _, err = geumul("export", "example", "--usdz")
-    assert code != 0 and usd.ENV in err
 
 
 def _samples(stage: Usd.Stage) -> int:

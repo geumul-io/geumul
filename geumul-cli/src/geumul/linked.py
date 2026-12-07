@@ -178,17 +178,25 @@ def _scene(it: Linked) -> dict[str, Any]:
     if remote.ACTIVE:
         c = remote.client()
         log = c.changes(name)
-        rel, text, slug = log.get("path", ""), c.file(name), c.project()
+        text, rel = c.text(name)
+        slug = c.project()
         changes = log.get("changes") or []
     else:
-        from geumul.scene.files import read_log, resolve_scene
+        from geumul.scene.files import is_usd, read_log, resolve_scene
 
         assert it.root is not None
         sref = resolve_scene(it.root, name, it.root)
         if not sref:
             raise GeumulError(f'no scene "{name}" in {it.slug or it.root}')
         rel, slug = sref.rel, it.slug
-        text = sref.file.read_text(encoding="utf-8")
+        if is_usd(sref.file):
+            import json
+
+            from geumul.scene import usd
+
+            text = json.dumps(usd.read(sref.file))
+        else:
+            text = sref.file.read_text(encoding="utf-8")
         changes = read_log(it.root, sref)
     raw = read_scene(text).raw
     objects = raw.get("objects") if isinstance(raw, dict) else None

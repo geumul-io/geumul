@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Julia Valenti
 
-"""Scenes as USD (the 0.1.4 spike, behind GEUMUL_USD=1): a scene written as
+"""Scenes as USD (0.1.4): a scene written as
 ``<name>.scene.usda`` plus its base layer ``<name>/base.usda``, read back as the
 same dict a ``.scene.json`` parses to, so everything after reading (checking,
 shots, the studio) is unchanged.
@@ -20,7 +20,7 @@ The layout, and why:
   the values the prim has now; otherwise the part was changed elsewhere, and is
   read from its USD values.
 
-Needs Pixar's ``usd-core`` (``pip install geumul[usd]``).
+Needs Pixar's ``usd-core``, one of geumul's dependencies.
 """
 
 from __future__ import annotations
@@ -37,7 +37,6 @@ from geumul.scene.paths import Path as KeyPath
 from geumul.scene.units import LENGTH_UNITS, is_number, to_metres
 
 SUFFIX = ".scene.usda"
-ENV = "GEUMUL_USD"
 #: Time codes per second for shots, written in the scene file.
 TCPS = 24.0
 
@@ -51,15 +50,11 @@ PRIMITIVE_TYPES = {"box": "Cube", "sphere": "Sphere", "cylinder": "Cylinder", "c
 TORUS_SEGMENTS = (24, 64)
 
 
-def enabled() -> bool:
-    return os.environ.get(ENV, "") not in ("", "0")
-
-
 def _pxr() -> Any:
     try:
         import pxr  # noqa: F401
     except ImportError as e:  # pragma: no cover - the flag's own message
-        raise RuntimeError("USD scenes need usd-core: pip install 'geumul[usd]'") from e
+        raise RuntimeError("USD scenes need usd-core: pip install usd-core") from e
     from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdShade
 
     return Gf, Sdf, Usd, UsdGeom, UsdLux, UsdShade

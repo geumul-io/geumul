@@ -142,6 +142,8 @@ class SceneHub:
         entry = self._open(slug, name)
         try:
             result = write_scene(entry.root, entry.ref, edits, who, thread=thread)
+            if result.ref is not None:
+                entry.ref = result.ref  # a JSON scene's first change made it USD
             self._reload(entry, log=False)
             assert entry.push is not None
             self._emit(entry, entry.push)
@@ -156,6 +158,7 @@ class SceneHub:
                 "changes": result.changes,
                 "warnings": result.warnings,
                 "file": entry.ref.rel,
+                **({"note": result.note} if result.note else {}),
             }
         finally:
             if not entry.listeners:

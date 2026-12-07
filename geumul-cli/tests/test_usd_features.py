@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Julia Valenti
 
-"""Every scene feature on USD, 0.1.4 step 3 (GEUMUL_USD=1): a torus is a mesh
+"""Every scene feature on USD, 0.1.4 step 3: a torus is a mesh
 other tools see, a part renamed through set keeps its place, robots and feeds
 work on a USD scene as on a JSON one, and `geumul new` starts a USD scene."""
 
@@ -29,11 +29,6 @@ from geumul.server.app import start_app_server  # noqa: E402
 REPO = Path(__file__).resolve().parents[2]
 ARM = Path(__file__).parent / "fixtures" / "robot" / "arm_description"
 URDF = "arm_description/urdf/arm.urdf"
-
-
-@pytest.fixture(autouse=True)
-def flag(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(usd.ENV, "1")
 
 
 def usd_scene(project: Path, name: str, raw: dict[str, Any]) -> Path:
@@ -288,15 +283,6 @@ def test_new_from_a_robot_starts_a_usd_scene(project: Path, arm: Path, geumul) -
     assert code == 0, err
     assert usd.read(project / "scenes/cell.scene.usda")["objects"]["arm"]["source"] == URDF
     assert geumul("inspect", "cell")[0] == 0
-
-
-def test_without_the_flag_new_starts_a_json_scene(
-    project: Path, geumul, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.delenv(usd.ENV)
-    assert geumul("new", "desk")[0] == 0
-    assert (project / "scenes/desk.scene.json").exists()
-    assert not (project / "scenes/desk.scene.usda").exists()
 
 
 def test_a_renamed_shot_or_variant_keeps_its_place(project: Path, lineup: Path) -> None:

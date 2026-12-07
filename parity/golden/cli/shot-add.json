@@ -1,7 +1,7 @@
 {
   "exit": 0,
   "stdout": {
-    "path": "<project>/scenes/dolly.scene.json",
+    "path": "<project>/scenes/dolly.scene.usda",
     "changes": [
       {
         "path": "shots",
@@ -16,6 +16,6 @@
     "warnings": []
   },
   "stderr": [
-    "[geumul] shot · <n>ms · added push-in, 8 s · scenes/dolly.scene.json"
+    "[geumul] shot · <n>ms · added push-in, 8 s · scenes/dolly.scene.usda"
   ]
 }

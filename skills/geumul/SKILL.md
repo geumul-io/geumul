@@ -1,6 +1,6 @@
 ---
 name: geumul
-description: Build, light, render and version 3D assets from the command line with geumul. Use when a task involves 3D models (GLB/glTF, STL, OBJ, FBX, USD/USDZ), scene files (*.scene.json), rendering a picture of a model or scene to look at, or versioning 3D assets, textures and other project files.
+description: Build, light, render and version 3D assets from the command line with geumul. Use when a task involves 3D models (GLB/glTF, STL, OBJ, FBX, USD/USDZ), scene files (*.scene.usda, and *.scene.json from before 0.1.4), rendering a picture of a model or scene to look at, or versioning 3D assets, textures and other project files.
 ---
 
 # geumul
@@ -25,7 +25,7 @@ them.
 ## The loop: change, render, look
 
 ```bash
-geumul new shelf --from models/shelf.glb      # scenes/shelf.scene.json; prints its path
+geumul new shelf --from models/shelf.glb      # scenes/shelf.scene.usda; prints its path
 geumul set shelf lights.key.intensity=5 'objects.net.at.1=44cm'
 geumul render shelf                           # a PNG from the scene's camera; prints its path
 geumul render shelf --sheet                   # front, right, top, iso, light and dark, one scale

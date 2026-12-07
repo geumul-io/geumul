@@ -8,6 +8,7 @@ project, the files they name, writing edits back atomically under
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 import os
@@ -34,7 +35,7 @@ OVERWRITE_WINDOW_MS = 60_000
 
 @dataclass(frozen=True)
 class SceneRef:
-    #: The name in URLs and on the command line: the file name without .scene.json.
+    #: The name in URLs and on the command line: the file name without .scene.usda (or .scene.json).
     name: str
     #: Absolute.
     file: Path
@@ -47,10 +48,10 @@ def _rel(root: Path, file: Path | str) -> str:
 
 
 def scene_suffixes() -> tuple[str, ...]:
-    """The endings a scene file has: .scene.json, and .scene.usda with GEUMUL_USD=1 (the USD spike)."""
+    """The endings a scene file has: .scene.usda, and .scene.json (read through 0.1.4)."""
     from geumul.scene import usd
 
-    return (SCENE_SUFFIX, usd.SUFFIX) if usd.enabled() else (SCENE_SUFFIX,)
+    return (SCENE_SUFFIX, usd.SUFFIX)
 
 
 def scene_name_of(given: str) -> str:
@@ -65,7 +66,7 @@ def scene_name_of(given: str) -> str:
 
 
 def is_scene_file(given: Path | str) -> bool:
-    """Whether a path is a scene's own file. A .scene.usda is a scene's (with GEUMUL_USD=1), though
+    """Whether a path is a scene's own file. A .scene.usda is a scene's, though
     .usda is also a model's format: a command that takes either asks this first."""
     return str(given).endswith(scene_suffixes())
 
@@ -85,7 +86,8 @@ def _base_name(file: Path | str) -> str:
 
 
 def find_scenes(root: Path) -> list[SceneRef]:
-    """Every *.scene.json in the project, skipping hidden folders and dependencies."""
+    """Every *.scene.usda and *.scene.json in the project, skipping hidden folders and
+    dependencies; a USD scene hides a JSON one of its name."""
     found: list[tuple[Path, str]] = []
 
     def walk(d: Path, depth: int) -> None:
@@ -204,7 +206,7 @@ def exists_file(file: Path | None) -> bool:
 
 
 def problem_line(ref: SceneRef, p: dict[str, Any]) -> str:
-    """``scenes/logo.scene.json lights.key.intensity: must be a number``."""
+    """``scenes/logo.scene.usda lights.key.intensity: must be a number``."""
     return f"{ref.rel} {p['path']}: {p['message']}" if p["path"] else f"{ref.rel}: {p['message']}"
 
 
@@ -300,6 +302,10 @@ class WriteResult:
     changes: list[dict[str, Any]]
     #: Julia's recent values this write overwrote, as warning lines.
     warnings: list[str] = field(default_factory=list)
+    #: The scene after the write: a JSON scene's first change converts it to USD.
+    ref: SceneRef | None = None
+    #: Said once, when that conversion happened: where the scene is now, and where its JSON went.
+    note: str | None = None
 
 
 def write_scene(
@@ -328,6 +334,7 @@ def _write_locked(
     from geumul.scene.robot import robots_in
     from geumul.scene.validate import read_scene
 
+    ref = _still(root, ref)
     exists = lambda f: exists_file(resolve_ref(root, ref.file, f))  # noqa: E731
     if is_usd(ref.file):
         from geumul.scene import usd
@@ -372,6 +379,11 @@ def _write_locked(
         usd.write_scene_raw(ref.file, before_raw, after.raw, parts, project=root)
         made_in = {"thread": thread} if thread else {}
         append_log(root, ref, [{**c, "who": who, "at": iso(now), **made_in} for c in changes])
+    elif changes and (moved := _to_usd(root, ref, after.raw)):
+        # A JSON scene's first change makes it USD (0.1.4): the change goes in the new file.
+        made_in = {"thread": thread} if thread else {}
+        append_log(root, moved[0], [{**c, "who": who, "at": iso(now), **made_in} for c in changes])
+        return WriteResult("", after.raw, changes, warnings, moved[0], moved[1])
     elif text != before:
         tmp = ref.file.with_name(f"{ref.file.name}.{os.getpid()}.{secrets.token_hex(3)}.tmp")
         try:
@@ -383,7 +395,70 @@ def _write_locked(
         # the thread the change was made in, as a version says it (assets/log.py)
         made_in = {"thread": thread} if thread else {}
         append_log(root, ref, [{**c, "who": who, "at": iso(now), **made_in} for c in changes])
-    return WriteResult(text, after.raw, changes, warnings)
+    return WriteResult(text, after.raw, changes, warnings, ref)
+
+
+def _still(root: Path, ref: SceneRef) -> SceneRef:
+    """A JSON scene's ref, or its USD one when an earlier write converted it: a caller may hold
+    the ref it had before."""
+    from geumul.scene import usd
+
+    if is_usd(ref.file) or ref.file.exists():
+        return ref
+    now = ref.file.with_name(ref.file.name[: -len(SCENE_SUFFIX)] + usd.SUFFIX)
+    return SceneRef(ref.name, now, _rel(root, now)) if now.exists() else ref
+
+
+def converted_json(root: Path, name: str) -> Path:
+    """Where a JSON scene's file goes when its first change makes it USD."""
+    return Path(root) / ".geumul" / "studio" / f"{name}{SCENE_SUFFIX}"
+
+
+def _to_usd(root: Path, ref: SceneRef, raw: Any) -> tuple[SceneRef, str] | None:
+    """Writes a JSON scene, with its change made (``raw``), as ``<name>.scene.usda``, and moves
+    the JSON into .geumul/studio, so there is one file to edit. Its change log and links go by
+    name, so they carry on. None, writing nothing, when the USD wouldn't read back as ``raw``:
+    the JSON is then written as before."""
+    from geumul.scene import usd
+
+    target = ref.file.with_name(ref.file.name[: -len(SCENE_SUFFIX)] + usd.SUFFIX)
+    base = usd.base_path(target)
+    if target.exists() or base.exists() or not isinstance(raw, dict):
+        return None
+    moved = converted_json(root, ref.name)
+    if moved.exists():
+        moved = moved.with_name(f"{ref.name}.{secrets.token_hex(3)}{SCENE_SUFFIX}")
+    try:
+        usd.convert(raw, target, project=root)
+        same = usd.read(target) == raw
+    except Exception:  # noqa: BLE001 - usd-core refused it: the JSON stays the scene
+        same = False
+    if not same:
+        target.unlink(missing_ok=True)
+        base.unlink(missing_ok=True)
+        with contextlib.suppress(OSError):
+            base.parent.rmdir()
+        return None
+    moved.parent.mkdir(parents=True, exist_ok=True)
+    ref.file.replace(moved)
+    now = SceneRef(ref.name, target, _rel(root, target))
+    said = f"{ref.name} is now {now.rel}; its JSON moved to {_rel(root, moved)}"
+    if _git_ignores(root, moved):
+        said += ", which git ignores; git's history has it if it was committed"
+    return now, said
+
+
+def _git_ignores(root: Path, file: Path) -> bool:
+    """Whether the project is a git repository that ignores ``file``."""
+    import subprocess
+
+    try:
+        done = subprocess.run(
+            ["git", "check-ignore", "-q", str(file)], cwd=root, capture_output=True, timeout=5
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return done.returncode == 0
 
 
 def apply_raw_edits(raw: Any, edits: list[Edit]) -> Any:
