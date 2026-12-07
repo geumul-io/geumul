@@ -96,6 +96,8 @@ function routes(p: Params, writes: boolean): Route[] {
     { path: "/api/projects/{slug}/assets/{id}/versions", method: "get", url: `/api/projects/${s}/assets/${p.id}/versions` },
     { path: "/api/projects/{slug}/assets/{id}/versions", method: "get", url: `/api/projects/${s}/assets/a_00000000/versions`, status: 404 },
     { path: "/api/projects/{slug}/activity", method: "get", url: `/api/projects/${s}/activity?limit=3` },
+    { path: "/api/projects/{slug}/assets/{id}/worked-on", method: "get", url: `/api/projects/${s}/assets/${p.id}/worked-on` },
+    { path: "/api/projects/{slug}/scenes/{scene}/worked-on", method: "get", url: `/api/projects/${s}/scenes/${p.scene}/worked-on` },
     { path: "/api/mycelium/rooms", method: "get", url: "/api/mycelium/rooms" },
     { path: "/api/mycelium/threads", method: "get", url: `/api/mycelium/threads?ref=${token}` },
     { path: "/api/mycelium/threads", method: "get", url: `/api/mycelium/threads?ref=${encodeURIComponent(`geumul:scene/${p.scene}`)}` },

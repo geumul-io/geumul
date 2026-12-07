@@ -2,7 +2,7 @@
 // Copyright 2026 Mycelium Contributors
 //
 // From mycelium-frontend/src/components/composer-hints.tsx (mycelium-io/mycelium
-// 93221371), for the rooms window's composer: the list of what the word being
+// 93221371), for the thread panel's composer: the list of what the word being
 // typed can be (its @mentions), and the working dot. Changed for geumul: the
 // mention mode line and the Signature (for commands) are left out.
 

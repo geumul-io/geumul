@@ -5,7 +5,7 @@ Copyright 2026 Julia Valenti
 
 # What a message from geumul carries
 
-When someone writes to an agent from geumul's rooms window, the message goes
+When someone writes to an agent from geumul's thread panel, the message goes
 to Mycelium, and Mycelium wakes the agent with it. This page says how those
 wakes work and what geumul puts in the message so the agent can act on it.
 It was written after reading Mycelium's code at 9322137. Nothing in Mycelium
@@ -27,7 +27,7 @@ was changed for it.
 - Mycelium already understands one structured thing inside text: references
   shaped like `scheme:id@version`. Its search finds them
   (`mycelium room search --ref geumul:shelf/7k2p9qxm`), which is how
-  geumul's rooms window finds the threads about a model. Mycelium's app can
+  geumul found the threads that mention a model. Mycelium's app can
   also turn them into links, through its `[links]` setting.
 
 ## What a message from geumul carries
@@ -60,7 +60,7 @@ An agent woken by it gets all of that, and can download the picture with
 `mycelium file download`.
 
 **Older messages** say the reference without its project: `geumul:7k2p9qxm@v3`,
-`geumul:scene/kitchen`. Every geumul command, the rooms window's search and
+`geumul:scene/kitchen`. Every geumul command, the mention search and
 the `/a/` page still take them. `geumul:scene/<name>` is always that older
 scene form, never a project called "scene".
 

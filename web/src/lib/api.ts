@@ -8,6 +8,8 @@ export interface Project {
   addedAt: string;
   missing: boolean;
   scenes: string[];
+  /** Its Mycelium room (one room per project); null or absent when it has none. */
+  room?: string | null;
 }
 
 export async function fetchProjects(): Promise<Project[]> {

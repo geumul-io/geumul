@@ -211,6 +211,16 @@ describe("Mycelium", () => {
     expect(await where(STUDIO.chair)).toContain("furniture-kit | task | Chair: a back that reads at a glance | 7");
     expect((await postJson("/api/mycelium/post", { room: "furniture-kit", thread: "t_nope", text: "x", context: { token: "geumul:x" } })).status).toBe(404);
   });
+
+  it("says where an asset was worked on: the threads its versions were made in, newest first", async () => {
+    const list = (await (await get(`/api/projects/furniture-studio/assets/${STUDIO.chair}/worked-on`)).json()) as { title: string; versions: string[] }[];
+    expect(list.map((w) => [w.title, w.versions.length])).toEqual([
+      ["Chair: a back that reads at a glance", 1],
+      ["Felt colors across the kit", 1],
+      ["furniture-kit", 1],
+    ]);
+    expect((await get("/api/projects/furniture-studio/assets/a_00000000/worked-on")).status).toBe(404);
+  });
 });
 
 describe("the in-progress story", () => {

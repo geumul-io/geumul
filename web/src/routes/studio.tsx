@@ -122,7 +122,7 @@ function Studio({ project, scene }: { project: string; scene: string }) {
   // H hides the selection from view; on a hidden one, it shows it again.
   const hideable = !!(shownSelection && live.data && objectsOf(live.data, shownSelection).length);
   useKeyAction("view.hide", () => live.data && shownSelection && setLookHidden(toggleHidden(live.data, lookHidden, shownSelection)), { enabled: hideable && !shotOpen });
-  // what the rooms window's message is about: this scene, what's selected, and the camera where it last stopped
+  // what a message from the thread panel is about: this scene, what's selected, and the camera where it last stopped
   const camera = useRef<{ position: number[]; target: number[]; fov: number }>(undefined);
   const screen = useCallback(
     (): ScreenContext => ({

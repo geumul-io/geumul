@@ -94,8 +94,8 @@ export const KEYMAP: Binding[] = [
   { id: "view.scenes", keys: ["alt+s"], label: "Project scenes", group: "Navigate", scope: "global" },
   { id: "view.shots", keys: ["alt+t"], label: "Project shots", group: "Navigate", scope: "global" },
 
-  // ⌘/, as Mycelium's agent screen opens it; only where there's something to talk about.
-  { id: "rooms.window", keys: ["mod+Slash"], label: "Message a room", group: "Navigate", scope: "global" },
+  // ⌘/ shows and hides the thread panel, as Mycelium's agent screen opens with it; only where there's something to talk about.
+  { id: "rooms.window", keys: ["mod+Slash"], label: "Show or hide threads", group: "Navigate", scope: "global" },
 
   // ── Camera: the viewer and the studio ──────────────────────────────────────
   { id: "camera.move", keys: ["w", "a", "s", "d"], every: true, hold: true, label: "Move", group: "Camera", scope: VIEWS, palette: false },

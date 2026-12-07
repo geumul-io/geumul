@@ -2644,6 +2644,108 @@
           }
         }
       }
+    },
+    "/api/projects/{slug}/assets/{id}/worked-on": {
+      "get": {
+        "operationId": "workedOnAsset",
+        "x-geumul-status": "spec only: build (a) records the thread each version was made in",
+        "description": "The threads an asset's versions were made in, newest first: the thread panel's \"Worked on in\".",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WorkedOn"
+                  },
+                  "description": "Newest first."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, or no such asset in it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{slug}/scenes/{scene}/worked-on": {
+      "get": {
+        "operationId": "workedOnScene",
+        "x-geumul-status": "spec only: build (a) records the thread each version was made in",
+        "description": "The threads a scene's versions were made in, newest first: the thread panel's \"Worked on in\".",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scene",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WorkedOn"
+                  },
+                  "description": "Newest first."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, or no such scene in it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2759,6 +2861,13 @@
               "type": "string"
             },
             "description": "Scene names: file names without .scene.json."
+          },
+          "room": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its Mycelium room: one room per project. Null or absent when it has none, and then there's no thread panel. Spec only: where it's set is lead's call."
           }
         },
         "required": [
@@ -4944,6 +5053,61 @@
           "title",
           "text",
           "context"
+        ],
+        "additionalProperties": false
+      },
+      "WorkedOn": {
+        "type": "object",
+        "description": "A thread versions of an asset were made in. History, not a binding.",
+        "properties": {
+          "room": {
+            "type": "string"
+          },
+          "thread_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null for the room's channel."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "channel",
+              "task"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "working",
+              "blocked",
+              "done"
+            ],
+            "description": "A task's state, in Mycelium's own words (as `mycelium board show` gives it)."
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Content hashes of the versions made there, newest first."
+          },
+          "last_at": {
+            "type": "string",
+            "description": "When the newest of them was made, ISO 8601."
+          }
+        },
+        "required": [
+          "room",
+          "thread_id",
+          "kind",
+          "title",
+          "versions",
+          "last_at"
         ],
         "additionalProperties": false
       }

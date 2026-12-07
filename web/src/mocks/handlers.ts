@@ -29,7 +29,7 @@ import type { NewTaskBody, PostBody } from "@/lib/mycelium";
 import { PROJECT as DIRECTED, cue } from "./director.ts";
 import { EXAMPLE, PENDANT, exampleFolder, makeWorld, pickedFolder, addFolder, projectList, type MockWorld } from "./fixtures.ts";
 import { channel, publish } from "./live.ts";
-import { makeMycelium, newTask, post, roomThreads, rooms, threadMessages, threads, type MyceliumState } from "./mycelium.ts";
+import { makeMycelium, newTask, post, roomThreads, rooms, threadMessages, threads, workedOn, type MyceliumState } from "./mycelium.ts";
 import { MockError, fold, list, logBytes, perform, resolve, sampleOf, versions, type MockProject, type MockScene } from "./store.ts";
 
 /** Set on every response the mock answered, so it can be told from a real one (shotkit's probe reads it). */
@@ -54,7 +54,7 @@ export function mockState(): State {
     // GEUMUL_UI_MOCK_WORLD=fresh: a first launch, no project yet, and nothing said about one in Mycelium
     const fresh = process.env.GEUMUL_UI_MOCK_WORLD === "fresh";
     const world = makeWorld(fresh ? "fresh" : "stories");
-    g.__geumulMock = { world, mycelium: fresh ? { rooms: new Map(), places: new Map(), messages: [], next: 1 } : makeMycelium() };
+    g.__geumulMock = { world, mycelium: fresh ? { rooms: new Map(), places: new Map(), messages: [], next: 1, madeIn: new Map() } : makeMycelium() };
   }
   return g.__geumulMock;
 }
@@ -280,6 +280,8 @@ export async function handleMock(req: Request): Promise<Response | null> {
       if (tail.length === 1 && get) return json(scenePush(p, s));
       // The mock has no renderer: the page draws scene pictures itself, as with a server without a browser.
       if (tail[1] === "thumb" && get) return json({ error: "the mock draws no pictures: the page draws them" }, 503);
+      // no scene change records its thread yet (build (a))
+      if (tail[1] === "worked-on" && get) return json([]);
       if (tail[1] === "set" && method === "POST") {
         const b = await body(req);
         if (b instanceof Response) return b;
@@ -330,6 +332,10 @@ export async function handleMock(req: Request): Promise<Response | null> {
       return json({ assets, offset: logBytes(p) });
     }
     if (what === "assets" && tail.length === 2 && tail[1] === "versions") return json(versions(p, tail[0]));
+    if (what === "assets" && tail.length === 2 && tail[1] === "worked-on") {
+      const f = versions(p, tail[0]);
+      return json(workedOn(mockState().mycelium, f.asset.id, f.versions));
+    }
     if (what === "assets" && tail.length === 3 && tail[1] === "v") {
       const f = resolve(p, tail[0], true);
       const v = f.versions.find((x) => x.v === Number(tail[2]));
