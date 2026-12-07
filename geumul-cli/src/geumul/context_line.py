@@ -19,7 +19,7 @@ The line is the reference, then parts joined by " · ", people's words first
 and the numbers last:
 
   ↳ geumul:furniture-studio/scene/kitchen · change 12 · selected: chair · pins: ① top rail
-    · clip Wave at 0.5 s · view from 1.2,0.9,2 to 0,0.4,0 at 50° · point 0.1,0.7,0 · pinned ① 0.4,0.8,0
+    · clip Wave at 0.5 s · shot push-in at 2.5 s · view from 1.2,0.9,2 to 0,0.4,0 at 50° · point 0.1,0.7,0 · pinned ① 0.4,0.8,0
 
 (one line). A reader takes the parts it knows and passes over the rest, so a
 line from a newer geumul still reads. It never says where the person's geumul
@@ -140,6 +140,9 @@ def context_line(context: dict[str, Any], change: int | None = None) -> str:
     clip = context.get("clip")
     if isinstance(clip, dict):
         bits.append(f"clip {_words(clip.get('name'))} at {_num(clip.get('time'))} s")
+    shot = context.get("shot")
+    if isinstance(shot, dict):
+        bits.append(f"shot {_words(shot.get('name'))} at {_num(shot.get('time'))} s")
     cam = context.get("camera")
     if isinstance(cam, dict):
         bits.append(
@@ -210,6 +213,8 @@ def read_context_line(line: str) -> dict[str, Any] | None:
             out["pins"] = pins
         elif m := re.fullmatch(r"clip (.+) at (\S+) s", part):
             out["clip"] = {"name": m[1], "time": _read_num(m[2])}
+        elif m := re.fullmatch(r"shot (.+) at (\S+) s", part):
+            out["shot"] = {"name": m[1], "time": _read_num(m[2])}
         elif m := re.fullmatch(rf"view from {_VEC} to {_VEC} at (\S+)°", part):
             out["camera"] = {
                 "position": _read_vec(m[1]),
