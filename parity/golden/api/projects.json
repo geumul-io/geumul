@@ -303,10 +303,10 @@
         ],
         "sceneFiles": {
           "broken": "scenes/broken.scene.json",
-          "chair": "scenes/chair.scene.json",
-          "demo": "scenes/demo.scene.json",
-          "dolly": "scenes/dolly.scene.json",
-          "example": "scenes/example.scene.json",
+          "chair": "scenes/chair.scene.usda",
+          "demo": "scenes/demo.scene.usda",
+          "dolly": "scenes/dolly.scene.usda",
+          "example": "scenes/example.scene.usda",
           "lineup": "scenes/lineup.scene.json",
           "logo": "scenes/logo.scene.json"
         },
