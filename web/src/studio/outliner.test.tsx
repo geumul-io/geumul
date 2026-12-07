@@ -163,3 +163,27 @@ describe("filtering", () => {
     expect([...seen.hidden].sort()).toEqual(["chair-1", "fridge", "slab"]);
   });
 });
+
+describe("a robot's properties", () => {
+  const { scene: arm } = checkScene({ geumul: 1, units: "cm", objects: { arm: { source: "arm.urdf", joints: { elbow: "-0.6rad", slide: "5cm" } } } });
+  const robots = {
+    arm: [
+      { name: "elbow", type: "revolute" as const, lower: -2, upper: 2 },
+      { name: "slide", type: "prismatic" as const, lower: 0, upper: 0.1 },
+      { name: "tool_point", type: "fixed" as const },
+    ],
+  };
+
+  it("has its joints under Transform once the viewport has loaded it, in the scene's units", () => {
+    const { rerender } = render(<PropertiesFor data={arm!} raw={{}} selected="objects.arm" io={{ preview: () => {}, commit: () => {} }} />);
+    expect(screen.queryByText("Joints")).toBeNull();
+    rerender(<PropertiesFor data={arm!} raw={{}} selected="objects.arm" io={{ preview: () => {}, commit: () => {} }} robots={robots} />);
+    expect(screen.getByText("Joints")).toBeInTheDocument();
+    expect(screen.getByLabelText("elbow, exact")).toHaveValue(-34.4);
+    expect(screen.getByLabelText("slide, 0 to 10 cm")).toBeInTheDocument();
+    expect(screen.getByLabelText("slide, exact")).toHaveValue(5);
+    expect(screen.queryByText("tool_point")).toBeNull();
+    expect(screen.getByText("The robot's own materials.")).toBeInTheDocument();
+  });
+});
+

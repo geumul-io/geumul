@@ -13,7 +13,8 @@ import { DEFAULT_MATERIAL } from "@/scene/validate.ts";
 import { formatOf, loadModel, type ModelFormat, type ParsedModel } from "@/viewer/load-model.ts";
 import { isRobot } from "@/scene/robot.ts";
 import type { URDFRobot } from "urdf-loader";
-import { loadRobot, poseRobot } from "./robot.ts";
+import { jointDefs, loadRobot, poseRobot } from "./robot.ts";
+import type { JointDef } from "./joints";
 
 /** The folder of a project file's URL ("/api/projects/p/files/models/"), for what an OBJ names beside it; undefined for another route. */
 function folderOf(url: string | undefined): string | undefined {
@@ -284,6 +285,13 @@ export class SceneView {
       const own = o.userData.ownMaterial as THREE.Material;
       o.material = override ?? (own === this.defaultMaterial ? this.defaultMaterial : (this.materials.get(own.name) ?? own));
     });
+  }
+
+  /** Each robot's joints, by object name, once it has loaded: the properties panel's Joints. */
+  robots(): Record<string, JointDef[]> {
+    const out: Record<string, JointDef[]> = {};
+    for (const [key, node] of this.nodes) if (node.robot && key.startsWith("objects.")) out[key.slice("objects.".length)] = jointDefs(node.robot);
+    return out;
   }
 
   /** How the scene's model files are loading: objects done of those with one, and the ones that failed, with why. */

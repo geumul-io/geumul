@@ -24,7 +24,7 @@ export function Section({ title, path, children }: { title: string; path?: strin
   );
 }
 
-function Row({ label, path, children }: { label: string; path: Path; children: ReactNode }) {
+export function Row({ label, path, children }: { label: string; path: Path; children: ReactNode }) {
   return (
     <label className="grid grid-cols-[5.5rem_1fr] items-center gap-2 text-label" title={formatPath(path)} data-path={formatPath(path)}>
       <span className="truncate text-muted-foreground">{label}</span>
@@ -199,7 +199,7 @@ function useScrub({
   };
 }
 
-function NumberInput({
+export function NumberInput({
   path,
   value,
   io,
