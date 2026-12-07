@@ -268,3 +268,77 @@ def test_the_server_saves_lighting_and_names_pictures_by_it(project: Path) -> No
             await server.close()
 
     asyncio.run(go())
+
+
+def test_a_robots_thumbnail_is_lit_by_its_own_lighting(
+    project: Path, geumul: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A robot's card picture (#127) is named by its picture key and the fingerprint of its
+    lighting, drawn with that lighting, and its old picture goes when its lighting changes."""
+    import geumul.server.app as app
+
+    drawn: list[dict[str, Any] | None] = []
+
+    async def fake_robot_thumb(_engine: Any, **kw: Any) -> bytes:
+        drawn.append(kw.get("lighting"))
+        return b"RIFF-robot"
+
+    monkeypatch.setattr(app, "render_robot_thumb", fake_robot_thumb)
+    shutil.copytree(
+        REPO / "geumul-cli" / "tests" / "fixtures" / "robot" / "arm_description",
+        project / "arm_description",
+    )
+    urdf = "arm_description/urdf/arm.urdf"
+    assert geumul("add", urdf)[0] == 0
+    store = AssetStore(project)
+    aid = next(a.id for a in store.log.in_use() if a.path == urdf)
+    p = register_project(project)
+    assert p
+    slug = p["slug"]
+    lit = set_values(DEFAULT, ["key.intensity=6", "rim=null"])
+
+    async def go() -> None:
+        server = await start_app_server(port=0)
+        try:
+            async with aiohttp.ClientSession() as s:
+                rows_url = f"{server.url}api/projects/{slug}/assets"
+
+                async def thumb() -> str:
+                    r = await s.get(rows_url)
+                    row = next(a for a in (await r.json())["assets"] if a["id"] == aid)
+                    return row["thumb"]
+
+                plain = await thumb()
+                assert ".l" not in plain
+                r = await s.get(f"{server.url}{plain.lstrip('/')}")
+                assert r.status == 200
+                assert drawn == [None], "by the default"
+
+                r = await s.post(
+                    f"{rows_url}/lighting",
+                    data=json.dumps({"asset": aid, "lighting": lit}),
+                    headers={"Content-Type": "application/json"},
+                )
+                assert r.status == 200
+                own = await thumb()
+                look = own.split("/thumbs/")[1].split(".")[0]
+                assert own.endswith(f"/thumbs/{look}.l{fingerprint(lit)}.webp?r=4")
+                r = await s.get(f"{server.url}{own.lstrip('/')}")
+                assert (r.status, await r.read()) == (200, b"RIFF-robot")
+                assert drawn[-1] == lit, "by its own lighting"
+                mine = thumb_path(project, look, fingerprint(lit))
+                assert mine.exists()
+
+                # a fingerprint it isn't lit by draws nothing
+                r = await s.get(f"{server.url}api/projects/{slug}/thumbs/{look}.l{'0' * 12}.webp")
+                assert r.status == 404
+                assert len(drawn) == 2
+
+                # new lighting: the old picture goes, the default's stays
+                write_lighting(store, aid, set_values(lit, ["key.intensity=7"]))
+                assert not mine.exists()
+                assert thumb_path(project, look, None).exists()
+        finally:
+            await server.close()
+
+    asyncio.run(go())

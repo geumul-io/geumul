@@ -115,7 +115,7 @@ def perform(store: AssetStore, op: str, b: dict[str, Any], by: str) -> tuple[Any
 
 def set_lighting(store: AssetStore, b: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
     """{ asset, lighting }: a model's own lighting, whole, or null to go back to the default (assets/lighting.py)."""
-    from geumul.assets.derived import MODEL
+    from geumul.assets.derived import MODEL, ROBOT
     from geumul.assets.lighting import read_lighting, write_lighting
     from geumul.assets.store import AssetError
 
@@ -129,8 +129,8 @@ def set_lighting(store: AssetStore, b: dict[str, Any]) -> tuple[dict[str, Any], 
     a = store.resolve(ref)
     if a.removed:
         raise AssetError(f"{a.path} ({a.id}) was removed")
-    if not MODEL.search(a.path):
-        raise AssetError(f"{a.path} isn't a model; lighting is for models")
+    if not (MODEL.search(a.path) or ROBOT.search(a.path)):
+        raise AssetError(f"{a.path} isn't a model or a robot; lighting is for those")
     fp = write_lighting(store, a.id, setup)
     own, _bad = read_lighting(store.root, a.id)
     return {"asset": a.id, "lighting": own, "fingerprint": fp}, [a.id]

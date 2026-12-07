@@ -156,7 +156,7 @@ def write_lighting(store: Any, asset_id: str, setup: dict[str, Any] | None) -> s
 def forget_pictures(store: Any, asset_id: str, fp: str) -> None:
     """Deletes a model's pictures drawn with lighting ``fp``: its own versions'
     only, and only when no other asset with the same bytes is lit the same way."""
-    from geumul.assets.derived import strip_path, thumb_path
+    from geumul.assets.derived import ROBOT, strip_path, thumb_path
 
     root = Path(store.root)
     others = [a for a in store.log.in_use() if a.id != asset_id]
@@ -170,6 +170,15 @@ def forget_pictures(store: Any, asset_id: str, fp: str) -> None:
             continue
         for f in (thumb_path(root, h, fp), strip_path(root, h, fp)):
             f.unlink(missing_ok=True)
+    # a robot's picture is named by its picture key (server/assets.py robot_look), not a version's hash
+    a = store.log.get(asset_id)
+    if a and ROBOT.search(a.path):
+        from geumul.server.assets import robot_look
+
+        row = next((r for r in store.listing() if r["id"] == asset_id), None)
+        look = robot_look(root, row) if row else None
+        if look:
+            thumb_path(root, look, fp).unlink(missing_ok=True)
 
 
 def set_values(setup: dict[str, Any], assignments: list[str]) -> dict[str, Any]:

@@ -1,17 +1,20 @@
 // Adding a project from the app, so a first launch isn't a dead end: the
 // machine's own folder picker (the server shows it: the page can't learn a
-// folder's path), or geumul's example. Home's empty state carries both, the
-// rail's header has the picker.
+// folder's path), or geumul's example. Home's empty state carries both; the
+// sidebar's header has them under a +, as Mycelium's adds a room (AddMenu).
 
 import { useCallback, useState } from "react";
 import { useNavigate } from "react-router";
-import { FolderOpen, Sparkles, X } from "lucide-react";
+import { FolderOpen, Plus, Sparkles, X } from "lucide-react";
 import { AddProjectError, type Project } from "@/lib/api";
 import { projectPath, studioPath } from "@/lib/paths";
 import { useProjects } from "@/lib/projects";
 import { Mark } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { CopyField } from "@/components/ui/copy-field";
+import { iconButtonClass } from "@/components/ui/icon-button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 export type AddProblem = { kind: AddProjectError["kind"]; message: string };
@@ -48,13 +51,46 @@ export function useAddProject() {
   return { busy, waiting: adding !== null, problem, pickFolder, tryExample, dismiss: () => setProblem(null) };
 }
 
-/** What the picker is doing, or why it didn't work, in a line. */
+/** The sidebar's +: a folder of yours, or the example, from a small menu (Julia, 7253e1bc). */
+export function AddMenu({ adding }: { adding: ReturnType<typeof useAddProject> }) {
+  const [open, setOpen] = useState(false);
+  const item = "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-label text-text transition-colors hover:bg-hairline disabled:opacity-50";
+  const pick = (run: () => Promise<void>) => () => {
+    setOpen(false);
+    void run();
+  };
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <Tooltip content="Add a project">
+        <PopoverTrigger
+          aria-label="Add a project"
+          disabled={adding.waiting}
+          className={iconButtonClass("sm", cn("ml-auto data-[popup-open]:bg-hairline data-[popup-open]:text-text", adding.busy && "animate-pulse text-accent"))}
+        >
+          <Plus />
+        </PopoverTrigger>
+      </Tooltip>
+      <PopoverContent align="end" className="w-44 p-1">
+        <button type="button" onClick={pick(adding.pickFolder)} disabled={adding.waiting} className={item}>
+          <FolderOpen className="size-3.5 text-muted-foreground" />
+          Add a folder…
+        </button>
+        <button type="button" onClick={pick(adding.tryExample)} disabled={adding.waiting} className={item}>
+          <Sparkles className="size-3.5 text-muted-foreground" />
+          Try an example
+        </button>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** What the picker or the example is doing, or why it didn't work, in a line. */
 export function AddProjectNote({ busy, problem, onDismiss, className }: { busy: "pick" | "example" | null; problem: AddProblem | null; onDismiss?: () => void; className?: string }) {
-  if (busy === "pick") {
+  if (busy) {
     return (
       <p role="status" className={cn("flex items-center gap-1.5 text-micro text-muted-foreground", className)}>
         <span aria-hidden className="size-1.5 flex-none animate-pulse rounded-full bg-accent" />
-        Choose a folder in the window that opened…
+        {busy === "pick" ? "Choose a folder in the window that opened…" : "Making the example…"}
       </p>
     );
   }
@@ -112,7 +148,7 @@ export function FirstProject({ size = "md", className }: { size?: "sm" | "md"; c
         </div>
       ) : (
         <>
-          <AddProjectNote busy={busy} problem={problem} className="max-w-sm" />
+          <AddProjectNote busy={busy === "pick" ? busy : null} problem={problem} className="max-w-sm" />
           {!sm && !busy && !problem && (
             <p className="mt-2 text-micro text-faint">
               Or run <code className="font-mono">geumul app</code> in a folder, from a terminal.

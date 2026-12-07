@@ -24,6 +24,7 @@ import type { PaletteCommand } from "@/lib/commands";
 import { usePaletteCommands } from "@/lib/palette";
 import { useHeldKeys, useKeyAction, useKeyScope } from "@/components/keymap-provider";
 import { ViewerRail } from "@/viewer/viewer-rail";
+import { StatsReadout } from "@/viewer/stats-readout";
 import { Action, useModelActions } from "@/viewer/model-actions";
 import { OPPOSITE_ANGLES, VIEW_ANGLES } from "@/viewer/camera-rig";
 import { backdropProps, useBackdrop, type Backdrop } from "@/viewer/backdrop";
@@ -142,6 +143,8 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
     m.rig.held = held;
   }, [held]);
   const getLeader = useCallback(() => leader.current, []);
+  const getFrameStats = useCallback(() => leader.current?.frameStats, []);
+  const getScene = useCallback(() => leader.current?.scene, []);
   const version = versions.find((x) => x.v === v) ?? asset.head;
   // A version that lands while the asset is open is offered, never shown on its own.
   // `seen` is the newest version when the person last chose what to look at.
@@ -260,6 +263,9 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
             {!image && (
               <ViewerRail view={getLeader} style={style} styles={STYLES} setStyle={setStyle} measuring={measuring} canMeasure={!other} xray={xray} backdrop={backdrop}
                 clips={stats?.animation?.clips} firstClip={clip} key={`${v}:${compare}`} />
+            )}
+            {!image && (
+              <StatsReadout stats={getFrameStats} scene={getScene} />
             )}
             {other && (
               <button type="button" onClick={() => setCompare(undefined)} className="absolute top-3 right-3 flex h-8 items-center gap-1.5 rounded-md border border-accent bg-bg/90 px-2.5 text-label shadow-sm backdrop-blur">

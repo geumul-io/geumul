@@ -373,7 +373,7 @@ export function perform(p: MockProject, op: string, b: Record<string, unknown>, 
       const setup = b.lighting;
       if (setup === undefined) throw new MockError(400, "send { asset, lighting }: lighting is the whole setup, or null for the default");
       if (setup !== null && (typeof setup !== "object" || Array.isArray(setup))) throw new MockError(400, "send lighting as { lights, environment, look }, or null for the default");
-      if (!MODEL.test(f.asset.path)) throw new MockError(422, `${f.asset.path} isn't a model; lighting is for models`);
+      if (!/\.(glb|gltf|stl|obj|fbx|usdz?|usda|usdc|urdf|xml)$/i.test(f.asset.path)) throw new MockError(422, `${f.asset.path} isn't a model or a robot; lighting is for those`);
       const all = (p.lighting ??= new Map());
       if (setup === null) all.delete(f.asset.id);
       else all.set(f.asset.id, setup as Record<string, unknown>);

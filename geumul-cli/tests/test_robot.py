@@ -291,3 +291,28 @@ def test_the_page_gets_a_robots_mesh_urls(project: Path, arm: Path) -> None:
         "package://arm_description/meshes/base.stl": "/api/projects/proj/files/arm_description/meshes/base.stl"
     }
     assert robot_file(project, arm).warnings == []
+
+
+def test_a_robots_card_picture_is_drawn_again_when_a_mesh_changes(
+    project: Path, geumul: Run
+) -> None:
+    """The Library's card (server/assets.py robot_look): a robot has a picture while its file on
+    disk is its newest version, keyed by it and its meshes; anything else that's .xml has none."""
+    from geumul.assets.store import AssetStore
+    from geumul.server.assets import robot_look
+
+    shutil.copytree(ARM, project / "arm_description")
+    (project / "notes.xml").write_text("<notes/>")
+    assert geumul("add", URDF, "arm_description/arm.xml", "notes.xml")[0] == 0
+    rows = {r["path"]: r for r in AssetStore(project).listing()}
+    first = robot_look(project, rows[URDF])
+    assert first and robot_look(project, rows["arm_description/arm.xml"])
+    assert robot_look(project, rows["notes.xml"]) is None
+    assert robot_look(project, rows[URDF]) == first
+    mesh = project / "arm_description/meshes/base.stl"
+    mesh.write_bytes(mesh.read_bytes() + b"\0")
+    assert robot_look(project, rows[URDF]) not in (None, first)
+    # the file on disk isn't the newest version: no picture
+    (project / URDF).write_text((project / URDF).read_text() + "\n<!-- edited -->\n")
+    rows = {r["path"]: r for r in AssetStore(project).listing()}
+    assert robot_look(project, rows[URDF]) is None

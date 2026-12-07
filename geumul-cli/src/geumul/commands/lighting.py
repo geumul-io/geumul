@@ -15,7 +15,7 @@ from typing import Any
 import typer
 
 from geumul import remote
-from geumul.assets.derived import is_model
+from geumul.assets.derived import ROBOT, is_model
 from geumul.assets.lighting import DEFAULT, fingerprint, lighting_path, read_lighting, set_values
 from geumul.cli_options import emits_json, in_project
 from geumul.commands.assets import PORT_OPTION, _asset_arg, _done, _store, _write
@@ -61,8 +61,8 @@ def lighting(
             raise UsageError(f"{a.path} ({a.id}) was removed")
         aid, path = a.id, a.path
         own, bad = read_lighting(project, aid)
-    if not is_model(path):
-        raise UsageError(f"{path} isn't a model; lighting is for models")
+    if not (is_model(path) or ROBOT.search(path)):
+        raise UsageError(f"{path} isn't a model or a robot; lighting is for those")
     if bad:
         warn(f"{bad}; it's lit by the default until that's fixed")
 

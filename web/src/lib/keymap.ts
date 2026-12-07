@@ -119,6 +119,8 @@ export const KEYMAP: Binding[] = [
   { id: "look.grid", keys: ["g"], label: "Show / hide the grid", group: "Look", scope: "viewer" },
   { id: "look.xray", keys: ["x"], label: "X-ray", group: "Look", scope: VIEWS },
   { id: "look.background", keys: ["b"], label: "Background", group: "Look", scope: VIEWS },
+  // Julia (69de8150): what a scene costs to draw; P for performance
+  { id: "look.stats", keys: ["p"], label: "Show / hide stats", group: "Look", scope: VIEWS },
 
   // ── Model ─────────────────────────────────────────────────────────────────
   { id: "version.prev", keys: ["["], label: "Previous version", group: "Model", scope: "viewer" },

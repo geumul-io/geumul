@@ -20,6 +20,7 @@ import {
   Film,
   Focus,
   Footprints,
+  Gauge,
   Grid3x3,
   Info,
   Maximize,
@@ -34,6 +35,7 @@ import {
 } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useKeyAction, useRunAction } from "@/components/keymap-provider";
+import { useStatsShown } from "@/viewer/stats-readout";
 import { KbdChord } from "@/components/ui/kbd";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -119,6 +121,9 @@ export function Rail({ label, rig, frame, sceneCamera, look, children }: RailPro
     run(id, chord);
     redraw();
   };
+  // P, or the button: the page draws the readout (viewer/stats-readout.tsx)
+  const [stats, toggleStats] = useStatsShown();
+  useKeyAction("look.stats", toggleStats);
   const views = flyoutOf(shown, setShown, "views");
   const looks = flyoutOf(shown, setShown, "look");
   const r = rig();
@@ -185,6 +190,7 @@ export function Rail({ label, rig, frame, sceneCamera, look, children }: RailPro
               ))}
             </div>
           </Flyout>
+          <RailButton icon={Gauge} label="Stats" action="look.stats" pressed={stats} onClick={act("look.stats")} />
         </Section>
 
         {children}
