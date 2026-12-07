@@ -1,7 +1,7 @@
 {
   "exit": 0,
   "stdout": {
-    "path": "<project>/scenes/dolly.scene.json",
+    "path": "<project>/scenes/dolly.scene.usda",
     "shots": [
       {
         "name": "push-in",

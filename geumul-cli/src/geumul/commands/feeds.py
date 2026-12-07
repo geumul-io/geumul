@@ -99,7 +99,7 @@ def feed(
     """
     started = time.perf_counter()
     if not scene:
-        raise UsageError("feed needs a scene: its name, or a path to its .scene.json file")
+        raise UsageError("feed needs a scene: its name, or a path to its .scene.usda file")
     if not stdin:
         raise UsageError(
             f"feed reads frames from stdin: `<your program> | geumul feed {scene} --stdin`"
@@ -209,7 +209,7 @@ def runs(
     """
     started = time.perf_counter()
     if not scene:
-        raise UsageError("runs needs a scene: its name, or a path to its .scene.json file")
+        raise UsageError("runs needs a scene: its name, or a path to its .scene.usda file")
     if rm and all_runs:
         raise UsageError("--rm removes the runs it names and --all every run; give one of them")
     removing = list(rm or []) or ("all" if all_runs else None)

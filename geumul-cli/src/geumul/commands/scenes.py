@@ -16,6 +16,7 @@ import json
 import os
 import re
 import time
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -136,16 +137,15 @@ def template(
 def create_scene(
     project: Path, name: str, model: str | None = None, given: str | None = None
 ) -> Path:
-    """Starts scenes/<name>.scene.json in ``project`` (.scene.usda and its base layer with
-    GEUMUL_USD=1), from ``model`` (an absolute
+    """Starts scenes/<name>.scene.usda and its base layer in ``project``, from ``model`` (an absolute
     .glb or .gltf path inside the project, said as ``given``) or a cube. Raises
     UsageError, in words the CLI and the agent routes both say."""
     if not NAME.fullmatch(name):
         raise UsageError(f'"{name}" isn\'t a scene name; use letters, digits, - and _')
     file = project / "scenes" / f"{name}{SCENE_SUFFIX}"
-    # With GEUMUL_USD=1 a scene starts as USD; a JSON scene of the name would be hidden by it, so it counts too.
-    made = file.with_name(f"{name}{usd.SUFFIX}") if usd.enabled() else file
-    for there in (file, made, usd.base_path(made)) if made != file else (file,):
+    # A scene starts as USD; a JSON scene of the name would be hidden by it, so it counts too.
+    made = file.with_name(f"{name}{usd.SUFFIX}")
+    for there in (file, made, usd.base_path(made)):
         if there.exists():
             raise UsageError(f"{os.path.relpath(there, project)} already exists")
     source = None
@@ -199,7 +199,7 @@ def new(
     ),
     project: Path | None = None,
 ) -> None:
-    """Start a scene in scenes/<name>.scene.json."""
+    """Start a scene in scenes/<name>.scene.usda."""
     started = time.perf_counter()
     args = args or []
     if not args:
@@ -240,7 +240,8 @@ def convert(
 ) -> None:
     """Write a scene as USD: scenes/<name>.scene.usda and its base layer.
 
-    Leaves the .scene.json as it is. With GEUMUL_USD=1, geumul then reads the USD one.
+    Leaves the .scene.json as it is; geumul then reads the USD one. A JSON scene is
+    also converted on its first change.
     Prints the two paths."""
     from geumul.scene import usd
     from geumul.scene.files import load_scene
@@ -368,6 +369,7 @@ def write_edits(
         c = remote.client()
         answer = c.set(name, [_wire(e) for e in edits])
         changes, warnings = answer.get("changes", []), answer.get("warnings", [])
+        converted = answer.get("note")
         shown = c.where(
             answer.get("file") or f"scenes/{name.removesuffix(SCENE_SUFFIX)}{SCENE_SUFFIX}"
         )
@@ -376,14 +378,20 @@ def write_edits(
         else:
             out(shown)
         timing(command, started, said or _said(changes), remote.ACTIVE.name)
+        if converted:
+            note(converted)
         for w in warnings:
             warn(w)
         raise typer.Exit(OK)
     assert project is not None
     ref = _scene_arg(project, name, command)
     said_note, answer = _set_through_server(project, ref, edits, port, made_in)
+    converted = None
     if answer is not None:
         changes, warnings = answer.get("changes", []), answer.get("warnings", [])
+        converted = answer.get("note")
+        if answer.get("file"):
+            ref = replace(ref, file=project / answer["file"], rel=answer["file"])
     else:
         try:
             result = write_scene(project, ref, edits, signed(), thread=made_in)
@@ -393,7 +401,8 @@ def write_edits(
             raise
         except (ValueError, OSError) as e:
             raise UsageError(f"{ref.rel}: {e}") from None
-        changes, warnings = result.changes, result.warnings
+        changes, warnings, converted = result.changes, result.warnings, result.note
+        ref = result.ref or ref
     if ctx.obj.get("json"):
         out_json({"path": str(ref.file), "changes": changes, "warnings": warnings})
     else:
@@ -401,6 +410,8 @@ def write_edits(
     timing(command, started, said or _said(changes), ref.rel)
     if said_note:
         note(said_note)
+    if converted:
+        note(converted)
     for w in warnings:
         warn(w)
     raise typer.Exit(OK)

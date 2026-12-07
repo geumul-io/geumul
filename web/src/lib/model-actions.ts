@@ -64,7 +64,7 @@ export async function renderSheet(slug: string, path: string): Promise<{ path: s
   return { path: rel, url: `${project(slug)}/files/${rel.split("/").map(encodeURIComponent).join("/")}?v=${Date.now()}` };
 }
 
-/** POST …/scenes: scenes/<name>.scene.json, with the model as its one object. */
+/** POST …/scenes: scenes/<name>.scene.usda, with the model as its one object. */
 export function newScene(slug: string, name: string, from: string): Promise<{ path: string; name: string }> {
   return post(`${project(slug)}/scenes`, { name, from }, "new scene");
 }

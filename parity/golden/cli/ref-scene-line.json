@@ -3,7 +3,7 @@
   "stdout": {
     "token": "geumul:parity-project/scene/demo",
     "scene": "demo",
-    "path": "scenes/demo.scene.json",
+    "path": "scenes/demo.scene.usda",
     "kind": "scene",
     "project": "parity-project",
     "objects": [
@@ -16,6 +16,6 @@
     }
   },
   "stderr": [
-    "[geumul] ref · <n>ms · scenes/demo.scene.json"
+    "[geumul] ref · <n>ms · scenes/demo.scene.usda"
   ]
 }

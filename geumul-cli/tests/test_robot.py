@@ -196,9 +196,12 @@ def test_set_refuses_a_value_past_a_limit_and_takes_one_within(
     assert (project / "scenes/arm.scene.json").read_text() == before
     code, _, err = geumul("set", "arm", "objects.robot.joints.shoulder=40", "--port", "1")
     assert code == 0, err
-    assert json.loads((project / "scenes/arm.scene.json").read_text())["objects"]["robot"][
-        "joints"
-    ] == {"shoulder": 40}
+    # the JSON scene's first change made it USD
+    from geumul.scene import usd
+
+    assert usd.read(project / "scenes/arm.scene.usda")["objects"]["robot"]["joints"] == {
+        "shoulder": 40
+    }
 
 
 def test_only_a_robot_has_joints(project: Path, geumul: Run) -> None:
@@ -269,8 +272,9 @@ def test_inspect_a_scene_gives_the_pose(project: Path, arm: Path, geumul: Run) -
 def test_new_from_a_robot(project: Path, arm: Path, geumul: Run) -> None:
     code, _, err = geumul("new", "cell", "--from", URDF)
     assert code == 0, err
-    text = (project / "scenes/cell.scene.json").read_text()
-    assert '"source": "arm_description/urdf/arm.urdf"' in text
+    from geumul.scene import usd
+
+    assert usd.read(project / "scenes/cell.scene.usda")["objects"]["arm"]["source"] == URDF
     assert geumul("inspect", "cell")[0] == 0
 
 

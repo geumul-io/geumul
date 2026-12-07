@@ -8,7 +8,7 @@ It goes through the geumul server's POST /api/projects/:slug/assets/export when 
 had, the route the model page's Export… uses, else runs here. --add then adds the file, as
 `geumul add` does: a new asset, or the next version of the one at that path.
 
-``geumul export <scene> --usdz`` (with GEUMUL_USD=1, the 0.1.4 USD work) packages a whole
+``geumul export <scene> --usdz`` packages a whole
 scene as one .usdz other tools open (scene/usd_export.py): each GLB model's .usdz is made
 here first, as `export <model> --format usdz --add` makes it, unless the one beside it was
 made from the model's newest version already.
@@ -189,12 +189,10 @@ def _scene_usdz(
     from geumul.assets.store import AssetError, AssetStore
     from geumul.output import note as say
     from geumul.output import warn
-    from geumul.scene import usd, usd_export
+    from geumul.scene import usd_export
     from geumul.scene.files import load_scene, problem_line, resolve_ref, resolve_scene
     from geumul.scene.validate import BUILT_IN_HDRIS
 
-    if not usd.enabled():
-        raise UsageError("export --usdz is part of the USD work: set GEUMUL_USD=1 to try it")
     ref = resolve_scene(project, name, Path.cwd())
     if ref is None:
         raise UsageError(f'no scene "{name}" in this project')

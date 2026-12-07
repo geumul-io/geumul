@@ -2,7 +2,7 @@
   "exit": 0,
   "stdout": {
     "kind": "scene",
-    "file": "scenes/example.scene.json",
+    "file": "scenes/example.scene.usda",
     "units": "cm",
     "size": [
       0.44,
