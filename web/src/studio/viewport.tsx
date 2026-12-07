@@ -8,7 +8,7 @@
 // view, and after that a reload never moves it. The keys move it too (the
 // keymap's Camera and Views, through the same CameraRig as the viewer's).
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
@@ -30,6 +30,8 @@ import { useHeldKeys, useKeyAction } from "@/components/keymap-provider";
 import { CameraRig, OPPOSITE_ANGLES, VIEW_ANGLES } from "@/viewer/camera-rig";
 import { backdropProps, useBackdrop } from "@/viewer/backdrop";
 import { setXray } from "@/viewer/xray";
+import { FrameStats } from "@/viewer/frame-stats";
+import { StatsReadout } from "@/viewer/stats-readout";
 import { Rail, RailButton, Section, useRailAction } from "@/viewer/viewer-rail";
 
 const NO_HIDDEN: ReadonlySet<string> = new Set();
@@ -78,6 +80,7 @@ interface Stage {
   touched: boolean;
   reportCamera: () => void;
   measure: () => void;
+  stats: FrameStats;
   applyColors: () => void;
 }
 
@@ -117,6 +120,10 @@ export function Viewport({ data, files = {}, pose = null, selected, onSelect, lo
     selectedRef.current = selected;
   });
   useStudioCameraKeys(stage, dataRef, selectedRef, !failed);
+  // the rail's Stats reads these; stable, so the readout's timer isn't set again each render
+  const statsOf = useCallback(() => stage.current?.stats, []);
+  const sceneOf = useCallback(() => stage.current?.view.root.parent, []);
+  const redraw = useCallback(() => stage.current?.request(), []);
 
   // X sees through the scene; B sets the background (viewer/xray.ts, viewer/backdrop.ts)
   const [xray, setXrayOn] = useState(false);
@@ -218,6 +225,7 @@ export function Viewport({ data, files = {}, pose = null, selected, onSelect, lo
       measure();
     });
 
+    const stats = new FrameStats(renderer);
     let frame = 0;
     let drawnCount = 0;
     const render = () => {
@@ -228,7 +236,7 @@ export function Viewport({ data, files = {}, pose = null, selected, onSelect, lo
         outline.box.makeEmpty();
         for (const o of stage.current?.outlined ?? []) outline.box.expandByObject(o);
       }
-      renderer.render(scene, camera);
+      stats.draw(scene, camera);
       triad.current?.update(camera);
       // Say what's on screen, for tests and timing: the draw count, once nothing is loading.
       if (!view.pending) el.dataset.drawn = String(++drawnCount);
@@ -258,7 +266,7 @@ export function Viewport({ data, files = {}, pose = null, selected, onSelect, lo
       reportRobots(view);
     });
     rig.onSettle = reportCamera;
-    stage.current = { view, camera, controls, rig, canvas: renderer.domElement, outline, outlined: [], transform, request, framed: false, settled: false, touched: false, reportCamera, measure, applyColors: () => applyColors() };
+    stage.current = { view, camera, controls, rig, canvas: renderer.domElement, outline, outlined: [], transform, request, framed: false, settled: false, touched: false, reportCamera, measure, stats, applyColors: () => applyColors() };
 
     // The keys' camera runs on frames only while it moves; an idle studio still draws nothing.
     let last = performance.now();
@@ -455,6 +463,7 @@ export function Viewport({ data, files = {}, pose = null, selected, onSelect, lo
         {handled && <Handles tool={tool} />}
         <Threads />
       </Rail>
+      <StatsReadout stats={statsOf} scene={sceneOf} request={redraw} />
       {loads && <SceneLoading {...loads} onRetry={() => { const v = stage.current?.view; if (!v) return; v.retry(); setLoads(v.progress()); }} />}
     </div>
   );
