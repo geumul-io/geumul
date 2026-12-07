@@ -99,6 +99,7 @@
           "valid-length-strings",
           "valid-metallic-between",
           "valid-minimal",
+          "valid-mjcf-joints",
           "valid-robot-joints",
           "valid-scale-number",
           "valid-script-build",

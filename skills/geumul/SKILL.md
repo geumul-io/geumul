@@ -41,8 +41,9 @@ so they're read as metres, and `inspect` warns when that makes a model over
 100 m across (an STL saved in millimetres). An OBJ's colors and textures come from the
 .mtl files it names (`mtllib`), read only from inside the project.
 
-A robot comes from a URDF (`.urdf`). `geumul new cell --from arm.urdf` starts a
-scene with it, and its object takes `joints`, by joint name:
+A robot comes from a URDF (`.urdf`) or a MuJoCo model (MJCF: a `.xml` whose top
+element is `<mujoco>`). `geumul new cell --from arm.urdf` starts a scene with it,
+and its object takes `joints`, by joint name:
 
 ```bash
 geumul inspect arm_description/urdf/arm.urdf   # joints, their limits, where the end links are at rest
@@ -57,6 +58,13 @@ joint the robot doesn't have, a fixed joint and a mimic (set the joint it
 follows), one line each. Its meshes (STL, OBJ, DAE, glTF) are found from the
 `.urdf`'s folder, or as `package://name/…` in a folder called `name` at or
 above it, never outside the project. A URDF is z-up; geumul stands it up y.
+
+In an MJCF model a hinge is a turning joint and a slide a sliding one, with its
+`range` in the model's `<compiler angle>` (degrees unless it says radian); ball
+and free joints are drawn at rest. A joint with no name is named after its body.
+Geoms in groups 0 to 2 are drawn, as MuJoCo shows them; meshes are found from
+`<compiler meshdir>`. `inspect` warns about what it doesn't read (`<include>`,
+equality constraints, an endless plane).
 
 Open the PNG `render` prints and look at it before deciding what to change.
 `set` leaves the file's comments in place and refuses a value that would break the

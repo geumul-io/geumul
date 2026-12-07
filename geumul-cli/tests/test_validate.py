@@ -25,10 +25,18 @@ REPO = Path(__file__).resolve().parents[2]
 FIXTURES = Path(__file__).parent / "fixtures" / "schema"
 ROBOT = Path(__file__).parent / "fixtures" / "robot"
 URDF = "arm_description/urdf/arm.urdf"
+MJCF = "arm_description/arm.xml"
 EXPECTED: dict[str, dict[str, Any]] = json.loads((FIXTURES / "expected.json").read_text())
 CASES = sorted(p.name for p in FIXTURES.glob("*.scene.json"))
 #: What the parity suite's schema project holds besides the cases themselves.
-FILES = {"models/chair.glb", "textures/swatch.png", "models/robot-arm.glb", "models/ball.glb", URDF}
+FILES = {
+    "models/chair.glb",
+    "textures/swatch.png",
+    "models/robot-arm.glb",
+    "models/ball.glb",
+    URDF,
+    MJCF,
+}
 
 
 def exists(file: str) -> bool:
@@ -37,7 +45,7 @@ def exists(file: str) -> bool:
 
 def robots(file: str) -> RobotFile | None:
     """The parity schema project's robot: the robot tests' arm."""
-    return robot_file(ROBOT, ROBOT / file) if file == URDF else None
+    return robot_file(ROBOT, ROBOT / file) if file in (URDF, MJCF) else None
 
 
 def lines(file: str, result: ReadResult, level: str) -> list[str]:
@@ -50,7 +58,7 @@ def lines(file: str, result: ReadResult, level: str) -> list[str]:
 
 
 def test_every_case_is_here() -> None:
-    assert len(CASES) == 85
+    assert len(CASES) == 86
     assert sorted(EXPECTED) == CASES
 
 

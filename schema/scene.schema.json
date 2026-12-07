@@ -81,8 +81,8 @@
       "description": "A GLB or a robot (source), or a primitive (build), placed.",
       "properties": {
         "source": {
-          "allOf": [{ "$ref": "#/$defs/projectFile" }, { "pattern": "\\.(?:[gG][lL][bB]|[gG][lL][tT][fF]|[uU][rR][dD][fF])$" }],
-          "description": "A .glb or .gltf file, or a robot: a .urdf file."
+          "allOf": [{ "$ref": "#/$defs/projectFile" }, { "pattern": "\\.(?:[gG][lL][bB]|[gG][lL][tT][fF]|[uU][rR][dD][fF]|[xX][mM][lL])$" }],
+          "description": "A .glb or .gltf file, or a robot: a .urdf file, or a MuJoCo model (MJCF), a .xml file whose top element is <mujoco>."
         },
         "build": { "$ref": "#/$defs/build" },
         "at": { "$ref": "#/$defs/vec3Length", "default": [0, 0, 0] },
@@ -108,7 +108,7 @@
         }
       },
       "if": { "required": ["joints", "source"] },
-      "then": { "properties": { "source": { "pattern": "\\.[uU][rR][dD][fF]$" } } },
+      "then": { "properties": { "source": { "pattern": "\\.(?:[uU][rR][dD][fF]|[xX][mM][lL])$" } } },
       "oneOf": [
         { "required": ["source"], "not": { "required": ["build"] } },
         { "required": ["build"], "not": { "required": ["source"] } }

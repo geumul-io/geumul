@@ -188,7 +188,7 @@
  },
  "invalid-joints-not-robot.scene.json": {
   "errors": [
-   "invalid-joints-not-robot.scene.json objects.a.joints: only a robot has joints: its source must be a .urdf file"
+   "invalid-joints-not-robot.scene.json objects.a.joints: only a robot has joints: its source must be a .urdf or a MuJoCo .xml file"
   ],
   "warnings": null
  },
@@ -338,7 +338,7 @@
  },
  "invalid-source-ext.scene.json": {
   "errors": [
-   "invalid-source-ext.scene.json objects.a.source: must be a .glb, .gltf or .urdf file"
+   "invalid-source-ext.scene.json objects.a.source: must be a .glb, .gltf, .urdf or .xml file"
   ],
   "warnings": null
  },
@@ -464,6 +464,10 @@
   "warnings": [
    "lights: the scene has no lights and no environment, so it will render dark"
   ]
+ },
+ "valid-mjcf-joints.scene.json": {
+  "errors": [],
+  "warnings": []
  },
  "valid-robot-joints.scene.json": {
   "errors": [],

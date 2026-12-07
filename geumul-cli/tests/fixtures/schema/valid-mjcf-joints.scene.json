@@ -1,0 +1,8 @@
+{
+  "geumul": 1,
+  "units": "cm",
+  "objects": {
+    "arm": { "source": "arm_description/arm.xml", "joints": { "shoulder": -40, "slide": "2cm", "wrist": 90 } }
+  },
+  "environment": { "hdri": "studio" }
+}
