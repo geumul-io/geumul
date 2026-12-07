@@ -20,7 +20,7 @@ import { CandidateList, type Candidate } from "@/components/composer-hints";
 import { RoomAvatar } from "@/components/ui/room-avatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip } from "@/components/ui/tooltip";
-import { TOKEN_IN_TEXT } from "@/lib/context-line";
+import { forPeople, TOKEN_IN_TEXT } from "@/lib/context-line";
 import { linkIndex, linkPieces, type LinkIndex } from "@/lib/message-links";
 import { studioPath } from "@/lib/paths";
 import { usePlaces } from "@/lib/places";
@@ -149,7 +149,7 @@ function MessageRow({ m, latest = false }: { m: ThreadMessage; latest?: boolean 
           {m.kind === "agent" && <span className="rounded bg-muted px-1.5 text-[11px] text-muted-foreground">agent</span>}
           <span className="text-micro text-faint">{when(m.at)}</span>
         </div>
-        <Folding text={m.text} open={latest} />
+        <Folding text={forPeople(m.text)} open={latest} />
       </div>
     </li>
   );

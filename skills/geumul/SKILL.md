@@ -182,8 +182,8 @@ the point they clicked. `change 12` means the scene had 12 changes then; see
 what changed since with `geumul changes desk --after 12`.
 
 **When a wake brings a `geumul:` link, run these two first**, with the whole
-line, quoted, as the message wrote it (from any folder: the link names its
-project):
+↳ line, quoted, as the message wrote it (from any folder: the link names its
+project). Messages from the app say so on the line under it:
 
 ```bash
 geumul ref "↳ geumul:shelf/7k2p9qxm@3fa9c1d2 · clip Wave at 0.5 s · view from 1.2,0.9,2 to 0,0.4,0 at 45°"

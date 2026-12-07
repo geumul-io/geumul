@@ -19,6 +19,7 @@ from pathlib import Path
 import aiohttp
 import pytest
 
+from geumul.context_line import HELPERS
 from geumul.server.app import AppServer, start_app_server
 
 FAKE = Path(__file__).parent / "fixtures" / "fake_mycelium.py"
@@ -204,6 +205,8 @@ def test_posts_as_the_person_with_what_was_on_screen(calls: Callable[[], list[li
             " · clip Wave at 0.5 s · view from 0,1.235,3"
         )
         assert text.splitlines()[2].endswith(" · point 0.1,0.2,0.3")
+        # under it, the line for agents a wake shows
+        assert text.splitlines()[3] == HELPERS
         assert text.splitlines()[-1].startswith("[[uploads/geumul-view-") and text.endswith(
             ".png]]"
         )
@@ -331,7 +334,7 @@ def test_a_post_about_a_scene_says_its_change_number(
             r = await s.post(f"{server.url}api/mycelium/post", json=body, headers=page)
             assert r.status == 200
             text = sent(calls())[-1][-1]
-            assert text.splitlines()[-1] == line
+            assert text.splitlines()[-2:] == [line, HELPERS]
 
     run(t)
 
@@ -492,6 +495,7 @@ def test_a_new_task_as_the_person_with_what_was_on_screen(
         assert made[made.index("--assign") + 1] == "@design"
         text = made[made.index("--body") + 1]
         assert text.startswith("the back reads heavy\n\n↳ geumul:7k2p9qxm@v3")
+        assert text.splitlines()[3] == HELPERS
         assert "[[uploads/geumul-view-" in text
         # as whoever the CLI is: never --as
         assert "--as" not in made and "--handle" not in made

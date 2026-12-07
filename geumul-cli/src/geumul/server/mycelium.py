@@ -51,7 +51,7 @@ from urllib.parse import parse_qs, quote
 
 from geumul.assets.log import thread_of
 from geumul.config import GeumulConfig
-from geumul.context_line import context_line, parse_token
+from geumul.context_line import HELPERS, context_line, parse_token
 from geumul.home import read_registry
 from geumul.scene.files import read_log, resolve_scene
 
@@ -493,7 +493,12 @@ class Relay:
         if snapshot is not None and not isinstance(snapshot, str):
             raise RelayError(400, "snapshot is a PNG data URL")
         await self._has_room(room)
-        parts = [text.rstrip(), "", context_line(context, scene_change(str(context["token"])))]
+        parts = [
+            text.rstrip(),
+            "",
+            context_line(context, scene_change(str(context["token"]))),
+            HELPERS,
+        ]
         if snapshot:
             parts.append(await self._upload(room, snapshot))
         owner = _handle(who)
@@ -661,7 +666,12 @@ class Relay:
         if thread and not await self._thread(room, thread):
             raise RelayError(404, f'no thread "{thread}" in {room}')
 
-        parts = [text.rstrip(), "", context_line(context, scene_change(str(context["token"])))]
+        parts = [
+            text.rstrip(),
+            "",
+            context_line(context, scene_change(str(context["token"]))),
+            HELPERS,
+        ]
         if snapshot:
             parts.append(await self._upload(room, snapshot))
         content = "\n".join(parts)
