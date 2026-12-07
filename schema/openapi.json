@@ -2484,7 +2484,7 @@
     "/api/projects/{slug}/scenes": {
       "post": {
         "operationId": "newScene",
-        "description": "Starts scenes/<name>.scene.json, from a model in the project or a cube: `geumul --remote <name> new`, and the model page's Make a scene from it. The CLI and the app's own page only.",
+        "description": "Starts scenes/<name>.scene.usda and its base layer, from a model in the project or a cube: `geumul --remote <name> new`, and the model page's Make a scene from it. The CLI and the app's own page only.",
         "parameters": [
           {
             "name": "slug",
@@ -3667,7 +3667,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Scene names: file names without .scene.json."
+            "description": "Scene names: file names without .scene.usda (or .scene.json)."
           },
           "sceneFiles": {
             "type": "object",
@@ -4009,7 +4009,7 @@
         "properties": {
           "text": {
             "type": "string",
-            "description": "The file as written."
+            "description": "A JSON scene's file as written; empty for a USD scene, whose values are in `raw`."
           },
           "raw": {
             "description": "Any JSON value."
@@ -4029,6 +4029,10 @@
           "file": {
             "type": "string",
             "description": "The scene file, from the project's top."
+          },
+          "note": {
+            "type": "string",
+            "description": "Said once, when this write was a JSON scene's first change and made it USD: where the scene is now, and where its JSON moved (.geumul/studio/<name>.scene.json). `file` is the USD one."
           }
         },
         "required": [

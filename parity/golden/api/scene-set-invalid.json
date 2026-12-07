@@ -6,7 +6,7 @@
   },
   "body": {
     "errors": [
-      "scenes/example.scene.json materials.glaze.roughness: must be between 0 and 1"
+      "scenes/example.scene.usda materials.glaze.roughness: must be between 0 and 1"
     ]
   }
 }

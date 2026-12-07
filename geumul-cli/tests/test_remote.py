@@ -21,6 +21,7 @@ import pytest
 
 from geumul import remote
 from geumul.home import home_id, register_project
+from geumul.scene import usd
 from geumul.server.app import AppServer, start_app_server
 
 GLB = b"glTF" + b"\0" * 60
@@ -108,7 +109,11 @@ def test_the_cli_works_on_a_project_and_its_name_is_on_each_change(
         )
         body = await r.json()
         assert r.status == 200, body
-        assert body["file"] == "scenes/demo.scene.json"
+        # its first change made the JSON scene USD, and the answer says where it is now
+        assert body["file"] == "scenes/demo.scene.usda"
+        assert body["note"] == (
+            "demo is now scenes/demo.scene.usda; its JSON moved to .geumul/studio/demo.scene.json"
+        )
         assert log_of(root, "demo")[-1] | {"at": None} == {
             "path": "lights.key.intensity", "from": 3, "to": 5, "who": "agent:lead", "at": None,
         }  # fmt: skip
@@ -134,8 +139,11 @@ def test_the_cli_works_on_a_project_and_its_name_is_on_each_change(
         r = await s.post(
             f"{url}/api/projects/proj/scenes", json={"name": "chair", "from": "models/chair.glb"}
         )
-        assert (await r.json())["path"] == "scenes/chair.scene.json"
-        assert '"source": "models/chair.glb"' in (root / "scenes" / "chair.scene.json").read_text()
+        assert (await r.json())["path"] == "scenes/chair.scene.usda"
+        assert (
+            usd.read(root / "scenes" / "chair.scene.usda")["objects"]["chair"]["source"]
+            == "models/chair.glb"
+        )
 
         r = await s.get(f"{url}/api/projects/proj/assets")
         assert [a["path"] for a in (await r.json())["assets"]] == ["models/chair.glb"]
@@ -185,11 +193,11 @@ def test_a_page_never_reaches_them(web: None, projects: dict[str, Path]) -> None
             r = await s.post(f"{url}/api/projects/proj/scenes", json={"name": "x"}, headers=page)
             assert r.status in (403, 404), page
         assert not (root / "models" / "x.glb").exists()
-        assert not (root / "scenes" / "x.scene.json").exists()
+        assert not (root / "scenes" / "x.scene.usda").exists()
         # the app's own page: Make a scene from it, and Render a sheet's refusal in its words
         own = {"Origin": f"http://127.0.0.1:{server.port}", "Sec-Fetch-Site": "same-origin"}
         r = await s.post(f"{url}/api/projects/proj/scenes", json={"name": "x"}, headers=own)
-        assert r.status == 200 and (await r.json())["path"] == "scenes/x.scene.json"
+        assert r.status == 200 and (await r.json())["path"] == "scenes/x.scene.usda"
         r = await s.post(
             f"{url}/api/projects/proj/render",
             json={"target": "../outside.glb", "options": {}},
@@ -334,7 +342,7 @@ def test_a_scenes_folder_outside_the_project_takes_no_new_scene(
 
     async def t(server: AppServer, s: aiohttp.ClientSession, url: str) -> None:
         r = await s.post(f"{url}/api/projects/proj/scenes", json={"name": "sneaky"})
-        assert r.status == 422 and not (away / "sneaky.scene.json").exists()
+        assert r.status == 422 and not (away / "sneaky.scene.usda").exists()
 
     run(t)
 
@@ -392,7 +400,8 @@ def test_an_agent_works_on_their_geumul_with_no_key(
 
     code, out, err = geumul("--remote", "julia", "set", "demo", "lights.key.intensity=7")
     assert code == 0, err
-    assert out.strip() == "julia:proj/scenes/demo.scene.json"
+    assert out.strip() == "julia:proj/scenes/demo.scene.usda"
+    assert "demo is now scenes/demo.scene.usda" in err
     assert log_of(root, "demo")[-1]["who"] == "agent:lead"
     code, out, _ = geumul("--remote", "julia", "changes", "demo")
     assert out.split()[0] == "lead" and "3 → 7" in out
@@ -407,7 +416,7 @@ def test_an_agent_works_on_their_geumul_with_no_key(
     assert "models/lamp.glb  added" in out
     assert (root / "models" / "lamp.glb").read_bytes() == GLB
     code, out, _ = geumul("--remote", "julia", "new", "lamp", "--from", "models/lamp.glb")
-    assert out.strip() == "julia:proj/scenes/lamp.scene.json"
+    assert out.strip() == "julia:proj/scenes/lamp.scene.usda"
     code, out, _ = geumul("remote", "show", "julia", "lamp")
     assert '"source": "models/lamp.glb"' in out
     code, out, _ = geumul("--remote", "julia", "changes", "secret", "--project", "other")
@@ -561,7 +570,7 @@ def test_an_agent_keys_a_shot_on_their_geumul(
         "--remote", "julia", "shot", "demo", "add", "push-in", "--duration", "6"
     )
     assert code == 0, err
-    assert out.strip() == "julia:proj/scenes/demo.scene.json"
+    assert out.strip() == "julia:proj/scenes/demo.scene.usda"
     code, _, err = geumul("--remote", "julia", "shot", "demo", "push-in", "key", "lights.key.intensity", "3", "9")  # fmt: skip
     assert code == 0, err
     code, out, _ = geumul("--remote", "julia", "shot", "demo")

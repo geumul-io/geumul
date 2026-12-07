@@ -129,12 +129,13 @@ export function scenePush(p: MockProject, s: MockScene, changed: string[] = []):
   };
 }
 
-/** A new scene: geumul-cli's create_scene, over the mock's project (a model as its one object, or a cube). */
+/** A new scene: geumul-cli's create_scene, over the mock's project (a model as its one object, or a cube).
+ * It's .scene.usda, as a new scene is; the mock holds its values as JSON text all the same. */
 function newScene(p: MockProject, b: Record<string, unknown>): { path: string; name: string } {
   const name = b.name;
   if (typeof name !== "string" || (b.from !== undefined && typeof b.from !== "string")) throw new MockError(400, "send { name, from? }");
   if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(name)) throw new MockError(422, `"${name}" isn't a scene name; use letters, digits, - and _`);
-  const file = `scenes/${name}.scene.json`;
+  const file = `scenes/${name}.scene.usda`;
   if (p.scenes.has(name)) throw new MockError(422, `${file} already exists`);
   const from = b.from as string | undefined;
   if (from !== undefined && !/\.(glb|gltf)$/i.test(from)) throw new MockError(422, "--from takes a .glb or .gltf file");

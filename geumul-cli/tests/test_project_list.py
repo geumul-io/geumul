@@ -29,7 +29,7 @@ def test_commands_in_a_folder_leave_the_list_alone(project: Path, geumul: Run) -
     assert geumul("add", "models/chair.glb")[0] == 0
     assert geumul("new", "box")[0] == 0
     assert geumul("set", "box", "units=cm")[0] == 0
-    assert geumul("inspect", "scenes/box.scene.json")[0] == 0
+    assert geumul("inspect", "scenes/box.scene.usda")[0] == 0
     code, out, _ = geumul("ref", "models/chair.glb")
     # A link still names the project, by its folder's name
     assert code == 0 and out.startswith("geumul:proj/")

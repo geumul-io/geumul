@@ -29,6 +29,8 @@ dependencies = [
     # Drives the headless Chromium that renders (and that doctor checks starts).
     "playwright>=1.65.3,<1.66",
     "aiohttp>=3.13",
+    # Pixar's USD: scenes are .scene.usda files (0.1.4).
+    "usd-core>=26.11",
 ]
 
 [dependency-groups]
@@ -45,11 +47,6 @@ geumul = "geumul.cli:run"
 [project.urls]
 Homepage = "https://github.com/geumul-io/geumul"
 Repository = "https://github.com/geumul-io/geumul"
-
-[project.optional-dependencies]
-usd = [
-    "usd-core>=26.11",
-]
 
 [tool.setuptools.packages.find]
 where = ["src"]

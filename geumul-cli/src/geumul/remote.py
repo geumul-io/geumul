@@ -250,6 +250,25 @@ class Client:
             raise self.fail(status, body)
         return body["camera"]
 
+    def read(self, name: str) -> dict[str, Any]:
+        """The scene as the studio gets it: ``file`` (from the project), ``raw`` (as read, a USD
+        scene's too; absent while it can't be read) and its problems."""
+        status, body = self.json("GET", self.scene(name))
+        if status != 200:
+            raise self.fail(status, body)
+        return body
+
+    def text(self, name: str) -> tuple[str, str]:
+        """A scene as JSON text, whichever its format, and its file from the project. A JSON
+        scene's is its file as written; a USD scene's, the scene as read."""
+        from geumul.scene.files import SCENE_SUFFIX
+
+        got = self.read(name)
+        rel = got.get("file") or f"scenes/{name}{SCENE_SUFFIX}"
+        if not rel.endswith(SCENE_SUFFIX):
+            return (json.dumps(got["raw"], indent=2) + "\n" if "raw" in got else ""), rel
+        return self.file(name), rel
+
     def file(self, name: str) -> str:
         status, got, _ = self.request("GET", f"{self.scene(name)}/file")
         if status != 200:

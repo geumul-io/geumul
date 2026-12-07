@@ -30,16 +30,26 @@ SCENE = """{
 
 @pytest.fixture
 def demo(project: Path) -> Path:
+    """The scene as USD, as a scene is now: its file and base layer."""
+    from geumul.scene import jsonc, usd
+
     (project / "scenes").mkdir()
-    f = project / "scenes" / "demo.scene.json"
-    f.write_text(SCENE)
+    f = project / "scenes" / "demo.scene.usda"
+    usd.convert(jsonc.parse(SCENE), f, project=project)
     return f
 
 
 def shots(f: Path) -> dict[str, Any]:
-    from geumul.scene.jsonc import parse
+    from geumul.scene import usd
 
-    return parse(f.read_text())["shots"]
+    return usd.read(f).get("shots", {})
+
+
+def written(f: Path) -> str:
+    """Both of a USD scene's files, as text: what a refused write mustn't change."""
+    from geumul.scene import usd
+
+    return f.read_text() + usd.base_path(f).read_text()
 
 
 def test_adds_keys_lists_and_removes_each_as_a_scene_change(geumul: Any, demo: Path) -> None:
@@ -48,8 +58,6 @@ def test_adds_keys_lists_and_removes_each_as_a_scene_change(geumul: Any, demo: P
     assert out.strip() == str(demo)
     assert "added push-in, 8 s" in err
     assert shots(demo) == {"push-in": {"duration": 8, "tracks": {}}}
-    # the file's comment is still there: shot writes as set does
-    assert "// the chair, in centimetres" in demo.read_text()
 
     assert (
         geumul("shot", "demo", "push-in", "key", "objects.chair.rotate", "2", "[0, 0, 0]")[0] == 0
@@ -136,11 +144,11 @@ def test_keys_a_messages_view_in_the_files_units(geumul: Any, demo: Path) -> Non
 )
 def test_refuses_what_isnt_one_with_one_line(geumul: Any, demo: Path, argv: list[str], says: str) -> None:  # fmt: skip
     geumul("shot", "demo", "add", "move")
-    before = demo.read_text()
+    before = written(demo)
     code, _, err = geumul(*argv)
     assert code == 2, err
     assert says in err
-    assert demo.read_text() == before
+    assert written(demo) == before
 
 
 @pytest.fixture
