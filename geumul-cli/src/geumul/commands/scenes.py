@@ -235,6 +235,7 @@ def convert(
     Prints the two paths."""
     from geumul.scene import usd
     from geumul.scene.files import load_scene
+    from geumul.scene.jsonc import count_comments
 
     started = time.perf_counter()
     args = args or []
@@ -251,6 +252,12 @@ def convert(
     if target.exists():
         raise UsageError(f"{os.path.relpath(target, project)} already exists")
     written = usd.convert(loaded.raw, target)
+    dropped = count_comments(loaded.text)
+    if dropped:
+        warn(
+            f"{ref.rel} has {dropped} comment{'' if dropped == 1 else 's'}; "
+            "USD doesn't carry them, so the .scene.usda has none"
+        )
     if usd.read(target) != loaded.raw:
         warn("the USD scene reads back differently from the JSON one; `geumul inspect` it")
     paths = [str(p) for p in written]

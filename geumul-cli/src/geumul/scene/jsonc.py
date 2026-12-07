@@ -263,6 +263,14 @@ class Scanner:
         return self.pos - self.token_offset
 
 
+def count_comments(text: str) -> int:
+    """How many // and /* */ comments the text has (not counting any inside strings)."""
+    sc, n = Scanner(text), 0
+    while (token := sc.scan()) != EOF:
+        n += token in (LINE_COMMENT, BLOCK_COMMENT)
+    return n
+
+
 def _unknown_content(ch: str) -> bool:
     return not (_ws(ch) or _eol(ch) or ch in '}]{[":,/')
 

@@ -132,3 +132,14 @@ def test_a_usd_scene_loads_for_the_studio(lineup: Path, project: Path) -> None:
     loaded = load_scene(project, find_scenes(project)[0])
     assert loaded.scene is not None, loaded.problems
     assert loaded.raw == parse(project / "scenes/lineup.scene.json")
+
+
+def test_convert_says_how_many_comments_it_dropped(
+    project: Path, monkeypatch: pytest.MonkeyPatch, geumul
+) -> None:
+    monkeypatch.setenv(usd.ENV, "1")
+    (project / "scenes").mkdir()
+    shutil.copy(REPO / "scenes/example.scene.json", project / "scenes")
+    code, _, err = geumul("convert", "example")
+    assert code == 0
+    assert "has 6 comments; USD doesn't carry them" in err
