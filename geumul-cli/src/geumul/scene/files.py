@@ -325,12 +325,14 @@ def write_scene(
     who: str,
     now: datetime | None = None,
     thread: dict[str, str] | None = None,
+    move: str | None = None,
 ) -> WriteResult:
     """Writes edits into a scene file and logs them, holding the project's scenes
     lock, so another process writing the same file waits its turn. Refuses any
-    edit that would leave the file with an error; the write is atomic."""
+    edit that would leave the file with an error; the write is atomic. ``move``
+    is the id of the move (geumul mv) the edits are part of, kept on each entry."""
     with locked(scenes_lock(Path(root))):
-        return _write_locked(Path(root), ref, edits, who, now or datetime.now(UTC), thread)
+        return _write_locked(Path(root), ref, edits, who, now or datetime.now(UTC), thread, move)
 
 
 def _write_locked(
@@ -340,6 +342,7 @@ def _write_locked(
     who: str,
     now: datetime,
     thread: dict[str, str] | None = None,
+    move: str | None = None,
 ) -> WriteResult:
     from geumul.scene.robot import robots_in
     from geumul.scene.validate import read_scene
@@ -386,7 +389,7 @@ def _write_locked(
             }.values()
         )
         usd.write_scene_raw(ref.file, before_raw, after.raw, parts, project=root)
-        made_in = {"thread": thread} if thread else {}
+        made_in = {**({"thread": thread} if thread else {}), **({"move": move} if move else {})}
         append_log(root, ref, [{**c, "who": who, "at": iso(now), **made_in} for c in changes])
     elif text != before:
         tmp = ref.file.with_name(f"{ref.file.name}.{os.getpid()}.{secrets.token_hex(3)}.tmp")
@@ -397,7 +400,7 @@ def _write_locked(
             tmp.unlink(missing_ok=True)
             raise
         # the thread the change was made in, as a version says it (assets/log.py)
-        made_in = {"thread": thread} if thread else {}
+        made_in = {**({"thread": thread} if thread else {}), **({"move": move} if move else {})}
         append_log(root, ref, [{**c, "who": who, "at": iso(now), **made_in} for c in changes])
     return WriteResult(text, after.raw, changes, warnings)
 

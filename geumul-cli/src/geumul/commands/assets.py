@@ -732,6 +732,12 @@ def mv(
     args: list[str] | None = typer.Argument(
         None, help="What moves (files, folders or assets), then where it goes."
     ),
+    undo: bool = typer.Option(
+        False,
+        "--undo",
+        help="Undo your last move, or the move whose id is given (as --json says it): everything "
+        "goes back, and scenes change back. Refused if anything it moved has changed since.",
+    ),
     port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
@@ -744,12 +750,26 @@ def mv(
     """
     started = time.perf_counter()
     args = args or []
+    assert project is not None
+    if undo:
+        if len(args) > 1:
+            raise UsageError("mv --undo takes one move's id, or none for your last move")
+        result = _write("mv", {"undo": args[0] if args else True}, project, port=port)
+        if ctx.obj.get("json"):
+            out_json(result)
+        else:
+            for m in result["moved"]:
+                out(str(project.joinpath(*m["path"].split("/"))))
+            for s in result.get("scenes", []):
+                note(f"changed {s['file']}: {s['changes']} path{'' if s['changes'] == 1 else 's'}")
+        timing("mv", started, f"undid {result['undoes']}")
+        _done()
+        return
     if len(args) < 2:
         raise UsageError(
             "mv needs what moves and where it goes, such as `geumul mv models/chair.glb models/old/`"
         )
     *given, to = args
-    assert project is not None
     dest = os.path.abspath(to) + (os.sep if re.search(r"[/\\]$", to) else "")
     sources = [_asset_arg(g, "mv") for g in given]
     result = _write("mv", {"assets": sources, "to": dest}, project, port=port)

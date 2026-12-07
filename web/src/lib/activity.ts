@@ -51,10 +51,27 @@ export type ActivityEvent =
       path: string;
       from: unknown;
       to: unknown;
+    }
+  | {
+      /** A whole move (geumul mv, the Library): one line, whatever it moved. */
+      kind: "move";
+      project: string;
+      /** The move's id. */
+      id: string;
+      at: number;
+      by: string;
+      agent: boolean;
+      /** What moved on disk, from the project's top. */
+      moved: { from: string; path: string }[];
+      /** How many files moved, those in folders counted. */
+      files: number;
+      /** The move this one undid. */
+      undoes?: string;
     };
 
 export type AssetEvent = Extract<ActivityEvent, { kind: "asset" }>;
 export type SceneEvent = Extract<ActivityEvent, { kind: "scene" }>;
+export type MoveEvent = Extract<ActivityEvent, { kind: "move" }>;
 
 /** What a card is about, for the "what" filter. */
 export type CardKind = "versions" | "added" | "scene" | "line";
@@ -67,7 +84,7 @@ export type Card =
   /** One scene's edits, by one person. */
   | { kind: "scene"; key: string; by: string; agent: boolean; scene: string; events: SceneEvent[] }
   /** A rename, move, removal, tag or restore: one line. */
-  | { kind: "line"; key: string; by: string; agent: boolean; events: [AssetEvent] };
+  | { kind: "line"; key: string; by: string; agent: boolean; events: [AssetEvent | MoveEvent] };
 
 /** Changes this far apart, or more, start a new card. */
 export const BURST_GAP_MS = 2 * 60 * 60 * 1000;
@@ -79,6 +96,7 @@ export const isRestore = (e: AssetEvent) => e.op === "version" && /^v\d+$/.test(
 
 function slot(e: ActivityEvent): { kind: CardKind; on: string } {
   if (e.kind === "scene") return { kind: "scene", on: e.scene };
+  if (e.kind === "move") return { kind: "line", on: "" };
   if (e.op === "add") return { kind: "added", on: folderOf(e.path) };
   if (e.op === "version" && !isRestore(e)) return { kind: "versions", on: e.id };
   return { kind: "line", on: "" };
@@ -147,7 +165,8 @@ export type ApiEvent =
       tag?: string;
       thumb: string | null;
     }
-  | { kind: "scene"; scene: string; file: string; at: string; who: Who; path: string; from: unknown; to: unknown };
+  | { kind: "scene"; scene: string; file: string; at: string; who: Who; path: string; from: unknown; to: unknown }
+  | { kind: "move"; id: string; at: string; by: string; moved: { from: string; path: string }[]; files: number; undoes?: string };
 
 export interface ActivityPageBody {
   events: ApiEvent[];
@@ -160,6 +179,7 @@ export function fromApi(e: ApiEvent, project: string): ActivityEvent {
   const at = Date.parse(e.at);
   if (e.kind === "scene") return { kind: "scene", project, scene: e.scene, at, by: e.who.startsWith("agent:") ? e.who.slice(6) : e.who, agent: e.who !== "julia", path: e.path, from: e.from, to: e.to };
   const agent = e.by.startsWith("agent:");
+  if (e.kind === "move") return { kind: "move", project, id: e.id, at, by: agent ? e.by.slice("agent:".length) : e.by, agent, moved: e.moved, files: e.files, undoes: e.undoes };
   return {
     kind: "asset",
     op: e.op,

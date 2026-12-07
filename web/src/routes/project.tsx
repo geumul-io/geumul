@@ -118,7 +118,8 @@ function Shots({ place }: { place: Place }) {
 
 /** Changes when a version comes in, so the feed asks again. */
 function headsOf(assets: Asset[]): string {
-  return assets.map((a) => `${a.place}/${a.id}@${a.head.v}`).join(" ");
+  // a move or rename is news too: the path is part of it
+  return assets.map((a) => `${a.place}/${a.id}@${a.head.v}:${a.path}`).join(" ");
 }
 
 /** Everything that's happened, across every project. */

@@ -27,6 +27,8 @@ export interface MockEvent {
   tag?: string;
   /** A version's own metadata changes; null takes a key off. */
   meta?: Record<string, string | null>;
+  /** The move (geumul mv) a rename or move line is part of. */
+  move?: string;
   /** A "meta" line's changes. */
   set?: Record<string, string | null>;
   thread?: ApiThread;
@@ -58,6 +60,17 @@ export interface MockProject {
   lighting?: Map<string, Record<string, unknown>>;
   /** Folders made in the Library (mkdir), from the top: the others are where assets are. */
   folders?: Set<string>;
+  /** Each move, as geumul-cli's .geumul/moves.jsonl keeps it. */
+  moves?: MockMove[];
+}
+
+export interface MockMove {
+  id: string;
+  at: string;
+  by: string;
+  moved: { from: string; path: string }[];
+  files: number;
+  undoes?: string;
 }
 
 interface Folded {
@@ -374,43 +387,22 @@ export function perform(p: MockProject, op: string, b: Record<string, unknown>, 
     }
     case "mv": {
       // as geumul-cli's assets/moving.py, without scenes: files, folders and assets, one or several
+      if (b.undo !== undefined) {
+        if (!(b.undo === true || (typeof b.undo === "string" && b.undo))) throw new MockError(400, "send { undo: <move id> }, or { undo: true } for your last move");
+        return undoMove(p, typeof b.undo === "string" ? b.undo : undefined, at, by);
+      }
       const asked = need(str("to"), "{ assets, to }");
       const sources = strs("assets") ?? [need(str("asset"), "{ assets, to }")];
       // the CLI sends paths absolute, the app from the top
       const rel = (x: string) => (x.startsWith(root + "/") ? x.slice(root.length + 1) : x.replace(/^\.?\/+/, "").replace(/^\.$/, ""));
-      const dir = (x: string) => x.split("/").slice(0, -1).join("/");
       const base = (x: string) => x.split("/").pop()!;
       const target = rel(asked).replace(/\/+$/, "");
       const into = sources.length > 1 || asked.endsWith("/") || mockFolders(p).some((f) => f.path === target);
-      const live = [...fold(p).values()].map((f) => f.asset).filter((a) => !a.removed);
       const moves = sources.map((given) => {
         const src = /^a_/.test(given) ? resolve(p, given).asset.path : rel(given);
-        return [src, into ? (target ? `${target}/${base(src)}` : base(src)) : target] as const;
+        return [src, into ? (target ? `${target}/${base(src)}` : base(src)) : target] as [string, string];
       });
-      const rows: MockEvent[] = [];
-      const moved: { id: string; from: string; path: string; op: string }[] = [];
-      for (const [src, dest] of moves) {
-        if (src === dest) throw new MockError(422, `${src} is already there`);
-        if (dest.startsWith(`${src}/`)) throw new MockError(422, `${src} can't move into itself`);
-        if (live.some((a) => a.path === dest || a.path.startsWith(`${dest}/`)) || p.folders?.has(dest)) throw new MockError(422, `${dest} already exists`);
-        const hit = live.filter((a) => a.path === src || a.path.startsWith(`${src}/`));
-        const made = [...(p.folders ?? [])].filter((f) => f === src || f.startsWith(`${src}/`));
-        if (!hit.length && !made.length) throw new MockError(422, `${src}: no such file, folder or asset`);
-        for (const a of hit) {
-          const path = dest + a.path.slice(src.length);
-          const kind = dir(path) === dir(a.path) ? "rename" : "move";
-          rows.push({ id: a.id, op: kind, at, by, path, was: a.path });
-          moved.push({ id: a.id, from: a.path, path, op: kind });
-        }
-        for (const f of made) {
-          p.folders!.delete(f);
-          p.folders!.add(dest + f.slice(src.length));
-        }
-      }
-      append(p, rows);
-      const ids = moved.map((m) => m.id);
-      if (sources.length === 1 && moved.length === 1 && moved[0].from === moves[0][0]) return { result: moved[0], ids };
-      return { result: { moved: moves.map(([from, path]) => ({ from, path })), assets: moved, scenes: [] }, ids };
+      return runMove(p, moves, at, by, { one: sources.length === 1 });
     }
     case "mkdir":
     case "rmdir": {
@@ -485,4 +477,62 @@ export function perform(p: MockProject, op: string, b: Record<string, unknown>, 
     default:
       throw new MockError(404, `no asset operation "${op}"`);
   }
+}
+
+// ---------- moves ----------
+
+const dirOf = (x: string) => x.split("/").slice(0, -1).join("/");
+
+/** Does moves (from → to, from the top) as one move with its own id, and records it, as moving.py's _run. */
+function runMove(p: MockProject, moves: [string, string][], at: string, by: string, { one = false, undoes }: { one?: boolean; undoes?: string } = {}) {
+  const live = [...fold(p).values()].map((f) => f.asset).filter((a) => !a.removed);
+  const id = `m_${Array.from({ length: 10 }, () => "0123456789abcdef"[Math.floor(Math.random() * 16)]).join("")}`;
+  const rows: MockEvent[] = [];
+  const moved: { id: string; from: string; path: string; op: string }[] = [];
+  for (const [src, dest] of moves) {
+    if (src === dest) throw new MockError(422, `${src} is already there`);
+    if (dest.startsWith(`${src}/`)) throw new MockError(422, `${src} can't move into itself`);
+    if (live.some((a) => a.path === dest || a.path.startsWith(`${dest}/`)) || p.folders?.has(dest)) throw new MockError(422, `${dest} already exists`);
+    const hit = live.filter((a) => a.path === src || a.path.startsWith(`${src}/`));
+    const made = [...(p.folders ?? [])].filter((f) => f === src || f.startsWith(`${src}/`));
+    if (!hit.length && !made.length) throw new MockError(422, `${src}: no such file, folder or asset`);
+    for (const a of hit) {
+      const path = dest + a.path.slice(src.length);
+      const kind = dirOf(path) === dirOf(a.path) ? "rename" : "move";
+      rows.push({ id: a.id, op: kind, at, by, path, was: a.path, move: id });
+      moved.push({ id: a.id, from: a.path, path, op: kind });
+    }
+    for (const f of made) {
+      p.folders!.delete(f);
+      p.folders!.add(dest + f.slice(src.length));
+    }
+  }
+  append(p, rows);
+  (p.moves ??= []).push({ id, at, by, moved: moves.map(([from, path]) => ({ from, path })), files: moved.length, ...(undoes ? { undoes } : {}) });
+  const ids = moved.map((m) => m.id);
+  const said = { move: id, ...(undoes ? { undoes } : {}) };
+  if (one && moved.length === 1 && moved[0].from === moves[0][0]) return { result: { ...moved[0], ...said }, ids };
+  return { result: { moved: moves.map(([from, path]) => ({ from, path })), assets: moved, scenes: [], ...said }, ids };
+}
+
+/** A move run backwards, as moving.py's undo: refused if what it moved has moved since, or a path it emptied is taken. */
+function undoMove(p: MockProject, id: string | undefined, at: string, by: string) {
+  const all = p.moves ?? [];
+  const undone = new Set(all.flatMap((m) => (m.undoes ? [m.undoes] : [])));
+  let entry: MockMove | undefined;
+  if (id === undefined) {
+    entry = all.filter((m) => m.by === by && !m.undoes && !undone.has(m.id)).pop();
+    if (!entry) throw new MockError(422, "there's no move of yours to undo");
+  } else {
+    entry = all.find((m) => m.id === id);
+    if (!entry) throw new MockError(422, `no move ${id}`);
+    if (undone.has(id)) throw new MockError(422, `the move ${id} is already undone`);
+  }
+  const live = [...fold(p).values()].map((f) => f.asset).filter((a) => !a.removed);
+  const there = (x: string) => live.some((a) => a.path === x || a.path.startsWith(`${x}/`)) || [...(p.folders ?? [])].some((f) => f === x || f.startsWith(`${x}/`));
+  for (const { from, path } of entry.moved) {
+    if (!there(path)) throw new MockError(422, `${path} has moved or gone since; nothing was undone`);
+    if (there(from)) throw new MockError(422, `${from} is taken now; nothing was undone`);
+  }
+  return runMove(p, entry.moved.map(({ from, path }) => [path, from] as [string, string]).reverse(), at, by, { undoes: entry.id });
 }

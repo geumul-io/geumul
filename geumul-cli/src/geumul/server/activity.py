@@ -4,12 +4,14 @@
 """GET /api/projects/:slug/activity: the project's record, for the project
 home's feed (schema/openapi.json's Activity). Every line of the asset log and
 every entry of each scene's change log, one event each, newest first, a page at
-a time. ``before`` is the cursor: the oldest time on the last page, every event
+a time. A move (geumul mv, the Library) is one event of its own, from
+.geumul/moves.jsonl; the rows and scene changes it wrote, which carry its id,
+aren't events of their own. ``before`` is the cursor: the oldest time on the last page, every event
 at that time being on that page. Grouping events into cards is the page's.
 
   ?before=<iso>   events strictly older
   ?limit=<n>      up to 200; 50 by default
-  ?kinds=asset,scene (the default), or one of them
+  ?kinds=asset,scene (the default), or one of them; moves come with asset
   ?who=<name>     a person, or an agent's handle (with or without agent:)
 """
 
@@ -25,6 +27,7 @@ from geumul.assets.derived import MODEL, thumb_url
 from geumul.assets.display import can_show
 from geumul.assets.lighting import lit_by
 from geumul.assets.log import parse_line
+from geumul.assets.moving import moves
 from geumul.assets.objects import has_object
 from geumul.assets.store import AssetStore
 from geumul.scene.files import find_scenes, read_log
@@ -83,6 +86,8 @@ def _asset_events(store: AssetStore, slug: str, who: str | None) -> list[dict[st
             continue
         if who and e["by"] not in (who, f"agent:{who}"):
             continue
+        if "move" in e:
+            continue  # its move's event says it
         asset = store.log.get(e["id"]) if isinstance(e.get("id"), str) else None
         if not asset:
             continue
@@ -105,11 +110,41 @@ def _scene_events(root: Path, who: str | None) -> list[dict[str, Any]]:
     out = []
     for ref in find_scenes(root):
         for entry in read_log(root, ref):
-            if who and entry.get("who") != who:
+            if (who and entry.get("who") != who) or "move" in entry:
                 continue
             event: dict[str, Any] = {"kind": "scene", "scene": ref.name, "file": ref.rel}
             event |= {k: entry[k] for k in SCENE_KEYS if k in entry}
             out.append(event)
+    return out
+
+
+def _move_events(store: AssetStore, who: str | None) -> list[dict[str, Any]]:
+    """Each move, as one event: what moved where, how many files, and the move it undid."""
+    out = []
+    for m in moves(store):
+        by = m.get("by")
+        if not isinstance(by, str) or not isinstance(m.get("at"), str):
+            continue
+        if who and by not in (who, f"agent:{who}"):
+            continue
+        moved = [
+            {"from": x["from"], "path": x["path"]}
+            for x in m["moved"]
+            if isinstance(x, dict)
+            and isinstance(x.get("from"), str)
+            and isinstance(x.get("path"), str)
+        ]
+        event: dict[str, Any] = {
+            "kind": "move",
+            "id": m["id"],
+            "at": m["at"],
+            "by": by,
+            "moved": moved,
+        }
+        event["files"] = m["files"] if isinstance(m.get("files"), int) else len(moved)
+        if isinstance(m.get("undoes"), str):
+            event["undoes"] = m["undoes"]
+        out.append(event)
     return out
 
 
@@ -123,6 +158,7 @@ def activity(store: AssetStore, slug: str, search: str) -> dict[str, Any]:
     events: list[dict[str, Any]] = []
     if "asset" in kinds:
         events += _asset_events(store, slug, who)
+        events += _move_events(store, who)
     if "scene" in kinds:
         events += _scene_events(store.root, who)
     # Newest first; lines written at the same moment, the last written first.

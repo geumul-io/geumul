@@ -218,6 +218,7 @@ export function activity(p: MockProject, q: URLSearchParams) {
     for (const line of p.events) {
       // metadata changes aren't in the feed, as on the server
       if (line.op === "meta") continue;
+      if (line.move) continue; // its move's event says it
       if (who && line.by !== who && line.by !== `agent:${who}`) continue;
       const f = folded.get(line.id);
       if (!f) continue;
@@ -234,6 +235,12 @@ export function activity(p: MockProject, q: URLSearchParams) {
             ? `${base}/assets/${e.id}/v/${e.v}`
             : null;
       all.push({ kind: "asset", ...e, path, thumb });
+    }
+  }
+  if (kinds.has("asset")) {
+    for (const m of p.moves ?? []) {
+      if (who && m.by !== who && m.by !== `agent:${who}`) continue;
+      all.push({ kind: "move", id: m.id, at: m.at, by: m.by, moved: m.moved, files: m.files, ...(m.undoes ? { undoes: m.undoes } : {}) });
     }
   }
   if (kinds.has("scene")) {
