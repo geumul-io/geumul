@@ -38,7 +38,8 @@ geumul changes shelf --since 10m              # who changed what (you, or the pe
 (.usd, .usda, .usdc, .usdz), which they read through Blender (see the toolkit,
 below). An STL is read Z-up and shown Y-up; STL and OBJ don't say their units,
 so they're read as metres, and `inspect` warns when that makes a model over
-100 m across (an STL saved in millimetres).
+100 m across (an STL saved in millimetres). An OBJ's colors and textures come from the
+.mtl files it names (`mtllib`), read only from inside the project.
 
 Open the PNG `render` prints and look at it before deciding what to change.
 `set` leaves the file's comments in place and refuses a value that would break the

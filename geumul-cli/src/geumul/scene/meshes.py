@@ -13,11 +13,15 @@ are the ones the viewer shows, since it reads them the way three.js's STLLoader 
 - OBJ is Y-up, as it's written. Each ``o`` or ``g`` is an object, as OBJLoader makes them, and
   ``usemtl`` names its materials. A polygon is split into a fan of triangles. Points aren't
   shared: three per triangle, as the loaders lay them out.
+- An OBJ's ``mtllib`` files give its materials their color, see-through and shine, and name
+  their textures, as MTLLoader reads them in the page. They're read only from inside the
+  project (``root``), and only for a file in the project: a version's bytes have no folder.
 """
 
 from __future__ import annotations
 
 import math
+import os
 import struct
 from pathlib import Path
 from typing import Any
@@ -48,8 +52,40 @@ def _grow(box: list[list[float]], x: float, y: float, z: float) -> None:
         hi[2] = z
 
 
-def _doc(objects: list[dict[str, Any]], materials: list[str], generator: str) -> dict[str, Any]:
-    """A glTF document of ``objects``: each {name, parts: [{triangles, box, material}]}."""
+def _linear(c: float) -> float:
+    """An sRGB channel (as an MTL writes Kd) as glTF's linear one."""
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def _material(
+    name: str, look: dict[str, Any] | None, images: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """A glTF material for an OBJ's ``usemtl`` name, from its MTL entry when there is one."""
+    pbr: dict[str, Any] = {"metallicFactor": 0, "roughnessFactor": 1}
+    out: dict[str, Any] = {"name": name, "pbrMetallicRoughness": pbr}
+    if not look:
+        return out
+    alpha = look.get("d", 1.0)
+    pbr["baseColorFactor"] = [*(_linear(c) for c in look.get("kd", [1.0, 1.0, 1.0])), alpha]
+    if "ns" in look:
+        # Blinn-Phong's exponent as a roughness, the usual way round
+        pbr["roughnessFactor"] = round(min(1.0, max(0.05, math.sqrt(2 / (look["ns"] + 2)))), 3)
+    if look.get("map"):
+        images.append({"name": look["map"]})
+        pbr["baseColorTexture"] = {"index": len(images) - 1}
+    if alpha < 1:
+        out["alphaMode"] = "BLEND"
+    return out
+
+
+def _doc(
+    objects: list[dict[str, Any]],
+    materials: list[str],
+    generator: str,
+    looks: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """A glTF document of ``objects``: each {name, parts: [{triangles, box, material}]}, with
+    ``looks`` (an MTL's entries by name) for the materials."""
     accessors: list[dict[str, Any]] = []
     meshes = []
     nodes = []
@@ -67,17 +103,65 @@ def _doc(objects: list[dict[str, Any]], materials: list[str], generator: str) ->
             prims.append(prim)
         meshes.append({"name": o["name"], "primitives": prims})
         nodes.append({"name": o["name"], "mesh": len(meshes) - 1})
-    return {
+    images: list[dict[str, Any]] = []
+    mats = [_material(m, (looks or {}).get(m), images) for m in materials]
+    doc: dict[str, Any] = {
         "asset": {"version": "2.0", "generator": generator},
         "scenes": [{"nodes": list(range(len(nodes)))}],
         "nodes": nodes,
         "meshes": meshes,
         "accessors": accessors,
-        "materials": [
-            {"name": m, "pbrMetallicRoughness": {"metallicFactor": 0, "roughnessFactor": 1}}
-            for m in materials
-        ],
+        "materials": mats,
     }
+    if images:
+        doc["images"] = images
+        doc["textures"] = [{"source": i} for i in range(len(images))]
+    return doc
+
+
+def _inside(root: Path, file: Path) -> bool:
+    try:
+        file.resolve().relative_to(root.resolve())
+    except ValueError:
+        return False
+    return True
+
+
+#: How many values each map option takes, as MTLLoader reads them.
+_MAP_OPTION_VALUES = {"-s": 3, "-o": 3, "-t": 3, "-mm": 2}
+
+
+def read_mtl(file: Path) -> dict[str, dict[str, Any]]:
+    """An MTL's materials by name: kd (its color), d (1 is solid), ns (shine) and map (map_Kd's
+    file, as written)."""
+    looks: dict[str, dict[str, Any]] = {}
+    look: dict[str, Any] | None = None
+    for line in file.read_text(encoding="utf-8", errors="replace").splitlines():
+        head, _, rest = line.strip().partition(" ")
+        rest = rest.strip()
+        key = head.lower()
+        try:
+            if key == "newmtl":
+                look = looks.setdefault(rest, {})
+            elif look is None:
+                continue
+            elif key == "kd":
+                look["kd"] = [float(v) for v in rest.split()[:3]]
+            elif key == "d":
+                look["d"] = float(rest.split()[0])
+            elif key == "tr":
+                look["d"] = 1 - float(rest.split()[0])
+            elif key == "ns":
+                look["ns"] = float(rest.split()[0])
+            elif key == "map_kd" and rest:
+                # options (-s 1 1 1, -bm 0.5…) come first; the file is the rest
+                words = rest.split()
+                while len(words) > 1 and words[0].startswith("-"):
+                    del words[: 1 + _MAP_OPTION_VALUES.get(words[0], 1)]
+                look["map"] = " ".join(words).replace("\\", "/")
+        except (ValueError, IndexError):
+            continue  # a value MTLLoader would make nothing of either
+    return looks
 
 
 def read_stl(file: Path) -> dict[str, Any]:
@@ -111,8 +195,10 @@ def read_stl(file: Path) -> dict[str, Any]:
     return _doc([{"name": name, "parts": [{"triangles": tris, "box": box}]}], [], "STL")
 
 
-def read_obj(file: Path) -> dict[str, Any]:
-    """An OBJ's objects (``o`` and ``g``), each split by the material its faces use."""
+def read_obj(file: Path, root: Path | None = None) -> dict[str, Any]:
+    """An OBJ's objects (``o`` and ``g``), each split by the material its faces use. With
+    ``root`` (the project), its ``mtllib`` files inside it give the materials their looks."""
+    libraries: list[str] = []
     points: list[tuple[float, float, float]] = []
     objects: list[dict[str, Any]] = []
     materials: list[str] = []
@@ -173,6 +259,8 @@ def read_obj(file: Path) -> dict[str, Any]:
                     _grow(p["box"], x, y, z)
             elif head in ("o", "g"):
                 start(rest.strip())
+            elif head == "mtllib":
+                libraries.append(rest.strip().replace("\\", "/"))
             elif head == "usemtl":
                 material = rest.strip() or None
                 if material is not None and material not in materials:
@@ -184,18 +272,26 @@ def read_obj(file: Path) -> dict[str, Any]:
     used = [
         m for m in materials if any(p.get("material") == m for o in objects for p in o["parts"])
     ]
-    return _doc(objects, used, "OBJ")
+    looks: dict[str, dict[str, Any]] = {}
+    for name in libraries:
+        lib = Path(os.path.normpath(file.parent / name))
+        if root is None or os.path.isabs(name) or not _inside(root, lib) or not lib.is_file():
+            continue  # outside the project, or not there: the materials stay plain
+        for k, v in read_mtl(lib).items():
+            looks.setdefault(k, v)
+    return _doc(objects, used, "OBJ", looks)
 
 
-def read_mesh(file: Path | str, ext: str | None = None) -> dict[str, Any]:
+def read_mesh(file: Path | str, ext: str | None = None, root: Path | None = None) -> dict[str, Any]:
     """An STL or OBJ, described as ``read_gltf`` describes a GLB. ``ext`` says which, for a file
-    whose name doesn't (a version's bytes, kept by hash)."""
+    whose name doesn't (a version's bytes, kept by hash). ``root`` is the project, for an OBJ's
+    MTL files."""
     file = Path(file)
     ext = (ext or file.suffix).lower()
     if ext == ".stl":
         doc = read_stl(file)
     elif ext == ".obj":
-        doc = read_obj(file)
+        doc = read_obj(file, root)
     else:
         raise GltfError(f"{file.name} isn't an STL or OBJ file")
     return describe(str(file), file.stat().st_size, doc, None)

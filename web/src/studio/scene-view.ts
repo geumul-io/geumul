@@ -12,7 +12,14 @@ import type { Light, Material, Primitive, Scene, SceneObject } from "@/scene/typ
 import { DEFAULT_MATERIAL } from "@/scene/validate.ts";
 import { formatOf, loadModel, type ModelFormat, type ParsedModel } from "@/viewer/load-model.ts";
 
-export type FileUrls = Record<string, { url: string; mtime: number }>;
+/** The folder of a project file's URL ("/api/projects/p/files/models/"), for what an OBJ names beside it; undefined for another route. */
+function folderOf(url: string | undefined): string | undefined {
+  const path = url?.split("?")[0];
+  return path?.includes("/files/") ? path.slice(0, path.lastIndexOf("/") + 1) : undefined;
+}
+
+/** A scene's files by the name it gives them: where the page fetches each, its change time, and for an OBJ the folder its MTL files are read from (else the folder of a /files/ URL). */
+export type FileUrls = Record<string, { url: string; mtime: number; beside?: string }>;
 
 /** What a pick in the viewport or the outliner selects: "objects.net", "lights.key", "camera". */
 export type SelectKey = string;
@@ -257,7 +264,7 @@ export class SceneView {
       if (node.shape !== shape) {
         node.shape = shape;
         clearChildren(group);
-        if (shape) this.loadGlb(shape, formatOf(def.source), group, node, key, data);
+        if (shape) this.loadGlb(shape, formatOf(def.source), group, node, key, data, file?.beside ?? folderOf(file?.url));
       }
     }
     // Materials: the object's own, else a scene material named as the GLB's is, else the GLB's.
@@ -290,11 +297,11 @@ export class SceneView {
   }
 
   /** Loads a model file (glTF, STL or OBJ, by the scene's name for it) into the object's group. */
-  private loadGlb(url: string, format: ModelFormat, group: THREE.Group, node: Node, key: SelectKey, data: Scene) {
-    this.loads.set(key, { url, state: "loading", retry: () => this.loadGlb(url, format, group, node, key, data) });
+  private loadGlb(url: string, format: ModelFormat, group: THREE.Group, node: Node, key: SelectKey, data: Scene, beside?: string) {
+    this.loads.set(key, { url, state: "loading", retry: () => this.loadGlb(url, format, group, node, key, data, beside) });
     let promise = this.glbCache.get(url);
     if (!promise) {
-      promise = loadModel(url, format);
+      promise = loadModel(url, format, { beside });
       this.glbCache.set(url, promise);
     }
     this.pending++;
