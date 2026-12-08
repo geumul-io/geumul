@@ -26,7 +26,7 @@ from geumul.cli_options import emits_json, in_project
 from geumul.commands.assets import PORT_OPTION, THREAD_OPTION, _asset_arg, _done, _write, thread_arg
 from geumul.exceptions import UsageError
 from geumul.output import out, out_json, timing
-from geumul.toolkit.export import FORMATS, UP
+from geumul.toolkit.export import FORMATS, UP, usdz_of
 
 
 def _size(size: list[float] | None, scale: float) -> str:
@@ -185,6 +185,7 @@ def _scene_usdz(
     """A scene as one .usdz: its GLB models' .usdz first (made, and added as versions, when
     the newest isn't made from the model's newest version), then the package."""
     import os
+    import tempfile
 
     from geumul.assets.store import AssetError, AssetStore
     from geumul.output import note as say
@@ -221,6 +222,8 @@ def _scene_usdz(
 
     store = AssetStore(project)
     made_in = thread_arg(thread)
+    #: .usdz files of models that aren't assets, for as long as the package takes to build
+    loose = tempfile.TemporaryDirectory(prefix="geumul-export-models-")
     models: dict[str, usd_export.Model] = {}
     for obj, src in usd_export.glb_sources(scene).items():
         if src in models:
@@ -233,7 +236,13 @@ def _scene_usdz(
         try:
             a = store.resolve(rel)
         except AssetError:
-            warn(f"{obj}: {rel} isn't an asset (`geumul add` it), so it's left out")
+            # a model nobody added (a 0.1.3 project's often): packed as it is, not made an asset
+            into = Path(loose.name) / str(len(models))
+            into.mkdir()
+            usdz_file = usdz_of(file, into)
+            say(f"{rel}: packed as it is, since it isn't an asset")
+            stage = Usd.Stage.Open(str(usdz_file), Usd.Stage.LoadNone)
+            models[src] = usd_export.Model(usdz_file, UsdGeom.GetStageMetersPerUnit(stage))
             continue
         usdz_file = file.with_suffix(".usdz")
         made_from = f"Exported from {file.name} v{a.head['v']}"
@@ -271,6 +280,8 @@ def _scene_usdz(
         built = usd_export.build(raw, dest, models=models, hdri=hdri, shot=shot, variant=variant)
     except ValueError as e:
         raise UsageError(str(e)) from None
+    finally:
+        loose.cleanup()
     problems = usd_export.check(dest)
     rel_out = os.path.relpath(dest)
     if ctx.obj.get("json"):

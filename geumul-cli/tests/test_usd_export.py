@@ -456,3 +456,43 @@ def test_a_broken_hdr_stops_rather_than_looping(tmp_path: Path) -> None:
     (tmp_path / "bad.hdr").write_bytes(head + bytes([2, 2, 0, 8, 0]) + bytes(64))
     with pytest.raises(ValueError, match="don't add up"):
         usd_export.read_hdr(tmp_path / "bad.hdr")
+
+
+def test_a_model_nobody_added_is_packed_as_it_is(
+    project: Path, geumul, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A 0.1.3 project's scene can use a model nobody `geumul add`ed: the package holds it
+    all the same, made in Blender from the file as it is, and the project gains no asset."""
+    from geumul.commands import export as export_command
+
+    def made_in_blender(glb: Path, into: Path) -> Path:
+        # Blender's part, stood in for: a .usdz of one mesh
+        layer = into / "m.usda"
+        stage = Usd.Stage.CreateNew(str(layer))
+        UsdGeom.SetStageMetersPerUnit(stage, 1.0)
+        root = UsdGeom.Xform.Define(stage, "/Root")
+        UsdGeom.Cube.Define(stage, "/Root/Cube").GetSizeAttr().Set(0.1)
+        stage.SetDefaultPrim(root.GetPrim())
+        stage.Save()
+        out = into / f"{glb.stem}.usdz"
+        UsdUtils.CreateNewUsdzPackage(str(layer), str(out))
+        return out
+
+    monkeypatch.setattr(export_command, "usdz_of", made_in_blender)
+    (project / "models").mkdir()
+    shutil.copyfile(REPO / "parity/project/models/ball.glb", project / "models/ball.glb")
+    (project / "scenes").mkdir()
+    (project / "scenes/s.scene.json").write_text(
+        json.dumps({"geumul": 1, "objects": {"ball": {"source": "models/ball.glb"}}})
+    )
+    code, out, err = geumul("export", "s", "--usdz")
+    assert code == 0, err
+    assert "models/ball.glb: packed as it is, since it isn't an asset" in err
+    assert "left out" not in err and "not in it" not in err
+    stage = Usd.Stage.Open(out.strip())
+    cube = stage.GetPrimAtPath("/World/Objects/ball/model/Cube")
+    assert cube and cube.GetTypeName() == "Cube"
+    # nothing added to the project
+    assert not (project / "models/ball.usdz").exists()
+    log = project / ".geumul/assets.jsonl"
+    assert not log.exists() or "ball" not in log.read_text()
