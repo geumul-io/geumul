@@ -31,8 +31,9 @@ export function useSceneVersions(project: string, scene: string, changed: unknow
 /** Who made a version, as the list says it. */
 function whoOf(ver: SceneVersion): { agent: boolean | null; who: string } {
   if (ver.from === "disk") return { agent: null, who: "Changed outside Geumul" };
-  if (ver.by.startsWith("agent:")) return { agent: true, who: `@${ver.by.slice(6)}` };
+  if (ver.by?.startsWith("agent:")) return { agent: true, who: `@${ver.by.slice(6)}` };
   if (ver.by === "agent") return { agent: true, who: "an agent" };
+  if (ver.by === null) return { agent: null, who: "someone" };
   return { agent: false, who: "you" };
 }
 
@@ -58,7 +59,7 @@ export function SceneHistory({ versions, error, open, onOpen }: {
         {list.map((ver, i) => {
           const { agent, who } = whoOf(ver);
           return (
-            <VersionRow key={ver.v} v={ver.v} agent={agent} who={who} at={Date.parse(ver.at)} note={ver.note}
+            <VersionRow key={ver.v} v={ver.v} agent={agent} who={who} at={ver.at ? Date.parse(ver.at) : NaN} note={ver.note}
               current={(open ?? newest) === ver.v} rail={i < list.length - 1}
               onSelect={() => onOpen(ver.v === newest ? undefined : ver.v)}
               tag={ver.from && ver.from !== "disk" ? <VersionTag>from {ver.from}</VersionTag> : undefined}

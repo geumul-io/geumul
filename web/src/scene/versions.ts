@@ -11,10 +11,10 @@ import type { LogEntry } from "./changes.ts";
 /** A scene's version, as `GET …/scenes/:scene/versions` lists it (a model version's words where they share them). */
 export interface SceneVersion {
   v: number;
-  /** ISO 8601. */
-  at: string;
-  /** "julia", "agent", or "agent:<handle>". */
-  by: string;
+  /** ISO 8601; null on a line that didn't say. */
+  at: string | null;
+  /** "julia", "agent", or "agent:<handle>"; null on a line that didn't say. */
+  by: string | null;
   /** "v3" for a restore, "disk" for an edit made outside Geumul. */
   from?: string;
   note?: string;
@@ -51,18 +51,20 @@ export function sceneVersions(log: LogEntry[]): SceneVersion[] {
     const first = group[0];
     n = typeof first.v === "number" ? first.v : n + 1;
     const changes = group.filter((e) => "path" in e && e.path !== undefined).length;
+    const made = group.some((e) => (e as LogEntry & { op?: string }).op === "create");
     through += changes;
     const said = group.find((e) => e.restored || e.via);
     const note = group.find((e) => e.note)?.note;
     rows.push({
       v: n,
-      at: first.at,
-      by: first.who,
+      at: first.at ?? null,
+      by: first.who ?? null,
       ...(said ? { from: said.restored ?? said.via } : {}),
       ...(note ? { note } : {}),
       ...(first.thread ? { thread: first.thread } : {}),
       changes,
       through,
+      ...(made ? { made: true } : {}),
     });
   }
   return rows;

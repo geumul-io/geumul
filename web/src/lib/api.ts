@@ -257,7 +257,7 @@ export async function restoreScene(project: string, scene: string, v: number): P
   const res = await fetch(`/api/projects/${encodeURIComponent(project)}/assets/restore`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ asset: scene, v: `v${v}` }),
+    body: JSON.stringify({ scene, v }),
   });
   if (!res.ok) throw new Error(await said(res, `restore ${scene} to v${v}: ${res.status}`));
 }
