@@ -81,37 +81,65 @@ describe("the thread panel", { timeout: 15_000 }, () => {
     expect(within(p).getByText("thinner back rail?")).toBeInTheDocument();
   });
 
-  it("keeps the thread on screen while the next one loads, and shows one read before at once", async () => {
+  it("clears at once on a switch and shows loading; a late answer for the thread before never draws over the new one", async () => {
     localStorage.clear();
     renderApp(CHAIR, { mock: true });
     await viewer();
     const p = await panel();
     await within(p).findByText(/one wide rail, bevelled seat/);
     const mock = globalThis.fetch;
-    const held: (() => void)[] = [];
+    // each thread's read waits until the test lets it through, by thread
+    const held: { url: string; go: () => void }[] = [];
     let hold = true;
     vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
-      hold && /\/threads\/[^/]+\/messages/.test(String(url)) ? new Promise<Response>((done) => held.push(() => void mock(url, init).then(done))) : mock(url, init),
+      hold && /\/threads\/[^/]+\/messages/.test(String(url))
+        ? new Promise<Response>((done) => held.push({ url: String(url), go: () => void mock(url, init).then(done) }))
+        : mock(url, init),
     );
+    const release = (thread: RegExp) =>
+      act(() => {
+        for (const h of held.filter((x) => thread.test(x.url))) {
+          held.splice(held.indexOf(h), 1);
+          h.go();
+        }
+      });
     const open = async (name: RegExp) => {
       await userEvent.click(within(p).getByRole("button", { name: /Switch thread/ }));
       const list = (await screen.findByRole("textbox", { name: "Filter threads" })).parentElement!.parentElement!;
       await userEvent.click(within(list).getAllByRole("button").find((b) => name.test(b.textContent ?? ""))!);
     };
+    // asked, not answered: the thread before is gone at once, and the rows pulse
     await open(/Felt colors across the kit/);
-    // asked, not answered: the last thread stays, no loading rows
-    await waitFor(() => expect(held.length).toBeGreaterThan(0));
-    expect(within(p).getByText(/one wide rail, bevelled seat/)).toBeInTheDocument();
+    await waitFor(() => expect(held.some((h) => /t_felt/.test(h.url))).toBe(true));
+    expect(within(p).queryByText(/one wide rail, bevelled seat/)).toBeNull();
+    expect(within(p).getByLabelText("Loading messages")).toBeInTheDocument();
+    // switched again while the felt thread is still asked: the channel, read earlier on this
+    // page, shows its own last read at once (never the felt thread's, never the chair's)
+    await open(/#furniture-kit/);
+    await waitFor(() => expect(held.some((h) => /channel/.test(h.url))).toBe(true));
+    expect(within(p).getByText(/is coming in a minute/)).toBeInTheDocument();
+    expect(within(p).queryByText(/one wide rail, bevelled seat/)).toBeNull();
+    // the felt thread's late answer lands while the channel is open: it isn't drawn
+    release(/t_felt/);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(within(p).queryByText(/the chair’s felt and the stool’s should match/)).toBeNull();
+    expect(within(p).getByText(/is coming in a minute/)).toBeInTheDocument();
+    // then the channel's own answer
+    release(/channel/);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(within(p).getByText(/is coming in a minute/)).toBeInTheDocument();
+    expect(within(p).queryByText(/the chair’s felt and the stool’s should match/)).toBeNull();
     expect(within(p).queryByLabelText("Loading messages")).toBeNull();
-    hold = false;
-    act(() => held.splice(0).forEach((go) => go()));
-    expect(await within(p).findByText(/the chair’s felt and the stool’s should match/)).toBeInTheDocument();
-    // back to the first: from its last read, before any answer
-    hold = true;
+    // back to the first: its own last read at once, before any answer
     await open(/Chair: a back that reads at a glance/);
     expect(within(p).getByText(/one wide rail, bevelled seat/)).toBeInTheDocument();
+    expect(within(p).queryByText(/is coming in a minute/)).toBeNull();
     hold = false;
-    act(() => held.splice(0).forEach((go) => go()));
+    act(() => held.splice(0).forEach((h) => h.go()));
   });
 
   it("links the project's files that messages name, and folds long messages with Show more", async () => {

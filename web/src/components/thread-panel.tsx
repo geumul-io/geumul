@@ -373,8 +373,8 @@ function made(hashes: string[], versionOf?: (hash: string) => number | undefined
 
 /** One thread, read in place, and the box that sends into it. */
 function ThreadView({ thread, onPosted, onSwitch }: { thread: Open; onPosted: () => void; onSwitch: () => void }) {
-  const { messages, stale, error, older, again } = useThreadMessages(thread);
-  const landed = useMemo<Landed[]>(() => (stale || !messages ? [] : messages.map((m) => ({ id: m.id, kind: m.kind, text: m.text, at: m.at }))), [messages, stale]);
+  const { messages, error, older, again } = useThreadMessages(thread);
+  const landed = useMemo<Landed[]>(() => (!messages ? [] : messages.map((m) => ({ id: m.id, kind: m.kind, text: m.text, at: m.at }))), [messages]);
   const pending = usePendingMessages(thread.room, thread.thread_id, landed);
   // once Mycelium has one (sent now, or on Try again), the thread and where the asset was worked on are asked again
   const sent = pending.filter((e) => e.state === "sent").map((e) => e.id).join(" ");
@@ -407,7 +407,7 @@ function ThreadView({ thread, onPosted, onSwitch }: { thread: Open; onPosted: ()
         {messages === undefined ? <MessagesLoading />
           : messages.length === 0 && !pending.length ? <li className="px-4 text-micro text-faint">{error ? "Mycelium didn't answer." : "No messages yet"}</li>
           : messages.map((m, i) => <MessageRow key={m.id} m={m} latest={i === messages.length - 1} />)}
-        {!stale && <PendingRows pending={pending} />}
+        <PendingRows pending={pending} />
       </ol>
       <Composer
         key={key}
