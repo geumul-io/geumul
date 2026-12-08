@@ -1417,17 +1417,44 @@ class _Probe:
         return _as_written(cam, written, self.units)
 
 
+#: What Geumul writes on a part's prim beyond what its type and schemas define.
+OURS = ("material:binding", "primvars:st", "primvars:st:indices")
+
+
+def ours(prim: Any) -> Any:
+    """Whether Geumul writes a property of this name on ``prim``: one its type or
+    applied schemas define, a transform op, ``geumul:``, a shading node's inputs and
+    outputs, or OURS. Any other was added
+    by another tool, and a save leaves it where it is."""
+    import pxr.Usd
+
+    reg: Any = pxr.Usd.SchemaRegistry()  # ty: ignore[missing-attribute]  # not in usd-core's stubs
+    names: set[str] = set(OURS)
+    if d := reg.FindConcretePrimDefinition(prim.GetTypeName()):
+        names |= set(d.GetPropertyNames())
+    for schema in prim.GetAppliedSchemas():
+        base, _, instance = schema.partition(":")
+        if d := reg.FindAppliedAPIPrimDefinition(base):
+            names |= {n.replace("__INSTANCE_NAME__", instance) for n in d.GetPropertyNames()}
+    # a shading node's inputs and outputs are its own, not its schema's
+    shading = prim.GetTypeName() in ("Shader", "Material", "NodeGraph")
+    prefixes = ("xformOp", "geumul:", *(("inputs:", "outputs:") if shading else ()))
+    return lambda name: name in names or name.startswith(prefixes)
+
+
 def _values(prim: Any, anchor_dir: Path | None = None) -> dict[str, Any]:
     """A prim's values that writing sets: its type, attributes (at the default
     time), schemas, material and its shaders', for comparing two prims. A file is
-    compared as the file it names (``anchor_dir`` for a layer in memory)."""
+    compared as the file it names (``anchor_dir`` for a layer in memory). Another
+    tool's own attributes aren't Geumul's values, so they're left out."""
     out: dict[str, Any] = {"type": prim.GetTypeName(), "schemas": sorted(prim.GetAppliedSchemas())}
+    mine = ours(prim)
     for a in prim.GetAttributes():
-        if a.HasAuthoredValue():
+        if a.HasAuthoredValue() and mine(a.GetName()):
             v = a.Get()
             out[a.GetName()] = _asset_file(a, anchor_dir) if hasattr(v, "path") else v
     for r in prim.GetRelationships():
-        if r.HasAuthoredTargets():
+        if r.HasAuthoredTargets() and mine(r.GetName()):
             out[r.GetName()] = [t.pathString for t in r.GetTargets()]
     for child in prim.GetChildren():
         if child.GetTypeName() == "Shader":
@@ -1581,8 +1608,10 @@ def _clear(stage: Any, before: dict[str, Any], after: dict[str, Any], part: KeyP
     spec = stage.GetRootLayer().GetPrimAtPath(old)
     if spec is None:
         return
+    mine = ours(stage.GetPrimAtPath(old))  # by its type and schemas before they're cleared
     for prop in list(spec.properties):
-        spec.RemoveProperty(prop)
+        if mine(prop.name):
+            spec.RemoveProperty(prop)
     for key in ("apiSchemas", "typeName"):
         spec.ClearInfo(key)
     if part[0] == "objects":

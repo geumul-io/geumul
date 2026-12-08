@@ -486,3 +486,37 @@ def test_another_tools_custom_data_on_any_part_stays_through_a_save(lineup: Path
     assert got["lights"]["rim"]["intensity"] == 70
     assert got["materials"]["paint"]["roughness"] == 0.3
     assert got["camera"]["fov"] == 40
+
+
+def test_another_tools_attributes_stay_through_a_save(lineup: Path, geumul) -> None:
+    """An attribute another tool adds to a part isn't Geumul's to drop when it writes
+    the part again, and doesn't make the part read as changed elsewhere."""
+    from pxr import Sdf
+
+    base = lineup.parent / "lineup/base.usda"
+    parts = ("/World/Lights/rim", "/World/Looks/paint", "/World/Camera", "/World/Objects/block")
+    before = usd.read(lineup)
+    stage = Usd.Stage.Open(str(base))
+    for p in parts:
+        prim = stage.GetPrimAtPath(p)
+        prim.CreateAttribute("userProperties:erp", Sdf.ValueTypeNames.String).Set(p)
+    stage.GetRootLayer().Save()
+    assert usd.read(lineup) == before  # the scene reads as it was written
+    code, _, err = geumul(
+        "set",
+        "lineup",
+        "lights.rim.intensity=70",
+        "materials.paint.roughness=0.3",
+        "camera.fov=40",
+        "objects.block.at=[1, 0, 0]",
+    )
+    assert code == 0, err
+    stage = Usd.Stage.Open(str(base))
+    for p in parts:
+        assert stage.GetPrimAtPath(p).GetAttribute("userProperties:erp").Get() == p, p
+    assert base.read_text().count("userProperties:erp") == 4  # in the file, not only in memory
+    got = usd.read(lineup)
+    assert got["lights"]["rim"]["intensity"] == 70
+    assert got["materials"]["paint"]["roughness"] == 0.3
+    assert got["camera"]["fov"] == 40
+    assert got["objects"]["block"]["at"] == [1, 0, 0]
