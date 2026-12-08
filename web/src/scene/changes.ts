@@ -20,6 +20,16 @@ export interface LogEntry extends Change {
   at: string;
   /** The Mycelium thread the change was made in, when the agent said (`geumul set --thread`). */
   thread?: { room: string; task?: string };
+  /** The version (save) the line is part of; absent on lines from before versions. */
+  v?: number;
+  /** The version's note. */
+  note?: string;
+  /** For a restore: the version it put back ("v3"). */
+  restored?: string;
+  /** The version whose own changes this save took back ("v3"): Activity's Undo. */
+  undoes?: string;
+  /** "disk": an edit made outside Geumul, seen afterwards. */
+  via?: string;
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);

@@ -3,6 +3,8 @@
 
 import type { Who } from "@/scene/changes.ts";
 import type { FeedFrame } from "@/scene/feed.ts";
+import type { ScenePush } from "@/scene/live.ts";
+import type { SceneVersion } from "@/scene/versions.ts";
 
 /** When a scene was last edited (GET /api/projects' `edited`). */
 export interface SceneEdited {
@@ -122,13 +124,14 @@ export async function forgetProject(slug: string): Promise<void> {
  * Writes values into a scene file, as Julia's (`remove: true` takes a key out). Rejects with the server's
  * reason, one line per problem, when the scene would no longer read.
  */
-export async function setSceneValues(project: string, scene: string, edits: { path: string; value?: unknown; remove?: true }[]): Promise<void> {
+export async function setSceneValues(project: string, scene: string, edits: { path: string; value?: unknown; remove?: true }[]): Promise<{ note?: string }> {
   const res = await fetch(`/api/projects/${encodeURIComponent(project)}/scenes/${encodeURIComponent(scene)}/set`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ edits }),
   });
-  if (res.ok) return;
+  // `note`, said once: the write made a JSON scene USD, and where its JSON went
+  if (res.ok) return written(res);
   let reason = `the write failed (${res.status})`;
   try {
     const body = (await res.json()) as { errors?: string[]; error?: string };
@@ -226,6 +229,47 @@ export async function renderShot(project: string, scene: string, shot: string, d
   throw new Error("the geumul server stopped before it answered");
 }
 
+// ---------- a scene's versions (0.1.4; @formats's PR 2 is the server's side) ----------
+
+const sceneUrl = (project: string, scene: string) => `/api/projects/${encodeURIComponent(project)}/scenes/${encodeURIComponent(scene)}`;
+
+/** What a refused request said, or `fallback`. */
+async function said(res: Response, fallback: string): Promise<string> {
+  const b = (await res.json().catch(() => null)) as { error?: string; errors?: string[] } | null;
+  return b?.error ?? b?.errors?.join("\n") ?? fallback;
+}
+
+/** A scene's versions, oldest first. */
+export async function fetchSceneVersions(project: string, scene: string): Promise<SceneVersion[]> {
+  const res = await fetch(`${sceneUrl(project, scene)}/versions`);
+  if (!res.ok) throw new Error(await said(res, `versions of ${scene}: ${res.status}`));
+  return ((await res.json()) as { versions: SceneVersion[] }).versions;
+}
+
+/** The scene as it was after version `v`. */
+export async function fetchSceneAt(project: string, scene: string, v: number): Promise<ScenePush> {
+  const res = await fetch(`${sceneUrl(project, scene)}?v=${v}`);
+  if (!res.ok) throw new Error(await said(res, `${scene} at v${v}: ${res.status}`));
+  return (await res.json()) as ScenePush;
+}
+
+/** Saves version `v` back as the scene's newest version. */
+export async function restoreScene(project: string, scene: string, v: number): Promise<{ note?: string }> {
+  const res = await fetch(`/api/projects/${encodeURIComponent(project)}/assets/restore`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ scene, v }),
+  });
+  if (!res.ok) throw new Error(await said(res, `restore ${scene} to v${v}: ${res.status}`));
+  return written(res);
+}
+
+/** A scene write's reply, for its `note`; an older server's empty reply says none. */
+async function written(res: Response): Promise<{ note?: string }> {
+  const body = (await res.json().catch(() => null)) as { note?: unknown } | null;
+  return typeof body?.note === "string" && body.note ? { note: body.note } : {};
+}
+
 /** An Activity row to take back: a scene's version, or a model's. */
 export type UndoRow = { kind: "scene"; scene: string; v: number } | { kind: "asset"; id: string; v: number };
 
@@ -237,7 +281,5 @@ export async function undoRow(project: string, row: UndoRow): Promise<void> {
     headers: { "content-type": "application/json" },
     body: JSON.stringify(row),
   });
-  if (res.ok) return;
-  const b = (await res.json().catch(() => null)) as { error?: string } | null;
-  throw new Error(b?.error ?? `undo: ${res.status}`);
+  if (!res.ok) throw new Error(await said(res, `undo: ${res.status}`));
 }

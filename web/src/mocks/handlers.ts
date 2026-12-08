@@ -25,6 +25,8 @@ import { applySceneEdits, type Edit } from "../scene/edit.ts";
 import { getAt, parsePath } from "../scene/paths.ts";
 import type { ScenePush } from "../scene/live.ts";
 import { readScene } from "../scene/validate.ts";
+import { numbered, saves, sceneVersions } from "../scene/versions.ts";
+import { restoreEdits, textAt } from "./scene-versions.ts";
 import type { NewTaskBody, PostBody } from "@/lib/mycelium";
 import { PROJECT as DIRECTED, cue } from "./director.ts";
 import { EXAMPLE, PENDANT, exampleFolder, makeWorld, pickedFolder, addFolder, listed, projectList, type MockWorld } from "./fixtures.ts";
@@ -168,62 +170,7 @@ function newScene(p: MockProject, b: Record<string, unknown>): { path: string; n
 }
 
 /** Writes edits into a scene and pushes it, as the hub's write does. `who` is the writer, as the log records it. */
-/** A scene's versions, its saves, as geumul-cli's scene/versions.py reads them from the log:
- * one per run of lines with the same `v`, or, on lines without one, the same time, signer and thread.
- * A log that doesn't start with the scene being made has the file before its first change as v1. */
-export function sceneVersions(log: LogEntry[]) {
-  const rows: { v: number; at: string | null; by: string | null; from?: string; undoes?: string; note?: string; thread?: unknown; changes: number; through: number; made?: true; original?: true }[] = [];
-  const first = log[0] as (LogEntry & { v?: number; op?: string }) | undefined;
-  if (!first || (first.op !== "create" && first.v !== 1)) rows.push({ v: 1, at: null, by: null, changes: 0, through: 0, original: true });
-  let last: string | null = null;
-  let through = 0;
-  let n = rows.length;
-  for (const raw of log) {
-    const e = raw as LogEntry & { v?: number; op?: string; note?: string; restored?: string; undoes?: string; via?: string; thread?: unknown };
-    const key = typeof e.v === "number" ? `v${e.v}` : JSON.stringify([e.at, e.who, e.thread ?? null]);
-    const change = "path" in e ? 1 : 0;
-    through += change;
-    if (key !== last) {
-      n = typeof e.v === "number" ? e.v : n + 1;
-      rows.push({ v: n, at: e.at ?? null, by: e.who ?? null, ...(e.thread ? { thread: e.thread } : {}), changes: 0, through });
-    }
-    const row = rows[rows.length - 1];
-    row.changes += change;
-    row.through = through;
-    if (!row.from && (e.restored || e.via)) row.from = e.restored ?? e.via;
-    if (!row.note && e.note) row.note = e.note;
-    if (!row.undoes && e.undoes) row.undoes = e.undoes;
-    if (e.op === "create") row.made = true;
-    last = key;
-  }
-  return rows.map(({ v, at, by, from, undoes, note, thread, changes, through, made, original }) => ({
-    v, at, by, ...(from ? { from } : {}), ...(undoes ? { undoes } : {}), ...(note ? { note } : {}), ...(thread ? { thread } : {}), changes, through, ...(made ? { made } : {}), ...(original ? { original } : {}),
-  }));
-}
-
-type Line = LogEntry & { v?: number; op?: string; path?: string; from?: unknown; to?: unknown };
-
-/** The log's lines, one list per save, as sceneVersions groups them. */
-function sceneSaves(log: LogEntry[]): Line[][] {
-  const out: Line[][] = [];
-  let last: string | null = null;
-  for (const raw of log) {
-    const e = raw as Line & { thread?: unknown };
-    const key = typeof e.v === "number" ? `v${e.v}` : JSON.stringify([e.at, e.who, e.thread ?? null]);
-    if (key === last) out[out.length - 1].push(e);
-    else out.push([e]);
-    last = key;
-  }
-  return out;
-}
-
-/** Each line's version number, as sceneVersions reads them (geumul-cli's scene/versions.numbered). */
-export function sceneNumbered(log: LogEntry[]): number[] {
-  const rows = sceneVersions(log);
-  const saves = sceneSaves(log);
-  const shift = rows.length - saves.length;
-  return saves.flatMap((save, i) => save.map(() => rows[i + shift].v));
-}
+type Line = LogEntry & { path?: string; from?: unknown; to?: unknown };
 
 /** Two log paths that name the same value, or one inside the other (camera, camera.fov). */
 const overlap = (a: string | undefined, b: string) => !!a && (a === b || a.startsWith(`${b}.`) || a.startsWith(`${b}[`) || b.startsWith(`${a}.`) || b.startsWith(`${a}[`));
@@ -236,11 +183,11 @@ export function sceneUndoEdits(s: MockScene, v: number): Edit[] {
   const have = rows.length ? rows[rows.length - 1].v : 0;
   if (at < 0) throw new MockError(404, `there's no v${v}; it has ${have} ${have === 1 ? "version" : "versions"}`);
   if (rows[at].original || rows[at].made) throw new MockError(409, `v${v} is the scene's start; there's nothing before it to go back to`);
-  const saves = sceneSaves(s.log);
-  const shift = rows.length - saves.length;
+  const all = saves(s.log);
+  const shift = rows.length - all.length;
   const before = new Map<string, { was: unknown; gone: boolean }>();
   const after = new Map<string, { to: unknown; gone: boolean }>();
-  for (const line of saves[at - shift]) {
+  for (const line of all[at - shift] as Line[]) {
     if (line.path === undefined) continue;
     if (!before.has(line.path)) before.set(line.path, { was: line.from, gone: !("from" in line) });
     after.set(line.path, { to: line.to, gone: !("to" in line) });
@@ -252,24 +199,32 @@ export function sceneUndoEdits(s: MockScene, v: number): Edit[] {
     const same = left.gone ? now === undefined : JSON.stringify(now) === JSON.stringify(left.to);
     if (same) continue;
     let later: number | null = null;
-    for (let j = at + 1; j < rows.length && later === null; j++) if (saves[j - shift].some((l) => overlap(l.path, path))) later = rows[j].v;
+    for (let j = at + 1; j < rows.length && later === null; j++) if (all[j - shift].some((l) => overlap((l as Line).path, path))) later = rows[j].v;
     throw new MockError(409, `${path} changed since, ${later === null ? "outside Geumul" : `in v${later}`}. Undoing v${v} would lose that, so nothing was undone.`);
   }
   return [...before].map(([path, b]) => (b.gone ? { path: parsePath(path), value: undefined, remove: true } : { path: parsePath(path), value: b.was }));
 }
 
-export function writeScene(p: MockProject, s: MockScene, edits: Edit[], who: "agent" | "julia", at = new Date().toISOString(), said: Record<string, string> = {}) {
+export function writeScene(p: MockProject, s: MockScene, edits: Edit[], who: "agent" | "julia", at = new Date().toISOString(), said: Pick<LogEntry, "note" | "restored" | "undoes"> = {}) {
   const text = applySceneEdits(s.text, edits);
   const after = readScene(text, { exists: (f) => !!fileSample(p, f.replace(/^\.\//, "")) });
   const errors = after.problems.filter((x) => x.level === "error");
   if (errors.length) throw new MockError(422, errors.map((x) => `${s.file} ${x.path}: ${x.message}`).join("\n"));
   const changes = diffScenes(readScene(s.text).raw, after.raw);
   s.text = text;
-  const entries: LogEntry[] = changes.map((c) => ({ ...c, who, at, ...said }));
+  // a JSON scene's first change makes it USD, as the hub's write does (0.1.4): said once
+  let note: string | undefined;
+  if (changes.length && s.file.endsWith(".scene.json")) {
+    s.file = s.file.replace(/\.scene\.json$/, ".scene.usda");
+    note = `${s.name} is now ${s.file}; its JSON moved to .geumul/studio/${s.name}.scene.json`;
+  }
+  // one save is one version: its lines carry its number, and what it says
+  const v = (sceneVersions(s.log).at(-1)?.v ?? 0) + 1;
+  const entries: LogEntry[] = changes.map((c) => ({ ...c, who, at, v, ...said }));
   s.log.push(...entries);
   publish(channel.scene(p.project.slug, s.name), scenePush(p, s, changes.map((c) => c.path)) as unknown as { type: string });
   if (entries.length) publish(channel.scene(p.project.slug, s.name), { type: "log", project: p.project.slug, scene: s.name, entries });
-  return { text, raw: after.raw, changes, warnings: [] as string[] };
+  return { text, raw: after.raw, changes, warnings: [] as string[], ...(note ? { note } : {}) };
 }
 
 function parseEdits(raw: unknown): Edit[] | string {
@@ -329,7 +284,7 @@ export function activity(p: MockProject, q: URLSearchParams) {
   }
   if (kinds.has("scene")) {
     for (const s of p.scenes.values()) {
-      const nums = sceneNumbered(s.log);
+      const nums = numbered(s.log);
       s.log.forEach((l, i) => {
         if ((l as Line).path === undefined || (who && l.who !== who)) return;
         all.push({ kind: "scene", scene: s.name, file: s.file, at: l.at, who: l.who, path: l.path, from: l.from, to: l.to, v: nums[i] });
@@ -451,7 +406,11 @@ export async function handleMock(req: Request): Promise<Response | null> {
     if (what === "scenes" && tail.length >= 1 && tail.length <= 2) {
       const s = p.scenes.get(tail[0]);
       if (!s) return notFound(`no scene "${tail[0]}" in ${slug}`);
-      if (tail.length === 1 && get) return json(scenePush(p, s));
+      if (tail.length === 1 && get) {
+        // ?v=6: the scene as it was after its sixth version
+        const v = url.searchParams.get("v");
+        return json(v === null ? scenePush(p, s) : scenePush(p, { ...s, text: textAt(s, Number(v.replace(/^v/, ""))) }));
+      }
       // The mock has no renderer: the page draws scene pictures itself, as with a server without a browser.
       if (tail[1] === "thumb" && get) return json({ error: "the mock draws no pictures: the page draws them" }, 503);
       // no scene change records its thread yet (build (a))
@@ -515,6 +474,14 @@ export async function handleMock(req: Request): Promise<Response | null> {
     if (what === "assets" && method === "POST" && tail.length === 1 && /^[a-z]+$/.test(tail[0])) {
       const b = await body(req);
       if (b instanceof Response) return b;
+      // a scene's version, put back as its newest (the scene's name as the asset)
+      const scene = tail[0] === "restore" && typeof b.scene === "string" ? p.scenes.get(b.scene) : undefined;
+      if (tail[0] === "restore" && typeof b.scene === "string" && !scene) return notFound(`no scene "${b.scene}" in ${slug}`);
+      if (scene) {
+        const v = Number(String(b.v ?? "").replace(/^v/, ""));
+        const written = writeScene(p, scene, restoreEdits(scene, v), "julia", undefined, { restored: `v${v}`, ...(typeof b.note === "string" ? { note: b.note } : {}) });
+        return json({ ...written, file: scene.file });
+      }
       const by = typeof b.by === "string" && /^(julia|agent:[\w-]+|[a-z][\w-]*)$/.test(b.by) ? b.by : PERSON;
       const { result, ids } = perform(p, tail[0], b, by);
       if (ids.length) publish(channel.assets(slug), { type: "assets", project: slug, ids });
