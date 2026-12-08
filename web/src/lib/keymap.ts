@@ -77,6 +77,8 @@ export const KEYMAP: Binding[] = [
 
   // ── Navigate ──────────────────────────────────────────────────────────────
   { id: "rail.toggle", keys: ["alt+b"], label: "Collapse / expand the sidebar", group: "Navigate", scope: "global" },
+  // As Mycelium's `\` folds its rail: here, every side column on the page, and back (Julia, 0b3308fa).
+  { id: "columns.toggle", keys: ["\\"], label: "Hide or show side panels", group: "Navigate", scope: "global" },
   {
     id: "projects.digit",
     keys: PROJECT_DIGIT_KEYS,

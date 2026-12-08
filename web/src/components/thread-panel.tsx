@@ -33,6 +33,7 @@ import { linkIndex, type LinkIndex } from "@/lib/message-links";
 import { studioPath } from "@/lib/paths";
 import { usePlaces } from "@/lib/places";
 import { useMyceliumMe, useMyceliumRooms, type PostContext } from "@/lib/mycelium";
+import { HideColumnButton } from "@/components/rail-strip";
 import { useProjects } from "@/lib/projects";
 import { readScreenContext, type ScreenContext } from "@/lib/room-context";
 import { forget, retryPending, sendPending, usePendingMessages, type Landed, type PendingMessage } from "@/lib/pending-messages";
@@ -284,7 +285,7 @@ export function ThreadPanel({ room, project, subject, versionOf, versions = "", 
                   </Tooltip>
                 )}
                 <Tooltip content="New task"><button type="button" aria-label="New task" onClick={() => setPage({ at: "new" })} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-hairline hover:text-text"><Plus className="size-4" /></button></Tooltip>
-                <Tooltip content="Close"><button type="button" aria-label="Close" onClick={onClose} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-hairline hover:text-text"><X className="size-4" /></button></Tooltip>
+                <HideColumnButton side="right" label="Threads" onClick={onClose} />
               </span>
             </header>
             {open ? <ThreadView thread={open} onPosted={workedAgain} onSwitch={() => setSwitching(true)} /> : <ol className="flex min-h-0 flex-1 flex-col justify-end py-2"><MessagesLoading /></ol>}
