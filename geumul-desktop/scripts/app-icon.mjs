@@ -32,7 +32,7 @@ const ICONS = path.join(DESKTOP, "src-tauri/icons");
 const SOURCE = path.join(ICONS, "source");
 const { chromium } = await import(path.join(ROOT, "node_modules/playwright/index.mjs"));
 
-/** Plates: a soft light from the top, and a faint rim so a plate holds on a desktop of its colour. */
+/** Plates: a soft light from the top, and a faint rim so a plate holds on a desktop of its color. */
 const PLATES = {
   /** Hanji paper, the warm white of the 조각보 cloth the mark is made of (the one shipped). */
   paper: { stops: [[0, "#fbf8f1"], [0.6, "#f1ebdf"], [1, "#e3dac9"]], rim: "rgba(60,45,20,0.16)" },
