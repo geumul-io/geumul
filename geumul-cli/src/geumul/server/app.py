@@ -27,13 +27,13 @@ to hear about scene and asset changes.
   GET  /api/projects/:slug/activity           the project's record, newest first (see activity.py)
   POST /api/render                            `geumul render`'s work
   POST /api/export-scene                      `geumul export <scene> --format glb`: the GLB, made in the render page
-  WS   /api/live                              hello; watch / camera / unwatch / watch-assets / unwatch-assets;
+  WS   /api/live                              hello; watch / camera / unwatch / watch-assets / unwatch-assets /
+                                              watch-room / unwatch-room (who is working: room_activity.py);
                                               projects, to every page, when the list changes (see projects.py)
   GET  /api/mycelium/rooms, /threads?ref=     the rooms window's, asked of the mycelium CLI (see mycelium.py)
   POST /api/mycelium/post                     posts as the person: from the app's own page only
   GET  /api/mycelium/rooms/:room/threads[/:thread|channel/messages]   a room's threads, and one thread
   POST /api/mycelium/tasks                    a new task, as the person: from the app's own page only
-  GET  /api/mycelium/rooms/:room/members       who's in a room and who's working, asked afresh
   POST /api/mycelium/interrupt                 interrupts a member with a message the person sent
   GET  /api/projects/:slug/assets/:id/worked-on, …/scenes/:name/worked-on   the threads it was made in
   GET  /api/hello, and a scene's file and changes, a new scene, an upload and a
@@ -158,6 +158,7 @@ from geumul.server.hub import SceneHub, SceneNotFound
 from geumul.server.mycelium import MAX_SNAPSHOT, Relay, RelayError
 from geumul.server.picker import NoPicker, Picker, PickerBusy
 from geumul.server.projects import ProjectList
+from geumul.server.room_activity import RoomActivity
 from geumul.setup.browser import NoBrowserError
 from geumul.setup.layout import package_dir, web_dir
 from geumul.toolkit import NoBlender
@@ -207,7 +208,6 @@ _ACTIVITY = re.compile(r"^/api/projects/([^/]+)/activity$")
 _UNDO = re.compile(r"^/api/projects/([^/]+)/undo$")
 _FILE = re.compile(r"^/api/projects/([^/]+)/files/(.+)$")
 _ROOM_THREADS = re.compile(r"^/api/mycelium/rooms/([^/]+)/threads(?:/([^/]+)/messages)?$")
-_ROOM_MEMBERS = re.compile(r"^/api/mycelium/rooms/([^/]+)/members$")
 
 
 class NotBuiltError(Exception):
@@ -355,6 +355,7 @@ async def start_app_server(
     assets = AssetRoutes(cli_ok, local_ok)
     assets.scenes = hub
     relay = Relay()
+    working = RoomActivity(relay)
     held: dict[str, RenderEngine] = {}
 
     def engine() -> RenderEngine:
@@ -739,30 +740,18 @@ async def start_app_server(
     async def mycelium_route(req: web.BaseRequest, route: str, search: str) -> Reply:
         """The rooms window and the composer: the app's own page only, as it posts as the person."""
         rooms = _ROOM_THREADS.match(route.split(" ", 1)[1]) if route.startswith("GET ") else None
-        members = _ROOM_MEMBERS.match(route.split(" ", 1)[1]) if route.startswith("GET ") else None
-        if (
-            not rooms
-            and not members
-            and route
-            not in (
-                "GET /api/mycelium/rooms",
-                "GET /api/mycelium/me",
-                "GET /api/mycelium/threads",
-                "POST /api/mycelium/post",
-                "POST /api/mycelium/tasks",
-                "POST /api/mycelium/interrupt",
-            )
+        if not rooms and route not in (
+            "GET /api/mycelium/rooms",
+            "GET /api/mycelium/me",
+            "GET /api/mycelium/threads",
+            "POST /api/mycelium/post",
+            "POST /api/mycelium/tasks",
+            "POST /api/mycelium/interrupt",
         ):
             return json_reply(404, {"error": f"no route {route}"})
         if not page_ok(req):
             return json_reply(403, {"error": "Mycelium is reached from the geumul app only"})
         try:
-            if members:
-                try:
-                    room = decode_uri_component(members.group(1))
-                except URIError:
-                    return json_reply(400, {"error": "the room isn't a valid name"})
-                return json_reply(200, await relay.room_members(room))
             if rooms:
                 try:
                     room = decode_uri_component(rooms.group(1))
@@ -1315,7 +1304,7 @@ async def start_app_server(
         await ws.prepare(req)
         sockets.add(ws)
         touch()
-        unwatch: list[Callable[[], None] | None] = [None, None]  # scene, assets
+        unwatch: list[Callable[[], None] | None] = [None, None, None]  # scene, assets, room
         # Pushes come from plain calls (the hub, the asset poll): queued, and sent in order.
         outbox: asyncio.Queue[str] = asyncio.Queue()
 
@@ -1391,10 +1380,17 @@ async def start_app_server(
                     unwatch[1] = off_all
                 elif kind == "unwatch-assets":
                     drop(1)
+                elif kind == "watch-room" and isinstance(m.get("room"), str) and m["room"]:
+                    # who is working there: one room per page, as the thread panel shows one
+                    drop(2)
+                    unwatch[2] = working.watch(m["room"], send_json)
+                elif kind == "unwatch-room":
+                    drop(2)
         finally:
             unlist()
             drop(0)
             drop(1)
+            drop(2)
             sockets.discard(ws)
             sender.cancel()
         return ws
@@ -1433,5 +1429,5 @@ async def start_app_server(
         f"http://{HOST}:{bound['port']}/",
         bound["port"],
         runner,
-        [stop_timers, close_sockets],
+        [stop_timers, close_sockets, working.close],
     )
