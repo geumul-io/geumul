@@ -336,6 +336,8 @@ def test_a_post_about_a_scene_says_its_change_number(
     async def t(server: AppServer, s: aiohttp.ClientSession, page: dict[str, str]) -> None:
         for token, rows in (
             ("geumul:shelf/scene/desk", ["change: 2"]),
+            # an older version: its ref names it, and the count now would be wrong for it
+            ("geumul:shelf/scene/desk@v1", []),
             # not on this machine's list, or the older form: no number to give
             ("geumul:elsewhere/scene/desk", []),
             ("geumul:scene/desk", []),

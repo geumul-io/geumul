@@ -776,7 +776,10 @@ def context_text(context: dict[str, Any], app: str | None) -> str:
     and its address in the app (``app``, the page's origin) for Mycelium's chip."""
     tok = str(context["token"])
     url = f"{app.rstrip('/')}/a/{tok.removeprefix('geumul:')}" if app else None
-    return context_block(context, scene_change(tok), place_label(tok), url)
+    # an older version (kitchen@v6) is named by its ref: the log's count now would be wrong for it
+    named = parse_token(tok)
+    versioned = named is not None and (named.v is not None or named.sha is not None)
+    return context_block(context, None if versioned else scene_change(tok), place_label(tok), url)
 
 
 def place_label(ref: str) -> str | None:

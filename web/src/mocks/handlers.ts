@@ -25,6 +25,8 @@ import { applySceneEdits, type Edit } from "../scene/edit.ts";
 import { parsePath } from "../scene/paths.ts";
 import type { ScenePush } from "../scene/live.ts";
 import { readScene } from "../scene/validate.ts";
+import { saves, sceneVersions } from "../scene/versions.ts";
+import { restoreEdits, textAt, undoEdits } from "./scene-versions.ts";
 import type { NewTaskBody, PostBody } from "@/lib/mycelium";
 import { PROJECT as DIRECTED, cue } from "./director.ts";
 import { EXAMPLE, PENDANT, exampleFolder, makeWorld, pickedFolder, addFolder, listed, projectList, type MockWorld } from "./fixtures.ts";
@@ -168,14 +170,16 @@ function newScene(p: MockProject, b: Record<string, unknown>): { path: string; n
 }
 
 /** Writes edits into a scene and pushes it, as the hub's write does. `who` is the writer, as the log records it. */
-export function writeScene(p: MockProject, s: MockScene, edits: Edit[], who: "agent" | "julia", at = new Date().toISOString()) {
+export function writeScene(p: MockProject, s: MockScene, edits: Edit[], who: "agent" | "julia", at = new Date().toISOString(), said: Pick<LogEntry, "note" | "restored"> = {}) {
   const text = applySceneEdits(s.text, edits);
   const after = readScene(text, { exists: (f) => !!fileSample(p, f.replace(/^\.\//, "")) });
   const errors = after.problems.filter((x) => x.level === "error");
   if (errors.length) throw new MockError(422, errors.map((x) => `${s.file} ${x.path}: ${x.message}`).join("\n"));
   const changes = diffScenes(readScene(s.text).raw, after.raw);
   s.text = text;
-  const entries: LogEntry[] = changes.map((c) => ({ ...c, who, at }));
+  // one save is one version: its lines carry its number, and what it says
+  const v = (sceneVersions(s.log).at(-1)?.v ?? 0) + 1;
+  const entries: LogEntry[] = changes.map((c) => ({ ...c, who, at, v, ...said }));
   s.log.push(...entries);
   publish(channel.scene(p.project.slug, s.name), scenePush(p, s, changes.map((c) => c.path)) as unknown as { type: string });
   if (entries.length) publish(channel.scene(p.project.slug, s.name), { type: "log", project: p.project.slug, scene: s.name, entries });
@@ -239,10 +243,14 @@ export function activity(p: MockProject, q: URLSearchParams) {
   }
   if (kinds.has("scene")) {
     for (const s of p.scenes.values()) {
-      for (const l of s.log) {
-        if (who && l.who !== who) continue;
-        all.push({ kind: "scene", scene: s.name, file: s.file, at: l.at, who: l.who, path: l.path, from: l.from, to: l.to });
-      }
+      // each line's version, as the server's scene/versions.py counts them
+      const rows = sceneVersions(s.log);
+      saves(s.log).forEach((group, i) => {
+        for (const l of group) {
+          if (who && l.who !== who) continue;
+          all.push({ kind: "scene", scene: s.name, file: s.file, at: l.at, who: l.who, path: l.path, from: l.from, to: l.to, v: rows[i].v });
+        }
+      });
       // made, or changed on disk: nobody's recorded, so a `who` leaves it out
       const e = sceneEdited(s, p.project.addedAt);
       if (!who && e.onDisk) all.push({ kind: "scene-file", scene: s.name, file: s.file, at: e.at, made: e.made });
@@ -335,7 +343,7 @@ export async function handleMock(req: Request): Promise<Response | null> {
     p.project = { ...p.project, room: b.room === null ? null : (b.room as string).trim() };
     return json(listed(p));
   }
-  if (!["scenes", "files", "assets", "objects", "thumbs", "activity", "render"].includes(what)) return null;
+  if (!["scenes", "files", "assets", "objects", "thumbs", "activity", "render", "undo"].includes(what)) return null;
   if (!p || p.project.missing) return notFound(`no project "${slug}"`);
   try {
     // a new scene, from a model (the model page's Make a scene from it; `geumul new --from`)
@@ -360,7 +368,12 @@ export async function handleMock(req: Request): Promise<Response | null> {
     if (what === "scenes" && tail.length >= 1 && tail.length <= 2) {
       const s = p.scenes.get(tail[0]);
       if (!s) return notFound(`no scene "${tail[0]}" in ${slug}`);
-      if (tail.length === 1 && get) return json(scenePush(p, s));
+      if (tail.length === 1 && get) {
+        // ?v=6: the scene as it was after its sixth version
+        const v = url.searchParams.get("v");
+        return json(v === null ? scenePush(p, s) : scenePush(p, { ...s, text: textAt(s, Number(v.replace(/^v/, ""))) }));
+      }
+      if (tail[1] === "versions" && get) return json({ versions: sceneVersions(s.log) });
       // The mock has no renderer: the page draws scene pictures itself, as with a server without a browser.
       if (tail[1] === "thumb" && get) return json({ error: "the mock draws no pictures: the page draws them" }, 503);
       // no scene change records its thread yet (build (a))
@@ -394,9 +407,38 @@ export async function handleMock(req: Request): Promise<Response | null> {
 
     if (what === "activity" && tail.length === 0 && get) return json(activity(p, url.searchParams));
 
+    // Activity's Undo: a row taken back by a new entry, or refused, saying what changed since
+    if (what === "undo" && tail.length === 0 && method === "POST") {
+      const b = await body(req);
+      if (b instanceof Response) return b;
+      const v = typeof b.v === "number" ? b.v : NaN;
+      if (b.kind === "scene" && typeof b.scene === "string") {
+        const s = p.scenes.get(b.scene);
+        if (!s) return notFound(`no scene "${b.scene}" in ${slug}`);
+        writeScene(p, s, undoEdits(s, v), "julia", undefined, { note: `Undid v${v}` });
+        return json({ ok: true });
+      }
+      if (b.kind === "asset" && typeof b.id === "string") {
+        const f = resolve(p, b.id);
+        if (v !== f.asset.versions) throw new MockError(409, `v${f.asset.versions} came after v${v}. Nothing was undone.`);
+        if (v < 2) throw new MockError(409, "v1 is where it starts; there's no version before it to go back to.");
+        const { ids } = perform(p, "restore", { asset: b.id, v: `v${v - 1}`, note: `Undid v${v}` }, PERSON);
+        publish(channel.assets(slug), { type: "assets", project: slug, ids });
+        return json({ ok: true });
+      }
+      return json({ error: "send { kind: scene, scene, v } or { kind: asset, id, v }" }, 400);
+    }
+
     if (what === "assets" && method === "POST" && tail.length === 1 && /^[a-z]+$/.test(tail[0])) {
       const b = await body(req);
       if (b instanceof Response) return b;
+      // a scene's version, put back as its newest (the scene's name as the asset)
+      const scene = tail[0] === "restore" && typeof b.asset === "string" ? p.scenes.get(b.asset) : undefined;
+      if (scene) {
+        const v = Number(String(b.v ?? "").replace(/^v/, ""));
+        writeScene(p, scene, restoreEdits(scene, v), "julia", undefined, { restored: `v${v}`, ...(typeof b.note === "string" ? { note: b.note } : {}) });
+        return json({ ok: true });
+      }
       const by = typeof b.by === "string" && /^(julia|agent:[\w-]+|[a-z][\w-]*)$/.test(b.by) ? b.by : PERSON;
       const { result, ids } = perform(p, tail[0], b, by);
       if (ids.length) publish(channel.assets(slug), { type: "assets", project: slug, ids });

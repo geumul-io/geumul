@@ -3,6 +3,8 @@
 
 import type { Who } from "@/scene/changes.ts";
 import type { FeedFrame } from "@/scene/feed.ts";
+import type { ScenePush } from "@/scene/live.ts";
+import type { SceneVersion } from "@/scene/versions.ts";
 
 /** When a scene was last edited (GET /api/projects' `edited`). */
 export interface SceneEdited {
@@ -224,4 +226,51 @@ export async function renderShot(project: string, scene: string, shot: string, d
     }
   }
   throw new Error("the geumul server stopped before it answered");
+}
+
+// ---------- a scene's versions (0.1.4; @formats's PR 2 is the server's side) ----------
+
+const sceneUrl = (project: string, scene: string) => `/api/projects/${encodeURIComponent(project)}/scenes/${encodeURIComponent(scene)}`;
+
+/** What a refused request said, or `fallback`. */
+async function said(res: Response, fallback: string): Promise<string> {
+  const b = (await res.json().catch(() => null)) as { error?: string; errors?: string[] } | null;
+  return b?.error ?? b?.errors?.join("\n") ?? fallback;
+}
+
+/** A scene's versions, oldest first. */
+export async function fetchSceneVersions(project: string, scene: string): Promise<SceneVersion[]> {
+  const res = await fetch(`${sceneUrl(project, scene)}/versions`);
+  if (!res.ok) throw new Error(await said(res, `versions of ${scene}: ${res.status}`));
+  return ((await res.json()) as { versions: SceneVersion[] }).versions;
+}
+
+/** The scene as it was after version `v`. */
+export async function fetchSceneAt(project: string, scene: string, v: number): Promise<ScenePush> {
+  const res = await fetch(`${sceneUrl(project, scene)}?v=${v}`);
+  if (!res.ok) throw new Error(await said(res, `${scene} at v${v}: ${res.status}`));
+  return (await res.json()) as ScenePush;
+}
+
+/** Saves version `v` back as the scene's newest version. */
+export async function restoreScene(project: string, scene: string, v: number): Promise<void> {
+  const res = await fetch(`/api/projects/${encodeURIComponent(project)}/assets/restore`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ asset: scene, v: `v${v}` }),
+  });
+  if (!res.ok) throw new Error(await said(res, `restore ${scene} to v${v}: ${res.status}`));
+}
+
+/** An Activity row to take back: a scene's version, or a model's. */
+export type UndoRow = { kind: "scene"; scene: string; v: number } | { kind: "asset"; id: string; v: number };
+
+/** Takes a row back with a new entry; refused, with what changed since, when something did. */
+export async function undoRow(project: string, row: UndoRow): Promise<void> {
+  const res = await fetch(`/api/projects/${encodeURIComponent(project)}/undo`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(row),
+  });
+  if (!res.ok) throw new Error(await said(res, `undo: ${res.status}`));
 }

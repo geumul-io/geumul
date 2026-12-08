@@ -13,6 +13,10 @@
 // The scene is live: useScene holds what the server last pushed, and every
 // panel draws from it. Selection is a key ("objects.net", "lights.key",
 // "camera") shared by the viewport, the outliner and properties.
+//
+// Its versions are in History, beside Properties (studio/history.tsx). An older
+// one opens with ?v=6: every panel draws it instead, nothing writes, and a bar
+// over the viewport offers Restore to here.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { refOf } from "@/lib/context-line";
@@ -53,6 +57,9 @@ import { LogList, OutlinerList, PropertiesFor, SceneErrors } from "@/studio/pane
 import type { JointDef } from "@/studio/joints";
 import type { SelectKey } from "@/studio/scene-view";
 import { useScene, type SceneState } from "@/studio/use-scene";
+import { OldVersionBar, SceneHistory, useSceneVersions } from "@/studio/history";
+import { fetchSceneAt, restoreScene } from "@/lib/api";
+import type { ScenePush } from "@/scene/live";
 import { Viewport } from "@/studio/viewport";
 import { FeedBar } from "@/studio/feed-bar";
 import { useFeed, type FeedState } from "@/studio/use-feed";
@@ -103,14 +110,51 @@ function Studio({ project, scene }: { project: string; scene: string }) {
     return () => observer.disconnect();
   }, []);
 
-  const live = useScene(project, scene);
+  const current = useScene(project, scene);
+  const [search, setSearch] = useSearchParams();
+  // Each push may be a new version: History reads them again.
+  const history = useSceneVersions(project, scene, current.push?.version);
+  const newest = history.versions?.at(-1)?.v;
+  // An older version (?v=6), while it's older than the newest; the newest is the live scene.
+  const askedV = Number(search.get("v"));
+  const openV = Number.isInteger(askedV) && askedV >= 1 && (newest === undefined || askedV < newest) ? askedV : undefined;
+  const old = useSceneAt(project, scene, openV);
+  const setParam = useCallback(
+    (key: "shot" | "v", value: string | undefined) =>
+      setSearch((s) => {
+        const next = new URLSearchParams(s);
+        if (value === undefined) next.delete(key);
+        else next.set(key, value);
+        return next;
+      }, { replace: true }),
+    [setSearch],
+  );
+  const openVersion = useCallback((v: number | undefined) => setParam("v", v === undefined ? undefined : String(v)), [setParam]);
+  // An older version draws everywhere the scene does, and nothing writes to it.
+  const live: SceneState = useMemo(() => (openV === undefined ? current : readOnly(current, old)), [openV, current, old]);
+  const readonly = openV !== undefined;
+  const [restoring, setRestoring] = useState<{ v: number; error?: string }>();
+  const restore = useCallback(() => {
+    if (openV === undefined) return;
+    setRestoring({ v: openV });
+    restoreScene(project, scene, openV).then(
+      () => {
+        setRestoring(undefined);
+        openVersion(undefined);
+      },
+      (e: unknown) => setRestoring({ v: openV, error: e instanceof Error ? e.message : String(e) }),
+    );
+  }, [project, scene, openV, openVersion]);
+  // [ and ] step through the versions, as in the viewer; past the newest is the live scene
+  useKeyAction("version.prev", () => newest && openVersion(Math.max(1, (openV ?? newest) - 1)), { enabled: !!newest && (openV ?? newest) > 1 });
+  useKeyAction("version.next", () => newest && openVersion(openV && openV + 1 < newest ? openV + 1 : undefined), { enabled: openV !== undefined });
+  const [side, setSide] = useState<"properties" | "history">("properties");
   const feed = useFeed(project, scene, live.data?.units);
   // A shot is open when the path names one the scene has (?shot=push-in).
-  const [search, setSearch] = useSearchParams();
   const asked = search.get("shot") ?? undefined;
   const shotName = asked && live.data && Object.hasOwn(live.data.shots, asked) ? asked : undefined;
   const shot = shotName ? live.data!.shots[shotName] : undefined;
-  const openShot = useCallback((name: string | undefined) => setSearch(name ? { shot: name } : {}, { replace: true }), [setSearch]);
+  const openShot = useCallback((name: string | undefined) => setParam("shot", name), [setParam]);
   const clock = useShotClock(shotName, shot);
   // The scene as the shot has it at the playhead: what the viewport draws.
   const shown = useMemo(() => (live.data ? shownAt(live.data, shotName, clock.t) : undefined), [live.data, shotName, clock.t]);
@@ -147,13 +191,13 @@ function Studio({ project, scene }: { project: string; scene: string }) {
   const screen = useCallback((): ScreenContext => {
     const seen = held ? { position: held.position, target: held.target ?? camera.current?.target ?? [0, 0, 0], fov: held.fov } : camera.current;
     return {
-      token: refOf(project, { scene }),
+      token: openV === undefined ? refOf(project, { scene }) : `${refOf(project, { scene })}@v${openV}`,
       label: scene,
       ...(seen ? { camera: seen } : {}),
       ...(shownSelection ? { selection: [shownSelection] } : {}),
       ...(shotName ? { shot: { name: shotName, time: Math.round(clock.t * 1000) / 1000 } } : {}),
     };
-  }, [project, scene, shownSelection, held, shotName, clock.t]);
+  }, [project, scene, openV, shownSelection, held, shotName, clock.t]);
   useProvideScreenContext(screen);
   const { preview, commit, remove } = live;
   const units = live.data?.units ?? "m";
@@ -214,11 +258,23 @@ function Studio({ project, scene }: { project: string; scene: string }) {
   const outliner = (
     <Panel title="Outliner">
       {live.data ? <OutlinerList data={live.data} selected={shownSelection} onSelect={setSelected} hidden={lookHidden} onHidden={setLookHidden} filterRef={filterRef} /> : <EmptyNote>Loading the scene…</EmptyNote>}
-      {live.data && <ShotsSection shots={live.data.shots} open={shotName} onOpen={openShot} onNew={onNewShot} onRename={onRenameShot} onDelete={onDeleteShot} />}
+      {live.data && <ShotsSection shots={live.data.shots} open={shotName} onOpen={openShot} {...(readonly ? {} : { onNew: onNewShot, onRename: onRenameShot, onDelete: onDeleteShot })} />}
     </Panel>
   );
   const properties = (
-    <Panel title="Properties" flush>
+    <section aria-label={side === "history" ? "History" : "Properties"} className="flex min-h-0 flex-1 flex-col bg-bg">
+      <header role="tablist" className="flex h-8 flex-shrink-0 items-stretch gap-3 border-b border-border bg-surface px-3 text-label">
+        {(["properties", "history"] as const).map((id) => (
+          <button key={id} type="button" role="tab" aria-selected={side === id} onClick={() => setSide(id)}
+            className={cn("-mb-px flex items-center gap-1.5 border-b-2", side === id ? "border-accent text-text" : "border-transparent text-muted-foreground hover:text-text")}>
+            {id === "properties" ? "Properties" : <>History{newest !== undefined && <span className="rounded bg-muted px-1 font-mono text-[11px] text-muted-foreground">{newest}</span>}</>}
+          </button>
+        ))}
+      </header>
+      {side === "history" ? (
+        <SceneHistory versions={history.versions} error={history.error} open={openV} onOpen={openVersion} />
+      ) : (
+      <div className="min-h-0 flex-1 overflow-y-auto">
       {live.writeError && (
         <p role="alert" className="mx-3 mt-2 rounded-md border border-red/50 px-2 py-1 font-mono text-micro whitespace-pre-wrap text-red">
           {live.writeError}
@@ -230,24 +286,32 @@ function Studio({ project, scene }: { project: string; scene: string }) {
         </p>
       )}
       {live.data ? (
-        <PropertiesFor data={shown ?? live.data} raw={live.push?.raw} selected={shownSelection} io={io} robots={robots} />
+        // an older version's fields show its values, and none can be changed
+        <fieldset disabled={readonly} className="contents">
+          <PropertiesFor data={shown ?? live.data} raw={live.push?.raw} selected={shownSelection} io={io} robots={robots} />
+        </fieldset>
       ) : (
         <div className="px-3 py-2">
-          <EmptyNote>Loading the scene…</EmptyNote>
+          <EmptyNote>{readonly && old.error ? old.error : "Loading the scene…"}</EmptyNote>
         </div>
       )}
-    </Panel>
+      </div>
+      )}
+    </section>
   );
   const dock = shot && shotName && shown ? (
     <ShotDock name={shotName} shot={shot} clock={clock} shown={shown} units={units} selected={shownSelection}
       onTrack={onTrack} onDuration={onDuration} onMarkers={onMarkers} onClose={() => openShot(undefined)}
       onRender={(draft, heard) => renderShot(project, scene, shotName, draft, heard).then((made) => ({ ...made, to: `/view/${encodeURIComponent(project)}?asset=${encodeURIComponent(made.id)}` }))} />
   ) : undefined;
-  const cameraBar = shotName ? (
+  const cameraBar = openV !== undefined && newest !== undefined ? (
+    <OldVersionBar v={openV} count={newest} restoring={restoring?.v === openV && !restoring.error} error={restoring?.v === openV ? restoring.error : undefined}
+      onRestore={restore} onNewest={() => openVersion(undefined)} />
+  ) : shotName ? (
     <ShotCameraBar name={shotName} free={free} hasCamera={!!driven} onKeyView={onKeyView} onBack={() => setFreeIn(undefined)} />
   ) : undefined;
   const centre = (
-    <Centre log={docks.log} live={live} shown={shown} write={write} feed={feed} cameraRef={camera} selected={shownSelection} onSelect={setSelected} lookHidden={lookHidden}
+    <Centre log={docks.log} readonly={readonly} live={live} shown={shown} write={write} feed={feed} cameraRef={camera} selected={shownSelection} onSelect={setSelected} lookHidden={lookHidden}
       onRobots={(r) => setRobotsIn({ scene, robots: r })} dock={dock} cameraBar={cameraBar} drive={free ? null : driven} onLeaveDrive={() => setFreeIn(shotName)} clock={shotName ? clock : undefined} />
   );
 
@@ -357,6 +421,7 @@ function WideLayout({ docks, outliner, properties, centre }: { docks: Docks; out
 /** The viewport area over the log; with a shot open, over the shot's timeline. */
 function Centre({
   log,
+  readonly,
   live,
   shown,
   write,
@@ -373,6 +438,8 @@ function Centre({
   clock,
 }: {
   log: boolean;
+  /** An older version: drawn, never written. */
+  readonly: boolean;
   live: SceneState;
   /** The scene to draw: with a shot open, as the shot has it at the playhead. */
   shown?: Scene;
@@ -414,7 +481,7 @@ function Centre({
           {cameraBar}
           <Viewport data={shown ?? live.data} files={live.push?.files} pose={clock?.playing ? null : feed.pose} selected={selected} onSelect={onSelect} lookHidden={lookHidden}
             drive={drive} onLeaveDrive={onLeaveDrive}
-            onTransform={(name, tool, now, before) => {
+            onTransform={readonly ? undefined : (name, tool, now, before) => {
               const e = live.data && handleEdit(live.push?.raw, live.data.units, name, tool, now, before);
               if (e) write(e.path, e.value);
             }}
@@ -463,4 +530,42 @@ function exists(data: NonNullable<SceneState["data"]>, key: SelectKey): boolean 
   const i = key.indexOf(".");
   const [kind, name] = [key.slice(0, i), key.slice(i + 1)];
   return kind === "objects" ? name in data.objects : kind === "lights" ? name in data.lights : false;
+}
+
+/** The scene as it was after version `v`, read once a version is asked for. */
+function useSceneAt(project: string, scene: string, v: number | undefined): { push?: ScenePush; error?: string } {
+  const [got, setGot] = useState<{ key: string; push?: ScenePush; error?: string }>();
+  const key = `${project}/${scene}@${v}`;
+  useEffect(() => {
+    if (v === undefined) return;
+    let live = true;
+    fetchSceneAt(project, scene, v).then(
+      (push) => live && setGot({ key, push }),
+      (e: unknown) => live && setGot({ key, error: e instanceof Error ? e.message : String(e) }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [project, scene, v, key]);
+  return got?.key === key ? got : {};
+}
+
+const nothing = async () => {};
+
+/** The scene state, drawing an older version: its data, and writes that do nothing. */
+function readOnly(current: SceneState, old: { push?: ScenePush }): SceneState {
+  return {
+    ...current,
+    push: old.push,
+    data: old.push?.data,
+    writeError: undefined,
+    undoNote: undefined,
+    preview: () => {},
+    commit: nothing,
+    remove: nothing,
+    undo: () => {},
+    redo: () => {},
+    canUndo: false,
+    canRedo: false,
+  };
 }

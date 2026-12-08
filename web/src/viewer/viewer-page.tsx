@@ -13,11 +13,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useParams, useSearchParams } from "react-router";
-import { Bot, Check, Columns2, TriangleAlert, User, X } from "lucide-react";
+import { Check, Columns2, TriangleAlert, X } from "lucide-react";
 import { useDocumentTitle } from "@/components/brand";
 import { ShellSlot } from "@/components/shell-slots";
 import { Crumb } from "@/components/title-bar";
 import { FileCrumb } from "@/components/file-crumb";
+import { VersionRow, VersionTag } from "@/components/version-row";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { cn } from "@/lib/utils";
 import { ago, bytes, clock, findAsset, isImage, isVideo, latest, tokenOf, useAssets, useVersions, type Asset, type Version } from "@/lib/asset-model";
@@ -520,38 +521,23 @@ function Versions({ versions, loading, v, setV, compare, setCompare }: {
         {list.map((ver, i) => {
           const isMain = ver.v === v, isOther = ver.v === compare;
           return (
-            <li key={ver.v} className="group relative">
-              {/* the rail */}
-              {i < list.length - 1 && <span aria-hidden className="absolute top-5 bottom-0 left-[19px] w-px bg-border" />}
-              <div role="button" tabIndex={0} aria-current={isMain || undefined}
-                onClick={() => (compare !== undefined && !isMain ? setCompare(ver.v) : setV(ver.v))}
-                onKeyDown={(e) => e.key === "Enter" && setV(ver.v)}
-                className={cn("relative mx-1 flex cursor-pointer gap-2.5 rounded-md py-1.5 pr-2 pl-2.5", isMain ? "bg-accent-soft" : isOther ? "bg-muted" : "hover:bg-hairline")}>
-                <span className={cn("relative mt-1 size-2.5 flex-shrink-0 rounded-full border-2", isMain ? "border-accent bg-accent" : isOther ? "border-text bg-bg" : "border-border2 bg-bg")} />
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-1.5 text-label">
-                    <span className="font-mono font-semibold">v{ver.v}</span>
-                    {ver.agent ? <Bot className="size-3 text-muted-foreground" /> : <User className="size-3 text-muted-foreground" />}
-                    <span className="truncate text-muted-foreground">{ver.agent ? `@${ver.by}` : "you"}</span>
-                    {isOther && <span className="rounded bg-bg px-1 text-[11px] text-muted-foreground">left</span>}
-                    {isMain && compare !== undefined && <span className="rounded bg-bg px-1 text-[11px] text-muted-foreground">right</span>}
-                    <span className="ml-auto flex-shrink-0 text-micro text-faint">{ago(ver.at)}</span>
-                  </span>
-                  <span className="block text-micro text-muted-foreground">{ver.note}</span>
-                  <span className="mt-0.5 flex items-center gap-2 text-[11px] text-faint">
-                    <span className="font-mono">{ver.hash.slice(0, 7)}</span>
-                    {ver.bytes > 0 && <span className="tabular-nums">{bytes(ver.bytes)}</span>}
-                    {!ver.src && <span className="text-yellow">not on this machine</span>}
-                    {!isMain && !isOther && (
-                      <button type="button" onClick={(e) => { e.stopPropagation(); setCompare(ver.v); }}
-                        className="ml-auto hidden items-center gap-1 rounded px-1 text-muted-foreground group-hover:flex hover:text-text">
-                        <Columns2 className="size-3" />Compare
-                      </button>
-                    )}
-                  </span>
-                </span>
-              </div>
-            </li>
+            <VersionRow key={ver.v} v={ver.v} agent={ver.agent} who={ver.agent ? `@${ver.by}` : "you"} at={ver.at} note={ver.note}
+              current={isMain} marked={isOther} rail={i < list.length - 1}
+              onSelect={() => (compare !== undefined && !isMain ? setCompare(ver.v) : setV(ver.v))}
+              tag={isOther ? <VersionTag>left</VersionTag> : isMain && compare !== undefined ? <VersionTag>right</VersionTag> : undefined}
+              meta={
+                <>
+                  <span className="font-mono">{ver.hash.slice(0, 7)}</span>
+                  {ver.bytes > 0 && <span className="tabular-nums">{bytes(ver.bytes)}</span>}
+                  {!ver.src && <span className="text-yellow">not on this machine</span>}
+                  {!isMain && !isOther && (
+                    <button type="button" onClick={(e) => { e.stopPropagation(); setCompare(ver.v); }}
+                      className="ml-auto hidden items-center gap-1 rounded px-1 text-muted-foreground group-hover:flex hover:text-text">
+                      <Columns2 className="size-3" />Compare
+                    </button>
+                  )}
+                </>
+              } />
           );
         })}
       </ol>
