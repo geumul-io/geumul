@@ -1071,7 +1071,7 @@
     "/api/projects/{slug}/thumbs/scene-{key}.webp": {
       "get": {
         "operationId": "sceneThumbImage",
-        "description": "A scene's picture, at the URL \u2026/scenes/{scene}/thumb gave. Never changes: a changed scene has a new key.",
+        "description": "A scene's picture, at the URL …/scenes/{scene}/thumb gave. Never changes: a changed scene has a new key.",
         "parameters": [
           {
             "name": "slug",
@@ -2005,7 +2005,7 @@
             }
           }
         },
-        "description": "Writes one version of a .glb asset as GLB, USDZ or STL, made in Blender, with an explicit scale and up axis: `geumul export`, and the model page's Export\u2026. It writes the file and doesn't add it (`\u2026/assets/add` does). Blender takes seconds to minutes."
+        "description": "Writes one version of a .glb asset as GLB, USDZ or STL, made in Blender, with an explicit scale and up axis: `geumul export`, and the model page's Export…. It writes the file and doesn't add it (`…/assets/add` does). Blender takes seconds to minutes."
       }
     },
     "/api/projects/{slug}/activity": {
@@ -2476,7 +2476,7 @@
     "/api/projects/{slug}/scenes/{scene}/camera": {
       "get": {
         "operationId": "studioCamera",
-        "description": "The CLI's: the studio's camera on the scene while the studio shows it, in metres (`geumul shot \u2026 key camera.at 2.5 --from studio`). 404 when it isn't open there.",
+        "description": "The CLI's: the studio's camera on the scene while the studio shows it, in metres (`geumul shot … key camera.at 2.5 --from studio`). 404 when it isn't open there.",
         "parameters": [
           {
             "name": "slug",
@@ -2761,7 +2761,7 @@
     "/api/projects/{slug}/render": {
       "post": {
         "operationId": "projectRender",
-        "description": "Renders on this machine, as `geumul render` does; the caller downloads the pictures by \u2026/files. `geumul --remote <name> render`, and the model page's Render a sheet. The CLI and the app's own page only.",
+        "description": "Renders on this machine, as `geumul render` does; the caller downloads the pictures by …/files. `geumul --remote <name> render`, and the model page's Render a sheet. The CLI and the app's own page only.",
         "parameters": [
           {
             "name": "slug",
@@ -4183,7 +4183,7 @@
           "v": {
             "type": "integer",
             "minimum": 1,
-            "description": "The version (save) this line is part of: v1, v2\u2026 counted in save order. Lines written before versions have none (scene/versions.py)."
+            "description": "The version (save) this line is part of: v1, v2… counted in save order. Lines written before versions have none (scene/versions.py)."
           },
           "note": {
             "type": "string",
@@ -5625,7 +5625,7 @@
               },
               "pins": {
                 "type": "array",
-                "description": "Pins put on the scene, in order: \u2460 is the first.",
+                "description": "Pins put on the scene, in order: ① is the first.",
                 "items": {
                   "type": "object",
                   "properties": {
@@ -5967,7 +5967,7 @@
         "properties": {
           "src": {
             "type": "string",
-            "description": "The picture: \u2026/thumbs/scene-{key}.webp."
+            "description": "The picture: …/thumbs/scene-{key}.webp."
           },
           "size": {
             "description": "Width, height and depth in metres; null with nothing to measure.",
@@ -6204,7 +6204,7 @@
             "items": {
               "type": "string"
             },
-            "description": "The pictures, from the project's top: GET \u2026/files/<path> downloads each."
+            "description": "The pictures, from the project's top: GET …/files/<path> downloads each."
           },
           "size": {
             "type": "array",
@@ -6501,7 +6501,7 @@
               },
               "pins": {
                 "type": "array",
-                "description": "Pins put on the scene, in order: \u2460 is the first.",
+                "description": "Pins put on the scene, in order: ① is the first.",
                 "items": {
                   "type": "object",
                   "properties": {
@@ -6626,7 +6626,7 @@
           },
           "task": {
             "type": "string",
-            "description": "The task's board key (work/\u2026); none for the room's channel."
+            "description": "The task's board key (work/…); none for the room's channel."
           }
         },
         "required": [
@@ -6890,7 +6890,7 @@
           },
           "file": {
             "type": "string",
-            "description": "The file, absolute: what \u2026/assets/add takes."
+            "description": "The file, absolute: what …/assets/add takes."
           },
           "format": {
             "type": "string",
