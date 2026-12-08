@@ -7,8 +7,11 @@
 //   outliner | centre (viewport over log) | properties
 //
 // Each side panel and the log is shown or hidden from its dock toggle in the
-// status bar. Under 900 px of workspace the outliner and properties become
-// sheets, so the viewport keeps its width.
+// status bar. A hidden side panel folds to its icon (lib/side-columns.tsx):
+// the outliner's on a strip at the studio's left, Properties and History on
+// the window's right-hand strip, with the threads (Julia, 0b3308fa). Under
+// 900 px of workspace they hide themselves, and open as sheets over the
+// viewport, so it keeps its width.
 //
 // The scene is live: useScene holds what the server last pushed, and every
 // panel draws from it. Selection is a key ("objects.net", "lights.key",
@@ -22,12 +25,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { refOf } from "@/lib/context-line";
 import { useProvideScreenContext, type ScreenContext } from "@/lib/room-context";
 import { useParams, useSearchParams } from "react-router";
-import { ListTree, ScrollText, SlidersHorizontal, X } from "lucide-react";
+import { History, ListTree, ScrollText, SlidersHorizontal, X } from "lucide-react";
 import { useDefaultLayout } from "react-resizable-panels";
 import { DockToggle } from "@/components/app-shell";
 import { useDocumentTitle } from "@/components/brand";
 import { EmptyNote } from "@/components/empty-state";
 import { RailSheet } from "@/components/rail-sheet";
+import { HideColumnButton, RailStrip } from "@/components/rail-strip";
+import { useSideColumn } from "@/lib/side-columns";
 import { ShellSlot } from "@/components/shell-slots";
 import { Crumb } from "@/components/title-bar";
 import { FileCrumb } from "@/components/file-crumb";
@@ -109,6 +114,13 @@ function Studio({ project, scene }: { project: string; scene: string }) {
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
+  // Going narrow (or arriving narrow), the side panels hide rather than open as sheets over the
+  // viewport; widening leaves them hidden, as Mycelium's rails (lib/side-columns.tsx).
+  const [wasNarrow, setWasNarrow] = useState(false);
+  if (narrow !== wasNarrow) {
+    setWasNarrow(narrow);
+    if (narrow && (docks.outliner || docks.properties)) setDocks((d) => ({ ...d, outliner: false, properties: false }));
+  }
 
   const current = useScene(project, scene);
   const [search, setSearch] = useSearchParams();
@@ -154,6 +166,17 @@ function Studio({ project, scene }: { project: string; scene: string }) {
   useKeyAction("version.prev", () => newest && openVersion(Math.max(1, (openV ?? newest) - 1)), { enabled: !!newest && (openV ?? newest) > 1 });
   useKeyAction("version.next", () => newest && openVersion(openV && openV + 1 < newest ? openV + 1 : undefined), { enabled: openV !== undefined });
   const [side, setSide] = useState<"properties" | "history">("properties");
+  // The side panels, each folding to its icon: History is Properties' other tab, so its icon
+  // shows the panel on that tab, and is lit only while that's the tab shown.
+  const showSide = (tab: "properties" | "history") => (open: boolean) => {
+    if (open) {
+      setSide(tab);
+      setDocks((d) => ({ ...d, properties: true }));
+    } else if (side === tab) setDocks((d) => ({ ...d, properties: false }));
+  };
+  useSideColumn({ id: "outliner", side: "left", label: "Outliner", icon: ListTree, open: docks.outliner, setOpen: (open) => setDocks((d) => ({ ...d, outliner: open })) });
+  useSideColumn({ id: "properties", side: "right", label: "Properties", icon: SlidersHorizontal, open: docks.properties && side === "properties", setOpen: showSide("properties"), order: 0 });
+  useSideColumn({ id: "history", side: "right", label: "History", icon: History, open: docks.properties && side === "history", setOpen: showSide("history"), order: 1 });
   const feed = useFeed(project, scene, live.data?.units);
   // A shot is open when the path names one the scene has (?shot=push-in).
   const asked = search.get("shot") ?? undefined;
@@ -261,7 +284,7 @@ function Studio({ project, scene }: { project: string; scene: string }) {
   if (live.missing) return <NotFoundPage />;
 
   const outliner = (
-    <Panel title="Outliner">
+    <Panel title="Outliner" action={<HideColumnButton side="left" label="Outliner" onClick={() => toggle("outliner")} />}>
       {live.data ? <OutlinerList data={live.data} selected={shownSelection} onSelect={setSelected} hidden={lookHidden} onHidden={setLookHidden} filterRef={filterRef} /> : <EmptyNote>Loading the scene…</EmptyNote>}
       {live.data && <ShotsSection shots={live.data.shots} open={shotName} onOpen={openShot} {...(readonly ? {} : { onNew: onNewShot, onRename: onRenameShot, onDelete: onDeleteShot })} />}
     </Panel>
@@ -275,6 +298,9 @@ function Studio({ project, scene }: { project: string; scene: string }) {
             {id === "properties" ? "Properties" : <>History{newest !== undefined && <span className="rounded bg-muted px-1 font-mono text-[11px] text-muted-foreground">{newest}</span>}</>}
           </button>
         ))}
+        <span className="-mr-2 ml-auto flex items-center">
+          <HideColumnButton side="right" label={side === "history" ? "History" : "Properties"} onClick={() => toggle("properties")} />
+        </span>
       </header>
       {converted && converted !== hiddenNote && (
         <p role="status" className="mx-3 mt-2 flex items-start gap-2 rounded-md border border-border px-2 py-1 text-micro text-muted-foreground">
@@ -360,10 +386,13 @@ function Studio({ project, scene }: { project: string; scene: string }) {
       </ShellSlot>
 
       <div ref={box} className="flex min-h-0 flex-1">
+        {!docks.outliner || narrow ? (
+          <RailStrip side="left" label="Outliner" items={[{ id: "outliner", label: "Outliner", icon: ListTree, open: docks.outliner, onClick: () => toggle("outliner") }]} onShowAll={() => setDocks((d) => ({ ...d, outliner: true }))} />
+        ) : null}
         {narrow ? (
           <>
             {centre}
-            <RailSheet open={docks.outliner} onClose={() => toggle("outliner")} side="left" label="Outliner">
+            <RailSheet open={docks.outliner} onClose={() => toggle("outliner")} side="left" label="Outliner" strips={2}>
               {outliner}
             </RailSheet>
             <RailSheet open={docks.properties} onClose={() => toggle("properties")} side="right" label="Properties">
@@ -527,11 +556,12 @@ function Centre({
 }
 
 /** A studio panel: Mycelium's panel header, then its body. */
-function Panel({ title, children, flush }: { title: string; children: ReactNode; flush?: boolean }) {
+function Panel({ title, children, flush, action }: { title: string; children: ReactNode; flush?: boolean; action?: ReactNode }) {
   return (
     <section aria-label={title} className="flex min-h-0 flex-1 flex-col bg-bg">
-      <header className="flex h-8 flex-shrink-0 items-center border-b border-border bg-surface px-3 text-label text-muted-foreground">
+      <header className={cn("flex h-8 flex-shrink-0 items-center border-b border-border bg-surface text-label text-muted-foreground", action ? "pr-1 pl-3" : "px-3")}>
         {title}
+        {action && <span className="ml-auto">{action}</span>}
       </header>
       <div className={flush ? "min-h-0 flex-1 overflow-y-auto" : "min-h-0 flex-1 overflow-y-auto px-3 py-2"}>{children}</div>
     </section>

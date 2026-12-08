@@ -132,6 +132,9 @@ function Frame() {
     open: railOpen,
     onOpenChange: setRailOpen,
   });
+  // a phone-sized window draws the sidebar over the page: arriving at one, it's hidden first, as the
+  // threads are, so no sheet covers the page unasked
+  useHideWhenNarrow(SHEET_LAYOUT_WIDTH, railChosen, setRailChosen);
   useKeyAction("rail.toggle", () => setRailOpen((open) => !open));
   const railCommand = useMemo<PaletteCommand[]>(
     () => [
