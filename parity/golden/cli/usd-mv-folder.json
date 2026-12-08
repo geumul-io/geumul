@@ -42,6 +42,7 @@
     "move": "m_<3>"
   },
   "stderr": [
-    "[geumul] mv · <n>ms · models → shelf"
+    "[geumul] mv · <n>ms · models → shelf",
+    "[geumul] note: records written to <project>, the project parity-project"
   ]
 }
