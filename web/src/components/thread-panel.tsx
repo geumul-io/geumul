@@ -661,13 +661,13 @@ function Composer({ to, onSwitch, onSent, working }: { to: Open; onSwitch: () =>
           <span className="truncate">{name}</span>
           <ChevronDown className="size-3 flex-none text-faint" />
         </button>
-        {/* After a plain `@` went to someone working: on the box's right, over it (Mycelium's). */}
-        {toWorking && (
-          <span className="ml-auto flex min-w-0">
-            <SentToWorking room={to.room} messageId={toWorking.messageId} handles={toWorking.handles} onDone={dismissToWorking} keyLive={!text.trim()} />
-          </span>
-        )}
       </div>
+      {/* After a plain `@` went to someone working: its own row over the box, on the right (Mycelium's). */}
+      {toWorking && (
+        <div className="mb-1.5 flex min-w-0 justify-end px-1">
+          <SentToWorking room={to.room} messageId={toWorking.messageId} handles={toWorking.handles} onDone={dismissToWorking} keyLive={!text.trim()} />
+        </div>
+      )}
       <div className="relative rounded-xl border border-border bg-surface focus-within:border-border2">
         {/* Always here, so a screen reader hears the mention mode the moment `@!` or `@~` turns it on. */}
         <span aria-live="polite" className="sr-only">{mode ? `${mode.label} mention: ${mode.about}` : ""}</span>
