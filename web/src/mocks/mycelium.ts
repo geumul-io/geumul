@@ -70,7 +70,8 @@ export function makeMycelium(): MyceliumState {
   const state: MyceliumState = { rooms: new Map(), places: new Map(), messages: [], next: 1, madeIn: new Map() };
   const room = (name: string, members: RoomMember[]) => state.rooms.set(name, { room: name, members, last_activity: iso(24 * 60), url: roomUrl(name) });
   room("geumul", [person("julia"), agent("lead", true), agent("design"), agent("coder", true), agent("research")]);
-  room("furniture-kit", [person("julia"), agent("design"), agent("coder")]);
+  // both mid-turn, as the socket's frames say (socket.ts, WORKING)
+  room("furniture-kit", [person("julia"), agent("design", true), agent("coder", true)]);
   room("factory-sim", [person("julia"), agent("research", true)]);
   const place = (r: string, thread: string, kind: Thread["kind"], title: string, status: TaskStatus, owner?: string) =>
     state.places.set(`${r}|${thread}`, { kind, title, status, ...(owner ? { owner } : {}), updated: iso(1500) });

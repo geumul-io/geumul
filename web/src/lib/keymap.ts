@@ -98,6 +98,9 @@ export const KEYMAP: Binding[] = [
 
   // ⌘/ shows and hides the thread panel, as Mycelium's agent screen opens with it; only where there's something to talk about.
   { id: "rooms.window", keys: ["mod+Slash"], label: "Show or hide threads", group: "Navigate", scope: "global" },
+  // Live only while the thread panel's box is empty and says a plain `@` just went to someone working
+  // (Mycelium's, as it is); with text in the box, ⌘↵ isn't taken.
+  { id: "composer.interrupt", keys: ["mod+Enter"], label: "Interrupt who you just mentioned", group: "Navigate", scope: "global", palette: false },
 
   // ── Camera: the viewer and the studio ──────────────────────────────────────
   { id: "camera.move", keys: ["w", "a", "s", "d"], every: true, hold: true, label: "Move", group: "Camera", scope: VIEWS, palette: false },

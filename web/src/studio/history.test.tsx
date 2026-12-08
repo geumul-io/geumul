@@ -75,7 +75,8 @@ describe("a scene's versions in the studio", { timeout: 15_000 }, () => {
     const field = await screen.findByLabelText("lights.warm.intensity", {}, { timeout: 5000 });
     await userEvent.clear(field);
     await userEvent.type(field, "55{Enter}");
-    expect(await screen.findByRole("status", {}, { timeout: 5000 })).toHaveTextContent("showroom is now scenes/showroom.scene.usda; its JSON moved to .geumul/studio/showroom.scene.json");
+    // found by its words: the threads' "is working" line is a status too
+    expect(await screen.findByText("showroom is now scenes/showroom.scene.usda; its JSON moved to .geumul/studio/showroom.scene.json", {}, { timeout: 5000 })).toBeInTheDocument();
   });
 
   it("Back to the newest leaves the older version", async () => {

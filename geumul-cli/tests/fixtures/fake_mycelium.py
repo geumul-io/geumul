@@ -7,13 +7,16 @@ contract test: it answers the few commands the relay runs, in the real CLI's
 JSON shapes, from fixed rooms, and never reaches a hub. Each call is appended
 to $FAKE_MYCELIUM_LOG (one JSON array of its arguments per line), so a test
 can see what was posted. $FAKE_MYCELIUM_FAIL=1 makes every call fail, as a CLI
-with no hub does."""
+with no hub does. `room watch` prints the frames in $FAKE_MYCELIUM_WATCH (JSON
+lines), then waits to be stopped, as a watch does; $FAKE_MYCELIUM_OLD=1 makes it
+a CLI from before `--activity` (Mycelium 3.1.6)."""
 
 from __future__ import annotations
 
 import json
 import os
 import sys
+import time
 
 ROOMS = [
     {"name": "furniture-kit", "last_activity": "2026-12-06T05:00:00+00:00"},
@@ -152,6 +155,24 @@ def main(argv: list[str]) -> int:
             print(json.dumps({"running": True, "url": "http://localhost:3000"}))
         case ["ls", *_]:
             print(json.dumps(ROOMS))
+        case ["room", "watch"] if "--help" in args:
+            old = os.environ.get("FAKE_MYCELIUM_OLD") == "1"
+            print("Usage: mycelium room watch [OPTIONS] [room_name]\n  --all\n  --json")
+            if not old:
+                print("  --activity  Also show who is working right now.")
+        case ["room", "watch"]:
+            if os.environ.get("FAKE_MYCELIUM_OLD") == "1":
+                return fail("No such option: --activity")
+            if frames := os.environ.get("FAKE_MYCELIUM_WATCH"):
+                with open(frames, encoding="utf-8") as f:
+                    sys.stdout.write(f.read())
+                sys.stdout.flush()
+            while True:
+                time.sleep(60)
+        case ["room", "interrupt"]:
+            if args[2] != "m_mine":
+                return fail(f"{args[2]} isn't yours to interrupt with")
+            print(json.dumps({"message_id": args[2], "interrupted": [args[3].lstrip("@")]}))
         case ["room", "members"]:
             print(json.dumps(MEMBERS.get(room or "", [])))
         case ["board", "show"]:

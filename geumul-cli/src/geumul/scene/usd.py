@@ -1419,6 +1419,9 @@ class _Probe:
 
 #: What Geumul writes on a part's prim beyond what its type and schemas define.
 OURS = ("material:binding", "primvars:st", "primvars:st:indices")
+#: The child prims Geumul writes under a part: a material's shaders, a USD source's
+#: model (usd_foreign.MODEL). Any other child was added by another tool.
+OUR_CHILDREN = {"materials": ("Surface", "Texture", "UV"), "objects": ("Model",)}
 
 
 def ours(prim: Any) -> Any:
@@ -1457,7 +1460,7 @@ def _values(prim: Any, anchor_dir: Path | None = None) -> dict[str, Any]:
         if r.HasAuthoredTargets() and mine(r.GetName()):
             out[r.GetName()] = [t.pathString for t in r.GetTargets()]
     for child in prim.GetChildren():
-        if child.GetTypeName() == "Shader":
+        if child.GetTypeName() == "Shader" and child.GetName() in OUR_CHILDREN["materials"]:
             out[f"child:{child.GetName()}"] = _values(child, anchor_dir)
     return out
 
@@ -1623,4 +1626,5 @@ def _clear(stage: Any, before: dict[str, Any], after: dict[str, Any], part: KeyP
         if data:
             spec.customData = data
     for child in list(spec.nameChildren):
-        del spec.nameChildren[child.name]
+        if child.name in OUR_CHILDREN.get(str(part[0]), ()):
+            del spec.nameChildren[child.name]

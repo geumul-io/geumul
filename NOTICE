@@ -80,6 +80,19 @@ changed. Unless it says otherwise, each was taken at mycelium-io/mycelium
   and its logic in the Composer in web/src/components/thread-panel.tsx: the
   @ list's order, @~ and @!, drafts, and Up through what was sent.
 
+  Who is working, in the thread panel, at mycelium-io/mycelium 93221371:
+  web/src/lib/working.ts                  (from lib/activity.ts; changed: geumul's
+                                           relay's frames, members' status for herdr's)
+  web/src/lib/working.test.ts             (from lib/activity.test.ts; changed: the same)
+  web/src/components/working-line.tsx     (from responding-mark.tsx, agent-opener.tsx's
+                                           RespondingNames and event-stream.tsx's
+                                           RespondingLine; changed: the panel's thread)
+  web/src/components/sent-to-working.tsx  (from messages/mention-wakes.tsx; changed:
+                                           geumul's relay, no ⚡ beside the time)
+
+  and the "Sent to someone working" logic in the Composer, and the shimmer in
+  web/src/styles/geumul.css.
+
 The Python CLI (geumul-cli/, phase 1 of the port from TypeScript), its
 installer and its release build also come from Mycelium, under the same
 license and the same rule: each file keeps Mycelium's copyright line beside

@@ -393,12 +393,67 @@ def test_export_usdz_writes_the_package_beside_the_scene(example: Path, geumul) 
     assert code == 0, err
 
 
+def test_format_usdz_is_the_same_as_usdz(example: Path, geumul) -> None:
+    code, _, err = geumul("export", "example", "--format", "usdz")
+    assert code == 0, err
+    assert opened(example / "scenes/example.usdz").GetPrimAtPath("/World/Objects/ball").IsValid()
+
+
+def test_format_usd_is_one_layer_with_its_images_beside_it(example: Path, geumul) -> None:
+    code, out, err = geumul("--json", "export", "example", "--format", "usd")
+    assert code == 0, err
+    got = json.loads(out)
+    file = example / "scenes/example.usd"
+    assert got["usd"] == got["file"] == str(file)
+    # one plain layer: nothing it composes, and every file it names is beside it and there
+    layer = Sdf.Layer.FindOrOpen(str(file))
+    assert layer.GetFileFormat().formatId == "usd" and not layer.subLayerPaths
+    layers, assets, unresolved = UsdUtils.ComputeAllDependencies(str(file))
+    assert [x.realPath for x in layers] == [str(file)] and unresolved == []
+    folder = example / "scenes/example_assets"
+    assert sorted(Path(a) for a in assets) == sorted(folder / Path(b).name for b in got["beside"])
+    assert all(Path(b).is_file() for b in got["beside"])
+    # the same scene as the package: the objects at the same places, the ids kept
+    stage = Usd.Stage.Open(str(file))
+    geumul("export", "example", "--usdz")
+    package = opened(example / "scenes/example.usdz")
+    ball, packed = (
+        stage.GetPrimAtPath("/World/Objects/ball"),
+        package.GetPrimAtPath("/World/Objects/ball"),
+    )
+    assert ball.GetCustomDataByKey("geumul")["name"] == "ball"
+    cache = lambda: UsdGeom.XformCache(0)  # noqa: E731
+    assert cache().GetLocalToWorldTransform(ball) == cache().GetLocalToWorldTransform(packed)
+    assert [p.GetPath() for p in stage.Traverse()] == [p.GetPath() for p in package.Traverse()]
+
+
+def test_an_objects_meta_is_its_prims_own_custom_data(example: Path, geumul) -> None:
+    code, _, err = geumul(
+        "set", "example", "objects.ball.meta.sku=B-7", "objects.ball.meta.size.d=2"
+    )
+    assert code == 0, err
+    for fmt in ("usdz", "usd"):
+        code, _, err = geumul("export", "example", "--format", fmt)
+        assert code == 0, err
+        stage = Usd.Stage.Open(str(example / f"scenes/example.{fmt}"))
+        data = stage.GetPrimAtPath("/World/Objects/ball").GetCustomData()
+        assert data["sku"] == "B-7" and data["size"] == {"d": 2}
+        assert data["geumul"]["name"] == "ball"
+
+
 @pytest.mark.parametrize(
     ("argv", "says"),
     [
-        (["example", "--usdz", "--format", "glb"], "--usdz exports a scene"),
-        (["example", "--usdz", "--scale", "2"], "--usdz exports a scene"),
-        (["example", "--shot", "push-in"], "--usdz"),
+        (["example", "--usdz", "--format", "glb"], "--usdz is --format usdz; give one of them"),
+        (["example", "--usdz", "--scale", "2"], "--scale is for a model's export, not a scene's"),
+        (["example", "--format", "usd", "--add"], "--add is for a model's export, not a scene's"),
+        (["example", "--shot", "push-in"], "give --format usdz or usd"),
+        (["example", "--format", "glb", "--shot", "lift"], "a GLB is a still"),
+        (
+            ["example", "--format", "usd", "--out", "e.usdz"],
+            "--format usd writes a .usd file, not e.usdz",
+        ),
+        (["models/chair.glb", "--format", "usd"], "--format usd is for a scene"),
         (["example", "--usdz", "--variant", "nope"], 'no variant "nope"'),
         (["example", "--usdz", "--shot", "nope"], "nope"),
     ],

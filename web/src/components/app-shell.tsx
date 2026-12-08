@@ -51,6 +51,7 @@ import { useCollapsibleRail } from "@/lib/use-collapsible-rail";
 import { useNarrowerThan, useSheetLayout } from "@/lib/use-viewport";
 import { SideColumnsProvider, useHideWhenNarrow, useSideColumn, useSideColumns } from "@/lib/side-columns";
 import { RailStrip } from "@/components/rail-strip";
+import { useWorking, workingSentence, WorkingProvider, type Working } from "@/lib/use-working";
 
 /** A status-bar icon that shows or hides a dock, lit while the dock is open. */
 export function DockToggle({
@@ -152,6 +153,7 @@ function Frame() {
   const railInPanel = railOpen && !sheetLayout;
 
   return (
+    <WorkingProvider value={threads.working}>
     <div className="flex h-screen flex-col overflow-hidden bg-bg text-text" data-app-shell="ready">
       <TitleBar
         onSearch={palette.open}
@@ -242,6 +244,7 @@ function Frame() {
         <KeymapHelpButton />
       </footer>
     </div>
+    </WorkingProvider>
   );
 }
 
@@ -280,6 +283,8 @@ function useThreadPanel(): {
   shown: { project: string; room: string | null; subject: string | null; versions: string; versionOf?: (hash: string) => number | undefined } | null;
   toggle: () => void;
   close: () => void;
+  /** Who's working in the room, for the panel and the folded icon. */
+  working: Working;
 } {
   useScreenContextVersion();
   const [open, setOpen] = useStoredState(THREADS_OPEN, true);
@@ -308,14 +313,16 @@ function useThreadPanel(): {
   const toggle = useCallback(() => setOpen((o) => !o), [setOpen]);
   // a phone-sized window draws the threads over the page: arriving at one, they're hidden first
   useHideWhenNarrow(SHEET_LAYOUT_WIDTH, open, setOpen);
-  useSideColumn(here ? { id: "threads", side: "right", label: "Threads", icon: MessageSquare, open, setOpen, order: 100 } : null);
+  const working = useWorking(here ? room : null);
+  const busy = workingSentence(working.responding);
+  useSideColumn(here ? { id: "threads", side: "right", label: "Threads", icon: MessageSquare, open, setOpen, busy, order: 100 } : null);
   useKeyAction("rooms.window", toggle, { enabled: here });
   const commands = useMemo<PaletteCommand[]>(
     () => (here ? [{ id: "rooms.window", title: open ? "Hide threads" : "Show threads", group: "Mycelium", keywords: ["mycelium", "message", "thread", "chat", "task"], run: toggle }] : []),
     [here, open, toggle],
   );
   usePaletteCommands(commands);
-  return { here, shown: here && open ? { project: project!.slug, room, subject, versions, versionOf } : null, toggle, close: () => setOpen(false) };
+  return { here, shown: here && open ? { project: project!.slug, room, subject, versions, versionOf } : null, toggle, close: () => setOpen(false), working };
 }
 
 const DOCK = THREADS_DOCK;
@@ -365,7 +372,7 @@ function RightStrip() {
       label="Side panels"
       items={columns.map((c) => {
         const lit = c.lit ?? c.open;
-        return { id: c.id, label: c.label, icon: c.icon, open: lit, onClick: () => c.setOpen(!lit) };
+        return { id: c.id, label: c.label, icon: c.icon, open: lit, busy: c.busy, onClick: () => c.setOpen(!lit) };
       })}
       onShowAll={() => columns.forEach((c) => c.setOpen(true))}
     />

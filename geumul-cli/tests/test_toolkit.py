@@ -460,7 +460,7 @@ def test_export_asks_for_what_it_needs(project: Path, geumul: Any, fake: Path) -
     (project / "notes.png").write_bytes(b"\x89PNG")
     assert geumul("add", "notes.png")[0] == 0
     for args, said in (
-        (["-f", "obj"], "--format is glb, usdz or stl, not obj"),
+        (["-f", "obj"], "--format is glb, usdz or stl for a model, not obj"),
         (["-f", "stl", "--up", "x"], "--up is y or z, not x"),
         (["-f", "stl", "--scale", "0"], "the scale is above 0"),
         (["-f", "stl", "--note", "hi"], "pass --add too"),
