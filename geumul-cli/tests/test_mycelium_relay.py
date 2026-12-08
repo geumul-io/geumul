@@ -233,7 +233,9 @@ def test_posts_as_the_person_with_what_was_on_screen(calls: Callable[[], list[li
         for wrong, status in (
             ({"room": "nope", "text": "x", "context": {"token": TOKEN}}, 404),
             ({"room": "geumul", "thread": "t_nope", "text": "x", "context": {"token": TOKEN}}, 404),
-            ({"room": "geumul", "text": "no context"}, 400),
+            # a context is what was on screen, and names it: one without its token isn't one
+            ({"room": "geumul", "text": "x", "context": {"selection": ["seat"]}}, 400),
+            ({"room": "geumul", "text": "x", "context": "geumul:7k2p9qxm"}, 400),
             ({"room": "geumul", "text": "  ", "context": {"token": TOKEN}}, 400),
             (
                 {
@@ -257,6 +259,12 @@ def test_posts_as_the_person_with_what_was_on_screen(calls: Callable[[], list[li
             r = await s.post(post, data=json.dumps(wrong), headers=js)
             assert r.status == status, wrong
         assert len(sent(calls())) == before
+
+        # nothing open on the page (Home, the Library, a channel by itself): the text alone
+        r = await s.post(post, data=json.dumps({"room": "geumul", "text": "lunch?"}), headers=js)
+        assert r.status == 200
+        last = sent(calls())[-1]
+        assert last[last.index("--body") + 1] == "lunch?"
 
     run(t)
 
@@ -527,6 +535,11 @@ def test_a_new_task_as_the_person_with_what_was_on_screen(
             {**body, "context": {}},
         ):
             assert (await s.post(url, data=json.dumps(bad), headers=js)).status == 400
+        # nothing open on the page: the task's text alone, with no context block
+        bare = {"room": "geumul", "title": "Tidy the shelf", "text": "the props folder"}
+        assert (await s.post(url, data=json.dumps(bare), headers=js)).status == 200
+        made = [c for c in calls() if c[1:3] == ["board", "new"]][-1]
+        assert made[made.index("--body") + 1] == "the props folder"
         elsewhere = await s.post(url, data=json.dumps({**body, "room": "nowhere"}), headers=js)
         assert elsewhere.status == 404
 

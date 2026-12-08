@@ -126,9 +126,13 @@ function routes(p: Params, writes: boolean): Route[] {
     ? [
         { path: "/api/mycelium/post", method: "post", url: "/api/mycelium/post", body: { room: p.room, text: `about ${token}`, context: { token: `${token}@v1`, camera: { position: [0, 1, 3], target: [0, 0.4, 0], fov: 35 }, clip: { name: "Wave", time: 0.5 } } } },
         { path: "/api/mycelium/post", method: "post", url: "/api/mycelium/post", body: { room: p.room, thread: p.thread, text: "in the chair's task", context: { token } } },
-        { path: "/api/mycelium/post", method: "post", url: "/api/mycelium/post", body: { room: p.room, text: "no context" }, status: 400 },
+        // nothing open on the page (Home, the Library): the text alone
+        { path: "/api/mycelium/post", method: "post", url: "/api/mycelium/post", body: { room: p.room, text: "nothing open" } },
+        // a context names what was on screen: one without its token is refused
+        { path: "/api/mycelium/post", method: "post", url: "/api/mycelium/post", body: { room: p.room, text: "a context without its token", context: {} }, status: 400 },
         { path: "/api/mycelium/tasks", method: "post", url: "/api/mycelium/tasks", body: { room: p.room, title: "A thinner back rail", text: "it reads heavy", for: "@design", context: { token } } },
-        { path: "/api/mycelium/tasks", method: "post", url: "/api/mycelium/tasks", body: { room: p.room, title: "No context", text: "" }, status: 400 },
+        { path: "/api/mycelium/tasks", method: "post", url: "/api/mycelium/tasks", body: { room: p.room, title: "Nothing open", text: "" } },
+        { path: "/api/mycelium/tasks", method: "post", url: "/api/mycelium/tasks", body: { room: p.room, title: "A context without its token", text: "", context: {} }, status: 400 },
       ]
     : [];
   return [
@@ -456,7 +460,9 @@ describe(EXTERNAL ? `the server at ${EXTERNAL} against the spec` : "the server a
         `GET /api/mycelium/rooms/${params.room}/threads/t_gone/messages → 404`,
         "POST /api/mycelium/post → 200",
         "POST /api/mycelium/post → 200",
+        "POST /api/mycelium/post → 200",
         "POST /api/mycelium/post → 400",
+        "POST /api/mycelium/tasks → 200",
         "POST /api/mycelium/tasks → 200",
         "POST /api/mycelium/tasks → 400",
       ]);

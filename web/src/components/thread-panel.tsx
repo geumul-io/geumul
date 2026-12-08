@@ -549,7 +549,8 @@ function Composer({ to, onSwitch, onSent }: { to: Open; onSwitch: () => void; on
   const send = () => {
     const body = text.trim();
     const context = read();
-    if (!body || !context) return;
+    // nothing open (Home, the Library) sends the text alone, with no context block
+    if (!body) return;
     const snapshot = picture && attached ? (readScreenContext()?.snapshot?.() ?? undefined) : undefined;
     setText("");
     setCaret(0);
@@ -557,7 +558,7 @@ function Composer({ to, onSwitch, onSent }: { to: Open; onSwitch: () => void; on
     setRecall(null);
     // Whoever this names goes to the top of the next `@` list.
     recordMentions(to.room, [...parseMentions(body), ...parseSilentMentions(body)]);
-    void sendPending({ room: to.room, ...(to.thread_id ? { thread: to.thread_id } : {}), text: body, context, ...(snapshot ? { snapshot } : {}) });
+    void sendPending({ room: to.room, ...(to.thread_id ? { thread: to.thread_id } : {}), text: body, ...(context ? { context } : {}), ...(snapshot ? { snapshot } : {}) });
     onSent();
   };
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -785,11 +786,11 @@ function NewTaskForm({ room, back, onMade, onClose }: { room: string; back: () =
   const { view, attached, setAttached, read } = useView();
   const make = async () => {
     const context = read();
-    if (!title.trim() || busy || !context) return;
+    if (!title.trim() || busy) return;
     setBusy(true);
     setProblem(undefined);
     try {
-      const t = await newTask({ room, title: title.trim(), text: text.trim() || title.trim(), ...(who ? { for: who } : {}), context });
+      const t = await newTask({ room, title: title.trim(), text: text.trim() || title.trim(), ...(who ? { for: who } : {}), ...(context ? { context } : {}) });
       onMade(t);
     } catch (e) {
       setProblem((e as Error).message || "Mycelium didn't make the task.");

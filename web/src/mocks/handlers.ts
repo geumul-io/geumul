@@ -574,7 +574,8 @@ async function myceliumRoute(req: Request, method: string, rest: string[], q: UR
     const b = await body(req);
     if (b instanceof Response) return b;
     const ctx = b.context as { token?: unknown } | undefined;
-    if (typeof b.room !== "string" || typeof b.title !== "string" || !b.title.trim() || typeof b.text !== "string" || typeof ctx?.token !== "string") return json({ error: "send { room, title, text, context: { token } }" }, 400);
+    // context is what was on screen; with nothing open there's none
+    if (typeof b.room !== "string" || typeof b.title !== "string" || !b.title.trim() || typeof b.text !== "string" || (ctx !== undefined && typeof ctx?.token !== "string")) return json({ error: "send { room, title, text }, and context: { token } when something is open" }, 400);
     if (b.for !== undefined && (typeof b.for !== "string" || !/^@?[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(b.for))) return json({ error: "for is a handle, such as @design" }, 400);
     if (!state.rooms.has(b.room)) return notFound(`no room "${b.room}"`);
     return json(newTask(state, b as unknown as NewTaskBody));
@@ -590,12 +591,12 @@ async function myceliumRoute(req: Request, method: string, rest: string[], q: UR
     const b = await body(req);
     if (b instanceof Response) return b;
     const ctx = b.context as { token?: unknown } | undefined;
-    if (typeof b.room !== "string" || typeof b.text !== "string" || !b.text.trim() || typeof ctx?.token !== "string") return json({ error: "send { room, text, context: { token } }" }, 400);
+    if (typeof b.room !== "string" || typeof b.text !== "string" || !b.text.trim() || (ctx !== undefined && typeof ctx?.token !== "string")) return json({ error: "send { room, text }, and context: { token } when something is open" }, 400);
     if (b.thread !== undefined && typeof b.thread !== "string") return json({ error: "thread is a thread's id" }, 400);
     if (!state.rooms.has(b.room)) return notFound(`no room "${b.room}"`);
     if (b.thread && !state.places.has(`${b.room}|${b.thread}`)) return notFound(`no thread "${b.thread}" in ${b.room}`);
     // the model's file name labels the message's context, as the server's does
-    const r = parseRef(ctx.token);
+    const r = typeof ctx?.token === "string" ? parseRef(ctx.token) : null;
     const p = r?.project ? mockState().world.projects.get(r.project) : undefined;
     const model = r?.asset && p ? fold(p).get(r.asset)?.asset.path.split("/").pop() : undefined;
     return json(post(state, b as unknown as PostBody, PERSON, undefined, model));
