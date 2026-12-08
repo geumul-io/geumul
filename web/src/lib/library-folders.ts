@@ -106,14 +106,42 @@ async function post<T>(url: string, body: unknown): Promise<T> {
   return (await res.json()) as T;
 }
 
+/** What a move says it did (schema/openapi.json's MoveResult): one asset as before, or anything else. */
+export type MoveResult = { move: string; undoes?: string } & (
+  | { id: string; from: string; path: string; op: "rename" | "move" }
+  | { moved: { from: string; path: string }[]; assets: { id: string; from: string; path: string }[] }
+);
+
+/** What moved on disk, whichever shape the result came in. */
+export const movedOf = (r: MoveResult) => ("moved" in r ? r.moved : [{ from: r.from, path: r.path }]);
+
 /** Moves files and folders (from the top) into a folder ("" is the top), under their own names. */
-export function moveInto(slug: string, paths: string[], dir: string): Promise<unknown> {
+export function moveInto(slug: string, paths: string[], dir: string): Promise<MoveResult> {
   return post(`${project(slug)}/assets/mv`, { assets: paths, to: `${dir || "."}/` });
 }
 
 /** Renames (or moves) one file or folder to a path from the top. */
-export function moveTo(slug: string, path: string, to: string): Promise<unknown> {
+export function moveTo(slug: string, path: string, to: string): Promise<MoveResult> {
   return post(`${project(slug)}/assets/mv`, { assets: [path], to });
+}
+
+/** Runs a move backwards; the server refuses, in a sentence, if anything it moved has changed since. */
+export function undoMove(slug: string, move: string): Promise<MoveResult> {
+  return post(`${project(slug)}/assets/mv`, { undo: move });
+}
+
+/** The line a move leaves: "Moved chair.glb to renders", "Moved 2 assets to renders", "Renamed a to b". */
+export function moveSaying(r: MoveResult, top: string): string {
+  const moved = movedOf(r);
+  const where = (p: string) => (dirOf(p) ? nameOf(dirOf(p)) : top);
+  if (moved.length === 1) {
+    const [{ from, path }] = moved;
+    if (!r.undoes && dirOf(from) === dirOf(path)) return `Renamed ${nameOf(from)} to ${nameOf(path)}`;
+    return `Moved ${nameOf(from)}${r.undoes ? " back" : ""} to ${where(path)}`;
+  }
+  const assets = "assets" in r && r.assets.length === moved.length;
+  const same = moved.every((m) => dirOf(m.path) === dirOf(moved[0].path));
+  return `Moved ${moved.length} ${assets ? "assets" : "items"}${r.undoes ? " back" : ""} to ${same ? where(moved[0].path) : "their folders"}`;
 }
 
 export function makeFolder(slug: string, path: string): Promise<{ path: string }> {

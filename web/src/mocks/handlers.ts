@@ -260,10 +260,22 @@ export function activity(p: MockProject, q: URLSearchParams) {
   const folded = fold(p);
   type Event = Record<string, unknown> & { at: string };
   const all: Event[] = [];
+  const moves = new Map<string, Event>();
   if (kinds.has("asset")) {
+    for (const m of p.moves ?? []) {
+      if (who && m.by !== who && m.by !== `agent:${who}`) continue;
+      moves.set(m.id, { kind: "move", id: m.id, at: m.at, by: m.by, moved: m.moved, files: m.files, ...(m.undoes ? { undoes: m.undoes } : {}) });
+    }
     for (const line of p.events) {
       // metadata changes aren't in the feed, as on the server
       if (line.op === "meta") continue;
+      if (line.move) {
+        // its move's event says it, where its first line is: a tie in time keeps the log's order
+        const m = moves.get(line.move);
+        if (m) all.push(m);
+        moves.delete(line.move);
+        continue;
+      }
       if (who && line.by !== who && line.by !== `agent:${who}`) continue;
       const f = folded.get(line.id);
       if (!f) continue;
@@ -282,6 +294,8 @@ export function activity(p: MockProject, q: URLSearchParams) {
       all.push({ kind: "asset", ...e, path, thumb });
     }
   }
+  // a move with no asset lines (only folders, or scenes) is after them
+  all.push(...moves.values());
   if (kinds.has("scene")) {
     for (const s of p.scenes.values()) {
       const nums = numbered(s.log);
@@ -449,6 +463,18 @@ export async function handleMock(req: Request): Promise<Response | null> {
     if (what === "undo" && tail.length === 0 && method === "POST") {
       const b = await body(req);
       if (b instanceof Response) return b;
+      if (b.kind === "move") {
+        if (typeof b.id !== "string" || !/^m_[0-9a-f]{10}$/.test(b.id)) return json({ error: 'send { kind: "move", id }, the move\'s id (m_…)' }, 400);
+        try {
+          const { result, ids } = perform(p, "mv", { undo: b.id }, PERSON);
+          publish(channel.assets(slug), { type: "assets", project: slug, ids });
+          return json({ ...(result as Record<string, unknown>), undid: b.id });
+        } catch (e) {
+          // as server/app.py's undo_move: no such move 404, anything else changed since 409
+          if (e instanceof MockError) return json({ error: e.message }, e.message.startsWith("no move") ? 404 : 409);
+          throw e;
+        }
+      }
       const v = typeof b.v === "number" ? b.v : typeof b.v === "string" && /^v[1-9]\d*$/.test(b.v) ? Number(b.v.slice(1)) : NaN;
       if (!Number.isInteger(v) || v < 1) return json({ error: 'send v, the version to undo: 3 or "v3"' }, 400);
       if (b.kind === "scene" && typeof b.scene === "string") {
@@ -468,7 +494,7 @@ export async function handleMock(req: Request): Promise<Response | null> {
         publish(channel.assets(slug), { type: "assets", project: slug, ids });
         return json({ ...(result as Record<string, unknown>), undid: `v${v}` });
       }
-      return json({ error: 'send { kind: "scene", scene, v } or { kind: "asset", id, v }' }, 400);
+      return json({ error: 'send { kind: "scene", scene, v }, { kind: "asset", id, v } or { kind: "move", id }' }, 400);
     }
 
     if (what === "assets" && method === "POST" && tail.length === 1 && /^[a-z]+$/.test(tail[0])) {

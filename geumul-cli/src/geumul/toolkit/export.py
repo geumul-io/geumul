@@ -188,3 +188,17 @@ def write(p: Plan) -> dict[str, Any]:
         "bytes": p.dest.stat().st_size,
         "blender": result.get("blender"),
     }
+
+
+def usdz_of(glb: Path, into: Path) -> Path:
+    """A .usdz of a GLB file as it is, made in Blender into the folder ``into``: for a model
+    a scene uses that isn't an asset, which `export --usdz` packs without making it one."""
+    src = into / "in.glb"
+    data = glb.read_bytes()
+    src.write_bytes(without_clips(data) if "usdz" in STILL else data)
+    made = into / f"{glb.stem}.usdz"
+    toolkit.run(
+        {"op": "export", "in": str(src), "out": str(made), "format": "usdz", "scale": 1, "up": "y"}
+    )
+    src.unlink(missing_ok=True)
+    return made

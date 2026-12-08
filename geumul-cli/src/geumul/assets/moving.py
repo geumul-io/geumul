@@ -10,13 +10,21 @@ A move is refused, and nothing moves, when it would break something: a scene
 that doesn't read (so what it names can't be told), two scenes left with one
 name, or a robot moved away from its meshes (or its meshes from it). The work
 is done in order (files, then scene logs, then scenes, then the assets' log)
-and taken back if a step fails."""
+and taken back if a step fails.
+
+Each move has an id (m_…). It's on every row it writes to the assets' log and
+every change it makes to a scene's log, and the move itself is one line of
+``.geumul/moves.jsonl``: what moved where, the folders it made, and the
+scenes' changes. ``undo`` runs a move backwards, the same way, refused if
+anything it moved, or a path it changed in a scene, has changed since."""
 
 from __future__ import annotations
 
 import importlib
+import json
 import os
 import posixpath
+import secrets
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -60,8 +68,24 @@ def move(store: AssetStore, sources: list[str], to: str, by: str) -> dict[str, A
         if posixpath.dirname(dest):
             _folder_path(store, posixpath.dirname(dest))  # not through a link out
         moves.append((src, dest))
+    moves += _usd_folders(store, moves, find_scenes(root))
+    return _run(store, moves, by, one=len(sources) == 1)
+
+
+def _run(
+    store: AssetStore,
+    moves: list[tuple[str, str]],
+    by: str,
+    *,
+    one: bool = False,
+    undoes: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Does the moves (from → to, from the top), as one move with its own id, and records it."""
+    from geumul.scene.files import find_scenes
+
+    root = store.root
+    mid = f"m_{secrets.token_hex(5)}"
     scenes_before = find_scenes(root)
-    moves += _usd_folders(store, moves, scenes_before)
     _refuse_bad_moves(store, moves)
 
     files = _files(store, moves)  # every file that moves: from → to
@@ -73,12 +97,19 @@ def move(store: AssetStore, sources: list[str], to: str, by: str) -> dict[str, A
     logs: list[tuple[Path, Path]] = []
     layers: list[tuple[str, str]] = []  # USD layers whose paths were changed: (was, is)
     written: list[_Scene] = []
+    made: list[str] = []  # folders the move makes, from the top, outermost first
     try:
         for src, dest in moves:
             if not os.path.lexists(store.abs(src)):
                 continue  # an asset whose file is gone: only recorded as moved
             d = store.abs(dest)
+            missing = []
+            for up in [*Path(dest).parents][:-1]:
+                if os.path.lexists(store.abs(up.as_posix())):
+                    break
+                missing.append(up.as_posix())
             d.parent.mkdir(parents=True, exist_ok=True)
+            made += reversed(missing)
             os.rename(store.abs(src), d)
             done.append((src, dest))
         _check_robots(store, robots, files)
@@ -88,10 +119,12 @@ def move(store: AssetStore, sources: list[str], to: str, by: str) -> dict[str, A
                 logs += _move_log(store, s.ref.name, s.name)
         for s in scenes:
             if s.edits:
-                _write(store, s, s.edits, by)
+                _write(store, s, s.edits, by, mid)
                 written.append(s)
     except BaseException:
-        _take_back(store, done, logs, layers, written, files, by)
+        _take_back(store, done, logs, layers, written, files, by, mid)
+        for f in reversed(made):
+            _rmdir_if_empty(store, f)
         raise
 
     moved = []
@@ -101,20 +134,156 @@ def move(store: AssetStore, sources: list[str], to: str, by: str) -> dict[str, A
         a = store.log.at_path(was)
         if a and not a.removed:
             op = "rename" if posixpath.dirname(was) == posixpath.dirname(now) else "move"
-            rows.append({"id": a.id, "op": op, "at": at, "by": by, "path": now, "was": was})
+            rows.append(
+                {"id": a.id, "op": op, "at": at, "by": by, "path": now, "was": was, "move": mid}
+            )
             moved.append({"id": a.id, "from": was, "path": now, "op": op})
         store.disk.forget(was)
     if rows:
         store.log.append(rows)
+    if undoes:
+        for f in reversed(undoes.get("made", [])):
+            _rmdir_if_empty(store, f)  # a folder the move made, and nothing else is in now
+    record: dict[str, Any] = {
+        "id": mid,
+        "at": at,
+        "by": by,
+        "moved": [{"from": s, "path": d} for s, d in moves],
+        "files": len(files),
+        "made": made,
+        "scenes": [
+            {"file": s.to, "edits": [{"path": e.path, "to": e.value} for e in s.edits]}
+            for s in scenes
+            if s.edits
+        ],
+        **({"undoes": undoes["id"]} if undoes else {}),
+    }
+    _record(store, record)
     changed = [{"scene": s.name, "file": s.to, "changes": len(s.edits)} for s in scenes if s.edits]
-    if len(sources) == 1 and len(moved) == 1 and moved[0]["from"] == moves[0][0]:
+    said = {"move": mid, **({"undoes": undoes["id"]} if undoes else {})}
+    if one and len(moved) == 1 and moved[0]["from"] == moves[0][0]:
         # one asset, said as `geumul mv` always has
-        return {**moved[0], **({"scenes": changed} if changed else {})}
+        return {**moved[0], **({"scenes": changed} if changed else {}), **said}
     return {
         "moved": [{"from": s, "path": d} for s, d in moves],
         "assets": moved,
         "scenes": changed,
+        **said,
     }
+
+
+# ── the record of moves, and undo ────────────────────────────────────────────
+
+
+def _journal_file(store: AssetStore) -> Path:
+    return store.root / ".geumul" / "moves.jsonl"
+
+
+def moves(store: AssetStore) -> list[dict[str, Any]]:
+    """Every move recorded, oldest first. A line that doesn't read is skipped."""
+    try:
+        lines = _journal_file(store).read_text("utf-8").splitlines()
+    except OSError:
+        return []
+    out = []
+    for line in lines:
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if (
+            isinstance(e, dict)
+            and isinstance(e.get("id"), str)
+            and isinstance(e.get("moved"), list)
+        ):
+            out.append(e)
+    return out
+
+
+def _record(store: AssetStore, entry: dict[str, Any]) -> None:
+    f = _journal_file(store)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    with f.open("a", encoding="utf-8") as out:
+        out.write(
+            json.dumps(entry, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n"
+        )
+
+
+def _rmdir_if_empty(store: AssetStore, rel: str) -> None:
+    try:
+        store.abs(rel).rmdir()
+    except OSError:
+        pass  # something else is in it now, or it's gone: as it is
+
+
+def undo(store: AssetStore, by: str, mid: str | None = None) -> dict[str, Any]:
+    """Runs a move backwards: ``mid``, or else the last move ``by`` made that isn't undone (an undo
+    isn't one). Refused, with nothing moved, if anything it moved has moved since, a path it
+    emptied is taken, or a path it changed in a scene has changed since."""
+    entries = moves(store)
+    undone = {e["undoes"] for e in entries if isinstance(e.get("undoes"), str)}
+    if mid is None:
+        mine = [
+            e for e in entries if e.get("by") == by and "undoes" not in e and e["id"] not in undone
+        ]
+        if not mine:
+            raise AssetError("there's no move of yours to undo")
+        entry = mine[-1]
+    else:
+        found = [e for e in entries if e["id"] == mid]
+        if not found:
+            raise AssetError(f"no move {mid}")
+        entry = found[-1]
+        if mid in undone:
+            raise AssetError(f"the move {mid} is already undone")
+    pairs = [(m["from"], m["path"]) for m in entry["moved"] if isinstance(m, dict)]
+    for was, now in pairs:
+        if not os.path.lexists(store.abs(now)):
+            a = store.log.at_path(now)
+            if not a or a.removed:
+                raise AssetError(f"{now} has moved or gone since; nothing was undone")
+        if os.path.lexists(store.abs(was)):
+            raise AssetError(f"{was} is taken now; nothing was undone")
+    for s in entry.get("scenes", []):
+        raw = _scene_raw(store, s["file"])
+        for e in s.get("edits", []):
+            if raw is None or _at(raw, e["path"]) != e["to"]:
+                where = ".".join(str(p) for p in e["path"])
+                raise AssetError(f"{s['file']} changed {where} since the move; nothing was undone")
+    return _run(store, [(now, was) for was, now in reversed(pairs)], by, undoes=entry)
+
+
+def _scene_raw(store: AssetStore, rel: str) -> Any:
+    from geumul.scene.files import is_usd
+    from geumul.scene.validate import read_scene
+
+    full = store.abs(rel)
+    if not full.is_file():
+        return None
+    if is_usd(rel):
+        from geumul.scene import usd
+
+        return usd.read(full)
+    return read_scene(full.read_bytes().decode("utf-8", "replace")).raw
+
+
+_GONE = object()
+
+
+def _at(raw: Any, path: list[Any]) -> Any:
+    for p in path:
+        if (
+            isinstance(raw, dict)
+            and isinstance(p, str)
+            and p in raw
+            or isinstance(raw, list)
+            and isinstance(p, int)
+            and 0 <= p < len(raw)
+        ):
+            raw = raw[p]
+        else:
+            return _GONE
+    return raw
 
 
 # ── folders, for the Library ─────────────────────────────────────────────────
@@ -460,11 +629,13 @@ def _move_log(store: AssetStore, was: str, now: str) -> list[tuple[Path, Path]]:
     return [(old, new)]
 
 
-def _write(store: AssetStore, s: _Scene, edits: list[Edit], by: str) -> None:
+def _write(store: AssetStore, s: _Scene, edits: list[Edit], by: str, mid: str) -> None:
     from geumul.scene.files import SceneRef, write_scene
 
     # a move's path fix-ups leave a JSON scene JSON: its undo puts the file back as it was
-    write_scene(store.root, SceneRef(s.name, store.abs(s.to), s.to), edits, by, convert=False)
+    write_scene(
+        store.root, SceneRef(s.name, store.abs(s.to), s.to), edits, by, move=mid, convert=False
+    )
 
 
 # ── robots ───────────────────────────────────────────────────────────────────
@@ -520,6 +691,7 @@ def _take_back(
     written: list[_Scene],
     files: dict[str, str],
     by: str,
+    mid: str,
 ) -> None:
     from geumul.scene.files import SceneRef, write_scene
 
@@ -532,5 +704,10 @@ def _take_back(
         os.rename(new, old)
     for s in written:
         write_scene(
-            store.root, SceneRef(s.ref.name, s.ref.file, s.ref.rel), s.undo, by, convert=False
+            store.root,
+            SceneRef(s.ref.name, s.ref.file, s.ref.rel),
+            s.undo,
+            by,
+            move=mid,
+            convert=False,
         )

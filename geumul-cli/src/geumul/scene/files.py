@@ -422,18 +422,28 @@ def write_scene(
     who: str,
     now: datetime | None = None,
     thread: dict[str, str] | None = None,
+    move: str | None = None,
     convert: bool = True,
     said: dict[str, str] | None = None,
 ) -> WriteResult:
     """Writes edits into a scene file and logs them, holding the project's scenes
     lock, so another process writing the same file waits its turn. Refuses any
-    edit that would leave the file with an error; the write is atomic. A JSON
-    scene's first change makes it USD, unless ``convert`` is off: `geumul mv`'s
+    edit that would leave the file with an error; the write is atomic. ``move``
+    is the id of the move (geumul mv) the edits are part of, kept on each entry.
+    A JSON scene's first change makes it USD, unless ``convert`` is off: `geumul mv`'s
     path fix-ups, which its own undo has to be able to put back. ``said`` is the
     version's own words, on each of its lines: ``note``, ``restored`` (scene/versions.py)."""
     with locked(scenes_lock(Path(root))):
         return _write_locked(
-            Path(root), ref, edits, who, now or datetime.now(UTC), thread, convert, said
+            Path(root),
+            ref,
+            edits,
+            who,
+            now or datetime.now(UTC),
+            thread=thread,
+            move=move,
+            convert=convert,
+            said=said,
         )
 
 
@@ -444,6 +454,7 @@ def _write_locked(
     who: str,
     now: datetime,
     thread: dict[str, str] | None = None,
+    move: str | None = None,
     convert: bool = True,
     said: dict[str, str] | None = None,
 ) -> WriteResult:
@@ -493,7 +504,11 @@ def _write_locked(
             }.values()
         )
         usd.write_scene_raw(ref.file, before_raw, after.raw, parts, project=root)
-        made_in = {**({"thread": thread} if thread else {}), **(said or {})}
+        made_in = {
+            **({"thread": thread} if thread else {}),
+            **({"move": move} if move else {}),
+            **(said or {}),
+        }
         append_log(root, ref, [{**c, "who": who, "at": iso(now), **made_in} for c in changes])
     elif convert and changes and (moved := _to_usd(root, ref, after.raw)):
         # A JSON scene's first change makes it USD (0.1.4): the change goes in the new file.
@@ -509,7 +524,11 @@ def _write_locked(
             tmp.unlink(missing_ok=True)
             raise
         # the thread the change was made in, as a version says it (assets/log.py)
-        made_in = {**({"thread": thread} if thread else {}), **(said or {})}
+        made_in = {
+            **({"thread": thread} if thread else {}),
+            **({"move": move} if move else {}),
+            **(said or {}),
+        }
         append_log(root, ref, [{**c, "who": who, "at": iso(now), **made_in} for c in changes])
     return WriteResult(text, after.raw, changes, warnings, ref)
 

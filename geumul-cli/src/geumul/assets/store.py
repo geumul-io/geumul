@@ -625,6 +625,12 @@ class AssetStore:
 
         return self._write(lambda: move(self, sources, to, by))
 
+    def undo_move(self, by: str, move: str | None = None) -> dict[str, Any]:
+        """Runs a move backwards: ``move`` (its id), or the last move ``by`` made (geumul.assets.moving)."""
+        from geumul.assets.moving import undo
+
+        return self._write(lambda: undo(self, by, move))
+
     def folder(self, op: str, path: str) -> dict[str, Any]:
         """Makes a folder ("mkdir"), or deletes an empty one ("rmdir"), for the Library."""
         from geumul.assets.moving import make_folder, remove_folder

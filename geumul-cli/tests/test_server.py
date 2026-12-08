@@ -627,6 +627,19 @@ def test_undo_takes_back_one_row_or_says_what_changed_since(served: dict[str, An
         )
         status, got = await post({"kind": "asset", "id": aid, "v": 1})
         assert status == 409 and "when models/box.obj was added" in got["error"]
+        # a move: run backwards, as `geumul mv --undo <id>`; once only
+        moved = store.move_many([str(model.relative_to(root))], "props/", "agent")
+        assert (root / "props" / "box.obj").exists()
+        status, got = await post({"kind": "move", "id": moved["move"]})
+        assert status == 200, got
+        assert (
+            got["undid"] == moved["move"]
+            and model.exists()
+            and not (root / "props" / "box.obj").exists()
+        )
+        status, got = await post({"kind": "move", "id": moved["move"]})
+        assert (status, got["error"]) == (409, f"the move {moved['move']} is already undone")
+        assert (await post({"kind": "move", "id": "m_0000000000"}))[0] == 404
         assert (await post({"kind": "move", "v": 1}))[0] == 400
         assert (await post({"kind": "scene", "scene": "demo"}))[0] == 400
 

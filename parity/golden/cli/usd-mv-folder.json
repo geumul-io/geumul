@@ -38,7 +38,8 @@
         "file": "scenes/lineup.scene.usda",
         "changes": 2
       }
-    ]
+    ],
+    "move": "m_<3>"
   },
   "stderr": [
     "[geumul] mv · <n>ms · models → shelf"
