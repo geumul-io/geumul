@@ -107,3 +107,15 @@ def test_a_usd_scene_is_edited_when_its_layer_is(
     touch(top, "2026-12-07T07:00:00.000Z")
     touch(base, "2026-12-07T12:00:00.000Z")
     assert by_name(project)["shelf"] == {"at": "2026-12-07T12:00:00.000Z"}
+
+
+def test_an_edit_seen_on_disk_says_so_on_its_event(scenes: Path) -> None:
+    # an edit made outside geumul, logged afterwards as a version of its own (log_outside)
+    ref = next(r for r in find_scenes(scenes) if r.name == "kitchen")
+    with open(log_file(scenes, ref), "a") as f:
+        line = {"path": "objects.box.at.9", "from": 1, "to": 2, "who": "agent", "at": "2026-12-07T10:30:00.000Z"}  # fmt: skip
+        f.write(json.dumps({**line, "via": "disk"}) + "\n")
+    kitchen = [e for e in _scene_events(scenes, None) if e.get("scene") == "kitchen"]
+    # nobody in Geumul made it, whatever `who` says: Activity says "changed outside Geumul"
+    assert [e.get("via") for e in kitchen] == [None, None, "disk"]
+    assert kitchen[-1]["v"] == kitchen[-2]["v"] + 1

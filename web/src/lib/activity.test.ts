@@ -8,13 +8,19 @@ const v = (id: string, n: number, at: number, by = "coder", extra: Partial<Activ
   ({ kind: "asset", op: n === 1 ? "add" : "version", project: "p", id, path: `models/${id}.glb`, v: n, at, by, agent: true, ...extra }) as ActivityEvent;
 
 describe("groupActivity", () => {
-  it("merges one person's versions of one asset into one card, newest first, even with other changes between", () => {
+  it("gives each version its own card, newest first, a model's and a scene's: a card's Undo takes back what it shows", () => {
     const cards = groupActivity([v("chair", 2, T), v("lamp", 2, T + 5 * min, "design"), v("chair", 3, T + 10 * min), v("chair", 4, T + 40 * min)]);
-    expect(cards.map((c) => [c.kind, c.by, c.events.length])).toEqual([
-      ["versions", "coder", 3],
-      ["versions", "design", 1],
+    expect(cards.map((c) => [c.kind, c.by, (c.events[0] as { v: number }).v, c.events.length])).toEqual([
+      ["versions", "coder", 4, 1],
+      ["versions", "coder", 3, 1],
+      ["versions", "design", 2, 1],
+      ["versions", "coder", 2, 1],
     ]);
-    expect(cards[0].events.map((e) => (e as { v: number }).v)).toEqual([4, 3, 2]);
+    // a scene: a save's lines stay together, and the next save is the next card
+    const line = (path: string, n: number, at: number, extra: Partial<ActivityEvent> = {}): ActivityEvent =>
+      ({ kind: "scene", project: "p", scene: "showroom", path, from: 0, to: 1, v: n, at, by: "julia", agent: false, ...extra }) as ActivityEvent;
+    const scene = groupActivity([line("objects.a.at", 5, T), line("objects.b.at", 5, T), line("lights.key.intensity", 6, T + min), line("env.intensity", 7, T + 2 * min, { via: "disk" })]);
+    expect(scene.map((c) => [(c.events[0] as { v: number }).v, c.events.length])).toEqual([[7, 1], [6, 1], [5, 2]]);
   });
 
   it("starts a new card after a gap, and on another day", () => {

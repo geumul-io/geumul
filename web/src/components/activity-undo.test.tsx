@@ -31,13 +31,29 @@ describe("Activity's Undo", { timeout: 25_000 }, () => {
   it("shows the server's refusal under the card, as it is, and changes nothing", async () => {
     localStorage.clear();
     renderApp("/p/furniture-studio", { mock: true });
-    // only a model's newest version can be undone: v2 of the chair came before v3
-    const undo = await screen.findByRole("button", { name: "Undo v2 of chair.glb" }, { timeout: 5000 });
+    // @coder's lighter felt, v4: v6 put the felt back since, so undoing it would lose that
+    const undo = await screen.findByRole("button", { name: "Undo v4 of showroom" }, { timeout: 5000 });
     const card = undo.closest("article")!;
     await userEvent.click(undo);
     const refusal = await within(card).findByRole("alert");
-    expect(refusal.textContent).toMatch(/^models\/chair\.glb changed since, in v3\. Undoing v2 would lose that, so nothing was undone\.$/);
-    await waitFor(() => expect(within(card).getByRole("button", { name: "Undo v2 of chair.glb" })).toBeEnabled());
+    expect(refusal.textContent).toMatch(/^materials\.felt\.baseColor changed since, in v6\. Undoing v4 would lose that, so nothing was undone\.$/);
+    await waitFor(() => expect(within(card).getByRole("button", { name: "Undo v4 of showroom" })).toBeEnabled());
+  });
+
+  it("offers a model's Undo only on its newest version, the one the server can take back", async () => {
+    localStorage.clear();
+    renderApp("/p/furniture-studio", { mock: true });
+    expect(await screen.findByRole("button", { name: "Undo v3 of chair.glb" }, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Undo v2 of chair.glb" })).toBeNull();
+  });
+
+  it("says an edit made outside Geumul is nobody's", async () => {
+    localStorage.clear();
+    renderApp("/p/furniture-studio", { mock: true });
+    const said = await screen.findByText(/changed outside Geumul/, {}, { timeout: 5000 });
+    const card = said.closest("article")!;
+    expect(card).toHaveTextContent("showroom changed outside Geumul · 1 change");
+    expect(card).not.toHaveTextContent(/julia/);
   });
 
   it("takes a move back, by its id", async () => {

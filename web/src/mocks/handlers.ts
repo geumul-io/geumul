@@ -301,7 +301,7 @@ export function activity(p: MockProject, q: URLSearchParams) {
       const nums = numbered(s.log);
       s.log.forEach((l, i) => {
         if ((l as Line).path === undefined || (who && l.who !== who)) return;
-        all.push({ kind: "scene", scene: s.name, file: s.file, at: l.at, who: l.who, path: l.path, from: l.from, to: l.to, v: nums[i] });
+        all.push({ kind: "scene", scene: s.name, file: s.file, at: l.at, who: l.who, path: l.path, from: l.from, to: l.to, v: nums[i], ...(l.via ? { via: l.via } : {}) });
       });
       // made, or changed on disk: nobody's recorded, so a `who` leaves it out
       const e = sceneEdited(s, p.project.addedAt);
