@@ -63,7 +63,7 @@ export function SceneHistory({ versions, error, open, onOpen }: {
             <VersionRow key={ver.v} v={ver.v} agent={agent} who={who} at={ver.at ? Date.parse(ver.at) : NaN} note={ver.original ? "The file before its first change in Geumul" : ver.note}
               current={(open ?? newest) === ver.v} rail={i < list.length - 1}
               onSelect={() => onOpen(ver.v === newest ? undefined : ver.v)}
-              tag={ver.from && ver.from !== "disk" ? <VersionTag>from {ver.from}</VersionTag> : undefined}
+              tag={ver.undoes ? <VersionTag>undoes {ver.undoes}</VersionTag> : ver.from && ver.from !== "disk" ? <VersionTag>from {ver.from}</VersionTag> : undefined}
               meta={ver.original && !ver.thread ? undefined : (
                 <>
                   {!ver.original && <span className="tabular-nums">{ver.made ? "made the scene" : ver.changes === 1 ? "1 change" : `${ver.changes} changes`}</span>}

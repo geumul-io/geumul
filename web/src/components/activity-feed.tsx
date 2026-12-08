@@ -23,6 +23,7 @@ import type { Asset } from "@/lib/asset-model";
 import { studioPath } from "@/lib/paths";
 import { eventMatches, wordsOf } from "@/lib/search";
 import { cn } from "@/lib/utils";
+import { undoRow, type UndoRow } from "@/lib/api";
 
 const WHAT: { kind: CardKind | "all"; label: string }[] = [
   { kind: "all", label: "All changes" },
@@ -173,9 +174,55 @@ function To({ go, className, title, label, children }: { go: Go | null; classNam
   return <Link to={to} {...quick} className={className} title={title} aria-label={label}>{children}</Link>;
 }
 
+/** Rows undone this session, by project and row: an undo changes the project, the feed
+ *  refetches and its cards are drawn again, and they should still say "Undone". */
+const undone = new Set<string>();
+
+/** What a card's Undo takes back: its newest version, a model's or a scene's, or a move; null where there's nothing to. */
+export function undoOf(c: Card): UndoRow | null {
+  if (c.kind === "line" && c.events[0].kind === "move") return { kind: "move", id: c.events[0].id };
+  const e = c.events[0];
+  if (e.kind === "asset" && (c.kind === "versions" || (c.kind === "line" && e.op === "version"))) {
+    return e.v === undefined ? null : { kind: "asset", id: e.id, v: e.v };
+  }
+  if (c.kind === "scene") {
+    const v = c.events.find((e) => e.v !== undefined)?.v;
+    return v === undefined ? null : { kind: "scene", scene: c.scene, v };
+  }
+  return null;
+}
+
 function CardView({ card: c, byKey, across, go }: { card: Card; byKey: Map<string, Asset>; across: boolean; go: (e: AssetEvent, compare?: boolean | number) => Go | null }) {
   const who = cardWho(c);
   const project = c.events[0].project;
+  // Undo takes the card's newest version back with a new one; the server refuses, saying why, when something changed since
+  const row = undoOf(c);
+  const rowKey = row && JSON.stringify([project, row]);
+  const [undo, setUndo] = useState<{ busy?: boolean; done?: boolean; refused?: string }>(() => (rowKey && undone.has(rowKey) ? { done: true } : {}));
+  const takeBack = () => {
+    if (!row || !rowKey) return;
+    setUndo({ busy: true });
+    undoRow(project, row).then(
+      () => {
+        undone.add(rowKey);
+        setUndo({ done: true });
+      },
+      (e: unknown) => setUndo({ refused: e instanceof Error ? e.message : String(e) }),
+    );
+  };
+  // a version's Undo names it ("Undo v3"); a move's is plain, its line says what moved
+  const undoLabel = !row ? "" : row.kind === "move" ? `Undo the move of ${(c.events[0] as MoveEvent).moved[0]?.from ?? "nothing"}` : `Undo v${row.v} of ${row.kind === "scene" ? row.scene : nameOf((c.events[0] as AssetEvent).path)}`;
+  const undoButton = row && (
+    undo.done ? (
+      <span className="flex-shrink-0 text-micro text-faint">Undone</span>
+    ) : (
+      <button type="button" onClick={takeBack} disabled={undo.busy} aria-label={undoLabel}
+        className="flex-shrink-0 rounded px-1.5 text-micro text-muted-foreground hover:bg-hairline hover:text-text disabled:opacity-50">
+        {row.kind === "move" ? "Undo" : `Undo v${row.v}`}
+      </button>
+    )
+  );
+  const refused = undo.refused && <p role="alert" className="px-3 py-1.5 text-micro text-red">{undo.refused}</p>;
   const time = cardAt(c) - cardStart(c) > 60_000 ? `${clockOf(cardStart(c))}–${clockOf(cardAt(c))}` : clockOf(cardAt(c));
   const head = (verb: ReactNode, body?: ReactNode, line = false) => (
     <article className={cn("flex gap-2.5", line && "items-center")}>
@@ -186,11 +233,14 @@ function CardView({ card: c, byKey, across, go }: { card: Card; byKey: Map<strin
             <span className="font-medium text-text">{who}</span> <span className="text-muted-foreground">{verb}</span>
             {across && <span className="text-faint"> · {project}</span>}
           </span>
+          {undoButton}
           <time dateTime={new Date(cardAt(c)).toISOString()} title={new Date(cardAt(c)).toLocaleString()} className="flex-shrink-0 tabular text-micro text-faint">
             {time}
           </time>
         </header>
+        {line && refused ? <div className="-mx-3">{refused}</div> : null}
         {body}
+        {!line && refused}
       </div>
     </article>
   );
