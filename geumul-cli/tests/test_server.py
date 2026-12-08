@@ -606,7 +606,8 @@ def test_undo_takes_back_one_row_or_says_what_changed_since(served: dict[str, An
         assert now["lights"]["key"].get("intensity") == before["lights"]["key"].get("intensity")
         assert now["camera"]["fov"] == 30
         rows = (await (await s.get(f"{scene_url}/versions")).json())["versions"]
-        assert (rows[-1]["v"], rows[-1]["undoes"], rows[-1]["by"]) == (fov + 1, f"v{key}", "julia")
+        # by the person, by name, as a save from the page is (#188)
+        assert (rows[-1]["v"], rows[-1]["undoes"], rows[-1]["by"]) == (fov + 1, f"v{key}", "ana")
         # the fov changed again after its save: refused, saying what, and nothing written
         assert (
             await s.post(set_url, json={"edits": [{"path": "camera.fov", "value": 40}]})
