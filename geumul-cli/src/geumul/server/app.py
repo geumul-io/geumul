@@ -117,6 +117,7 @@ from geumul.scene.files import (
     inside,
     is_scene_file,
     load_scene,
+    log_outside,
     read_lines,
     read_log,
     resolve_scene,
@@ -993,6 +994,7 @@ async def start_app_server(
                 return json_reply(422, {"error": f'no scene "{target}" in {project["slug"]}'})
             if at_v:
                 # kitchen@v6: the scene as it was after its sixth save (scene/versions.py)
+                await asyncio.to_thread(log_outside, proot, ref)
                 lines = await asyncio.to_thread(read_lines, proot, ref)
                 seen = scene_versions.through(lines, int(at_v[2]))
                 if seen is None:

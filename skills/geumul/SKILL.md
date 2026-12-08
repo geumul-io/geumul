@@ -217,6 +217,10 @@ geumul render desk@v2 --view iso              # the scene as it was after v2
 geumul restore desk v2                        # v2 back, saved as a new version; restore again to undo it
 ```
 
+An edit made to a scene's file outside Geumul (in Blender, a text editor, a
+`git pull`) becomes a version of its own, *changed outside Geumul*, the next
+time Geumul reads or writes the scene.
+
 **Metadata.** Each asset has keys and values for you to fill in and correct, and
 a new version starts with its parent's, so set them once:
 
