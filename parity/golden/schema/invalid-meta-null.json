@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-meta-null.scene.json",
+    "errors": [
+      "invalid-meta-null.scene.json objects.desk.meta.sku: must be text, a number, true or false, an object or a list"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-meta-null.scene.json",
+    "[geumul] error: invalid-meta-null.scene.json objects.desk.meta.sku: must be text, a number, true or false, an object or a list"
+  ]
+}
