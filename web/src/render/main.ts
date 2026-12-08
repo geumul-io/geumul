@@ -21,6 +21,7 @@ import { FloorGrid } from "@/studio/grid";
 import { SceneView } from "@/studio/scene-view";
 import { poseAt, tracks } from "@/scene/feed.ts";
 import { readViewportColors, type Rgba } from "@/studio/viewport-colors";
+import { exportScene, type ExportResult } from "./export-glb.ts";
 
 const SANS = '"IBM Plex Sans Variable", sans-serif';
 const MONO = '"Geist Mono", monospace';
@@ -531,6 +532,24 @@ async function studioEnvironment(width: number): Promise<string> {
   return btoa(text);
 }
 
-const page: RenderPage = { frame, render, compose, gif, strip, videoStart, videoEnd, studioEnvironment };
+/** The scene as one GLB (`geumul export <scene> --format glb`): the studio's own scene, its camera where a render of the job's view stands. */
+async function exportGlb(job: ViewJob): Promise<ExportResult> {
+  const v = await load(job);
+  const notes = [...v.notes];
+  const f = frameFor(job, v);
+  let camera = null;
+  if (f) {
+    const target = new THREE.Vector3(...f.target);
+    const position = isStudio(job.view)
+      ? new THREE.Vector3(...job.view.position)
+      : target.clone().add(viewDirection(job.view).multiplyScalar(f.distance));
+    const fov = isStudio(job.view) ? (job.view.fov ?? job.fov) : job.fov;
+    camera = { position: position.toArray() as [number, number, number], target: f.target, fov, aspect: job.size[0] / job.size[1] };
+  }
+  const done = await exportScene(v, job.data, camera);
+  return { ...done, leftOut: [...done.leftOut, ...notes] };
+}
+
+const page: RenderPage = { frame, render, compose, gif, strip, videoStart, videoEnd, studioEnvironment, exportGlb };
 (window as unknown as { geumul: RenderPage }).geumul = page;
 document.body.dataset.ready = "true";
