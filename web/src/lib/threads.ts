@@ -48,7 +48,7 @@ async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
 const POLL_MS = 10_000;
 
 /** Calls `fn` now, then every POLL_MS while the page is visible; `deps` restart it. */
-function usePoll(fn: (signal: AbortSignal) => Promise<void>, deps: unknown[]): void {
+export function usePoll(fn: (signal: AbortSignal) => Promise<void>, deps: unknown[]): void {
   const latest = useRef(fn);
   useEffect(() => {
     latest.current = fn;

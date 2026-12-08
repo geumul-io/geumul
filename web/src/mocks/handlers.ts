@@ -573,6 +573,19 @@ async function myceliumRoute(req: Request, method: string, rest: string[], q: UR
     const got = rest.length === 3 ? roomThreads(state, room, q) : threadMessages(state, room, decodeURIComponent(rest[3]), q);
     return "error" in got ? json({ error: got.error }, got.status) : json(got);
   }
+  // one room's members, for the "is working" line to poll
+  if (rest[0] === "rooms" && rest[2] === "members" && rest.length === 3 && method === "GET") {
+    const room = state.rooms.get(decodeURIComponent(rest[1]));
+    return room ? json(room.members) : notFound(`no room "${decodeURIComponent(rest[1])}"`);
+  }
+  if (rest.join("/") === "interrupt" && method === "POST") {
+    const b = await body(req);
+    if (b instanceof Response) return b;
+    const handle = typeof b.handle === "string" ? /^@?([A-Za-z0-9][A-Za-z0-9_.-]{0,63})$/.exec(b.handle)?.[1] : undefined;
+    if (typeof b.room !== "string" || typeof b.message_id !== "string" || !b.message_id || !handle) return json({ error: "send { room, message_id, handle }" }, 400);
+    if (!state.rooms.has(b.room)) return notFound(`no room "${b.room}"`);
+    return json({ room: b.room, message_id: b.message_id, handle });
+  }
   if (rest.join("/") === "tasks" && method === "POST") {
     const b = await body(req);
     if (b instanceof Response) return b;

@@ -3978,6 +3978,146 @@
           }
         }
       }
+    },
+    "/api/mycelium/rooms/{room}/members": {
+      "get": {
+        "operationId": "myceliumRoomMembers",
+        "description": "One room's members and who is working now (`mycelium room members`), asked afresh: the thread panel's \"is working\" line reads it every 10 s, where the room list would ask every room's.",
+        "parameters": [
+          {
+            "name": "room",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The room's name."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MyceliumMember"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "From another site; for a post, not from the geumul app's own page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such room among the person's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No Mycelium here: [mycelium] enabled = false, no mycelium command, or no hub it can reach. The rooms window says so.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mycelium/interrupt": {
+      "post": {
+        "operationId": "myceliumInterrupt",
+        "description": "Stops a working member's turn so it reads a message the person already sent, as `@!` would have (`mycelium room interrupt`), as the person: the thread panel's Interrupt, after a plain @ to someone working. From the app's own page only.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MyceliumInterrupt"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyceliumInterrupted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not { room, message_id, handle }, or a handle that isn't one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "From another site; for a post, not from the geumul app's own page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such room among the person's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Mycelium said no: the message isn't the person's, doesn't mention the member, or the member has read it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No Mycelium here: [mycelium] enabled = false, no mycelium command, or no hub it can reach. The rooms window says so.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5567,27 +5707,7 @@
           "members": {
             "type": "array",
             "items": {
-              "type": "object",
-              "properties": {
-                "handle": {
-                  "type": "string"
-                },
-                "kind": {
-                  "enum": [
-                    "agent",
-                    "person"
-                  ]
-                },
-                "working": {
-                  "type": "boolean",
-                  "description": "Mid-turn: a plain @ reaches it when its turn ends."
-                }
-              },
-              "required": [
-                "handle",
-                "kind"
-              ],
-              "additionalProperties": false
+              "$ref": "#/components/schemas/MyceliumMember"
             }
           },
           "last_activity": {
@@ -5965,6 +6085,12 @@
           },
           {
             "$ref": "#/components/schemas/LiveProjects"
+          },
+          {
+            "$ref": "#/components/schemas/LiveRoomActivity"
+          },
+          {
+            "$ref": "#/components/schemas/LiveRoomSaid"
           }
         ],
         "description": "Anything the server sends on /api/live."
@@ -6072,6 +6198,36 @@
             "properties": {
               "type": {
                 "const": "unwatch-assets"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "watch-room"
+              },
+              "room": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "type",
+              "room"
+            ],
+            "additionalProperties": false,
+            "description": "Who is working in a room: room-activity and room-said frames until unwatch-room, one room per page. The server runs `mycelium room watch --activity` for it, unless the CLI is older than that, when it sends nothing."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "unwatch-room"
               }
             },
             "required": [
@@ -7932,6 +8088,172 @@
           }
         ],
         "description": "A move run backwards (`geumul mv --undo`), as a move says it, with the move it undid."
+      },
+      "MyceliumMember": {
+        "type": "object",
+        "properties": {
+          "handle": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "agent",
+              "person"
+            ]
+          },
+          "working": {
+            "type": "boolean",
+            "description": "Mid-turn: a plain @ reaches it when its turn ends."
+          }
+        },
+        "required": [
+          "handle",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "MyceliumInterrupt": {
+        "type": "object",
+        "properties": {
+          "room": {
+            "type": "string"
+          },
+          "message_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The person's message, already sent, that mentions the member."
+          },
+          "handle": {
+            "type": "string",
+            "pattern": "^@?[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$",
+            "description": "Who to interrupt, with or without its @."
+          }
+        },
+        "required": [
+          "room",
+          "message_id",
+          "handle"
+        ],
+        "additionalProperties": false
+      },
+      "MyceliumInterrupted": {
+        "type": "object",
+        "properties": {
+          "room": {
+            "type": "string"
+          },
+          "message_id": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string",
+            "description": "Without its @."
+          }
+        },
+        "required": [
+          "room",
+          "message_id",
+          "handle"
+        ],
+        "additionalProperties": false
+      },
+      "LiveRoomActivity": {
+        "type": "object",
+        "description": "A member started or ended a turn (the hub's agent_activity frame). A page that watches mid-turn is sent the turns still running first.",
+        "properties": {
+          "type": {
+            "const": "room-activity"
+          },
+          "room": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string",
+            "description": "Without its @."
+          },
+          "state": {
+            "enum": [
+              "responding",
+              "done"
+            ]
+          },
+          "thread": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The thread's id; null for the room's channel."
+          },
+          "ttl_s": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "A responding with no done or message from the member in this long is stale."
+          },
+          "task": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "key",
+                  "title"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The task the thread belongs to."
+          }
+        },
+        "required": [
+          "type",
+          "room",
+          "handle",
+          "state",
+          "thread",
+          "ttl_s",
+          "task"
+        ],
+        "additionalProperties": false
+      },
+      "LiveRoomSaid": {
+        "type": "object",
+        "description": "A member said something in the room: for an agent, its turn has ended, whatever the frames say.",
+        "properties": {
+          "type": {
+            "const": "room-said"
+          },
+          "room": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string",
+            "description": "Without its @."
+          },
+          "thread": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The thread's id; null for the room's channel."
+          }
+        },
+        "required": [
+          "type",
+          "room",
+          "handle",
+          "thread"
+        ],
+        "additionalProperties": false
       }
     }
   }

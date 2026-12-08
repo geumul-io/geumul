@@ -26,6 +26,8 @@ export interface SideColumn {
    *  be open on another tab; `open` says the panel's showing, `lit` that this tab is. Default `open`. */
   lit?: boolean;
   setOpen: (open: boolean) => void;
+  /** What's going on in it, for its folded icon: a dot, and this in its tooltip ("@design is working"). */
+  busy?: string;
   /** Its place on its side's strip: lower first. The threads are last. */
   order?: number;
 }
@@ -90,7 +92,7 @@ function HideAll({ columns }: { columns: SideColumn[] }) {
 /** Says a side column is on the page, for as long as the caller is mounted. */
 export function useSideColumn(column: SideColumn | null): void {
   const reg = useContext(Register);
-  const { id, side, label, icon, open, lit, order } = column ?? ({} as Partial<SideColumn>);
+  const { id, side, label, icon, open, lit, busy, order } = column ?? ({} as Partial<SideColumn>);
   const setOpen = useRef(column?.setOpen);
   useEffect(() => {
     setOpen.current = column?.setOpen;
@@ -98,8 +100,8 @@ export function useSideColumn(column: SideColumn | null): void {
   const here = !!column;
   useEffect(() => {
     if (!reg || !here || !id || !side || !label || !icon) return;
-    reg.put({ id, side, label, icon, open: !!open, lit, order, setOpen: (o) => setOpen.current?.(o) });
-  }, [reg, here, id, side, label, icon, open, lit, order]);
+    reg.put({ id, side, label, icon, open: !!open, lit, busy, order, setOpen: (o) => setOpen.current?.(o) });
+  }, [reg, here, id, side, label, icon, open, lit, busy, order]);
   useEffect(() => (reg && here && id ? () => reg.drop(id) : undefined), [reg, here, id]);
 }
 

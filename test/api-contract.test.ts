@@ -117,6 +117,8 @@ function routes(p: Params, writes: boolean): Route[] {
     ...(p.thread ? [{ path: "/api/mycelium/rooms/{room}/threads/{thread}/messages", method: "get", url: `/api/mycelium/rooms/${p.room}/threads/${p.thread}/messages?limit=2` } satisfies Route] : []),
     { path: "/api/mycelium/rooms/{room}/threads/{thread}/messages", method: "get", url: `/api/mycelium/rooms/${p.room}/threads/channel/messages` },
     { path: "/api/mycelium/rooms/{room}/threads/{thread}/messages", method: "get", url: `/api/mycelium/rooms/${p.room}/threads/t_gone/messages`, status: 404 },
+    { path: "/api/mycelium/rooms/{room}/members", method: "get", url: `/api/mycelium/rooms/${p.room}/members` },
+    { path: "/api/mycelium/rooms/{room}/members", method: "get", url: "/api/mycelium/rooms/no-such-room/members", status: 404 },
   ];
   if (!writes) return reads;
   const a = (op: string) => `/api/projects/{slug}/assets/${op}`;
@@ -133,6 +135,9 @@ function routes(p: Params, writes: boolean): Route[] {
         { path: "/api/mycelium/tasks", method: "post", url: "/api/mycelium/tasks", body: { room: p.room, title: "A thinner back rail", text: "it reads heavy", for: "@design", context: { token } } },
         { path: "/api/mycelium/tasks", method: "post", url: "/api/mycelium/tasks", body: { room: p.room, title: "Nothing open", text: "" } },
         { path: "/api/mycelium/tasks", method: "post", url: "/api/mycelium/tasks", body: { room: p.room, title: "A context without its token", text: "", context: {} }, status: 400 },
+        // the stand-in CLI takes m_mine as a message of the person's that mentions the member
+        { path: "/api/mycelium/interrupt", method: "post", url: "/api/mycelium/interrupt", body: { room: p.room, message_id: "m_mine", handle: "@design" } },
+        { path: "/api/mycelium/interrupt", method: "post", url: "/api/mycelium/interrupt", body: { room: p.room, message_id: "m_mine", handle: "--all" }, status: 400 },
       ]
     : [];
   return [
@@ -329,12 +334,13 @@ describe("the mock against the spec", () => {
     for (const m of [
       { type: "watch", project: "furniture-studio", scene: "showroom" },
       { type: "watch-assets", projects: "*" },
+      { type: "watch-room", room: "furniture-kit" },
     ]) socket.receive(JSON.stringify(m));
     await f("/api/projects/furniture-studio/scenes/showroom/set", json({ edits: [{ path: "camera.fov", value: 29 }] }));
     await f("/api/projects/furniture-studio/assets/tag", json({ asset: STUDIO.lamp, tags: ["live"] }));
     socket.receive(JSON.stringify({ type: "watch", project: "furniture-studio", scene: "nope" }));
     socket.close();
-    expect(new Set(frames.map((x) => (x as { type: string }).type))).toEqual(new Set(["hello", "scene", "log", "assets", "scene-missing"]));
+    expect(new Set(frames.map((x) => (x as { type: string }).type))).toEqual(new Set(["hello", "scene", "log", "assets", "scene-missing", "room-activity"]));
     expect(frameProblems(frames)).toEqual([]);
   });
 });
@@ -356,7 +362,13 @@ async function pythonServer(): Promise<{ server: ChildProcess; url: string; para
   // its own GEUMUL_HOME: the project list, and [mycelium] cli set to the stand-in
   const home = tempDir("geumul-contract-home-");
   writeFileSync(path.join(home, "config.toml"), `[mycelium]\ncli = ${JSON.stringify(`python3 ${FAKE_MYCELIUM}`)}\n`);
-  const env = { ...process.env, GEUMUL_HOME: home };
+  // what the stand-in's `room watch` hears: a turn starting in the chair's task, and the reply that ends it
+  const said = path.join(home, "watch.jsonl");
+  writeFileSync(said, [
+    { type: "agent_activity", handle: "design", state: "responding", episode: "urn:mycelium:episode:geumul:t_chair", ttl_s: 90, task: { key: "work/chair-back-rail", title: "Chair: a thinner back rail" } },
+    { message_type: "direct", sender_handle: "design", content: "thinner now", episode: "urn:mycelium:episode:geumul:t_chair" },
+  ].map((x) => JSON.stringify(x) + "\n").join(""));
+  const env = { ...process.env, GEUMUL_HOME: home, FAKE_MYCELIUM_WATCH: said };
   cpSync(path.join(ROOT, "parity", "project"), root, { recursive: true });
   mkdirSync(path.join(root, ".git"));
   geumul(root, env, "add", "models/robot-arm.glb", "models/chair.glb", "textures/swatch.png", "--tag", "fixture");
@@ -458,6 +470,8 @@ describe(EXTERNAL ? `the server at ${EXTERNAL} against the spec` : "the server a
         `GET /api/mycelium/rooms/${params.room}/threads/${params.thread}/messages?limit=2 → 200`,
         `GET /api/mycelium/rooms/${params.room}/threads/channel/messages → 200`,
         `GET /api/mycelium/rooms/${params.room}/threads/t_gone/messages → 404`,
+        `GET /api/mycelium/rooms/${params.room}/members → 200`,
+        "GET /api/mycelium/rooms/no-such-room/members → 404",
         "POST /api/mycelium/post → 200",
         "POST /api/mycelium/post → 200",
         "POST /api/mycelium/post → 200",
@@ -465,6 +479,8 @@ describe(EXTERNAL ? `the server at ${EXTERNAL} against the spec` : "the server a
         "POST /api/mycelium/tasks → 200",
         "POST /api/mycelium/tasks → 200",
         "POST /api/mycelium/tasks → 400",
+        "POST /api/mycelium/interrupt → 200",
+        "POST /api/mycelium/interrupt → 400",
       ]);
     }
     // the spec-only routes are the ones a server may not answer yet
@@ -501,6 +517,13 @@ describe(EXTERNAL ? `the server at ${EXTERNAL} against the spec` : "the server a
     }
     ws.send(JSON.stringify({ type: "watch", project: params.slug, scene: "no-such-scene" }));
     await until("scene-missing");
+    if (!EXTERNAL) {
+      // who is working, from the stand-in's `room watch --activity`
+      ws.send(JSON.stringify({ type: "watch-room", room: params.room }));
+      await until("room-activity");
+      await until("room-said");
+      ws.send(JSON.stringify({ type: "unwatch-room" }));
+    }
     ws.close();
     expect(frameProblems(frames)).toEqual([]);
   }, 20_000);
