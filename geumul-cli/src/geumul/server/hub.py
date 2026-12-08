@@ -113,6 +113,103 @@ class SceneHub:
         assert push is not None
         return push
 
+    # ── versions (scene/versions.py) ─────────────────────────────────────────
+
+    def _done_with(self, entry: Live) -> None:
+        if not entry.listeners:
+            self.close(entry)  # nobody is watching: don't keep watches open
+
+    def versions(self, slug: str, name: str) -> dict[str, Any]:
+        """The scene's versions, oldest first. Raises SceneNotFound."""
+        from geumul.scene.files import read_lines
+        from geumul.scene.versions import versions
+
+        entry = self._open(slug, name)
+        try:
+            return {"path": entry.ref.rel, "versions": versions(read_lines(entry.root, entry.ref))}
+        finally:
+            self._done_with(entry)
+
+    def at(self, slug: str, name: str, v: int) -> dict[str, Any]:
+        """The scene as it was after version ``v``, in a push's shape (``data``, ``raw``,
+        ``files``, ``warnings``, ``errors``) with ``v`` and ``latest``, for a page to show
+        and not edit. Raises SceneNotFound, or ValueError saying why it can't be rebuilt."""
+        from geumul.linked import scene_at
+        from geumul.scene.files import file_entry, read_lines, resolve_ref, scene_files
+        from geumul.scene.robot import robots_in
+        from geumul.scene.validate import check_scene
+        from geumul.scene.versions import is_change, through, versions
+
+        entry = self._open(slug, name)
+        try:
+            lines = read_lines(entry.root, entry.ref)
+            rows = versions(lines)
+            latest = rows[-1]["v"] if rows else 0
+            seen = through(lines, v)
+            if seen is None:
+                raise ValueError(
+                    f"{name} has no v{v}; it has {latest} {'version' if latest == 1 else 'versions'}"
+                )
+            now = load_scene(entry.root, entry.ref).raw
+            raw = scene_at(now, [e for e in lines if is_change(e)], seen)
+            if raw is None:
+                raise ValueError(
+                    f"{name}'s file was changed outside Geumul since v{v}, so the log can't rebuild v{v}"
+                )
+            file = entry.ref.file
+            exists = lambda f: (r := resolve_ref(entry.root, file, f)) is not None and r.exists()  # noqa: E731
+            read = check_scene(raw, exists, robots_in(entry.root, file))
+            files = []
+            for ref in scene_files(raw):
+                found = resolve_ref(entry.root, file, ref)
+                if found is not None and found.exists():
+                    files.append(file_entry(entry.root, ref, found))
+            return {
+                "type": "scene",
+                "project": slug,
+                "scene": entry.ref.name,
+                "file": entry.ref.rel,
+                "v": v,
+                "latest": latest,
+                "data": read.scene,
+                "raw": raw,
+                "warnings": [p for p in read.problems if p["level"] == "warn"],
+                "errors": [
+                    problem_line(entry.ref, p) for p in read.problems if p["level"] == "error"
+                ],
+                "files": {f["ref"]: pushed_file(slug, entry.root, f) for f in files},
+            }
+        finally:
+            self._done_with(entry)
+
+    def restore(
+        self,
+        slug: str,
+        name: str,
+        v: int,
+        who: str | None,
+        thread: dict[str, str] | None = None,
+        note: str | None = None,
+    ) -> dict[str, Any]:
+        """Puts the scene back as it was after version ``v``, as one new version (marked as
+        restoring it), written and pushed as ``write`` does. Raises SceneNotFound, or ValueError
+        saying why it can't."""
+        from geumul.scene.files import read_log
+        from geumul.scene.versions import restore_edits, said_of
+
+        entry = self._open(slug, name)
+        try:
+            raw = load_scene(entry.root, entry.ref).raw
+            edits = restore_edits(raw, read_log(entry.root, entry.ref), v)
+        except BaseException:
+            self._done_with(entry)
+            raise
+        if not edits:
+            self._done_with(entry)
+            return {"file": entry.ref.rel, "changes": [], "warnings": [], "restored": f"v{v}"}
+        said = {"restored": f"v{v}", **said_of({"note": note})}
+        return {**self.write(slug, name, edits, who, thread, said), "restored": f"v{v}"}
+
     def subscribe(self, slug: str, name: str, listener: Listener) -> Callable[[], None]:
         entry = self._open(slug, name)
         entry.listeners.append(listener)

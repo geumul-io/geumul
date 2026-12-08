@@ -174,6 +174,21 @@ def test_ref_reads_a_scene_link(project: Path, geumul: Run) -> None:
     assert code != 0 and 'no scene "hall"' in err
 
 
+def test_ref_reads_a_scene_link_that_names_a_version(project: Path, geumul: Run) -> None:
+    assert geumul("new", "kitchen")[0] == 0  # v1
+    assert geumul("set", "kitchen", "lights.key.intensity=4")[0] == 0  # v2
+    assert geumul("set", "kitchen", "lights.key.intensity=5")[0] == 0  # v3
+    code, out, err = geumul("ref", "geumul:proj/scene/kitchen@v2")
+    assert code == 0, err
+    assert out.splitlines()[4] == "version  the message saw v2; 1 version came after"
+    code, out, _ = geumul("ref", "geumul:proj/scene/kitchen@v3", "--json")
+    assert (json.loads(out)["version"], json.loads(out)["latest"]) == (3, 3)
+    code, out, _ = geumul("ref", "geumul:proj/scene/kitchen@v3")
+    assert out.splitlines()[4] == "version  v3, the newest"
+    code, _, err = geumul("ref", "geumul:proj/scene/kitchen@v9")
+    assert code != 0 and "kitchen has no v9; it has 3 versions" in err
+
+
 def test_a_link_to_a_json_scene_still_opens_once_a_change_made_it_usd(
     project: Path, geumul: Run
 ) -> None:

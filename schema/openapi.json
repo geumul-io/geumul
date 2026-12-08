@@ -385,6 +385,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "v",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^v?[1-9][0-9]*$"
+            },
+            "description": "A version (3 or v3): the scene as it was after it."
           }
         ],
         "responses": {
@@ -393,7 +403,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ScenePush"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ScenePush"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SceneAt"
+                    }
+                  ]
                 }
               }
             }
@@ -409,11 +426,28 @@
             }
           },
           "422": {
-            "description": "The file doesn't read.",
+            "description": "The file doesn't read, or the version isn't one the log has or can rebuild.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Errors"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Errors"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "v isn't a version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -1202,7 +1236,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Added"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Added"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SceneRestored"
+                    }
+                  ]
                 }
               }
             }
@@ -3790,6 +3831,54 @@
         },
         "description": "Deletes a folder, only an empty one."
       }
+    },
+    "/api/projects/{slug}/scenes/{scene}/versions": {
+      "get": {
+        "operationId": "sceneVersions",
+        "description": "A scene's versions, its saves, oldest first.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          },
+          {
+            "name": "scene",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The scene's name, never a path."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SceneVersions"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project or scene.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4849,8 +4938,11 @@
             "description": "An id, a link or a path."
           },
           "v": {
-            "type": "string",
-            "description": "v3, 3, or the start of a hash; a link may name it instead."
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "v3, 3, or the start of a hash; a link may name it instead. A scene's is v3 or 3."
           },
           "note": {
             "type": "string"
@@ -4863,12 +4955,26 @@
           },
           "thread": {
             "$ref": "#/components/schemas/VersionThread"
+          },
+          "scene": {
+            "type": "string",
+            "description": "A scene's name, in place of asset: puts that scene back as it was after v."
           }
         },
-        "required": [
-          "asset"
-        ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "required": [
+              "asset"
+            ]
+          },
+          {
+            "required": [
+              "scene",
+              "v"
+            ]
+          }
+        ]
       },
       "TagBody": {
         "type": "object",
@@ -7093,6 +7199,212 @@
         },
         "required": [
           "folders"
+        ],
+        "additionalProperties": false
+      },
+      "SceneVersion": {
+        "type": "object",
+        "description": "One save of a scene (scene/versions.py).",
+        "properties": {
+          "v": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "agent, julia, or agent:<handle>."
+          },
+          "from": {
+            "type": "string",
+            "description": "v3 for a restore of v3; disk for an edit made outside Geumul."
+          },
+          "note": {
+            "type": "string"
+          },
+          "thread": {
+            "$ref": "#/components/schemas/VersionThread"
+          },
+          "changes": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many values it changed."
+          },
+          "through": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many value lines the log has up to and with it (a message's older \"change N\")."
+          },
+          "made": {
+            "const": true,
+            "description": "It made the scene."
+          }
+        },
+        "required": [
+          "v",
+          "at",
+          "by",
+          "changes",
+          "through"
+        ],
+        "additionalProperties": false
+      },
+      "SceneVersions": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The scene file, from the project's top."
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SceneVersion"
+            },
+            "description": "Oldest first."
+          }
+        },
+        "required": [
+          "path",
+          "versions"
+        ],
+        "additionalProperties": false
+      },
+      "SceneAt": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "scene"
+          },
+          "project": {
+            "type": "string"
+          },
+          "scene": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string",
+            "description": "The scene file, from the project's top."
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The last scene that read cleanly, filled in and in metres; absent if there has never been one."
+          },
+          "raw": {
+            "description": "Any JSON value."
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The file's errors now; empty when it reads cleanly."
+          },
+          "files": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "mtime": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "url",
+                "mtime"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Each file the scene names, as written, with its URL here."
+          },
+          "v": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The version shown."
+          },
+          "latest": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The scene's newest version."
+          }
+        },
+        "required": [
+          "type",
+          "project",
+          "scene",
+          "file",
+          "warnings",
+          "errors",
+          "files",
+          "v",
+          "latest"
+        ],
+        "additionalProperties": false,
+        "description": "The scene as it was after one of its versions, for a page to show and not edit."
+      },
+      "SceneRestored": {
+        "type": "object",
+        "description": "A scene's restore: a new version, written as a set is.",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "A JSON scene's file as written; empty for a USD scene, whose values are in `raw`."
+          },
+          "raw": {
+            "description": "Any JSON value."
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Change"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "file": {
+            "type": "string",
+            "description": "The scene file, from the project's top."
+          },
+          "note": {
+            "type": "string",
+            "description": "Said once, when this write was a JSON scene's first change and made it USD: where the scene is now, and where its JSON moved (.geumul/studio/<name>.scene.json). `file` is the USD one."
+          },
+          "scene": {
+            "type": "string"
+          },
+          "restored": {
+            "type": "string",
+            "description": "The version put back, v3."
+          }
+        },
+        "required": [
+          "scene",
+          "restored",
+          "file",
+          "changes",
+          "warnings"
         ],
         "additionalProperties": false
       }

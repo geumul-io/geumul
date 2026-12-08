@@ -11,7 +11,7 @@
         "source": "default"
       },
       "mycelium.enabled": {
-        "value": false,
+        "value": true,
         "source": "default"
       },
       "mycelium.cli": {
