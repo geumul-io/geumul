@@ -449,10 +449,11 @@ export function LogList({ entries }: { entries: LogEntry[] }) {
     <ol aria-label="Changes" className="flex flex-col gap-0.5 font-mono text-micro">
       {[...entries].reverse().map((e, i) => (
         <li key={`${e.at}-${e.path}-${i}`} className="flex gap-3">
-          <time dateTime={e.at} className="text-faint tabular">
+          <time dateTime={e.at} className="flex-shrink-0 whitespace-nowrap text-faint tabular">
             {new Date(e.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
           </time>
-          <span className={cn("w-10 flex-shrink-0", e.who === "julia" ? "text-accent" : "text-muted-foreground")}>{whoName(e.who)}</span>
+          {/* "Julia" and "agent" line up; a longer handle widens its row rather than run into the change */}
+          <span className={cn("min-w-10 max-w-32 flex-shrink-0 truncate", e.who === "julia" ? "text-accent" : "text-muted-foreground")}>{whoName(e.who)}</span>
           <span className="min-w-0 truncate text-text">{describeChange(e)}</span>
         </li>
       ))}

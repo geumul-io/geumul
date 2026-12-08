@@ -11,7 +11,7 @@
         "source": "project <project>/.geumul/config.toml"
       },
       "mycelium.enabled": {
-        "value": false,
+        "value": true,
         "source": "default"
       },
       "mycelium.cli": {
