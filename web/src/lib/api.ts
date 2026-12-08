@@ -124,13 +124,14 @@ export async function forgetProject(slug: string): Promise<void> {
  * Writes values into a scene file, as Julia's (`remove: true` takes a key out). Rejects with the server's
  * reason, one line per problem, when the scene would no longer read.
  */
-export async function setSceneValues(project: string, scene: string, edits: { path: string; value?: unknown; remove?: true }[]): Promise<void> {
+export async function setSceneValues(project: string, scene: string, edits: { path: string; value?: unknown; remove?: true }[]): Promise<{ note?: string }> {
   const res = await fetch(`/api/projects/${encodeURIComponent(project)}/scenes/${encodeURIComponent(scene)}/set`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ edits }),
   });
-  if (res.ok) return;
+  // `note`, said once: the write made a JSON scene USD, and where its JSON went
+  if (res.ok) return written(res);
   let reason = `the write failed (${res.status})`;
   try {
     const body = (await res.json()) as { errors?: string[]; error?: string };
@@ -253,24 +254,18 @@ export async function fetchSceneAt(project: string, scene: string, v: number): P
 }
 
 /** Saves version `v` back as the scene's newest version. */
-export async function restoreScene(project: string, scene: string, v: number): Promise<void> {
+export async function restoreScene(project: string, scene: string, v: number): Promise<{ note?: string }> {
   const res = await fetch(`/api/projects/${encodeURIComponent(project)}/assets/restore`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ scene, v }),
   });
   if (!res.ok) throw new Error(await said(res, `restore ${scene} to v${v}: ${res.status}`));
+  return written(res);
 }
 
-/** An Activity row to take back: a scene's version, or a model's. */
-export type UndoRow = { kind: "scene"; scene: string; v: number } | { kind: "asset"; id: string; v: number };
-
-/** Takes a row back with a new entry; refused, with what changed since, when something did. */
-export async function undoRow(project: string, row: UndoRow): Promise<void> {
-  const res = await fetch(`/api/projects/${encodeURIComponent(project)}/undo`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(row),
-  });
-  if (!res.ok) throw new Error(await said(res, `undo: ${res.status}`));
+/** A scene write's reply, for its `note`; an older server's empty reply says none. */
+async function written(res: Response): Promise<{ note?: string }> {
+  const body = (await res.json().catch(() => null)) as { note?: unknown } | null;
+  return typeof body?.note === "string" && body.note ? { note: body.note } : {};
 }

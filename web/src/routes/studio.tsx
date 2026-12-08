@@ -22,7 +22,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { refOf } from "@/lib/context-line";
 import { useProvideScreenContext, type ScreenContext } from "@/lib/room-context";
 import { useParams, useSearchParams } from "react-router";
-import { ListTree, ScrollText, SlidersHorizontal } from "lucide-react";
+import { ListTree, ScrollText, SlidersHorizontal, X } from "lucide-react";
 import { useDefaultLayout } from "react-resizable-panels";
 import { DockToggle } from "@/components/app-shell";
 import { useDocumentTitle } from "@/components/brand";
@@ -134,11 +134,16 @@ function Studio({ project, scene }: { project: string; scene: string }) {
   const live: SceneState = useMemo(() => (openV === undefined ? current : readOnly(current, old)), [openV, current, old]);
   const readonly = openV !== undefined;
   const [restoring, setRestoring] = useState<{ v: number; error?: string }>();
+  // said once by a write, a set's or a restore's: a JSON scene's first change made it USD
+  const [restoredNote, setRestoredNote] = useState<string>();
+  const [hiddenNote, setHiddenNote] = useState<string>();
+  const converted = current.converted ?? restoredNote;
   const restore = useCallback(() => {
     if (openV === undefined) return;
     setRestoring({ v: openV });
     restoreScene(project, scene, openV).then(
-      () => {
+      ({ note }) => {
+        if (note) setRestoredNote(note);
         setRestoring(undefined);
         openVersion(undefined);
       },
@@ -271,6 +276,14 @@ function Studio({ project, scene }: { project: string; scene: string }) {
           </button>
         ))}
       </header>
+      {converted && converted !== hiddenNote && (
+        <p role="status" className="mx-3 mt-2 flex items-start gap-2 rounded-md border border-border px-2 py-1 text-micro text-muted-foreground">
+          <span className="min-w-0 flex-1 break-words">{converted}</span>
+          <button type="button" aria-label="Hide" onClick={() => setHiddenNote(converted)} className="flex size-4 flex-shrink-0 items-center justify-center rounded text-faint hover:bg-hairline hover:text-text">
+            <X className="size-3" />
+          </button>
+        </p>
+      )}
       {side === "history" ? (
         <SceneHistory versions={history.versions} error={history.error} open={openV} onOpen={openVersion} />
       ) : (

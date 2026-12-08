@@ -5330,11 +5330,6 @@
           "to": {
             "description": "Any JSON value."
           },
-          "v": {
-            "type": "integer",
-            "minimum": 1,
-            "description": "The version (save) the change was part of: what Activity's Undo takes back."
-          },
           "thread": {
             "$ref": "#/components/schemas/VersionThread"
           }

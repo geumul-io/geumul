@@ -2,7 +2,7 @@
 // Copyright 2026 Julia Valenti
 
 // A scene's versions (0.1.4, PR 3): History beside Properties, an older version
-// read-only with Restore to here, [ and ], and Activity's Undo. dev:mock's showroom
+// read-only with Restore to here, [ and ]. dev:mock's showroom
 // has seven versions: two agents and Julia, an edit outside Geumul, a restore of v2,
 // and one made in a thread (mocks/fixtures.ts).
 
@@ -58,6 +58,20 @@ describe("a scene's versions in the studio", { timeout: 15_000 }, () => {
     expect(await screen.findByRole("tab", { name: /^History\s*8$/ }, { timeout: 5000 })).toBeInTheDocument();
     const after = await history();
     expect(rows(after)[0]).toHaveTextContent("from v3");
+    // the showroom was JSON: its first write made it USD, and that's said once
+    const said = screen.getByText("showroom is now scenes/showroom.scene.usda; its JSON moved to .geumul/studio/showroom.scene.json");
+    await userEvent.click(within(said.parentElement!).getByRole("button", { name: "Hide" }));
+    expect(screen.queryByText(/showroom is now/)).toBeNull();
+  });
+
+  it("says once when a JSON scene's first edit made it USD", async () => {
+    localStorage.clear();
+    renderApp(SHOWROOM, { mock: true });
+    await userEvent.click(await screen.findByRole("button", { name: /^warm/ }, { timeout: 5000 }));
+    const field = await screen.findByLabelText("lights.warm.intensity", {}, { timeout: 5000 });
+    await userEvent.clear(field);
+    await userEvent.type(field, "55{Enter}");
+    expect(await screen.findByRole("status", {}, { timeout: 5000 })).toHaveTextContent("showroom is now scenes/showroom.scene.usda; its JSON moved to .geumul/studio/showroom.scene.json");
   });
 
   it("Back to the newest leaves the older version", async () => {
@@ -65,18 +79,5 @@ describe("a scene's versions in the studio", { timeout: 15_000 }, () => {
     const { router } = renderApp(`${SHOWROOM}?v=4`, { mock: true });
     await userEvent.click(await screen.findByRole("button", { name: "Back to the newest" }, { timeout: 5000 }));
     await waitFor(() => expect(router.state.location.search).toBe(""));
-  });
-});
-
-describe("Activity's Undo", { timeout: 15_000 }, () => {
-  it("takes a scene's version back, and says plainly when something changed since", async () => {
-    localStorage.clear();
-    renderApp("/p/furniture-studio", { mock: true });
-    // Julia's chair turn, v7: nothing changed it since
-    await userEvent.click(await screen.findByRole("button", { name: "Undo v7 of showroom" }, { timeout: 5000 }));
-    expect(await screen.findByText("Undone")).toBeInTheDocument();
-    // @coder's lighter felt, v3: v5 put the felt back since, so it's refused, and nothing changes
-    await userEvent.click(screen.getByRole("button", { name: "Undo v3 of showroom" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("materials.felt.baseColor changed since, in v5. Nothing was undone.");
   });
 });

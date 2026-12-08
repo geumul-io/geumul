@@ -37,21 +37,3 @@ export function restoreEdits(s: MockScene, v: number): Edit[] {
   textAt(s, v);
   return undoing(after(s.log, v));
 }
-
-/**
- * The edits that take version `v` back, by itself. Refused, saying what, when a later
- * version changed one of the same values: undoing it would undo that too.
- */
-export function undoEdits(s: MockScene, v: number): Edit[] {
-  const rows = sceneVersions(s.log);
-  const i = rows.findIndex((r) => r.v === v);
-  if (i < 0) throw new MockError(404, `${s.name} has no v${v}`);
-  const groups = saves(s.log);
-  const mine = groups[i].filter((e) => e.path !== undefined);
-  const touched = new Set(mine.map((e) => e.path));
-  for (let j = i + 1; j < groups.length; j++) {
-    const clash = groups[j].find((e) => touched.has(e.path));
-    if (clash) throw new MockError(409, `${clash.path} changed since, in v${rows[j].v}. Nothing was undone.`);
-  }
-  return undoing(mine);
-}
