@@ -316,7 +316,7 @@ def test_threads_for_a_reference_with_its_project_find_the_older_form_too(
     run(t)
 
 
-def test_a_post_about_a_scene_says_its_change_number(
+def test_a_post_about_a_scene_names_its_version(
     calls: Callable[[], list[list[str]]], home: Path
 ) -> None:
     from geumul.home import register_project
@@ -334,19 +334,21 @@ def test_a_post_about_a_scene_says_its_change_number(
         write_scene(shelf, ref, [Edit(["meta", "n"], n)], "agent")
 
     async def t(server: AppServer, s: aiohttp.ClientSession, page: dict[str, str]) -> None:
-        for token, rows in (
-            ("geumul:shelf/scene/desk", ["change: 2"]),
-            # not on this machine's list, or the older form: no number to give
-            ("geumul:elsewhere/scene/desk", []),
-            ("geumul:scene/desk", []),
+        for token, pinned in (
+            # the version on screen, as a model's ref names its hash; the page's address stays the scene's
+            ("geumul:shelf/scene/desk", "geumul:shelf/scene/desk@v2"),
+            # not on this machine's list, or the older form: no version to give
+            ("geumul:elsewhere/scene/desk", "geumul:elsewhere/scene/desk"),
+            ("geumul:scene/desk", "geumul:scene/desk"),
         ):
             body = {"room": "geumul", "text": "here", "context": {"token": token}}
             r = await s.post(f"{server.url}api/mycelium/post", json=body, headers=page)
             assert r.status == 200
             text = sent(calls())[-1][-1]
             # the scene's name labels it
-            assert text.splitlines()[3:5] == [f"ref: {token}", "label: desk"]
-            assert text.splitlines()[6:-2] == rows
+            assert text.splitlines()[3:5] == [f"ref: {pinned}", "label: desk"]
+            assert text.splitlines()[5].endswith(f"/a/{token.removeprefix('geumul:')}")
+            assert not any(line.startswith("change:") for line in text.splitlines())
 
     run(t)
 

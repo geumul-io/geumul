@@ -385,6 +385,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "v",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^v?[1-9][0-9]*$"
+            },
+            "description": "A version (3 or v3): the scene as it was after it."
           }
         ],
         "responses": {
@@ -393,7 +403,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ScenePush"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ScenePush"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SceneAt"
+                    }
+                  ]
                 }
               }
             }
@@ -409,11 +426,28 @@
             }
           },
           "422": {
-            "description": "The file doesn't read.",
+            "description": "The file doesn't read, or the version isn't one the log has or can rebuild.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Errors"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Errors"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "v isn't a version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -1037,7 +1071,7 @@
     "/api/projects/{slug}/thumbs/scene-{key}.webp": {
       "get": {
         "operationId": "sceneThumbImage",
-        "description": "A scene's picture, at the URL …/scenes/{scene}/thumb gave. Never changes: a changed scene has a new key.",
+        "description": "A scene's picture, at the URL \u2026/scenes/{scene}/thumb gave. Never changes: a changed scene has a new key.",
         "parameters": [
           {
             "name": "slug",
@@ -1202,7 +1236,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Added"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Added"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SceneRestored"
+                    }
+                  ]
                 }
               }
             }
@@ -1964,7 +2005,7 @@
             }
           }
         },
-        "description": "Writes one version of a .glb asset as GLB, USDZ or STL, made in Blender, with an explicit scale and up axis: `geumul export`, and the model page's Export…. It writes the file and doesn't add it (`…/assets/add` does). Blender takes seconds to minutes."
+        "description": "Writes one version of a .glb asset as GLB, USDZ or STL, made in Blender, with an explicit scale and up axis: `geumul export`, and the model page's Export\u2026. It writes the file and doesn't add it (`\u2026/assets/add` does). Blender takes seconds to minutes."
       }
     },
     "/api/projects/{slug}/activity": {
@@ -2435,7 +2476,7 @@
     "/api/projects/{slug}/scenes/{scene}/camera": {
       "get": {
         "operationId": "studioCamera",
-        "description": "The CLI's: the studio's camera on the scene while the studio shows it, in metres (`geumul shot … key camera.at 2.5 --from studio`). 404 when it isn't open there.",
+        "description": "The CLI's: the studio's camera on the scene while the studio shows it, in metres (`geumul shot \u2026 key camera.at 2.5 --from studio`). 404 when it isn't open there.",
         "parameters": [
           {
             "name": "slug",
@@ -2720,7 +2761,7 @@
     "/api/projects/{slug}/render": {
       "post": {
         "operationId": "projectRender",
-        "description": "Renders on this machine, as `geumul render` does; the caller downloads the pictures by …/files. `geumul --remote <name> render`, and the model page's Render a sheet. The CLI and the app's own page only.",
+        "description": "Renders on this machine, as `geumul render` does; the caller downloads the pictures by \u2026/files. `geumul --remote <name> render`, and the model page's Render a sheet. The CLI and the app's own page only.",
         "parameters": [
           {
             "name": "slug",
@@ -3790,6 +3831,54 @@
         },
         "description": "Deletes a folder, only an empty one."
       }
+    },
+    "/api/projects/{slug}/scenes/{scene}/versions": {
+      "get": {
+        "operationId": "sceneVersions",
+        "description": "A scene's versions, its saves, oldest first.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          },
+          {
+            "name": "scene",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The scene's name, never a path."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SceneVersions"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project or scene.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4094,7 +4183,7 @@
           "v": {
             "type": "integer",
             "minimum": 1,
-            "description": "The version (save) this line is part of: v1, v2… counted in save order. Lines written before versions have none (scene/versions.py)."
+            "description": "The version (save) this line is part of: v1, v2\u2026 counted in save order. Lines written before versions have none (scene/versions.py)."
           },
           "note": {
             "type": "string",
@@ -4839,8 +4928,11 @@
             "description": "An id, a link or a path."
           },
           "v": {
-            "type": "string",
-            "description": "v3, 3, or the start of a hash; a link may name it instead."
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "v3, 3, or the start of a hash; a link may name it instead. A scene's is v3 or 3."
           },
           "note": {
             "type": "string"
@@ -4853,12 +4945,26 @@
           },
           "thread": {
             "$ref": "#/components/schemas/VersionThread"
+          },
+          "scene": {
+            "type": "string",
+            "description": "A scene's name, in place of asset: puts that scene back as it was after v."
           }
         },
-        "required": [
-          "asset"
-        ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "required": [
+              "asset"
+            ]
+          },
+          {
+            "required": [
+              "scene",
+              "v"
+            ]
+          }
+        ]
       },
       "TagBody": {
         "type": "object",
@@ -5519,7 +5625,7 @@
               },
               "pins": {
                 "type": "array",
-                "description": "Pins put on the scene, in order: ① is the first.",
+                "description": "Pins put on the scene, in order: \u2460 is the first.",
                 "items": {
                   "type": "object",
                   "properties": {
@@ -5861,7 +5967,7 @@
         "properties": {
           "src": {
             "type": "string",
-            "description": "The picture: …/thumbs/scene-{key}.webp."
+            "description": "The picture: \u2026/thumbs/scene-{key}.webp."
           },
           "size": {
             "description": "Width, height and depth in metres; null with nothing to measure.",
@@ -6098,7 +6204,7 @@
             "items": {
               "type": "string"
             },
-            "description": "The pictures, from the project's top: GET …/files/<path> downloads each."
+            "description": "The pictures, from the project's top: GET \u2026/files/<path> downloads each."
           },
           "size": {
             "type": "array",
@@ -6395,7 +6501,7 @@
               },
               "pins": {
                 "type": "array",
-                "description": "Pins put on the scene, in order: ① is the first.",
+                "description": "Pins put on the scene, in order: \u2460 is the first.",
                 "items": {
                   "type": "object",
                   "properties": {
@@ -6520,7 +6626,7 @@
           },
           "task": {
             "type": "string",
-            "description": "The task's board key (work/…); none for the room's channel."
+            "description": "The task's board key (work/\u2026); none for the room's channel."
           }
         },
         "required": [
@@ -6784,7 +6890,7 @@
           },
           "file": {
             "type": "string",
-            "description": "The file, absolute: what …/assets/add takes."
+            "description": "The file, absolute: what \u2026/assets/add takes."
           },
           "format": {
             "type": "string",
@@ -7188,6 +7294,212 @@
         ],
         "additionalProperties": false,
         "description": "One move (geumul mv, the Library), from .geumul/moves.jsonl. The asset rows and scene changes it wrote aren't events of their own."
+      },
+      "SceneVersion": {
+        "type": "object",
+        "description": "One save of a scene (scene/versions.py).",
+        "properties": {
+          "v": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "agent, julia, or agent:<handle>."
+          },
+          "from": {
+            "type": "string",
+            "description": "v3 for a restore of v3; disk for an edit made outside Geumul."
+          },
+          "note": {
+            "type": "string"
+          },
+          "thread": {
+            "$ref": "#/components/schemas/VersionThread"
+          },
+          "changes": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many values it changed."
+          },
+          "through": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many value lines the log has up to and with it (a message's older \"change N\")."
+          },
+          "made": {
+            "const": true,
+            "description": "It made the scene."
+          }
+        },
+        "required": [
+          "v",
+          "at",
+          "by",
+          "changes",
+          "through"
+        ],
+        "additionalProperties": false
+      },
+      "SceneVersions": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The scene file, from the project's top."
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SceneVersion"
+            },
+            "description": "Oldest first."
+          }
+        },
+        "required": [
+          "path",
+          "versions"
+        ],
+        "additionalProperties": false
+      },
+      "SceneAt": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "scene"
+          },
+          "project": {
+            "type": "string"
+          },
+          "scene": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string",
+            "description": "The scene file, from the project's top."
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The last scene that read cleanly, filled in and in metres; absent if there has never been one."
+          },
+          "raw": {
+            "description": "Any JSON value."
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The file's errors now; empty when it reads cleanly."
+          },
+          "files": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "mtime": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "url",
+                "mtime"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Each file the scene names, as written, with its URL here."
+          },
+          "v": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The version shown."
+          },
+          "latest": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The scene's newest version."
+          }
+        },
+        "required": [
+          "type",
+          "project",
+          "scene",
+          "file",
+          "warnings",
+          "errors",
+          "files",
+          "v",
+          "latest"
+        ],
+        "additionalProperties": false,
+        "description": "The scene as it was after one of its versions, for a page to show and not edit."
+      },
+      "SceneRestored": {
+        "type": "object",
+        "description": "A scene's restore: a new version, written as a set is.",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "A JSON scene's file as written; empty for a USD scene, whose values are in `raw`."
+          },
+          "raw": {
+            "description": "Any JSON value."
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Change"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "file": {
+            "type": "string",
+            "description": "The scene file, from the project's top."
+          },
+          "note": {
+            "type": "string",
+            "description": "Said once, when this write was a JSON scene's first change and made it USD: where the scene is now, and where its JSON moved (.geumul/studio/<name>.scene.json). `file` is the USD one."
+          },
+          "scene": {
+            "type": "string"
+          },
+          "restored": {
+            "type": "string",
+            "description": "The version put back, v3."
+          }
+        },
+        "required": [
+          "scene",
+          "restored",
+          "file",
+          "changes",
+          "warnings"
+        ],
+        "additionalProperties": false
       }
     }
   }

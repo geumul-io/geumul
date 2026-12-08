@@ -53,7 +53,7 @@ from geumul.assets.log import thread_of
 from geumul.config import GeumulConfig
 from geumul.context_line import context_block, parse_token
 from geumul.home import read_registry
-from geumul.scene.files import read_log, resolve_scene
+from geumul.scene.files import resolve_scene
 
 #: How long one CLI call may take before the relay gives up on it.
 TIMEOUT_S = 15.0
@@ -776,7 +776,10 @@ def context_text(context: dict[str, Any], app: str | None) -> str:
     and its address in the app (``app``, the page's origin) for Mycelium's chip."""
     tok = str(context["token"])
     url = f"{app.rstrip('/')}/a/{tok.removeprefix('geumul:')}" if app else None
-    return context_block(context, scene_change(tok), place_label(tok), url)
+    # a scene's ref names the version on screen (kitchen@v6), as a model's names its hash
+    v = scene_version(tok)
+    pinned = {**context, "token": f"{tok}@v{v}"} if v else context
+    return context_block(pinned, None, place_label(tok), url)
 
 
 def place_label(ref: str) -> str | None:
@@ -806,18 +809,24 @@ def place_label(ref: str) -> str | None:
         return None
 
 
-def scene_change(ref: str) -> int | None:
-    """How many changes a scene's log has now, for a reference to a scene in a
-    project on this machine's list; None for anything else."""
+def scene_version(ref: str) -> int | None:
+    """A scene's newest version, for a reference to a scene (with no version of its own)
+    in a project on this machine's list; None for anything else, or a scene with none."""
     named = parse_token(ref)
-    if not named or not named.scene or not named.project:
+    if not named or not named.scene or not named.project or named.v is not None or named.sha:
         return None
     try:
         p = next((x for x in read_registry() if x["slug"] == named.project), None)
         if not p:
             return None
+        from geumul.scene.files import read_lines
+        from geumul.scene.versions import versions
+
         root = Path(p["path"])
         scene = resolve_scene(root, named.scene, root)
-        return len(read_log(root, scene)) if scene else None
+        if not scene:
+            return None
+        rows = versions(read_lines(root, scene))
+        return rows[-1]["v"] if rows else None
     except (OSError, ValueError):
         return None

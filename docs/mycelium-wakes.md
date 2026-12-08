@@ -39,10 +39,9 @@ The person's text, then Mycelium's context block saying what was on screen
 can the back rail go thinner?
 
 ```mycelium-context
-ref: geumul:furniture-studio/scene/kitchen
+ref: geumul:furniture-studio/scene/kitchen@v12
 label: kitchen
 url: http://127.0.0.1:5180/a/furniture-studio/scene/kitchen
-change: 12
 selected: chair
 pins: ① top rail
 view: from 1.2,0.9,2 to 0,0.4,0 at 50°
@@ -63,10 +62,10 @@ keeps the block whole.
 
 | Key | Says |
 | --- | --- |
-| `ref` | The reference: a scene in a project. A model is `geumul:furniture-studio/7k2p9qxm@3fa9c1d2`, one version of it by the start of its hash. |
+| `ref` | The reference: a scene in a project, at the version on screen (`@v12`, its 12th save). A model is `geumul:furniture-studio/7k2p9qxm@3fa9c1d2`, one version of it by the start of its hash. |
 | `label` | What it's called: the scene's name, or the model's file name (`chair.glb`). |
 | `url` | Its address in the sender's Geumul, the page's own (`/a/…`). |
-| `change: 12` | The scene's change log had 12 changes then. `geumul changes kitchen --after 12` shows what changed since. |
+| `change: 12` | In a message from before versions: the scene's change log had 12 changes then. `geumul changes kitchen --after 12` shows what changed since. |
 | `selected: chair` | What was selected. |
 | `pins: ① top rail` | Pins put on the scene, by their labels. |
 | `clip: Wave at 0.5 s` | The animation clip playing, and where. |
