@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-meta-list-of-objects.scene.json",
+    "errors": [
+      "invalid-meta-list-of-objects.scene.json objects.desk.meta.parts: must be a list of only text or only numbers"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-meta-list-of-objects.scene.json",
+    "[geumul] error: invalid-meta-list-of-objects.scene.json objects.desk.meta.parts: must be a list of only text or only numbers"
+  ]
+}

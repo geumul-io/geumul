@@ -111,6 +111,11 @@
           "type": "object",
           "description": "A robot's joint values, by joint name. A turning joint (revolute, continuous) takes degrees, or a string such as \"0.4rad\" or \"40deg\"; a sliding one (prismatic) takes a length, in the file's units or with its own (\"5cm\"). A joint left out rests at 0, or at its nearest limit. geumul also checks each against the robot: that it exists, moves, isn't a mimic, and is within its limits.",
           "additionalProperties": { "type": ["number", "string"] }
+        },
+        "meta": {
+          "$ref": "#/$defs/metaObject",
+          "not": { "required": ["geumul"] },
+          "description": "The object's own data, kept as written: an id in another system, a SKU, a note. In USD it is the object prim's customData (every key but geumul), so another USD tool reads and authors it. Geumul reads it and leaves it alone."
         }
       },
       "if": { "required": ["joints", "source"] },
@@ -119,6 +124,19 @@
         { "required": ["source"], "not": { "required": ["build"] } },
         { "required": ["build"], "not": { "required": ["source"] } }
       ]
+    },
+
+    "metaObject": {
+      "type": "object",
+      "description": "What a USD prim's customData can hold: text, numbers, true/false, objects of those, and lists of only text or only numbers.",
+      "additionalProperties": {
+        "anyOf": [
+          { "type": ["string", "number", "boolean"] },
+          { "$ref": "#/$defs/metaObject" },
+          { "type": "array", "items": { "type": "string" } },
+          { "type": "array", "items": { "type": "number" } }
+        ]
+      }
     },
 
     "build": {

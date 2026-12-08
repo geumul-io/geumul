@@ -223,6 +223,24 @@ value past a joint's limit is an error, like any other. Link meshes (STL, OBJ,
 DAE, glTF) are found from the model's folder, through `package://` or
 `<compiler meshdir>`, inside the project only.
 
+An object can carry its own data in `meta`, such as an id in another system, a
+SKU or a note. Geumul reads it without a warning and changes nothing in it:
+
+```jsonc
+"desk": {
+  "build": { "primitive": "box" },
+  "meta": { "sku": "T-100", "erp": { "id": "A-7731" }, "sizes": [120, 140] }
+}
+```
+
+In a USD scene, `meta` is the object prim's own `customData`, every key but
+`geumul`, so any USD tool reads it, and a key authored there in usdview or
+Omniverse is `meta` to Geumul and stays after Geumul saves the scene. A value is
+text, a number, true or false, an object of those, or a list of only text or
+only numbers: what `customData` holds. **Known limit:** Blender's USD importer
+reads `userProperties:` attributes, not `customData`, so `meta` doesn't reach
+Blender through a USD file.
+
 Open a scene in the studio at `/studio/<project>/<scene>` and it stays live. The
 server watches the scene file and every asset it references: any save (from
 `geumul set`, an agent's editor, or by hand) updates the viewport within a frame
