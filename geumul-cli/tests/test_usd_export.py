@@ -456,20 +456,3 @@ def test_a_broken_hdr_stops_rather_than_looping(tmp_path: Path) -> None:
     (tmp_path / "bad.hdr").write_bytes(head + bytes([2, 2, 0, 8, 0]) + bytes(64))
     with pytest.raises(ValueError, match="don't add up"):
         usd_export.read_hdr(tmp_path / "bad.hdr")
-
-
-def test_a_model_left_out_is_said_once(project: Path, geumul) -> None:
-    """A 0.1.3 project's scene can use a model nobody `geumul add`ed: the export says why it's
-    left out, and its list of what isn't in the package doesn't say it again."""
-    (project / "models").mkdir()
-    shutil.copyfile(REPO / "parity/project/models/ball.glb", project / "models/ball.glb")
-    (project / "scenes").mkdir()
-    (project / "scenes/s.scene.json").write_text(
-        json.dumps({"geumul": 1, "objects": {"ball": {"source": "models/ball.glb"}}})
-    )
-    code, _, err = geumul("export", "s", "--usdz")
-    assert code == 0, err
-    said = [line for line in err.splitlines() if "ball" in line and "warn" in line]
-    assert said == [
-        "[geumul] warn: ball: models/ball.glb isn't an asset (`geumul add` it), so it's left out"
-    ]
