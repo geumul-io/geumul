@@ -1,19 +1,21 @@
 # Geumul
 
-A 3D pipeline for coding agents — and a live studio for the person working
-alongside them.
+A 3D pipeline for coding agents on open formats, with a live studio for the
+person working alongside them.
 
 3D tools assume a person at a viewport. Coding agents work in files and
-terminals. **Geumul** bridges both: scenes are plain files an agent can read and
-edit, each command does one step and prints the output path, assets are
-versioned on disk with no database, and the local studio opens the same scene
-live so you can orbit, inspect, and edit together.
+terminals. **Geumul** bridges both: scenes are OpenUSD text files
+(`.scene.usda`) an agent can read and edit, models stay in open formats (GLB,
+glTF, USD, STL, OBJ, URDF, MJCF, plus FBX with Blender), each command does one
+step and prints the output path, assets are versioned on disk with no database,
+and the local studio opens the same scene live so you can orbit, inspect, and
+edit together.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/studio-dark.png">
     <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/studio-light.png">
-    <img alt="The geumul studio showing a 3D scene viewport, outliner, project list, and live edit log" src="docs/screenshots/studio-light.png" width="900">
+    <img alt="The Geumul studio showing a 3D scene viewport, outliner, project list, and live change log" src="docs/screenshots/studio-light.png" width="900">
   </picture>
 </p>
 
@@ -32,15 +34,15 @@ curl -fsSL https://raw.githubusercontent.com/geumul-io/geumul/main/install.sh | 
 ```
 
 What this does:
-- Downloads a self-contained release (bundled Python and the studio web app)
-  into `~/.geumul`, verifies its SHA-256 checksum, and adds `~/.geumul/bin` to
-  your shell `PATH`.
+- Downloads a self-contained release (bundled Python, Pixar's `usd-core`, and
+  the studio web app) into `~/.geumul`, verifies its SHA-256 checksum, and adds
+  `~/.geumul/bin` to your shell `PATH`.
 - Runs `geumul install`, which writes `~/.geumul/config.toml`, **asks before
   downloading Playwright's headless Chromium and FFmpeg (~130 MB download,
   ~290 MB on disk)** for `geumul render`, checks for an optional Blender install
-  (`geumul install --blender` fetches Blender 4.5.17 LTS, ~360 MB), and **asks
-  to link the agent skill** into `~/.claude/skills/geumul` when `~/.claude`
-  exists.
+  (`geumul install --blender` fetches Blender 4.5.17 LTS, ~360 MB, used for
+  `geumul toolkit`, `geumul export`, and showing FBX models), and **asks to
+  link the agent skill** into `~/.claude/skills/geumul` when `~/.claude` exists.
 - For non-interactive or agent installs, pass `--yes`:
   `curl -fsSL https://raw.githubusercontent.com/geumul-io/geumul/main/install.sh | bash -s -- --yes`
 
@@ -68,8 +70,9 @@ geumul app
 
 - `geumul add` records `robot-arm.glb` in `.geumul/assets.jsonl` and stores its
   bytes in `.geumul/objects/`.
-- `geumul new arm --from robot-arm.glb` creates `scenes/arm.scene.json`. (With
-  no model handy, `geumul new demo` starts from a built-in clay box.)
+- `geumul new arm --from robot-arm.glb` creates `scenes/arm.scene.usda` and
+  `scenes/arm/base.usda`. (With no model handy, `geumul new demo` starts from a
+  built-in clay box.)
 - `geumul render arm` renders the scene with the studio's own Three.js renderer
   in headless Chromium and prints the PNG path (e.g.
   `.geumul/renders/arm.iso.png`) to stdout, ready for an agent or viewer to
@@ -99,49 +102,111 @@ geumul uninstall         # remove geumul; ~/.geumul/config.toml and every projec
 geumul uninstall --purge # also remove ~/.geumul/config.toml and projects.json
 ```
 
-## What v0.1.0 does (and doesn't do yet)
+## What v0.1.4 does
 
-**Included in v0.1.0:**
-- **Plain-file scenes** (`<name>.scene.json`) edited with `geumul set`, a text
-  editor, or the studio's properties panel, with live reload and a shared change
-  log.
+- **OpenUSD scenes** (`scenes/<name>.scene.usda` + `scenes/<name>/base.usda`)
+  composed with Pixar's `usd-core` (bundled on every platform, with no flag or
+  extra). Edit with `geumul set`, a text editor, another USD tool, or the
+  studio's properties panel, with live reload and a shared change log. Existing
+  0.1.3 `.scene.json` scenes stay readable and convert on their first change.
+- **Open and export USD** (`geumul open <file.usd>`, `geumul export <scene> --usdz`,
+  `geumul convert <scene>`). Open stages from Blender, Omniverse, or other USD
+  tools without modifying their files, view them in the studio without Blender,
+  and package scenes (with models, materials, lighting, camera framing, and
+  baked shots) into one `.usdz`.
+- **Shots and live feeds** (`geumul shot`, `geumul feed`, `geumul runs`):
+  keyframe camera moves, lights, objects, and materials over time as USD time
+  samples, render key sheets or MP4/GIF, or stream live transforms and robot
+  joints from a simulation.
 - **Headless render and text inspect** (`geumul render`, `geumul inspect`) using
   the same Three.js scene code as the studio: single views, light+dark contact
-  sheets, variant lineups, turntables, and structural summaries of scenes and
-  `.glb`/`.gltf` models.
-- **File-based asset versioning** (`geumul add`, `assets`, `versions`,
-  `restore`, `tag`, `mv`, `rm`, `gc`) stored in `.geumul/assets.jsonl` and
-  `.geumul/objects/` with no database.
-- **Local web studio** (`geumul app`) with project home, asset library, 3D model
-  viewer (including glTF animation playback), and live scene studio.
+  sheets, variant lineups, turntables, shots, message-id lookup
+  (`geumul render <message id>` / `geumul ref <message id>`), and structural
+  summaries of scenes, models, and robots (URDF and MuJoCo MJCF).
+- **File-based asset versioning and folders** (`geumul add`, `assets`,
+  `versions`, `restore`, `tag`, `mv`, `rm`, `gc`, `sync`, `find`) stored in
+  `.geumul/assets.jsonl` and `.geumul/objects/` with no database, plus folder
+  management in the Library (`Folders` column, `Move to…`, drag to move).
+- **Optional Blender toolkit** (`geumul toolkit`, `geumul export`): convert,
+  clean, and decimate meshes, export models as GLB/USDZ/STL, package GLB scenes
+  as `.usdz`, and show FBX models (`geumul install --blender`).
+- **Local web studio** (`geumul app`) with project home (scenes and assets
+  sorted by last edited), asset library with real project folders, 3D model
+  viewer (including glTF animation playback and per-model lighting), live scene
+  studio, and optional Mycelium thread panel with `mycelium-context` chips.
 - **Coding-agent skill** bundled in each release and linked by `geumul install`.
 
-**Not in v0.1.0 yet:**
-- **Blender integration is not wired yet.** `geumul install --blender` can
-  detect or download Blender and record `tools.blender`, and `geumul doctor`
-  checks for it, but rendering currently runs through the studio's Three.js
-  renderer in headless Chromium.
-- **Intel Mac (`darwin-x64`) and Windows releases** are not built yet.
+**Not built yet:**
+- **Intel Mac (`darwin-x64`) and Windows releases** are not built yet (to run
+  from source, see [Contributing](#contributing)).
 
 ## Using Geumul
 
 ### Scenes
 
-A scene is a `<name>.scene.json` file anywhere in the project: JSON with
-comments describing objects (from a `.glb`/`.gltf` or a primitive), glTF PBR
-materials, lights, environment, camera, and look.
-[`scenes/example.scene.json`](scenes/example.scene.json) shows every field, and
-[`scenes/logo.scene.json`](scenes/logo.scene.json) is Geumul's own logo.
+A scene is an OpenUSD stage written as two text files:
+`scenes/<name>.scene.usda` (the entry layer for `variant` and `shot` variant
+sets) referencing `scenes/<name>/base.usda` (the base stage with objects,
+`UsdPreviewSurface` materials, lights, environment, and camera). `usd-core` is
+always installed, with no extra or environment flag.
+[`scenes/example.scene.json`](scenes/example.scene.json) and
+[`scenes/logo.scene.json`](scenes/logo.scene.json) show the legacy JSONC schema
+for reference.
 
 ```bash
-geumul new shelf --from assets/shelf.glb      # scenes/shelf.scene.json
+geumul new shelf --from assets/shelf.glb      # scenes/shelf.scene.usda + scenes/shelf/base.usda
 geumul set shelf lights.key.intensity=5 'objects.net.at.1=44cm'
 geumul changes shelf --since 10m              # who changed what, in words
+geumul open models/kitchen.usda               # wrap an external USD stage in scenes/kitchen.scene.usda
+geumul export shelf --usdz                    # package shelf.usdz beside the scene (--shot, --variant)
+geumul convert legacy                         # convert a 0.1.3 .scene.json on purpose
 ```
 
-`geumul set` changes only the values it names, preserving comments and layout,
-and rejects invalid edits with one line per problem. Keys with dots or spaces go
-in brackets: `materials["wire.red"].roughness=0.3`.
+`geumul set` updates only the prims and values it names, and rejects invalid
+edits with one line per problem. Keys with dots or spaces go in brackets:
+`materials["wire.red"].roughness=0.3`. Because `usd-core` rewrites USD text
+without comments, `#` comments in a `.scene.usda` file are not preserved on
+save.
+
+**Edits from other USD tools.** Transforms, lights, materials, camera `fov`,
+environment settings, and shot keyframes edited in another USD tool read back
+into Geumul automatically. Camera or spot light `target` and directional light
+`direction` stay as written, since USD stores them as rotations.
+
+**Opening external USD stages.** `geumul open <file.usd>` (`.usd`, `.usda`,
+`.usdc`, or `.usdz`) writes `scenes/<name>.scene.usda` and leaves the source
+file untouched. It references the file as a `Model` prim (standing Z-up to Y-up
+and scaling to meters), switches off the source's lights and cameras in Geumul's
+layer so the stage is lit once, and brings its lights, camera, and HDRI into the
+scene so `geumul set` can adjust them. Opened stages show in the studio without
+Blender (`usd-core` flattens them for Three.js) and reload live when referenced
+files or textures change. **Known limit:** an opened USD file is one object in
+the scene; its meshes are not separate objects you can `set`.
+
+**Shapes.** USD has no torus primitive, so a torus is written as a 24×64 mesh
+other tools draw, and still reads back as a torus even if another tool drops
+Geumul's attributes. `geumul export --usdz` and the viewer tessellate primitive
+shapes (`Cube`, `Sphere`, `Cylinder`, `Cone`, `Capsule`, `Plane`) with the
+studio's segments so external USD prims look as smooth as Geumul's own and
+`geumul inspect` counts their triangles at that detail.
+
+**Exporting `.usdz`.** `geumul export <scene> --usdz [--shot <name>] [--variant <name>]`
+writes `<scene>.usdz` beside the scene so it opens directly in Blender or other
+USD tools with matching camera framing, materials, and lighting. Each GLB model
+is converted to a `.usdz` payload via Blender (cached by model version), EXR
+environments are bundled, and `--shot` bakes the shot to per-frame samples.
+Robots and non-GLB models are omitted with a warning.
+
+**0.1.3 `.scene.json` scenes in 0.1.4.** Existing JSON scenes are still read in
+0.1.4. Read-only actions (opening in the studio, `inspect`, `changes`, `shot`
+reads, `render`) never write a file. The first change (`set`, a studio edit, a
+`shot` write, or undo) writes the change to a new `<name>.scene.usda`, verifies
+that it reads back the same, moves the JSON (retaining its `//` comments, while
+the USD file has none) to `.geumul/studio/<name>.scene.json`, and prints a
+one-time note (noting when git ignores `.geumul`). Scene change history and
+links carry on by scene name. If the USD would not read back the same, nothing
+is converted and the change goes into the JSON. `geumul mv` does not convert a
+scene; `geumul convert <scene>` converts explicitly on demand.
 
 An object can also be a robot, from a URDF or a MuJoCo model (MJCF, a `.xml`), posed by its joints:
 
@@ -184,7 +249,7 @@ or `--all` removes runs; nothing removes them on its own.
 
 ### Render and inspect
 
-An agent can verify its work from the command line — one line in, a file path or
+An agent can verify its work from the command line: one line in, a file path or
 summary out:
 
 ```bash
@@ -226,7 +291,7 @@ existing Chromium binary.
 ### Assets and versions
 
 Every asset a person or agent produces can be tracked with full version history
-in plain files — no database required:
+in plain files, with no database required:
 
 ```bash
 geumul add models/ 'textures/*.png' --tag chair --note "first pass"   # asset files only; --all for every file
@@ -262,11 +327,19 @@ geumul gc                                  # delete stored bytes that no version
 - **The bytes.** Each version is stored once by SHA-256 in `.geumul/objects/`
   and fsynced before the log line is written, so a crash never leaves a dangling
   reference (`geumul gc` cleans up unreferenced objects).
-- **What `add` picks up.** From a folder or glob, only 3D models (`glb`, `gltf`
-  and `.bin`, `obj`, `fbx`, `stl`, `usdz`, `blend`), images/textures (`png`,
-  `jpg`, `webp`, `gif`, `exr`, `hdr`, `tga`, `tiff`, `ktx2`), and video (`mp4`,
-  `mov`, `webm`). Build scripts and notes alongside them are skipped with a
-  count on stderr; `--all` includes them. A file named directly is always added.
+- **What `add` picks up.** From a folder or glob, only 3D models and robots
+  (`glb`, `gltf` and `.bin`, `usd`, `usda`, `usdc`, `usdz`, `stl`, `obj` and
+  `.mtl`, `fbx`, `urdf`, `blend`), images/textures (`png`, `jpg`/`jpeg`, `webp`,
+  `avif`, `gif`, `exr`, `hdr`, `tga`, `tif`/`tiff`, `ktx2`, `dds`), and video
+  (`mp4`, `mov`, `webm`, `m4v`). Build scripts and notes alongside them are
+  skipped with a count on stderr; `--all` includes them. A file named directly
+  is always added.
+- **USD as a versioned asset (known limit).** A USD file saved as an asset
+  version shows only what is inside that single file: if it references other
+  `.usd` files or adjacent textures, the viewer cannot resolve them in a stored
+  version without its folder. Self-contained `.usdz` files work as asset
+  versions, and referenced `.usd` files used in a scene work because the scene
+  reads them in place in the project.
 - **Changes outside Geumul.** Files edited on disk show as *changed on disk*
   until `geumul add` records a new version. Nothing is versioned implicitly:
   after a `git pull`, `geumul sync` records every changed file at once, naming
@@ -284,7 +357,7 @@ geumul gc                                  # delete stored bytes that no version
 - **Lighting.** A model on its own is lit the same way in the viewer, its
   thumbnail and `geumul render`: by the default, or by its own lighting in
   `.geumul/lighting/<asset id>.json` (a scene's `lights`, `environment` and
-  `look`). Change it from the viewer's rail (Lighting), or with
+  `look`). Change it from the viewer's sidebar (Lighting), or with
   `geumul lighting models/chair.glb --set key.intensity=4`; `--reset` goes back
   to the default. Commit the file with the project. The environments built in
   are studio, overcast, sunset, warehouse and none; a `.hdr` or `.exr` in the
@@ -301,7 +374,7 @@ in this repository).
 ### Settings
 
 Settings live in TOML in two files: `~/.geumul/config.toml` (user) and
-`<project>/.geumul/config.toml` (project — committed to git, overrides user
+`<project>/.geumul/config.toml` (project, committed to git, overriding user
 settings).
 
 ```bash

@@ -89,6 +89,7 @@ function routes(p: Params, writes: boolean): Route[] {
     { path: "/api/projects/{slug}/scenes/{scene}", method: "get", url: `/api/projects/${s}/scenes/${p.scene}` },
     { path: "/api/projects/{slug}/scenes/{scene}", method: "get", url: `/api/projects/${s}/scenes/no-such-scene`, status: 404 },
     { path: "/api/projects/{slug}/scenes/{scene}/thumb", method: "get", url: `/api/projects/${s}/scenes/no-such-scene/thumb`, status: 404 },
+    { path: "/api/projects/{slug}/scenes/{scene}/versions", method: "get", url: `/api/projects/${s}/scenes/${p.scene}/versions` },
     { path: "/api/projects/{slug}/checkouts", method: "get", url: `/api/projects/${s}/checkouts` },
     { path: "/api/projects/{slug}/checkouts", method: "get", url: "/api/projects/no-such-project/checkouts", status: 404 },
     { path: "/api/projects/{slug}/assets", method: "get", url: `/api/projects/${s}/assets` },
@@ -469,6 +470,14 @@ describe(EXTERNAL ? `the server at ${EXTERNAL} against the spec` : "the server a
       // the studio isn't open on it: the camera a shot keys --from studio isn't there
       { path: "/api/projects/{slug}/scenes/{scene}/camera", method: "get", url: `/api/projects/${s}/scenes/${params.scene}/camera`, status: 404 },
       { path: "/api/projects/{slug}/scenes/{scene}/set", method: "post", url: `/api/projects/${s}/scenes/${params.scene}/set`, body: { edits: [{ path: "camera.fov", value: 33 }] } },
+      // its versions, one as it was, and a restore of one (scene/versions.py)
+      { path: "/api/projects/{slug}/scenes/{scene}/versions", method: "get", url: `/api/projects/${s}/scenes/${params.scene}/versions` },
+      { path: "/api/projects/{slug}/scenes/{scene}/versions", method: "get", url: `/api/projects/${s}/scenes/no-such-scene/versions`, status: 404 },
+      { path: "/api/projects/{slug}/scenes/{scene}", method: "get", url: `/api/projects/${s}/scenes/${params.scene}?v=1` },
+      { path: "/api/projects/{slug}/scenes/{scene}", method: "get", url: `/api/projects/${s}/scenes/${params.scene}?v=999`, status: 422 },
+      { path: "/api/projects/{slug}/scenes/{scene}", method: "get", url: `/api/projects/${s}/scenes/${params.scene}?v=x`, status: 400 },
+      { path: "/api/projects/{slug}/assets/restore", method: "post", url: `/api/projects/${s}/assets/restore`, body: { scene: params.scene, v: 1 } },
+      { path: "/api/projects/{slug}/assets/restore", method: "post", url: `/api/projects/${s}/assets/restore`, body: { scene: params.scene, v: 999 }, status: 422 },
       { path: "/api/projects/{slug}/scenes", method: "post", url: `/api/projects/${s}/scenes`, body: { name: "from-the-cli", from: "models/robot-arm.glb" } },
       { path: "/api/projects/{slug}/scenes", method: "post", url: `/api/projects/${s}/scenes`, body: { name: "from-the-cli" }, status: 422 },
       { path: "/api/projects/{slug}/render", method: "post", url: `/api/projects/${s}/render`, body: { target: "../outside.glb", options: {} }, status: 422 },

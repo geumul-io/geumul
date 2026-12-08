@@ -364,7 +364,7 @@ export async function handleMock(req: Request): Promise<Response | null> {
       const paths = [`.geumul/renders/${name}.${sheet ? "sheet" : "iso"}.png`];
       return json({ paths, size: sheet ? [2400, 1200] : [1600, 1200], what: sheet ? `sheet ${(sheet as string[]).join("+")}` : "iso", cold: false, startMs: 0, warnings: [], ms: 900, browser: "mock" });
     }
-    // scenes: GET …/scenes/:name, GET …/scenes/:name/thumb, POST …/scenes/:name/set
+    // scenes: GET …/scenes/:name, …/thumb, …/versions, POST …/scenes/:name/set
     if (what === "scenes" && tail.length >= 1 && tail.length <= 2) {
       const s = p.scenes.get(tail[0]);
       if (!s) return notFound(`no scene "${tail[0]}" in ${slug}`);
@@ -373,11 +373,11 @@ export async function handleMock(req: Request): Promise<Response | null> {
         const v = url.searchParams.get("v");
         return json(v === null ? scenePush(p, s) : scenePush(p, { ...s, text: textAt(s, Number(v.replace(/^v/, ""))) }));
       }
-      if (tail[1] === "versions" && get) return json({ versions: sceneVersions(s.log) });
       // The mock has no renderer: the page draws scene pictures itself, as with a server without a browser.
       if (tail[1] === "thumb" && get) return json({ error: "the mock draws no pictures: the page draws them" }, 503);
       // no scene change records its thread yet (build (a))
       if (tail[1] === "worked-on" && get) return json([]);
+      if (tail[1] === "versions" && get) return json({ path: s.file, versions: sceneVersions(s.log) });
       if (tail[1] === "set" && method === "POST") {
         const b = await body(req);
         if (b instanceof Response) return b;
@@ -433,11 +433,12 @@ export async function handleMock(req: Request): Promise<Response | null> {
       const b = await body(req);
       if (b instanceof Response) return b;
       // a scene's version, put back as its newest (the scene's name as the asset)
-      const scene = tail[0] === "restore" && typeof b.asset === "string" ? p.scenes.get(b.asset) : undefined;
+      const scene = tail[0] === "restore" && typeof b.scene === "string" ? p.scenes.get(b.scene) : undefined;
+      if (tail[0] === "restore" && typeof b.scene === "string" && !scene) return notFound(`no scene "${b.scene}" in ${slug}`);
       if (scene) {
         const v = Number(String(b.v ?? "").replace(/^v/, ""));
-        writeScene(p, scene, restoreEdits(scene, v), "julia", undefined, { restored: `v${v}`, ...(typeof b.note === "string" ? { note: b.note } : {}) });
-        return json({ ok: true });
+        const written = writeScene(p, scene, restoreEdits(scene, v), "julia", undefined, { restored: `v${v}`, ...(typeof b.note === "string" ? { note: b.note } : {}) });
+        return json({ ...written, file: scene.file });
       }
       const by = typeof b.by === "string" && /^(julia|agent:[\w-]+|[a-z][\w-]*)$/.test(b.by) ? b.by : PERSON;
       const { result, ids } = perform(p, tail[0], b, by);

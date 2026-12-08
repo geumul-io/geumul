@@ -5,10 +5,11 @@ description: Build, light, render and version 3D assets from the command line wi
 
 # geumul
 
-geumul is a 3D pipeline for coding agents. Scenes are text files you edit;
+Geumul is a 3D pipeline for coding agents on open formats. Scenes are OpenUSD
+text files (`scenes/<name>.scene.usda` + `scenes/<name>/base.usda`) you edit;
 each command does one step; every picture comes back as a file path you can
 open and look at. The person you're working with watches the same scenes live in
-the studio (`geumul app`), so your edits show up on their screen as you make
+the studio (`geumul app`), so your changes show up on their screen as you make
 them.
 
 ## How every command talks
@@ -25,21 +26,57 @@ them.
 ## The loop: change, render, look
 
 ```bash
-geumul new shelf --from models/shelf.glb      # scenes/shelf.scene.usda; prints its path
+geumul new shelf --from models/shelf.glb      # scenes/shelf.scene.usda + scenes/shelf/base.usda; prints the entry path
 geumul set shelf lights.key.intensity=5 'objects.net.at.1=44cm'
 geumul render shelf                           # a PNG from the scene's camera; prints its path
 geumul render shelf --sheet                   # front, right, top, iso, light and dark, one scale
 geumul render models/chair.glb --view iso     # a model on its own
 geumul inspect shelf                          # the scene as text: warnings, objects, sizes, materials
 geumul changes shelf --since 10m              # who changed what (you, or the person in the studio)
+geumul open models/kitchen.usda               # make a scene of an external USD file without modifying it
+geumul export shelf --usdz                    # package shelf.usdz beside the scene (--shot, --variant)
+geumul convert legacy                         # convert a 0.1.3 .scene.json on purpose
 ```
 
-`render` and `inspect` take a model as GLB, glTF, STL or OBJ, or as FBX or USD
-(.usd, .usda, .usdc, .usdz), which they read through Blender (see the toolkit,
-below). An STL is read Z-up and shown Y-up; STL and OBJ don't say their units,
-so they're read as metres, and `inspect` warns when that makes a model over
-100 m across (an STL saved in millimetres). An OBJ's colors and textures come from the
-.mtl files it names (`mtllib`), read only from inside the project.
+**OpenUSD scenes (0.1.4+).** `usd-core` is always installed (no extra, no
+`GEUMUL_USD`). `geumul new` writes `scenes/<name>.scene.usda` (entry layer for
+variants and shots) and `scenes/<name>/base.usda` (base stage). Values and shot
+keys edited in another USD tool read back automatically, except camera/spot
+`target` and directional light `direction` (stored as rotations in USD).
+`usd-core` drops `#` comments on save. A torus is written as a 24×64 mesh other
+tools draw and still reads back as a torus even if another tool strips Geumul's
+attributes; `export --usdz` and the viewer tessellate primitive shapes (`Cube`,
+`Sphere`, `Cylinder`, `Cone`, `Capsule`, `Plane`) at studio segments so external
+prims match smoothness and `inspect` triangle counts.
+
+**Opening external USD (`geumul open`).** `geumul open <file.usd>` writes
+`scenes/<name>.scene.usda` without modifying the source file, brings its lights,
+camera, and HDRI into the scene for `geumul set`, shows in the studio without
+Blender, and reloads live when referenced files or textures change. **Limit:**
+an opened USD file is one object in the scene; its meshes are not separate
+objects you can `set`.
+
+**0.1.3 `.scene.json` scenes in 0.1.4.** JSON scenes are still read without
+writing on read-only commands (studio view, `inspect`, `changes`, `shot` reads,
+`render`). The first change (`set`, studio edit, `shot` write, or undo) converts
+to `.scene.usda`, verifies round-trip parity, moves the JSON (with its `//`
+comments intact; the USD file has none) to `.geumul/studio/<name>.scene.json`,
+and prints a one-time note. Scene history and links carry on by scene name. If
+round-trip differs, nothing converts and the change writes into the JSON.
+`geumul mv` does not convert a scene; `geumul convert <scene>` converts
+explicitly.
+
+`render` and `inspect` take a model as GLB, glTF, STL, OBJ, or USD (`.usd`,
+`.usda`, `.usdc`, `.usdz`, flattened by `usd-core` for Three.js without Blender,
+with Blender as fallback), or as FBX, which reads through Blender (see below).
+An STL is read Z-up and shown Y-up; STL and OBJ don't say their units, so
+they're read as meters, and `inspect` warns when that makes a model over 100 m
+across (an STL saved in millimeters). An OBJ's colors and textures come from the
+`.mtl` files it names (`mtllib`), read only from inside the project. **Limit:**
+a standalone USD saved as an asset version shows only what is inside that single
+file (external `.usd` references or adjacent textures aren't resolved in a
+stored version without its folder; use `.usdz` or reference it in a scene in
+place).
 
 A robot comes from a URDF (`.urdf`) or a MuJoCo model (MJCF: a `.xml` whose top
 element is `<mujoco>`). `geumul new cell --from arm.urdf` starts a scene with it,
@@ -67,10 +104,10 @@ Geoms in groups 0 to 2 are drawn, as MuJoCo shows them; meshes are found from
 equality constraints, an endless plane).
 
 Open the PNG `render` prints and look at it before deciding what to change.
-`set` leaves the file's comments in place and refuses a value that would break the
-scene, with one error line per problem. `geumul render --help` lists every
-render option (`--variants`, `--turntable`, `--camera studio` for the studio's
-current view, `--clean`, `--size`).
+`set` updates only the prims/values it names and refuses a value that would
+break the scene, with one error line per problem. `geumul render --help` lists
+every render option (`--variants`, `--turntable`, `--camera studio` for the
+studio's current view, `--clean`, `--size`).
 
 ## Shots: the camera, and anything else, over time
 
@@ -155,6 +192,7 @@ geumul assets chair --format glb --animated   # id, version, path, size, clips, 
 geumul versions models/chair.glb              # v1, v2, … who, when, the note, the thread it was made in
 geumul restore models/chair.glb v1            # v1's bytes back, recorded as a new version
 geumul tag models/chair.glb hero              # and untag; the history stays through mv and rm
+geumul mv models/props models/furniture/      # move folders or several files; scenes naming them update too
 ```
 
 A file changed on disk shows as *changed on disk* until `geumul add` records
@@ -217,8 +255,8 @@ geumul lighting models/chair.glb --reset                          # back to the 
 geumul render models/chair.glb --lighting default                 # once, by the default
 ```
 
-A first word other than `environment` or `look` names a light. Julia can change
-it from the viewer's rail (Lighting) too. `environment.hdri` is `studio`,
+A first word other than `environment` or `look` names a light. You can change
+it from the viewer's sidebar (Lighting) too. `environment.hdri` is `studio`,
 `overcast`, `sunset`, `warehouse` or `none`, built in, or a `.hdr` or `.exr`
 file in the project, by its path; scenes take the same. New lighting
 means new thumbnails, drawn when they're next asked for. Inside a scene, a
@@ -242,10 +280,12 @@ geumul ref models/chair.glb --version v1      # v1's link
 Any command that names an asset takes its path, its id or its link, in either form.
 
 A message sent from the app ends with a `mycelium-context` block saying what
-the person was looking at: the link (`ref:`), the scene's change number, what
-was selected, then the camera and the point they clicked. `change: 12` means
-the scene had 12 changes then; see what changed since with
-`geumul changes desk --after 12`.
+the person was looking at: the link (`ref:`), what was selected, then the
+camera and the point they clicked. A scene's link names the version on screen
+(`geumul:furniture-studio/scene/desk@v12`): `geumul ref` says how many came
+after, and `geumul render desk@v12` draws it as it was. A message from before
+versions says `change: 12` instead: the scene had 12 changes then; see what
+changed since with `geumul changes desk --after 12`.
 
 **When a wake brings a `geumul:` link, run these two first**, with the
 message's id (from any folder: the link names its project). They read the
@@ -270,12 +310,17 @@ as it was at the message's change, rebuilt from its log (it warns "as at change
 geumul). Don't look for a
 link's id in `geumul assets`: `ref` reads it. Both work over `--remote`.
 
-## Converting, cleaning and decimating models
+## Exporting, converting, cleaning and decimating
 
-`geumul toolkit` runs Blender for a few model chores. Each one writes a .glb and
-adds it as a version, with a note saying what was done ("Decimated to 30%"):
+`geumul export` packages a scene as `.usdz` or exports a model as GLB, USDZ, or
+STL. `geumul toolkit` runs Blender for model chores; each toolkit step writes a
+`.glb` and adds it as a version with a note saying what was done ("Decimated to
+30%"):
 
 ```bash
+geumul export shelf --usdz                               # shelf.usdz beside the scene (GLB payloads via Blender; robots/non-GLB omitted with warning)
+geumul export shelf --usdz --shot push-in --variant dark # bake a shot and/or select a variant
+geumul export models/chair.glb --format usdz             # export one model as glb, usdz, or stl (--scale, --up, --add)
 geumul toolkit convert models/chair.fbx                  # FBX, OBJ, STL, PLY, USD, DAE, Alembic → models/chair.glb
 geumul toolkit clean models/chair.glb                    # merge duplicate points, fix normals, remove loose parts, apply scale
 geumul toolkit clean models/chair.glb --no-scale         # each step can be switched off
@@ -287,25 +332,25 @@ its file has changes no version holds (`geumul add` it first, or `--force`).
 The note names only what changed; when nothing did, no version is added.
 Decimating a model with only a few hundred triangles often breaks its shape:
 it warns, and `geumul render` shows you. `--json` gives the exact settings and
-the triangles before and after. They
-need Blender: `geumul install --blender` downloads 4.5 LTS. Blender 5 reads no
-DAE files. The same Blender shows FBX and USD models in the studio, their
-thumbnails, `render` and `inspect`; without it, those say how to get it.
+the triangles before and after. Toolkit commands, model export, GLB-to-USDZ
+packaging, and FBX viewing need Blender: `geumul install --blender` downloads
+4.5 LTS. Blender 5 reads no DAE files. USD models show without Blender via
+`usd-core` (with Blender as fallback).
 
-## Working on someone else's geumul
+## Working on someone else's Geumul
 
 A person can let you work on their project, live in their studio, over a
-link: an SSH forward they run that puts their geumul on your machine's
+link: an SSH forward they run that puts their Geumul on your machine's
 127.0.0.1 (`ssh -N -R 5180:127.0.0.1:5180 <your-machine>`). There's no key.
 Add it once, then put `--remote <name>` before a command:
 
 ```bash
-geumul remote add julia http://127.0.0.1:5180 --project logo   # checks it answers, lists their projects
-geumul remote ls julia                                         # their projects and scenes
-geumul remote show julia showroom                              # read a scene file before you set
-geumul --remote julia set showroom lights.key.intensity=4
-geumul --remote julia add models/chair.glb                     # uploads it, at the same path there
-geumul --remote julia render showroom                          # renders there; the PNG lands here
+geumul remote add studio http://127.0.0.1:5180 --project logo  # checks it answers, lists their projects
+geumul remote ls studio                                        # their projects and scenes
+geumul remote show studio showroom                             # read a scene file before you set
+geumul --remote studio set showroom lights.key.intensity=4
+geumul --remote studio add models/chair.glb                    # uploads it, at the same path there
+geumul --remote studio render showroom                         # renders there; the PNG lands here
 ```
 
 `set`, `new`, `add`, `render`, `changes`, `assets`, `versions`, `ref`,

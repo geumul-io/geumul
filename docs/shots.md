@@ -19,10 +19,56 @@ A scene's camera frames the scene by `view` and `fit`, or stands somewhere:
 With `at`, `geumul render <scene>` draws from there, looking at `target`, or
 at the middle of the scene when there's none. `view` and `fit` still frame
 what's drawn by angle: `--view`, a sheet, a turntable and a variants lineup.
-They're the same numbers a message's line gives as `view from … to … at …°`,
-so `geumul shot … key camera <t> --from "<the line>"` keys a view someone sent.
+They're the same numbers a message's `mycelium-context` block gives as
+`view: from … to … at …°`, so `geumul shot … key camera <t> --from <message id>`
+(or `--from studio`) keys a view someone sent.
 
-## The section
+## In OpenUSD (`.scene.usda`)
+
+In 0.1.4+, shots live in the scene's entry layer (`scenes/<name>.scene.usda`)
+as a `variantSet "shot"` on `/World`, referencing `base.usda`:
+
+```usda
+over "World" (
+    prepend references = @./demo/base.usda@
+    prepend variantSets = "shot"
+)
+{
+    variantSet "shot" = {
+        "push-in" (
+            customData = {
+                dictionary geumul = {
+                    string shot = '{"duration":8.0,"tracks":{"camera.at":[{"t":0.0,"value":[-0.95,0.16,1.55]},{"t":8.0,"value":[0,0.2,0.4]}]}}'
+                }
+            }
+        ) {
+            over "Camera"
+            {
+                custom double3 xformOp:translate
+                double3 xformOp:translate.timeSamples = {
+                    0: (-0.95, 0.16, 1.55),
+                    192: (0, 0.2, 0.4),
+                }
+            }
+        }
+    }
+}
+```
+
+**Editing shot keys in other USD tools.** Keyframes edited in another USD tool
+(transforms, lights, materials, camera `fov`, environment, and shot time
+samples) read back into Geumul automatically. Camera or spot light `target` and
+directional light `direction` stay as written, since USD stores them as
+rotations.
+
+**Baking a shot to `.usdz`.** `geumul export <scene> --usdz --shot <name>`
+bakes the shot's curves into per-frame USD time samples inside one portable
+`.usdz` file.
+
+## The logical schema (`shots`)
+
+`geumul set`, `geumul shot`, the studio API, and legacy 0.1.3 `.scene.json`
+scenes address shots with the same field structure:
 
 ```jsonc
 "shots": {
