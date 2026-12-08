@@ -22,6 +22,9 @@ export interface SideColumn {
   label: string;
   icon: LucideIcon;
   open: boolean;
+  /** Its icon lit: what's shown is this. For a tab of a panel (the studio's History), the panel can
+   *  be open on another tab; `open` says the panel's showing, `lit` that this tab is. Default `open`. */
+  lit?: boolean;
   setOpen: (open: boolean) => void;
   /** Its place on its side's strip: lower first. The threads are last. */
   order?: number;
@@ -70,7 +73,8 @@ function HideAll({ columns }: { columns: SideColumn[] }) {
     () => {
       const open = columns.filter((c) => c.open);
       if (open.length) {
-        hid.current = open.map((c) => c.id);
+        // a panel's other tab isn't brought back with it: the panel comes back on the tab it was on
+        hid.current = open.filter((c) => c.lit ?? true).map((c) => c.id);
         for (const c of open) c.setOpen(false);
         return;
       }
@@ -86,7 +90,7 @@ function HideAll({ columns }: { columns: SideColumn[] }) {
 /** Says a side column is on the page, for as long as the caller is mounted. */
 export function useSideColumn(column: SideColumn | null): void {
   const reg = useContext(Register);
-  const { id, side, label, icon, open, order } = column ?? ({} as Partial<SideColumn>);
+  const { id, side, label, icon, open, lit, order } = column ?? ({} as Partial<SideColumn>);
   const setOpen = useRef(column?.setOpen);
   useEffect(() => {
     setOpen.current = column?.setOpen;
@@ -94,8 +98,8 @@ export function useSideColumn(column: SideColumn | null): void {
   const here = !!column;
   useEffect(() => {
     if (!reg || !here || !id || !side || !label || !icon) return;
-    reg.put({ id, side, label, icon, open: !!open, order, setOpen: (o) => setOpen.current?.(o) });
-  }, [reg, here, id, side, label, icon, open, order]);
+    reg.put({ id, side, label, icon, open: !!open, lit, order, setOpen: (o) => setOpen.current?.(o) });
+  }, [reg, here, id, side, label, icon, open, lit, order]);
   useEffect(() => (reg && here && id ? () => reg.drop(id) : undefined), [reg, here, id]);
 }
 

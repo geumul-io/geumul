@@ -132,6 +132,9 @@ function Frame() {
     open: railOpen,
     onOpenChange: setRailOpen,
   });
+  // a phone-sized window draws the sidebar over the page: arriving at one, it's hidden first, as the
+  // threads are, so no sheet covers the page unasked
+  useHideWhenNarrow(SHEET_LAYOUT_WIDTH, railChosen, setRailChosen);
   useKeyAction("rail.toggle", () => setRailOpen((open) => !open));
   const railCommand = useMemo<PaletteCommand[]>(
     () => [
@@ -360,7 +363,10 @@ function RightStrip() {
     <RailStrip
       side="right"
       label="Side panels"
-      items={columns.map((c) => ({ id: c.id, label: c.label, icon: c.icon, open: c.open, onClick: () => c.setOpen(!c.open) }))}
+      items={columns.map((c) => {
+        const lit = c.lit ?? c.open;
+        return { id: c.id, label: c.label, icon: c.icon, open: lit, onClick: () => c.setOpen(!lit) };
+      })}
       onShowAll={() => columns.forEach((c) => c.setOpen(true))}
     />
   );
