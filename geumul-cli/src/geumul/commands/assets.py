@@ -432,6 +432,8 @@ def _scene_named(project: Path, arg: str | None) -> Any:
 def _scene_version_line(v: dict[str, Any]) -> str:
     when = (v.get("at") or "").replace("T", " ", 1)[:16]
     n = v["changes"]
+    if v.get("original"):
+        return f"v{v['v']}  the file before its first change in Geumul"
     what = "made" if v.get("made") else f"{n} {'change' if n == 1 else 'changes'}"
     came = (
         "  changed outside geumul"
@@ -478,6 +480,8 @@ def versions(
         else:
             for v in rows:
                 out(_scene_version_line(v))
+            if len(rows) == 1 and rows[0].get("original"):
+                out("No changes yet: v1 is the file as it is.")
         timing("versions", started, scene.rel, count(len(rows), "version"))
         _done()
     if remote.ACTIVE:
