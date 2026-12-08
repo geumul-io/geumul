@@ -16,7 +16,8 @@
       }
     ],
     "assets": [],
-    "scenes": []
+    "scenes": [],
+    "move": "m_<4>"
   },
   "stderr": [
     "[geumul] mv · <n>ms · scenes/lineup.scene.usda → scenes/row.scene.usda and 2 more"

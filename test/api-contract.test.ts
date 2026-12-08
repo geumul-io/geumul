@@ -150,6 +150,10 @@ function routes(p: Params, writes: boolean): Route[] {
     { path: a("mv"), method: "post", url: at("mv"), body: { asset: p.id, to: `${p.root}/moved/${p.id}-${Date.now().toString(36)}.glb` } },
     // the Library's: paths from the project's top, several things, folders
     { path: a("mv"), method: "post", url: at("mv"), body: { assets: [p.id], to: `moved-${Date.now().toString(36)}/` } },
+    // Undo: your last move run backwards; an id it doesn't know, refused; a body it can't read, 400
+    { path: a("mv"), method: "post", url: at("mv"), body: { undo: true } },
+    { path: a("mv"), method: "post", url: at("mv"), body: { undo: "m_0000000000" }, status: 422 },
+    { path: a("mv"), method: "post", url: at("mv"), body: { undo: 3 }, status: 400 },
     { path: a("mkdir"), method: "post", url: at("mkdir"), body: { path: `contract-${stamp}` } },
     { path: a("mkdir"), method: "post", url: at("mkdir"), body: { path: `contract-${stamp}` }, status: 422 },
     { path: a("rmdir"), method: "post", url: at("rmdir"), body: { path: `contract-${stamp}` } },

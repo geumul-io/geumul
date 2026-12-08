@@ -142,3 +142,20 @@ def test_layers_never_changed_are_not_taken_back(
     monkeypatch.setattr(moving, "_check_robots", fail)  # before any layer is touched
     assert geumul("mv", "scenes/lineup.scene.usda", "scenes/deep/row.scene.usda")[0] != 0
     assert _wood(lineup / "scenes/lineup.scene.usda")[0] == "../../textures/wood.png"
+
+
+def test_a_usd_scene_s_move_is_undone_with_its_layers(lineup: Path, geumul) -> None:
+    _texture(lineup)
+    before = usd.read(lineup / "scenes/lineup.scene.usda")
+    base = (lineup / "scenes/lineup/base.usda").read_text()
+    assert geumul("mv", "scenes", "kit/scenes")[0] == 0
+    assert geumul("mv", "models", "kit/")[0] == 0
+    assert geumul("mv", "--undo")[0] == 0  # models back
+    assert geumul("mv", "--undo")[0] == 0  # scenes back
+    assert usd.read(lineup / "scenes/lineup.scene.usda") == before
+    assert (lineup / "scenes/lineup/base.usda").read_text() == base
+    assert _wood(lineup / "scenes/lineup.scene.usda") == (
+        "../../textures/wood.png",
+        str(lineup / "textures/wood.png"),
+    )
+    assert not (lineup / "kit").exists()
