@@ -22,14 +22,14 @@ from typing import Any
 from geumul.js import js_round, locale_key, stringify
 from geumul.lock import locked, scenes_lock
 from geumul.scene import jsonc
-from geumul.scene.changes import MISSING, diff_scenes
+from geumul.scene.changes import MISSING, diff_scenes, is_agent, who_name
 from geumul.scene.edit import Edit, apply_scene_edits
 from geumul.scene.validate import BUILT_IN_HDRIS
 
 SCENE_SUFFIX = ".scene.json"
 SKIP_DIRS = frozenset({"node_modules", "dist", "build", "target", "vendor"})
 MAX_DEPTH = 6
-#: How recent a change of Julia's an agent's write warns about overwriting.
+#: How recent a person's change an agent's write warns about overwriting.
 OVERWRITE_WINDOW_MS = 60_000
 
 
@@ -407,7 +407,7 @@ class WriteResult:
     text: str
     raw: Any
     changes: list[dict[str, Any]]
-    #: Julia's recent values this write overwrote, as warning lines.
+    #: A person's recent values this write overwrote, as warning lines.
     warnings: list[str] = field(default_factory=list)
     #: The scene after the write: a JSON scene's first change converts it to USD.
     ref: SceneRef | None = None
@@ -471,15 +471,16 @@ def _write_locked(
     changes = diff_scenes(before_raw, after.raw)
 
     warnings: list[str] = []
-    if who == "agent" or who.startswith("agent:"):
+    if is_agent(who):
         log = read_log(root, ref)
         now_ms = now.timestamp() * 1000
         for c in changes:
             last = next((e for e in reversed(log) if e.get("path") == c["path"]), None)
             age = now_ms - parse_time_ms(last.get("at")) if last else math.inf
-            if last and last.get("who") == "julia" and age < OVERWRITE_WINDOW_MS:
+            by = last.get("who") if last else None
+            if isinstance(by, str) and by and not is_agent(by) and age < OVERWRITE_WINDOW_MS:
                 warnings.append(
-                    f"overwrote Julia's {c['path']} ({_short(c.get('from', MISSING))} → {_short(c.get('to', MISSING))}), "
+                    f"overwrote {who_name(by)}'s {c['path']} ({_short(c.get('from', MISSING))} → {_short(c.get('to', MISSING))}), "
                     f"set {int(js_round(age / 1000))}s ago"
                 )
 

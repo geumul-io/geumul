@@ -85,3 +85,11 @@ describe("fromApi", () => {
     expect([whoName("agent:lead"), whoName("agent"), whoName("julia")]).toEqual(["lead", "agent", "Julia"]);
   });
 });
+
+describe("a scene change by a person", () => {
+  it("is theirs, by name, not an agent's", () => {
+    const e = fromApi({ kind: "scene", scene: "lineup", file: "scenes/lineup.scene.usda", at: "2026-12-08T10:00:00Z", who: "ana", path: "objects.ball.at", from: [0, 0, 0], to: [1, 0, 0] }, "shelf");
+    expect(e).toMatchObject({ by: "ana", agent: false });
+    expect(fromApi({ kind: "scene", scene: "lineup", file: "s", at: "2026-12-08T10:00:00Z", who: "agent:lead", path: "p", from: 0, to: 1 }, "shelf")).toMatchObject({ by: "lead", agent: true });
+  });
+});

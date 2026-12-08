@@ -66,8 +66,17 @@ def describe_change(c: dict[str, Any]) -> str:
     return f"{c['path']} {show_value(c['from'])} → {show_value(c['to'])}"
 
 
+def is_agent(who: str) -> bool:
+    """A change log's ``who``: ``agent`` or ``agent:<handle>`` is an agent; anything else is a
+    person, by name (``user.name``; logs from before say ``julia``)."""
+    return who == "agent" or who.startswith("agent:")
+
+
 def who_name(who: str) -> str:
-    """julia, agent, or an agent by name: ``agent:lead`` is lead."""
+    """A person by name (``julia`` as Julia, as logs from before say her), ``agent``, or an
+    agent by name: ``agent:lead`` is lead."""
     if who == "julia":
         return "Julia"
+    if not is_agent(who):
+        return who or "someone"
     return who[6:] if who.startswith("agent:") and who[6:] else "agent"

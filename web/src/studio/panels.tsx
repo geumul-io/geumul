@@ -4,7 +4,7 @@
 
 import { Box, Camera as CameraIcon, ChevronRight, Eye, EyeOff, Folder, Lightbulb, Package, Search, X } from "lucide-react";
 import { useDeferredValue, useMemo, useState, type ReactNode, type Ref } from "react";
-import { describeChange, whoName, type LogEntry } from "@/scene/changes.ts";
+import { describeChange, isAgentWho, whoName, type LogEntry } from "@/scene/changes.ts";
 import { getAt, type Path } from "@/scene/paths.ts";
 import type { Scene } from "@/scene/types.ts";
 import { isLengthUnit, LENGTH_UNITS } from "@/scene/units.ts";
@@ -452,7 +452,7 @@ export function LogList({ entries }: { entries: LogEntry[] }) {
           <time dateTime={e.at} className="text-faint tabular">
             {new Date(e.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
           </time>
-          <span className={cn("w-10 flex-shrink-0", e.who === "julia" ? "text-accent" : "text-muted-foreground")}>{whoName(e.who)}</span>
+          <span title={whoName(e.who)} className={cn("w-14 flex-shrink-0 truncate", !isAgentWho(e.who) ? "text-accent" : "text-muted-foreground")}>{whoName(e.who)}</span>
           <span className="min-w-0 truncate text-text">{describeChange(e)}</span>
         </li>
       ))}

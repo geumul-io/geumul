@@ -790,7 +790,8 @@ async def start_app_server(
                             slug,
                             name,
                             edits,
-                            signed_by(req) if cli_ok(req) else "julia",
+                            # the studio's edits are the person's, by their name (user.name)
+                            signed_by(req) if cli_ok(req) else None,
                             thread,
                             said,
                         ),

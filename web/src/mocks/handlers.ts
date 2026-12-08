@@ -19,7 +19,7 @@
  */
 
 import { parseRef } from "../lib/context-line.ts";
-import type { LogEntry } from "../scene/changes.ts";
+import type { LogEntry, Who } from "../scene/changes.ts";
 import { diffScenes } from "../scene/changes.ts";
 import { applySceneEdits, type Edit } from "../scene/edit.ts";
 import { parsePath } from "../scene/paths.ts";
@@ -37,7 +37,7 @@ import { MockError, fold, lightingPrint, list, logBytes, mockFolders, perform, r
 export const MOCK_HEADER = "x-geumul-mock";
 /** What the mock says its version is. */
 export const MOCK_VERSION = "0.0.0-mock";
-/** Who the app's own writes are by, as the server takes them from the page: the person. */
+/** Who the app's own writes are by, as the server takes them from the page: the person, by their user.name. */
 const PERSON = "julia";
 
 interface State {
@@ -168,7 +168,7 @@ function newScene(p: MockProject, b: Record<string, unknown>): { path: string; n
 }
 
 /** Writes edits into a scene and pushes it, as the hub's write does. `who` is the writer, as the log records it. */
-export function writeScene(p: MockProject, s: MockScene, edits: Edit[], who: "agent" | "julia", at = new Date().toISOString()) {
+export function writeScene(p: MockProject, s: MockScene, edits: Edit[], who: Who, at = new Date().toISOString()) {
   const text = applySceneEdits(s.text, edits);
   const after = readScene(text, { exists: (f) => !!fileSample(p, f.replace(/^\.\//, "")) });
   const errors = after.problems.filter((x) => x.level === "error");
@@ -372,7 +372,7 @@ export async function handleMock(req: Request): Promise<Response | null> {
         const edits = parseEdits(b.edits);
         if (typeof edits === "string") return json({ error: edits }, 400);
         try {
-          return json(writeScene(p, s, edits, "julia"));
+          return json(writeScene(p, s, edits, PERSON));
         } catch (e) {
           if (e instanceof MockError) return json({ errors: e.message.split("\n") }, 422);
           return json({ errors: [(e as Error).message] }, 422);
