@@ -225,3 +225,19 @@ export async function renderShot(project: string, scene: string, shot: string, d
   }
   throw new Error("the geumul server stopped before it answered");
 }
+
+/** An Activity row to take back: a scene's version, or a model's. */
+export type UndoRow = { kind: "scene"; scene: string; v: number } | { kind: "asset"; id: string; v: number };
+
+/** Takes a row back with a new version. Refused, with the server's sentence to show as it is,
+ *  when something changed since. */
+export async function undoRow(project: string, row: UndoRow): Promise<void> {
+  const res = await fetch(`/api/projects/${encodeURIComponent(project)}/undo`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(row),
+  });
+  if (res.ok) return;
+  const b = (await res.json().catch(() => null)) as { error?: string } | null;
+  throw new Error(b?.error ?? `undo: ${res.status}`);
+}

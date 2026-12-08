@@ -51,6 +51,8 @@ export type ActivityEvent =
       path: string;
       from: unknown;
       to: unknown;
+      /** The version (save) it was part of. */
+      v?: number;
     }
   | {
       /** A scene made, or changed on disk without geumul: nobody's recorded as doing it. */
@@ -176,7 +178,7 @@ export type ApiEvent =
       tag?: string;
       thumb: string | null;
     }
-  | { kind: "scene"; scene: string; file: string; at: string; who: Who; path: string; from: unknown; to: unknown }
+  | { kind: "scene"; scene: string; file: string; at: string; who: Who; path: string; from: unknown; to: unknown; v?: number }
   | { kind: "scene-file"; scene: string; file: string; at: string; made: boolean };
 
 export interface ActivityPageBody {
@@ -189,7 +191,7 @@ export interface ActivityPageBody {
 export function fromApi(e: ApiEvent, project: string): ActivityEvent {
   const at = Date.parse(e.at);
   if (e.kind === "scene-file") return { kind: "scene-file", project, scene: e.scene, at, made: e.made, by: "", agent: false };
-  if (e.kind === "scene") return { kind: "scene", project, scene: e.scene, at, by: e.who.startsWith("agent:") ? e.who.slice(6) : e.who, agent: e.who !== "julia", path: e.path, from: e.from, to: e.to };
+  if (e.kind === "scene") return { kind: "scene", project, scene: e.scene, at, by: e.who.startsWith("agent:") ? e.who.slice(6) : e.who, agent: e.who !== "julia", path: e.path, from: e.from, to: e.to, ...(e.v !== undefined ? { v: e.v } : {}) };
   const agent = e.by.startsWith("agent:");
   return {
     kind: "asset",
