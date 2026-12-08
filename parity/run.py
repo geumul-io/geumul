@@ -17,6 +17,7 @@ the Python one replaced. See parity/README.md.
 from __future__ import annotations
 
 import argparse
+from typing import Any
 import getpass
 import hashlib
 import http.client
@@ -301,6 +302,10 @@ class Run:
         self.norm.add_path(self.work, "<work>")
         self.norm.add_path(REPO, "<geumul>")
         self.server: subprocess.Popen | None = None
+        #: The server's stderr, kept in the work folder (CI uploads it when a case fails).
+        self.server_log = self.work / "server.stderr.log"
+        self._server_err: Any = None
+        self._server_death_said = False
         self.port: int | None = None
         self.results: list[
             tuple[str, str, list[str], list[str]]
@@ -661,12 +666,15 @@ class Run:
     def run_server(self, step: dict) -> None:
         if step["what"] == "start":
             env = dict(self.env)
+            # to a file, not a pipe: nobody reads a pipe while cases run, and a full one
+            # would stall the server; the file is there to read when it dies
+            stderr = self._server_err = open(self.server_log, "w")
             self.server = subprocess.Popen(
                 [*self.geumul, "app", "--port", "0", "--json"],
                 cwd=self.project,
                 env=env,
                 stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
+                stderr=stderr,
                 text=True,
                 start_new_session=True,
             )
@@ -679,7 +687,7 @@ class Run:
             line = self.server.stdout.readline()
             if not line:
                 raise Fail(
-                    f"`geumul app --port 0 --json` printed nothing: {self.server.stderr.read()[-500:]}"
+                    f"`geumul app --port 0 --json` printed nothing: {self._server_said()}"
                 )
             reply = json.loads(line)
             self.port = int(reply["port"])
@@ -691,6 +699,21 @@ class Run:
         else:
             self.stop_server()
 
+    def _server_said(self, n: int = 2000) -> str:
+        try:
+            return self.server_log.read_text(errors="replace")[-n:]
+        except OSError:
+            return ""
+
+    def server_died(self) -> list[str]:
+        """Once, when the server has exited on its own: its exit code and the end of its stderr."""
+        if self._server_death_said or not self.server or self.server.poll() is None:
+            return []
+        self._server_death_said = True
+        code = self.server.returncode
+        how = f"signal {-code}" if code < 0 else f"code {code}"
+        return [f"the server exited ({how}); the end of its stderr ({self.server_log}):", self._server_said()]
+
     def stop_server(self) -> None:
         if self.server and self.server.poll() is None:
             os.killpg(self.server.pid, signal.SIGTERM)
@@ -698,6 +721,9 @@ class Run:
                 self.server.wait(10)
             except subprocess.TimeoutExpired:
                 os.killpg(self.server.pid, signal.SIGKILL)
+        if self._server_err:
+            self._server_err.close()
+            self._server_err = None
         self.server = None
 
     # ── http ──────────────────────────────────────────────────────────────
@@ -890,13 +916,13 @@ class Run:
                 except Fail as e:
                     if self.args.record:  # a recording must be whole
                         raise
-                    self.report(step["kind"], step["name"], [str(e)])
+                    self.report(step["kind"], step["name"], [str(e), *self.server_died()])
                     if step["kind"] == "server":  # without one, the rest can't run
                         print("the steps after this need the server; stopping here")
                         break
                 except Exception as e:  # noqa: BLE001 (one case broke: say so, and go on)
                     self.report(
-                        step["kind"], step["name"], [f"{type(e).__name__}: {e}"]
+                        step["kind"], step["name"], [f"{type(e).__name__}: {e}", *self.server_died()]
                     )
         finally:
             self.stop_server()
