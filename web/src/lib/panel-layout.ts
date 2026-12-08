@@ -78,6 +78,14 @@ const px = (value: string) => Number.parseInt(value, 10);
 export const FOLDERS_COLUMN = { width: 224 } as const;
 const GALLERY_MIN = 480;
 
+/** The viewer's Inspect column, and the least its model should have beside it. */
+const INSPECT_COLUMN = 290;
+const STAGE_MIN = 480;
+
+/** The window width under which the viewer hides Inspect before it squeezes the model. */
+export const inspectFoldWidth = (threads: boolean) =>
+  px(RAIL_PANEL.default) + INSPECT_COLUMN + STAGE_MIN + (threads ? THREADS_DOCK.default : 0) + 2 * SEAM + FOLD_MARGIN;
+
 /** The window width under which the Library hides its folders before they squeeze the gallery,
  *  with the threads open beside it or not. */
 export const foldersFoldWidth = (threads: boolean) =>

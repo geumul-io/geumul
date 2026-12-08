@@ -21,6 +21,7 @@
     "undoes": "m_<4>"
   },
   "stderr": [
-    "[geumul] mv · <n>ms · undid m_<4>"
+    "[geumul] mv · <n>ms · undid m_<4>",
+    "[geumul] note: records written to <project>, the project parity-project"
   ]
 }
