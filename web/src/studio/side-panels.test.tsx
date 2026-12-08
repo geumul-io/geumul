@@ -27,10 +27,17 @@ describe("the studio's side panels", { timeout: 15_000 }, () => {
     const pressed = () => Object.fromEntries([...strip("right")!.querySelectorAll("button[aria-pressed]")].map((b) => [b.getAttribute("aria-label"), b.getAttribute("aria-pressed")]));
     expect(pressed()).toEqual({ Properties: "false", History: "false", Threads: "true" });
     expect(Object.keys(pressed())).toEqual(["Properties", "History", "Threads"]);
-    // History's icon shows the panel on its tab, and only its icon is lit
+    // History's icon shows the panel on its tab; then nothing on the right is hidden, and the strip,
+    // the folded state, is gone
     await userEvent.click(within(strip("right")!).getByRole("button", { name: "History" }));
     expect(await screen.findByRole("tab", { name: /History/, selected: true })).toBeInTheDocument();
-    expect(pressed()).toEqual({ Properties: "false", History: "true", Threads: "true" });
+    expect(strip("right")).toBeNull();
+    // with the threads hidden, the strip's back: the panel's tab lit, and the other tab's icon switches to it
+    await userEvent.click(within(screen.getByRole("region", { name: "Threads" })).getByRole("button", { name: "Hide threads" }));
+    expect(pressed()).toEqual({ Properties: "false", History: "true", Threads: "false" });
+    await userEvent.click(within(strip("right")!).getByRole("button", { name: "Properties" }));
+    expect(await screen.findByRole("tab", { name: "Properties", selected: true })).toBeInTheDocument();
+    expect(pressed()).toEqual({ Properties: "true", History: "false", Threads: "false" });
   });
 
   it("\\ hides every side panel, the threads too, and brings them back", async () => {
@@ -43,6 +50,8 @@ describe("the studio's side panels", { timeout: 15_000 }, () => {
     expect([...strip("right")!.querySelectorAll("button[aria-pressed]")].map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "false", "false"]);
     await userEvent.keyboard("\\");
     expect(await screen.findByRole("region", { name: "Outliner" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Properties" })).toBeInTheDocument();
+    // back on the tab it was on, not its other tab
+    expect(screen.getByRole("tab", { name: "Properties", selected: true })).toBeInTheDocument();
+    expect(strip("right")).toBeNull();
   });
 });

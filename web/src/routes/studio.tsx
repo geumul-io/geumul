@@ -167,7 +167,8 @@ function Studio({ project, scene }: { project: string; scene: string }) {
   useKeyAction("version.next", () => newest && openVersion(openV && openV + 1 < newest ? openV + 1 : undefined), { enabled: openV !== undefined });
   const [side, setSide] = useState<"properties" | "history">("properties");
   // The side panels, each folding to its icon: History is Properties' other tab, so its icon
-  // shows the panel on that tab, and is lit only while that's the tab shown.
+  // shows the panel on that tab, and is lit only while that's the tab shown. Either way the
+  // panel is open, so the right-hand strip, the folded state, isn't there (lead, dec094c3).
   const showSide = (tab: "properties" | "history") => (open: boolean) => {
     if (open) {
       setSide(tab);
@@ -175,8 +176,8 @@ function Studio({ project, scene }: { project: string; scene: string }) {
     } else if (side === tab) setDocks((d) => ({ ...d, properties: false }));
   };
   useSideColumn({ id: "outliner", side: "left", label: "Outliner", icon: ListTree, open: docks.outliner, setOpen: (open) => setDocks((d) => ({ ...d, outliner: open })) });
-  useSideColumn({ id: "properties", side: "right", label: "Properties", icon: SlidersHorizontal, open: docks.properties && side === "properties", setOpen: showSide("properties"), order: 0 });
-  useSideColumn({ id: "history", side: "right", label: "History", icon: History, open: docks.properties && side === "history", setOpen: showSide("history"), order: 1 });
+  useSideColumn({ id: "properties", side: "right", label: "Properties", icon: SlidersHorizontal, open: docks.properties, lit: docks.properties && side === "properties", setOpen: showSide("properties"), order: 0 });
+  useSideColumn({ id: "history", side: "right", label: "History", icon: History, open: docks.properties, lit: docks.properties && side === "history", setOpen: showSide("history"), order: 1 });
   const feed = useFeed(project, scene, live.data?.units);
   // A shot is open when the path names one the scene has (?shot=push-in).
   const asked = search.get("shot") ?? undefined;
