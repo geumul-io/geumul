@@ -14,6 +14,10 @@ geumul). Versions are numbered from 1 in the order they were saved, as a model's
   save, since one write gives all its lines one time.
 - A line with ``op`` and no ``path`` is a version that changed no value:
   ``{"op": "create"}`` is the scene being made, its v1.
+- A scene whose log doesn't start with it being made (one from 0.1.3, or a file put in
+  the project) has an *original* v1, written nowhere: the file as it was before
+  geumul's first change, which is then v2. Its log, empty or not, still reads as it is.
+  A log whose first change already says ``"v": 1`` (saved before this rule) keeps it.
 - A version's other words are on its lines: ``note``, ``restored`` (the version it
   put back, "v3") and ``via: "disk"`` (an edit made outside geumul, seen afterwards).
 
@@ -53,15 +57,30 @@ def is_change(line: dict[str, Any]) -> bool:
     return "path" in line
 
 
+def has_original(saves: list[list[dict[str, Any]]]) -> bool:
+    """Whether a log's v1 is the file before geumul's first change (see above)."""
+    if not saves:
+        return True
+    first = saves[0]
+    return not any(line.get("op") == "create" for line in first) and first[0].get("v") != 1
+
+
+ORIGINAL: dict[str, Any] = {
+    "v": 1, "at": None, "by": None, "changes": 0, "through": 0, "original": True,
+}  # fmt: skip
+
+
 def versions(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Each version as a row, oldest first, in a model version's shape where they share
     words: ``v, at, by`` and, when said, ``from`` ("v3" for a restore, "disk" for an edit
     outside geumul), ``note`` and ``thread``; then ``changes`` (how many values it changed),
-    ``through`` (the change count after it) and ``made`` (it made the scene)."""
-    rows: list[dict[str, Any]] = []
+    ``through`` (the change count after it) and ``made`` (it made the scene) or ``original``
+    (the file before geumul's first change, with no time or signer)."""
+    saves = groups(lines)
+    rows: list[dict[str, Any]] = [dict(ORIGINAL)] if has_original(saves) else []
     through = 0
-    n = 0
-    for group in groups(lines):
+    n = len(rows)
+    for group in saves:
         first = group[0]
         # its own number when its lines say it (so the value lines alone, without a
         # version's own line, number the same); counted for lines from before versions
@@ -85,8 +104,11 @@ def versions(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return rows
 
 
-def next_v(lines: list[dict[str, Any]]) -> int:
-    """The number the next save gets."""
+def next_v(lines: list[dict[str, Any]], made: bool = False) -> int:
+    """The number the next save gets: 1 for the save that makes a scene (``made``), into an
+    empty log; else the one after the newest, which on a log with an original v1 is 2 at least."""
+    if made and not lines:
+        return 1
     rows = versions(lines)
     return rows[-1]["v"] + 1 if rows else 1
 
@@ -110,7 +132,7 @@ def version_at(lines: list[dict[str, Any]], change: int) -> int:
     first version changed values (the scene before any logged save)."""
     if change <= 0:
         rows = versions(lines)
-        return 1 if rows and rows[0].get("made") else 0
+        return 1 if rows and (rows[0].get("made") or rows[0].get("original")) else 0
     rows = versions(lines)
     for row in rows:
         if row["through"] >= change:

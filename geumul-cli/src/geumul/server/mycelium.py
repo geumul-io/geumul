@@ -93,7 +93,7 @@ class RelayError(Exception):
 def _cli_command() -> list[str] | None:
     """The mycelium command, or None when the relay is off."""
     cfg = GeumulConfig.load()
-    if cfg.value("mycelium.enabled") is False and cfg.get("mycelium.enabled").source != "default":
+    if cfg.value("mycelium.enabled") is False:
         return None
     return shlex.split(cfg.value("mycelium.cli") or "mycelium") or None
 

@@ -432,6 +432,8 @@ def _scene_named(project: Path, arg: str | None) -> Any:
 def _scene_version_line(v: dict[str, Any]) -> str:
     when = (v.get("at") or "").replace("T", " ", 1)[:16]
     n = v["changes"]
+    if v.get("original"):
+        return f"v{v['v']}  the file before its first change in Geumul"
     what = "made" if v.get("made") else f"{n} {'change' if n == 1 else 'changes'}"
     came = (
         "  changed outside geumul"
@@ -478,6 +480,8 @@ def versions(
         else:
             for v in rows:
                 out(_scene_version_line(v))
+            if len(rows) == 1 and rows[0].get("original"):
+                out("No changes yet: v1 is the file as it is.")
         timing("versions", started, scene.rel, count(len(rows), "version"))
         _done()
     if remote.ACTIVE:
@@ -524,11 +528,12 @@ def ref(
 ) -> None:
     """Print the link to an asset, for a Mycelium message, or read one.
 
-    Such as geumul:shelf/7k2p9qxm, or geumul:shelf/7k2p9qxm@3fa9c1d2 with --version.
-    Given a link, a message's id, or the context block a message carries (the ↳
-    line, in older ones), prints what it names instead: the link first, then a fact a line (the model and
-    its version, who made it and when, a newer one, size, tags, meta, the
-    thread; or the scene, its objects and changes) and the view the message saw.
+    Such as geumul:shelf/7k2p9qxm, or geumul:shelf/7k2p9qxm@3fa9c1d2 with
+    --version. Given a link, a message's id, or the context block a message
+    carries (the ↳ line, in older ones), prints what it names instead: the link
+    first, then a fact a line (the model and its version, who made it and when, a
+    newer one, size, tags, meta, the thread; or the scene, its objects and
+    changes) and the view the message saw.
     """
     started = time.perf_counter()
     if not version and not url and (line := read_link(" ".join(asset or []))):
@@ -852,10 +857,10 @@ def mv(
 ) -> None:
     """Rename or move files, folders and assets.
 
-    An asset moved stays the same asset, with its versions. Every scene that names a file that
-    moves is changed to name it where it is now, as a change in that scene's log. Several things,
-    or a destination that is a folder or ends in /, go into that folder under their own names.
-    Prints each new path.
+    An asset moved stays the same asset, with its versions. Every scene that
+    names a file that moves is changed to name it where it is now, as a change in
+    that scene's log. Several things, or a destination that is a folder or ends
+    in /, go into that folder under their own names. Prints each new path.
     """
     started = time.perf_counter()
     args = args or []
