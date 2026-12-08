@@ -53,6 +53,8 @@ export type ActivityEvent =
       to: unknown;
       /** The version (save) it was part of. */
       v?: number;
+      /** "disk": changed outside Geumul and seen afterwards; nobody in Geumul made it, whatever `by` says. */
+      via?: string;
     }
   | {
       /** A scene made, or changed on disk without geumul: nobody's recorded as doing it. */
@@ -115,12 +117,14 @@ export const isRestore = (e: AssetEvent) => e.op === "version" && /^v\d+$/.test(
 /** The "what" filter's kind for a card: a scene made or changed on disk is a scene's. */
 export const cardKind = (c: Card): CardKind => (c.kind === "scene-file" ? "scene" : c.kind === "tags" ? "line" : c.kind);
 
+// A version is its own card, a scene's or a model's: Undo takes back one version, so a card
+// holds exactly what its Undo takes back (and Julia reads the stream as it happened).
 function slot(e: ActivityEvent): { kind: Card["kind"]; on: string } {
   if (e.kind === "scene-file") return { kind: "scene-file", on: e.scene };
-  if (e.kind === "scene") return { kind: "scene", on: e.scene };
+  if (e.kind === "scene") return { kind: "scene", on: `${e.scene}@v${e.v ?? ""}` };
   if (e.kind === "move") return { kind: "line", on: "" };
   if (e.op === "add") return { kind: "added", on: folderOf(e.path) };
-  if (e.op === "version" && !isRestore(e)) return { kind: "versions", on: e.id };
+  if (e.op === "version" && !isRestore(e)) return { kind: "versions", on: `${e.id}@v${e.v ?? ""}` };
   if (e.op === "tag" || e.op === "untag") return { kind: "tags", on: e.id };
   return { kind: "line", on: "" };
 }
@@ -197,7 +201,7 @@ export type ApiEvent =
       tag?: string;
       thumb: string | null;
     }
-  | { kind: "scene"; scene: string; file: string; at: string; who: Who; path: string; from: unknown; to: unknown; v?: number }
+  | { kind: "scene"; scene: string; file: string; at: string; who: Who; path: string; from: unknown; to: unknown; v?: number; via?: string }
   | { kind: "move"; id: string; at: string; by: string; moved: { from: string; path: string }[]; files: number; undoes?: string }
   | { kind: "scene-file"; scene: string; file: string; at: string; made: boolean };
 
@@ -211,7 +215,7 @@ export interface ActivityPageBody {
 export function fromApi(e: ApiEvent, project: string): ActivityEvent {
   const at = Date.parse(e.at);
   if (e.kind === "scene-file") return { kind: "scene-file", project, scene: e.scene, at, made: e.made, by: "", agent: false };
-  if (e.kind === "scene") return { kind: "scene", project, scene: e.scene, at, by: e.who.startsWith("agent:") ? e.who.slice(6) : e.who, agent: isAgentWho(e.who), path: e.path, from: e.from, to: e.to, ...(e.v !== undefined ? { v: e.v } : {}) };
+  if (e.kind === "scene") return { kind: "scene", project, scene: e.scene, at, by: e.who.startsWith("agent:") ? e.who.slice(6) : e.who, agent: isAgentWho(e.who), path: e.path, from: e.from, to: e.to, ...(e.v !== undefined ? { v: e.v } : {}), ...(e.via ? { via: e.via } : {}) };
   const agent = e.by.startsWith("agent:");
   if (e.kind === "move") return { kind: "move", project, id: e.id, at, by: agent ? e.by.slice("agent:".length) : e.by, agent, moved: e.moved, files: e.files, undoes: e.undoes };
   return {

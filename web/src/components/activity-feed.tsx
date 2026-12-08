@@ -195,8 +195,13 @@ export function undoOf(c: Card): UndoRow | null {
 function CardView({ card: c, byKey, across, go }: { card: Card; byKey: Map<string, Asset>; across: boolean; go: (e: AssetEvent, compare?: boolean | number) => Go | null }) {
   const who = cardWho(c);
   const project = c.events[0].project;
+  // an edit made outside Geumul, seen afterwards: nobody in Geumul made it
+  const outside = c.kind === "scene" && c.events.some((e) => e.via === "disk");
   // Undo takes the card's newest version back with a new one; the server refuses, saying why, when something changed since
-  const row = undoOf(c);
+  // a model's Undo only on its newest version's card: the server refuses the rest, so no button that can only fail
+  const found = undoOf(c);
+  const newest = found?.kind === "asset" ? byKey.get(keyOf(project, found.id))?.count : undefined;
+  const row = found?.kind === "asset" && newest !== found.v ? null : found;
   const rowKey = row && JSON.stringify([project, row]);
   const [undo, setUndo] = useState<{ busy?: boolean; done?: boolean; refused?: string }>(() => (rowKey && undone.has(rowKey) ? { done: true } : {}));
   const takeBack = () => {
@@ -226,11 +231,17 @@ function CardView({ card: c, byKey, across, go }: { card: Card; byKey: Map<strin
   const time = cardAt(c) - cardStart(c) > 60_000 ? `${clockOf(cardStart(c))}–${clockOf(cardAt(c))}` : clockOf(cardAt(c));
   const head = (verb: ReactNode, body?: ReactNode, line = false) => (
     <article className={cn("flex gap-2.5", line && "items-center")}>
-      <RoomAvatar name={c.by || "?"} className={cn("flex-shrink-0 rounded-full", line ? "ml-1.5 size-5 text-[8px]" : "mt-0.5 size-7 text-[10px]")} />
+      {outside ? (
+        <span className="mt-0.5 flex size-7 flex-shrink-0 items-center justify-center rounded-full border border-border">
+          <Clapperboard className="size-3.5 text-faint" />
+        </span>
+      ) : (
+        <RoomAvatar name={c.by || "?"} className={cn("flex-shrink-0 rounded-full", line ? "ml-1.5 size-5 text-[8px]" : "mt-0.5 size-7 text-[10px]")} />
+      )}
       <div className={cn("min-w-0 flex-1", !line && "overflow-hidden rounded-lg border border-border bg-surface")}>
         <header className={cn("flex items-baseline gap-2 text-label", !line && "border-b border-border px-3 py-2")}>
           <span className="min-w-0 flex-1 truncate">
-            <span className="font-medium text-text">{who}</span> <span className="text-muted-foreground">{verb}</span>
+            {!outside && <><span className="font-medium text-text">{who}</span> </>}<span className="text-muted-foreground">{verb}</span>
             {across && <span className="text-faint"> · {project}</span>}
           </span>
           {undoButton}
@@ -310,14 +321,22 @@ function CardView({ card: c, byKey, across, go }: { card: Card; byKey: Map<strin
   }
 
   if (c.kind === "scene") {
+    const scene = (
+      <Link to={studioPath(project, c.scene)} className="font-mono text-[12px] text-text hover:underline">
+        {c.scene}
+      </Link>
+    );
+    const count = `${c.events.length} ${c.events.length === 1 ? "change" : "changes"}`;
     return head(
-      <>
-        changed{" "}
-        <Link to={studioPath(project, c.scene)} className="font-mono text-[12px] text-text hover:underline">
-          {c.scene}
-        </Link>{" "}
-        · {c.events.length} {c.events.length === 1 ? "change" : "changes"}
-      </>,
+      outside ? (
+        <>
+          {scene} changed outside Geumul · {count}
+        </>
+      ) : (
+        <>
+          changed {scene} · {count}
+        </>
+      ),
       <More items={c.events} render={(e) => (
         <div className="flex items-center gap-2 px-3 py-1.5 font-mono text-micro">
           <Clapperboard className="size-3 flex-shrink-0 text-faint" />

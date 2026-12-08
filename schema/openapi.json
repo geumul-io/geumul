@@ -5501,6 +5501,10 @@
             "type": "integer",
             "minimum": 1,
             "description": "The version (save) the change is part of, numbered as the scene's versions are: what Activity's Undo takes back."
+          },
+          "via": {
+            "const": "disk",
+            "description": "Changed outside Geumul, and seen afterwards: nobody in Geumul made it, whatever `who` says."
           }
         },
         "required": [
