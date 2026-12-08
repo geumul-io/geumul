@@ -567,6 +567,9 @@ async function myceliumRoute(req: Request, method: string, rest: string[], q: UR
   // a room's threads, and one thread a page at a time
   if (rest[0] === "rooms" && rest[2] === "threads" && method === "GET" && (rest.length === 3 || (rest.length === 5 && rest[4] === "messages"))) {
     const room = decodeURIComponent(rest[1]);
+    // GEUMUL_UI_MOCK_THREAD_MS: a slow Mycelium, each thread's messages that long in coming (switching threads mid-read)
+    const slow = rest.length === 5 ? Number(process.env.GEUMUL_UI_MOCK_THREAD_MS ?? 0) : 0;
+    if (slow > 0) await new Promise((r) => setTimeout(r, slow));
     const got = rest.length === 3 ? roomThreads(state, room, q) : threadMessages(state, room, decodeURIComponent(rest[3]), q);
     return "error" in got ? json({ error: got.error }, got.status) : json(got);
   }
