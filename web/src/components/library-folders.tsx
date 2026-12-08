@@ -37,6 +37,12 @@ import {
 } from "@/lib/library-folders";
 import type { Place } from "@/lib/places";
 import { cn } from "@/lib/utils";
+import { HideColumnButton, RailStrip } from "@/components/rail-strip";
+import { RailSheet } from "@/components/rail-sheet";
+import { foldersFoldWidth } from "@/lib/panel-layout";
+import { useHideWhenNarrow, useSideColumn, useSideColumns } from "@/lib/side-columns";
+import { useStoredState } from "@/lib/stored-state";
+import { useSheetLayout } from "@/lib/use-viewport";
 
 const join = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
 
@@ -65,6 +71,12 @@ export function ProjectLibrary({ place, assets, places, loading, errors }: Props
   // the last move, said, with its Undo (an undo's own line has none)
   const [moved, setMoved] = useState<{ text: string; move?: string } | null>(null);
   const [moving, setMoving] = useState<{ paths: string[]; done?: () => void } | null>(null);
+  // Folders folds to its icon, as every side column does (lib/side-columns.tsx); remembered for every project.
+  const [foldersOpen, setFoldersOpen] = useStoredState("geumul:folders-open", true);
+  const threadsOpen = useSideColumns("right").some((c) => c.id === "threads" && c.open);
+  useHideWhenNarrow(foldersFoldWidth(threadsOpen), foldersOpen, setFoldersOpen);
+  useSideColumn({ id: "folders", side: "left", label: "Folders", icon: Folder, open: foldersOpen, setOpen: setFoldersOpen });
+  const sheet = useSheetLayout();
 
   // Each write: the server's own sentence when it refuses, and the folders read again either way.
   const run = async (write: Promise<unknown>, done?: () => void) => {
@@ -115,15 +127,19 @@ export function ProjectLibrary({ place, assets, places, loading, errors }: Props
       <EmptyState icon={FolderOpen} title="No assets yet" size="sm" />
     );
 
+  const column = (
+    <FolderColumn slug={slug} tree={tree} at={dir.path} run={run} onMove={(path) => setMoving({ paths: [path] })} onHide={() => setFoldersOpen(false)} sheet={sheet} />
+  );
   return (
     <div className="flex h-full min-h-0 bg-bg">
-      <FolderColumn
-        slug={slug}
-        tree={tree}
-        at={dir.path}
-        run={run}
-        onMove={(path) => setMoving({ paths: [path] })}
-      />
+      {foldersOpen && !sheet ? (
+        column
+      ) : (
+        <RailStrip side="left" label="Folders" items={[{ id: "folders", label: "Folders", icon: Folder, open: foldersOpen, onClick: () => setFoldersOpen(!foldersOpen) }]} onShowAll={() => setFoldersOpen(true)} />
+      )}
+      <RailSheet open={sheet && foldersOpen} onClose={() => setFoldersOpen(false)} side="left" label="Folders" strips={2}>
+        {column}
+      </RailSheet>
       <div className="flex min-w-0 flex-1 flex-col">
         {error && (
           <p role="alert" className="flex items-center gap-2 border-b border-border bg-red/5 px-3 py-1.5 text-label text-red">
@@ -218,9 +234,12 @@ interface ColumnProps {
   at: string;
   run: (write: Promise<unknown>) => Promise<void>;
   onMove: (path: string) => void;
+  onHide: () => void;
+  /** Drawn over the page, in a sheet as wide as it is: not the column's own width. */
+  sheet?: boolean;
 }
 
-function FolderColumn({ slug, tree, at, run, onMove }: ColumnProps) {
+function FolderColumn({ slug, tree, at, run, onMove, onHide, sheet = false }: ColumnProps) {
   const [shut, setShut] = useState<Set<string>>(() => new Set());
   const [making, setMaking] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -250,12 +269,13 @@ function FolderColumn({ slug, tree, at, run, onMove }: ColumnProps) {
     onDropPaths: (paths: string[], into: string) => void run(moveInto(slug, paths, into)),
   };
   return (
-    <nav aria-label="Folders" className="flex w-56 shrink-0 flex-col border-r border-border bg-surface/50">
-      <div className="flex items-center border-b border-border px-3 py-2">
+    <nav aria-label="Folders" className={cn("flex shrink-0 flex-col bg-surface/50", sheet ? "min-h-0 flex-1" : "w-56 border-r border-border")}>
+      <div className="flex items-center gap-0.5 border-b border-border py-2 pr-2 pl-3">
         <span className="flex h-7 items-center text-micro font-medium text-muted-foreground">Folders</span>
         <button type="button" aria-label="New folder" title="New folder" onClick={() => row.onNew(at)} className={iconButtonClass("sm", "ml-auto")}>
           <FolderPlus className="size-3.5" />
         </button>
+        <HideColumnButton side="left" label="Folders" onClick={onHide} />
       </div>
       <ScrollArea className="min-h-0 flex-1">
         <ul className="flex flex-col py-1">

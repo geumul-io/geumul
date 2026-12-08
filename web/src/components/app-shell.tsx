@@ -37,6 +37,7 @@ import {
   RAIL_PANEL,
   SHELL_GROUP_ID,
   SHELL_PANEL_IDS,
+  SHEET_LAYOUT_WIDTH,
   WORKSPACE_PANEL,
   layoutStorage,
 } from "@/lib/panel-layout";
@@ -48,6 +49,8 @@ import { useStoredState } from "@/lib/stored-state";
 import { updateLink, useDesktopUpdate } from "@/lib/desktop";
 import { useCollapsibleRail } from "@/lib/use-collapsible-rail";
 import { useNarrowerThan, useSheetLayout } from "@/lib/use-viewport";
+import { SideColumnsProvider, useHideWhenNarrow, useSideColumn, useSideColumns } from "@/lib/side-columns";
+import { RailStrip } from "@/components/rail-strip";
 
 /** A status-bar icon that shows or hides a dock, lit while the dock is open. */
 export function DockToggle({
@@ -82,7 +85,9 @@ export function AppShell() {
       <KeymapProvider>
         <PaletteProvider>
           <PaletteSources />
-          <Frame />
+          <SideColumnsProvider>
+            <Frame />
+          </SideColumnsProvider>
         </PaletteProvider>
       </KeymapProvider>
     </ShellSlotsProvider>
@@ -127,6 +132,9 @@ function Frame() {
     open: railOpen,
     onOpenChange: setRailOpen,
   });
+  // a phone-sized window draws the sidebar over the page: arriving at one, it's hidden first, as the
+  // threads are, so no sheet covers the page unasked
+  useHideWhenNarrow(SHEET_LAYOUT_WIDTH, railChosen, setRailChosen);
   useKeyAction("rail.toggle", () => setRailOpen((open) => !open));
   const railCommand = useMemo<PaletteCommand[]>(
     () => [
@@ -205,7 +213,11 @@ function Frame() {
             </main>
           </ResizablePanel>
         </ResizablePanelGroup>
-        {threads.shown && <ThreadsDock {...threads.shown} onClose={threads.close} />}
+        {threads.shown && !sheetLayout && <ThreadsDock {...threads.shown} onClose={threads.close} />}
+        <RailSheet open={sheetLayout && !!threads.shown} onClose={threads.close} side="right" label="Threads">
+          {threads.shown && <ThreadsBody {...threads.shown} onClose={threads.close} />}
+        </RailSheet>
+        <RightStrip />
       </div>
       {/* One line, always: it scrolls sideways rather than wrapping. Left: the
           rail's toggle, the server, then what the page shows. Right: the
@@ -294,6 +306,9 @@ function useThreadPanel(): {
   }, [versions]);
   const here = !!project;
   const toggle = useCallback(() => setOpen((o) => !o), [setOpen]);
+  // a phone-sized window draws the threads over the page: arriving at one, they're hidden first
+  useHideWhenNarrow(SHEET_LAYOUT_WIDTH, open, setOpen);
+  useSideColumn(here ? { id: "threads", side: "right", label: "Threads", icon: MessageSquare, open, setOpen, order: 100 } : null);
   useKeyAction("rooms.window", toggle, { enabled: here });
   const commands = useMemo<PaletteCommand[]>(
     () => (here ? [{ id: "rooms.window", title: open ? "Hide threads" : "Show threads", group: "Mycelium", keywords: ["mycelium", "message", "thread", "chat", "task"], run: toggle }] : []),
@@ -306,7 +321,7 @@ function useThreadPanel(): {
 const DOCK = THREADS_DOCK;
 
 /** The panel at the window's right edge, as wide as it was left; drag its left edge. */
-function ThreadsDock({ onClose, project, room, ...panel }: { project: string; room: string | null; subject: string | null; versions: string; versionOf?: (hash: string) => number | undefined; onClose: () => void }) {
+function ThreadsDock({ onClose, project, room, ...panel }: ThreadsProps) {
   const [width, setWidth] = useStoredState("geumul:threads-width", DOCK.default);
   const drag = useRef<{ x: number; w: number } | null>(null);
   const down = (e: ReactPointerEvent) => {
@@ -322,8 +337,37 @@ function ThreadsDock({ onClose, project, room, ...panel }: { project: string; ro
       <div role="separator" aria-orientation="vertical" aria-label="Resize threads" onPointerDown={down} onPointerMove={move} onPointerUp={() => (drag.current = null)}
         onDoubleClick={() => setWidth(DOCK.default)} className="absolute inset-y-0 -left-1 z-10 w-2 cursor-ew-resize" />
       <div className="min-w-0 flex-1">
-        {room ? <ThreadPanel key={panel.subject ?? `${project}|${room}`} room={room} project={project} {...panel} onClose={onClose} /> : <RoomAsk project={project} onClose={onClose} />}
+        <ThreadsBody project={project} room={room} {...panel} onClose={onClose} />
       </div>
     </aside>
+  );
+}
+
+type ThreadsProps = { project: string; room: string | null; subject: string | null; versions: string; versionOf?: (hash: string) => number | undefined; onClose: () => void };
+
+function ThreadsBody({ onClose, project, room, ...panel }: ThreadsProps) {
+  return room ? <ThreadPanel key={panel.subject ?? `${project}|${room}`} room={room} project={project} {...panel} onClose={onClose} /> : <RoomAsk project={project} onClose={onClose} />;
+}
+
+/**
+ * The window's right edge while a column on the right is hidden: one strip with
+ * every right column's icon, the page's first and the threads last (Julia,
+ * 0b3308fa: one strip, not one each). An open column's icon is lit, and a click
+ * shows or hides it. With every right column open, there's no strip: each has
+ * its own Hide button at its top.
+ */
+function RightStrip() {
+  const columns = useSideColumns("right");
+  if (!columns.some((c) => !c.open)) return null;
+  return (
+    <RailStrip
+      side="right"
+      label="Side panels"
+      items={columns.map((c) => {
+        const lit = c.lit ?? c.open;
+        return { id: c.id, label: c.label, icon: c.icon, open: lit, onClick: () => c.setOpen(!lit) };
+      })}
+      onShowAll={() => columns.forEach((c) => c.setOpen(true))}
+    />
   );
 }

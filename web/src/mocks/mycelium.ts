@@ -143,7 +143,7 @@ export function makeMycelium(): MyceliumState {
  * context_block), as far as the mock knows: a scene's name labels it, or the
  * model's file name the caller gives.
  */
-export function contextBlock(context: PostBody["context"], model?: string, origin = "http://127.0.0.1:5180"): string {
+export function contextBlock(context: NonNullable<PostBody["context"]>, model?: string, origin = "http://127.0.0.1:5180"): string {
   const id = context.token.replace(/^geumul:/, "");
   const label = parseRef(context.token)?.scene ?? model;
   const rows = [`ref: ${context.token}`, ...(label ? [`label: ${label}`] : []), `url: ${origin}/a/${id}`];
@@ -159,9 +159,10 @@ export function post(state: MyceliumState, body: PostBody, from: string, at = ne
   if (!room) throw new Error(`no room "${body.room}"`);
   const thread = body.thread ?? null;
   if (thread && !state.places.has(`${body.room}|${thread}`)) throw new Error(`no thread "${thread}" in ${body.room}`);
-  const refs = [...new Set([...(body.text.match(TOKEN_IN_TEXT) ?? []), ...(body.context.token ? [body.context.token] : [])].map(base))];
+  const refs = [...new Set([...(body.text.match(TOKEN_IN_TEXT) ?? []), ...(body.context?.token ? [body.context.token] : [])].map(base))];
   const id = `m_${(state.next++).toString(36).padStart(6, "0")}`;
-  const text = body.context.token ? `${body.text.trimEnd()}\n\n${contextBlock(body.context, model)}` : body.text;
+  // nothing open on the page: the text alone, with no context block
+  const text = body.context?.token ? `${body.text.trimEnd()}\n\n${contextBlock(body.context, model)}` : body.text;
   state.messages.push({ id, room: body.room, thread, from, at, text, refs });
   if (at > room.last_activity) state.rooms.set(body.room, { ...room, last_activity: at });
   return { room: body.room, thread, message_id: id, url: `${threadUrl(body.room, thread)}#${id}` };

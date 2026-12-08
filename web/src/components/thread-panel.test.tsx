@@ -81,37 +81,65 @@ describe("the thread panel", { timeout: 15_000 }, () => {
     expect(within(p).getByText("thinner back rail?")).toBeInTheDocument();
   });
 
-  it("keeps the thread on screen while the next one loads, and shows one read before at once", async () => {
+  it("clears at once on a switch and shows loading; a late answer for the thread before never draws over the new one", async () => {
     localStorage.clear();
     renderApp(CHAIR, { mock: true });
     await viewer();
     const p = await panel();
     await within(p).findByText(/one wide rail, bevelled seat/);
     const mock = globalThis.fetch;
-    const held: (() => void)[] = [];
+    // each thread's read waits until the test lets it through, by thread
+    const held: { url: string; go: () => void }[] = [];
     let hold = true;
     vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
-      hold && /\/threads\/[^/]+\/messages/.test(String(url)) ? new Promise<Response>((done) => held.push(() => void mock(url, init).then(done))) : mock(url, init),
+      hold && /\/threads\/[^/]+\/messages/.test(String(url))
+        ? new Promise<Response>((done) => held.push({ url: String(url), go: () => void mock(url, init).then(done) }))
+        : mock(url, init),
     );
+    const release = (thread: RegExp) =>
+      act(() => {
+        for (const h of held.filter((x) => thread.test(x.url))) {
+          held.splice(held.indexOf(h), 1);
+          h.go();
+        }
+      });
     const open = async (name: RegExp) => {
       await userEvent.click(within(p).getByRole("button", { name: /Switch thread/ }));
       const list = (await screen.findByRole("textbox", { name: "Filter threads" })).parentElement!.parentElement!;
       await userEvent.click(within(list).getAllByRole("button").find((b) => name.test(b.textContent ?? ""))!);
     };
+    // asked, not answered: the thread before is gone at once, and the rows pulse
     await open(/Felt colors across the kit/);
-    // asked, not answered: the last thread stays, no loading rows
-    await waitFor(() => expect(held.length).toBeGreaterThan(0));
-    expect(within(p).getByText(/one wide rail, bevelled seat/)).toBeInTheDocument();
+    await waitFor(() => expect(held.some((h) => /t_felt/.test(h.url))).toBe(true));
+    expect(within(p).queryByText(/one wide rail, bevelled seat/)).toBeNull();
+    expect(within(p).getByLabelText("Loading messages")).toBeInTheDocument();
+    // switched again while the felt thread is still asked: the channel, read earlier on this
+    // page, shows its own last read at once (never the felt thread's, never the chair's)
+    await open(/#furniture-kit/);
+    await waitFor(() => expect(held.some((h) => /channel/.test(h.url))).toBe(true));
+    expect(within(p).getByText(/is coming in a minute/)).toBeInTheDocument();
+    expect(within(p).queryByText(/one wide rail, bevelled seat/)).toBeNull();
+    // the felt thread's late answer lands while the channel is open: it isn't drawn
+    release(/t_felt/);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(within(p).queryByText(/the chair’s felt and the stool’s should match/)).toBeNull();
+    expect(within(p).getByText(/is coming in a minute/)).toBeInTheDocument();
+    // then the channel's own answer
+    release(/channel/);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(within(p).getByText(/is coming in a minute/)).toBeInTheDocument();
+    expect(within(p).queryByText(/the chair’s felt and the stool’s should match/)).toBeNull();
     expect(within(p).queryByLabelText("Loading messages")).toBeNull();
-    hold = false;
-    act(() => held.splice(0).forEach((go) => go()));
-    expect(await within(p).findByText(/the chair’s felt and the stool’s should match/)).toBeInTheDocument();
-    // back to the first: from its last read, before any answer
-    hold = true;
+    // back to the first: its own last read at once, before any answer
     await open(/Chair: a back that reads at a glance/);
     expect(within(p).getByText(/one wide rail, bevelled seat/)).toBeInTheDocument();
+    expect(within(p).queryByText(/is coming in a minute/)).toBeNull();
     hold = false;
-    act(() => held.splice(0).forEach((go) => go()));
+    act(() => held.splice(0).forEach((h) => h.go()));
   });
 
   it("links the project's files that messages name, and folds long messages with Show more", async () => {
@@ -340,5 +368,63 @@ describe("the thread panel", { timeout: 15_000 }, () => {
     expect(await screen.findByRole("textbox", { name: /^Message #?factory-sim$/ }, { timeout: 3000 })).toBeInTheDocument();
     const saved = ((await (await fetch("/api/projects")).json()) as { projects: { slug: string; room?: string }[] }).projects.find((x) => x.slug === other.slug);
     expect(saved?.room).toBe("factory-sim");
+  });
+});
+
+// Julia, 0.1.4: on a page with no model or scene open, Enter and Send did nothing at all.
+// With nothing open, a message is its text alone, with no context block.
+describe("sending with nothing open", { timeout: 15_000 }, () => {
+  /** Every post's body, as it went out, while the mock still answers it. */
+  const watchPosts = () => {
+    const mock = globalThis.fetch;
+    const bodies: Record<string, unknown>[] = [];
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      if (/\/api\/mycelium\/(post|tasks)$/.test(String(url))) bodies.push(JSON.parse(String(init?.body)));
+      return mock(url, init);
+    });
+    return bodies;
+  };
+
+  for (const [page, route] of [["Home", "/p/furniture-studio"], ["the Library", "/library"]] as const) {
+    it(`sends from ${page}, with Enter and with Send`, async () => {
+      localStorage.clear();
+      renderApp(route, { mock: true });
+      const p = await screen.findByRole("region", { name: "Threads" }, { timeout: 5000 });
+      const box = await within(p).findByRole("textbox", { name: /^Message / }, { timeout: 5000 });
+      const bodies = watchPosts();
+      try {
+        await userEvent.type(box, "lunch at one?{Enter}");
+        await waitFor(() => expect(bodies).toHaveLength(1));
+        expect(bodies[0]).toMatchObject({ text: "lunch at one?" });
+        expect(bodies[0]).not.toHaveProperty("context");
+        // it lands as the text alone, and never says it couldn't send
+        // (the row drawn at once gives way to the thread's own once the post answers)
+        await waitFor(() => expect(within(p).getByText("lunch at one?")).toBeInTheDocument(), { timeout: 5000 });
+        await userEvent.type(box, "or two", { skipClick: true });
+        await userEvent.click(within(p).getByRole("button", { name: "Send" }));
+        await waitFor(() => expect(bodies).toHaveLength(2));
+        expect(bodies[1]).toMatchObject({ text: "or two" });
+        expect(within(p).queryByRole("alert")).toBeNull();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+  }
+
+  it("starts a task from Home, its text alone", async () => {
+    localStorage.clear();
+    renderApp("/p/furniture-studio", { mock: true });
+    const p = await screen.findByRole("region", { name: "Threads" }, { timeout: 5000 });
+    const bodies = watchPosts();
+    try {
+      await userEvent.click(await within(p).findByRole("button", { name: "New task" }, { timeout: 5000 }));
+      await userEvent.type(await within(p).findByRole("textbox", { name: "Title" }), "Tidy the props folder");
+      await userEvent.click(within(p).getByRole("button", { name: "Create task" }));
+      expect(await within(p).findByRole("textbox", { name: "Message Tidy the props folder" }, { timeout: 5000 })).toBeInTheDocument();
+      expect(bodies).toHaveLength(1);
+      expect(bodies[0]).not.toHaveProperty("context");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

@@ -33,6 +33,7 @@ import { linkIndex, type LinkIndex } from "@/lib/message-links";
 import { studioPath } from "@/lib/paths";
 import { usePlaces } from "@/lib/places";
 import { useMyceliumMe, useMyceliumRooms, type PostContext } from "@/lib/mycelium";
+import { HideColumnButton } from "@/components/rail-strip";
 import { useProjects } from "@/lib/projects";
 import { readScreenContext, type ScreenContext } from "@/lib/room-context";
 import { forget, retryPending, sendPending, usePendingMessages, type Landed, type PendingMessage } from "@/lib/pending-messages";
@@ -284,7 +285,7 @@ export function ThreadPanel({ room, project, subject, versionOf, versions = "", 
                   </Tooltip>
                 )}
                 <Tooltip content="New task"><button type="button" aria-label="New task" onClick={() => setPage({ at: "new" })} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-hairline hover:text-text"><Plus className="size-4" /></button></Tooltip>
-                <Tooltip content="Close"><button type="button" aria-label="Close" onClick={onClose} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-hairline hover:text-text"><X className="size-4" /></button></Tooltip>
+                <HideColumnButton side="right" label="Threads" onClick={onClose} />
               </span>
             </header>
             {open ? <ThreadView thread={open} onPosted={workedAgain} onSwitch={() => setSwitching(true)} /> : <ol className="flex min-h-0 flex-1 flex-col justify-end py-2"><MessagesLoading /></ol>}
@@ -373,8 +374,8 @@ function made(hashes: string[], versionOf?: (hash: string) => number | undefined
 
 /** One thread, read in place, and the box that sends into it. */
 function ThreadView({ thread, onPosted, onSwitch }: { thread: Open; onPosted: () => void; onSwitch: () => void }) {
-  const { messages, stale, error, older, again } = useThreadMessages(thread);
-  const landed = useMemo<Landed[]>(() => (stale || !messages ? [] : messages.map((m) => ({ id: m.id, kind: m.kind, text: m.text, at: m.at }))), [messages, stale]);
+  const { messages, error, older, again } = useThreadMessages(thread);
+  const landed = useMemo<Landed[]>(() => (!messages ? [] : messages.map((m) => ({ id: m.id, kind: m.kind, text: m.text, at: m.at }))), [messages]);
   const pending = usePendingMessages(thread.room, thread.thread_id, landed);
   // once Mycelium has one (sent now, or on Try again), the thread and where the asset was worked on are asked again
   const sent = pending.filter((e) => e.state === "sent").map((e) => e.id).join(" ");
@@ -407,7 +408,7 @@ function ThreadView({ thread, onPosted, onSwitch }: { thread: Open; onPosted: ()
         {messages === undefined ? <MessagesLoading />
           : messages.length === 0 && !pending.length ? <li className="px-4 text-micro text-faint">{error ? "Mycelium didn't answer." : "No messages yet"}</li>
           : messages.map((m, i) => <MessageRow key={m.id} m={m} latest={i === messages.length - 1} />)}
-        {!stale && <PendingRows pending={pending} />}
+        <PendingRows pending={pending} />
       </ol>
       <Composer
         key={key}
@@ -549,7 +550,8 @@ function Composer({ to, onSwitch, onSent }: { to: Open; onSwitch: () => void; on
   const send = () => {
     const body = text.trim();
     const context = read();
-    if (!body || !context) return;
+    // nothing open (Home, the Library) sends the text alone, with no context block
+    if (!body) return;
     const snapshot = picture && attached ? (readScreenContext()?.snapshot?.() ?? undefined) : undefined;
     setText("");
     setCaret(0);
@@ -557,7 +559,7 @@ function Composer({ to, onSwitch, onSent }: { to: Open; onSwitch: () => void; on
     setRecall(null);
     // Whoever this names goes to the top of the next `@` list.
     recordMentions(to.room, [...parseMentions(body), ...parseSilentMentions(body)]);
-    void sendPending({ room: to.room, ...(to.thread_id ? { thread: to.thread_id } : {}), text: body, context, ...(snapshot ? { snapshot } : {}) });
+    void sendPending({ room: to.room, ...(to.thread_id ? { thread: to.thread_id } : {}), text: body, ...(context ? { context } : {}), ...(snapshot ? { snapshot } : {}) });
     onSent();
   };
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -785,11 +787,11 @@ function NewTaskForm({ room, back, onMade, onClose }: { room: string; back: () =
   const { view, attached, setAttached, read } = useView();
   const make = async () => {
     const context = read();
-    if (!title.trim() || busy || !context) return;
+    if (!title.trim() || busy) return;
     setBusy(true);
     setProblem(undefined);
     try {
-      const t = await newTask({ room, title: title.trim(), text: text.trim() || title.trim(), ...(who ? { for: who } : {}), context });
+      const t = await newTask({ room, title: title.trim(), text: text.trim() || title.trim(), ...(who ? { for: who } : {}), ...(context ? { context } : {}) });
       onMade(t);
     } catch (e) {
       setProblem((e as Error).message || "Mycelium didn't make the task.");
