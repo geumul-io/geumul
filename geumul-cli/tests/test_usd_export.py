@@ -458,18 +458,128 @@ def test_a_broken_hdr_stops_rather_than_looping(tmp_path: Path) -> None:
         usd_export.read_hdr(tmp_path / "bad.hdr")
 
 
-def test_a_model_left_out_is_said_once(project: Path, geumul) -> None:
-    """A 0.1.3 project's scene can use a model nobody `geumul add`ed: the export says why it's
-    left out, and its list of what isn't in the package doesn't say it again."""
+def test_lights_and_materials_sit_in_scopes_other_tools_follow(tmp_path: Path) -> None:
+    """Under a typeless parent, Blender doesn't carry the stage's units and up axis down to
+    the lights: a light 60 cm away landed 60 m away. Like Objects, both are Scopes."""
+    from geumul.scene import usd
+
+    raw = {
+        "geumul": 1,
+        "units": "cm",
+        "materials": {"clay": {"baseColor": "#d9d9d9"}},
+        "objects": {
+            "cube": {"build": {"primitive": "box", "size": [10, 10, 10]}, "material": "clay"}
+        },
+        "lights": {"rim": {"type": "spot", "intensity": 60, "at": [-40, 50, -60]}},
+    }
+    scene = tmp_path / "scenes" / f"s{usd.SUFFIX}"
+    scene.parent.mkdir()
+    usd.convert(raw, scene)
+    out = tmp_path / "s.usdz"
+    usd_export.build(raw, out, models={}, hdri=None)
+    for file in (usd.base_path(scene), out):
+        stage = Usd.Stage.Open(str(file))
+        for section in ("/World/Objects", "/World/Looks", "/World/Lights"):
+            assert stage.GetPrimAtPath(section).GetTypeName() == "Scope", (file.name, section)
+    assert usd.read(scene) == raw
+
+
+def test_a_model_nobody_added_is_packed_as_it_is(
+    project: Path, geumul, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A 0.1.3 project's scene can use a model nobody `geumul add`ed: the package holds it
+    all the same, made in Blender from the file as it is, and the project gains no asset."""
+    from geumul.commands import export as export_command
+
+    def made_in_blender(glb: Path, into: Path) -> Path:
+        # Blender's part, stood in for: a .usdz of one mesh
+        layer = into / "m.usda"
+        stage = Usd.Stage.CreateNew(str(layer))
+        UsdGeom.SetStageMetersPerUnit(stage, 1.0)
+        root = UsdGeom.Xform.Define(stage, "/Root")
+        UsdGeom.Cube.Define(stage, "/Root/Cube").GetSizeAttr().Set(0.1)
+        stage.SetDefaultPrim(root.GetPrim())
+        stage.Save()
+        out = into / f"{glb.stem}.usdz"
+        UsdUtils.CreateNewUsdzPackage(str(layer), str(out))
+        return out
+
+    monkeypatch.setattr(export_command, "usdz_of", made_in_blender)
     (project / "models").mkdir()
     shutil.copyfile(REPO / "parity/project/models/ball.glb", project / "models/ball.glb")
     (project / "scenes").mkdir()
     (project / "scenes/s.scene.json").write_text(
         json.dumps({"geumul": 1, "objects": {"ball": {"source": "models/ball.glb"}}})
     )
-    code, _, err = geumul("export", "s", "--usdz")
+    code, out, err = geumul("export", "s", "--usdz")
     assert code == 0, err
-    said = [line for line in err.splitlines() if "ball" in line and "warn" in line]
-    assert said == [
-        "[geumul] warn: ball: models/ball.glb isn't an asset (`geumul add` it), so it's left out"
-    ]
+    assert "models/ball.glb: packed as it is, since it isn't an asset" in err
+    assert "left out" not in err and "not in it" not in err
+    stage = Usd.Stage.Open(out.strip())
+    cube = stage.GetPrimAtPath("/World/Objects/ball/model/Cube")
+    assert cube and cube.GetTypeName() == "Cube"
+    # nothing added to the project
+    assert not (project / "models/ball.usdz").exists()
+    log = project / ".geumul/assets.jsonl"
+    assert not log.exists() or "ball" not in log.read_text()
+
+
+def test_the_camera_frames_what_the_package_leaves_out(tmp_path: Path) -> None:
+    """A robot isn't in the package, but the studio shows it: the camera a view places is
+    fit to it as well, as the studio's is, so the package frames the scene Geumul shows."""
+    shutil.copytree(REPO / "geumul-cli/tests/fixtures/robot", tmp_path / "robots")
+    (tmp_path / "scenes").mkdir()
+    scene_file = tmp_path / "scenes/s.scene.json"
+    raw = {
+        "geumul": 1,
+        "units": "cm",
+        "camera": {"view": "iso"},
+        "objects": {
+            "bot": {"source": "../robots/arm_description/urdf/arm.urdf", "at": [200, 0, 0]},
+            "box": {"build": {"primitive": "box", "size": 10}},
+        },
+    }
+    scene_file.write_text(json.dumps(raw))
+
+    boxes = usd_export.left_out_boxes(tmp_path, scene_file, raw)
+    assert len(boxes) == 1
+    lo, hi = boxes[0]
+    # the robot stands at x = 2 m, its base on the floor, Y up
+    assert lo[0] > 1.5 and hi[0] < 2.5
+    assert lo[1] == pytest.approx(0, abs=0.06) and hi[1] > 0.4
+
+    out = tmp_path / "s.usdz"
+    usd_export.build(raw, out, models={}, hdri=None, also_frame=boxes)
+    stage = Usd.Stage.Open(str(out))
+    at = (
+        UsdGeom.Xformable(stage.GetPrimAtPath("/World/Camera"))
+        .ComputeLocalToWorldTransform(Usd.TimeCode.Default())
+        .ExtractTranslation()
+    )
+    with_robot = usd_export.frame_view(stage, raw["camera"], boxes)
+    box_only = usd_export.frame_view(stage, raw["camera"])
+    assert with_robot and box_only
+    assert list(at) == pytest.approx(with_robot["at"])
+    # in the package's units (cm): the target moves toward the robot, and the camera back
+    assert with_robot["target"][0] > box_only["target"][0] + 50
+
+
+def test_a_camera_with_no_fov_gets_the_studios_lens(tmp_path: Path) -> None:
+    """A scene that names no fov is drawn at the studio's 35°: the package says so, or other
+    tools use USD's own lens, about 17°, and the frame comes out twice as close."""
+    raw = {
+        "geumul": 1,
+        "camera": {"view": "iso", "size": [1600, 900]},
+        "objects": {"box": {"build": {"primitive": "box", "size": 1}}},
+    }
+    out = tmp_path / "s.usdz"
+    usd_export.build(raw, out, models={}, hdri=None)
+    stage = Usd.Stage.Open(str(out))
+    cam = UsdGeom.Camera(stage.GetPrimAtPath("/World/Camera"))
+    va, ha, f = (
+        cam.GetVerticalApertureAttr().Get(),
+        cam.GetHorizontalApertureAttr().Get(),
+        cam.GetFocalLengthAttr().Get(),
+    )
+    assert math.degrees(2 * math.atan(va / 2 / f)) == pytest.approx(35, abs=1e-3)
+    assert ha / va == pytest.approx(16 / 9)
