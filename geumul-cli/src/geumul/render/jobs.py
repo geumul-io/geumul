@@ -662,9 +662,9 @@ def _as_at_change(
     )
     if version is not None:
         from geumul.scene.files import read_lines
-        from geumul.scene.versions import groups
+        from geumul.scene.versions import versions
 
-        latest = len(groups(read_lines(target.root, target.ref)))
+        latest = versions(read_lines(target.root, target.ref))[-1]["v"]
         if read is None or read.scene is None:
             return (
                 base,

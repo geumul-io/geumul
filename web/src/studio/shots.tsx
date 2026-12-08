@@ -176,9 +176,10 @@ export function ShotsSection({ shots, open, onOpen, onNew, onRename, onDelete }:
   shots: Record<string, Shot>;
   open?: string;
   onOpen: (name: string | undefined) => void;
-  onNew: () => void;
-  onRename: (old: string, name: string) => void;
-  onDelete: (name: string) => void;
+  /** Without these (an older version), the list only opens shots. */
+  onNew?: () => void;
+  onRename?: (old: string, name: string) => void;
+  onDelete?: (name: string) => void;
 }) {
   const row = "flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-label";
   const [renaming, setRenaming] = useState<string>();
@@ -190,8 +191,14 @@ export function ShotsSection({ shots, open, onOpen, onNew, onRename, onDelete }:
           <li key={name}>
             {renaming === name ? (
               <NameEdit initial={name} label={`Rename ${name}`} problem={(next) => shotNameProblem(next, shots, name)}
-                onDone={(next) => { setRenaming(undefined); if (next && next !== name) onRename(name, next); }}
+                onDone={(next) => { setRenaming(undefined); if (next && next !== name) onRename?.(name, next); }}
                 icon={<Clapperboard className="size-3.5 flex-shrink-0 text-muted-foreground" />} />
+            ) : !onRename || !onDelete ? (
+              <button type="button" aria-pressed={open === name} onClick={() => onOpen(name)} className={cn(row, "hover:bg-surface", open === name && "bg-accent-soft text-text")}>
+                <Clapperboard className="size-3.5 text-muted-foreground" />
+                <span className="min-w-0 flex-1 truncate">{name}</span>
+                <span className="font-mono text-micro text-faint">{s.duration} s</span>
+              </button>
             ) : (
               <ContextMenu>
                 <ContextMenuTrigger>
@@ -211,11 +218,13 @@ export function ShotsSection({ shots, open, onOpen, onNew, onRename, onDelete }:
             )}
           </li>
         ))}
-        <li>
-          <button type="button" onClick={onNew} className={cn(row, "text-muted-foreground hover:bg-surface hover:text-text")}>
-            <Plus className="size-3.5" />New shot
-          </button>
-        </li>
+        {onNew && (
+          <li>
+            <button type="button" onClick={onNew} className={cn(row, "text-muted-foreground hover:bg-surface hover:text-text")}>
+              <Plus className="size-3.5" />New shot
+            </button>
+          </li>
+        )}
       </ul>
     </div>
   );
