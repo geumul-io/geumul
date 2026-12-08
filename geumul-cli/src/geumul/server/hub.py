@@ -208,7 +208,7 @@ class SceneHub:
         return {**self.write(slug, name, edits, who, thread, said), "restored": f"v{v}"}
 
     def undo(
-        self, slug: str, name: str, v: int, who: str, thread: dict[str, str] | None = None
+        self, slug: str, name: str, v: int, who: str | None, thread: dict[str, str] | None = None
     ) -> dict[str, Any]:
         """Takes back version ``v``'s own changes, as one new version (marked as undoing it),
         written and pushed as ``write`` does. Raises SceneNotFound, LookupError for a version
