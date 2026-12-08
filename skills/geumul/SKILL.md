@@ -282,10 +282,12 @@ geumul ref models/chair.glb --version v1      # v1's link
 Any command that names an asset takes its path, its id or its link, in either form.
 
 A message sent from the app ends with a `mycelium-context` block saying what
-the person was looking at: the link (`ref:`), the scene's change number, what
-was selected, then the camera and the point they clicked. `change: 12` means
-the scene had 12 changes then; see what changed since with
-`geumul changes desk --after 12`.
+the person was looking at: the link (`ref:`), what was selected, then the
+camera and the point they clicked. A scene's link names the version on screen
+(`geumul:furniture-studio/scene/desk@v12`): `geumul ref` says how many came
+after, and `geumul render desk@v12` draws it as it was. A message from before
+versions says `change: 12` instead: the scene had 12 changes then; see what
+changed since with `geumul changes desk --after 12`.
 
 **When a wake brings a `geumul:` link, run these two first**, with the
 message's id (from any folder: the link names its project). They read the

@@ -33,10 +33,9 @@ The app now sends the same facts as Mycelium's ``mycelium-context`` block
 (mycelium#1765; its contracts/message-context.json), one ``key: value`` a line:
 
   ```mycelium-context
-  ref: geumul:furniture-studio/scene/kitchen
+  ref: geumul:furniture-studio/scene/kitchen@v12
   label: kitchen
   url: http://127.0.0.1:5180/a/furniture-studio/scene/kitchen
-  change: 12
   selected: chair
   view: from 1.2,0.9,2 to 0,0.4,0 at 50°
   agents: run geumul ref on this ref, or on this message's id, to open the same view
@@ -44,8 +43,9 @@ The app now sends the same facts as Mycelium's ``mycelium-context`` block
 
 ``ref``, ``label``, ``url`` and ``agents`` are Mycelium's; each other key is one
 of the line's parts, written as the line writes it (``change 12`` is
-``change: 12``). Readers take the block first and the line in messages from
-before it, so both keep working.
+``change: 12``). A scene's ref names the version on screen (``@v12``, server/mycelium.py);
+a block from before versions says ``change: 12`` instead. Readers take the block first
+and the line in messages from before it, so all keep working.
 """
 
 from __future__ import annotations
