@@ -8,6 +8,9 @@ It goes through the geumul server's POST /api/projects/:slug/assets/export when 
 had, the route the model page's Export… uses, else runs here. --add then adds the file, as
 `geumul add` does: a new asset, or the next version of the one at that path.
 
+``geumul export <scene> --format glb`` writes a whole scene as one GLB, made from the studio's
+own scene in the render page (web/src/render/export-glb.ts, issue #179): no Blender.
+
 ``geumul export <scene> --usdz`` packages a whole
 scene as one .usdz other tools open (scene/usd_export.py): each GLB model's .usdz is made
 here first, as `export <model> --format usdz --add` makes it, unless the one beside it was
@@ -46,7 +49,7 @@ def _size(size: list[float] | None, scale: float) -> str:
 def export(
     ctx: typer.Context,
     asset: str = typer.Argument(
-        ..., help="The asset: its id, link or path. A .glb. With --usdz, a scene."
+        ..., help="The asset: its id, link or path. A .glb. With --usdz or --format glb, a scene."
     ),
     fmt: str | None = typer.Option(None, "--format", "-f", help="glb, usdz or stl."),
     usdz: bool = typer.Option(
@@ -107,6 +110,21 @@ def export(
             )  # fmt: skip
             raise UsageError(f"{given} is for a model's export; --usdz exports a scene")
         _scene_usdz(ctx, project, asset, shot, variant, out_path, force, thread, port, started)
+        return
+    if fmt is not None and fmt.lower().lstrip(".") == "glb" and _names_a_scene(project, asset):
+        if scale != 1.0 or up is not None or version or add or note or shot is not None:
+            given = next(
+                f
+                for f, on in (
+                    ("--scale", scale != 1.0), ("--up", up), ("--version", version),
+                    ("--add", add), ("--note", note), ("--shot", shot is not None),
+                )
+                if on
+            )  # fmt: skip
+            raise UsageError(
+                f"{given} is for a model's export, or a scene's --usdz; not a scene's GLB"
+            )
+        _scene_glb(ctx, project, asset, variant, out_path, force, port, started)
         return
     if shot is not None or variant is not None:
         raise UsageError(f"--{'shot' if shot is not None else 'variant'} is for a scene's --usdz")
@@ -312,4 +330,102 @@ def _scene_usdz(
     if built.variant:
         said.append(f"variant {built.variant}")
     timing("export", started, rel_out, " · ".join(said))
+    _done()
+
+
+def _names_a_scene(project: Path, given: str) -> bool:
+    """Whether `export` was given a scene (its name or file) rather than a model."""
+    from geumul.scene.files import is_scene_file, resolve_scene
+
+    if given.lower().endswith((".glb", ".gltf")) and not is_scene_file(given):
+        return False
+    return resolve_scene(project, given, Path.cwd()) is not None
+
+
+def _scene_glb(
+    ctx: typer.Context,
+    project: Path,
+    name: str,
+    variant: str | None,
+    out_path: str | None,
+    force: bool,
+    port: str | None,
+    started: float,
+) -> None:
+    """A scene as one GLB: the studio's own scene, exported in the render page by the geumul server."""
+    import base64
+    import os
+
+    from geumul.exceptions import GeumulError
+    from geumul.output import note, warn
+    from geumul.scene.files import resolve_scene
+    from geumul.server.client import call, choose_server, port_from
+
+    ref = resolve_scene(project, name, Path.cwd())
+    assert ref is not None
+    dest = Path(out_path).absolute() if out_path else ref.file.with_name(f"{ref.name}.glb")
+    if dest.suffix.lower() != ".glb":
+        raise UsageError(f"--format glb writes a .glb file, not {dest.name}")
+    if dest.exists() and not force:
+        raise UsageError(f"{os.path.relpath(dest)} is there already. Pass --force to write over it, or --out to write elsewhere")  # fmt: skip
+    server = choose_server(port_from(port))
+    ask: dict[str, Any] = {"root": str(project), "target": name, "cwd": os.getcwd()}
+    if variant:
+        ask["variant"] = variant
+    try:
+        status, body = call(server.port, "/api/export-scene", ask)
+    except OSError as e:
+        if server.note:
+            note(server.note)
+        raise GeumulError(
+            f"the geumul server on port {server.port} stopped answering: {e}"
+        ) from None
+    if status != 200:
+        if server.note:
+            note(server.note)
+        if status == 404:
+            raise GeumulError(
+                f"the geumul server on port {server.port} is older than `geumul export --format glb`; stop it and run this again"
+            )
+        lines = body.get("errors") or [body.get("error") or f"the server answered {status}"]
+        if status >= 500:
+            raise GeumulError("\n".join(lines))
+        raise UsageError("\n".join(lines))
+    glb = base64.b64decode(body["glb"])
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    part = dest.with_name(f".{dest.name}.{os.getpid()}.tmp")
+    try:
+        part.write_bytes(glb)
+        part.replace(dest)
+    except BaseException:
+        part.unlink(missing_ok=True)
+        raise
+    left_out: list[str] = body.get("leftOut") or []
+    if ctx.obj.get("json"):
+        out_json({
+            "glb": str(dest),
+            "file": str(dest),
+            "bytes": len(glb),
+            "objects": body.get("objects"),
+            "groups": body.get("groups"),
+            "lights": body.get("lights"),
+            "leftOut": left_out,
+            "warnings": body.get("warnings") or [],
+        })  # fmt: skip
+    else:
+        out(str(dest))
+    for line in body.get("warnings") or []:
+        warn(line)
+    for line in left_out:
+        warn(f"not in it: {line}")
+
+    def n(count: int, word: str) -> str:
+        return f"{count} {word}{'' if count == 1 else 's'}"
+
+    said = [
+        n(body.get("objects") or 0, "object"),
+        n(body.get("groups") or 0, "group"),
+        n(body.get("lights") or 0, "light"),
+    ]
+    timing("export", started, os.path.relpath(dest), " · ".join(said))
     _done()
