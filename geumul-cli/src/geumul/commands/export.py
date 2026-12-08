@@ -89,9 +89,11 @@ def export(
     port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
-    """Export a model as GLB, USDZ or STL, made in Blender.
+    """Export a model as GLB, USDZ or STL (made in Blender), or a scene as a .usdz.
 
     Prints the file's path; with --add, the asset's line, as add prints it.
+    A scene with --usdz: its models, shapes, lights, camera and environment in
+    one package other tools open.
     """
     started = time.perf_counter()
     assert project is not None
@@ -222,18 +224,22 @@ def _scene_usdz(
     store = AssetStore(project)
     made_in = thread_arg(thread)
     models: dict[str, usd_export.Model] = {}
+    #: models left out with their reason said here, so the package's list doesn't say them again
+    said_why: set[str] = set()
     for obj, src in usd_export.glb_sources(scene).items():
         if src in models:
             continue
         file = resolve_ref(project, ref.file, src)
         if file is None or not file.is_file():
             warn(f"{obj}: its model {src} isn't there, so it's left out")
+            said_why.add(src)
             continue
         rel = os.path.relpath(file, project).replace(os.sep, "/")
         try:
             a = store.resolve(rel)
         except AssetError:
             warn(f"{obj}: {rel} isn't an asset (`geumul add` it), so it's left out")
+            said_why.add(src)
             continue
         usdz_file = file.with_suffix(".usdz")
         made_from = f"Exported from {file.name} v{a.head['v']}"
@@ -278,7 +284,8 @@ def _scene_usdz(
     else:
         out(str(dest))
     for line in built.left_out:
-        warn(f"not in it: {line}")
+        if not any(f"({src}): no .usdz" in line for src in said_why):
+            warn(f"not in it: {line}")
     for line in problems:
         warn(f"usdchecker: {line}")
 
