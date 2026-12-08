@@ -23,6 +23,8 @@ export interface SceneState {
   log: LogEntry[];
   /** Why the last write didn't happen, until the next one. */
   writeError?: string;
+  /** What a write said once: a JSON scene's first change made it USD, and where its JSON went. */
+  converted?: string;
   /** Shows a value at once, without writing it (while a slider moves). */
   preview: (path: Path, value: unknown) => void;
   /** Writes a value to the scene file, as Julia's. */
@@ -50,6 +52,7 @@ export function useScene(project: string, scene: string): SceneState {
   const [log, setLog] = useState<LogEntry[]>([]);
   const [overlay, setOverlay] = useState<Record<string, { path: Path; value: unknown; since: number; committed?: boolean }>>({});
   const [writeError, setWriteError] = useState<string>();
+  const [converted, setConverted] = useState<string | undefined>();
   const [undoNote, setUndoNote] = useState<string>();
   // Each scene keeps its own history while the page is open.
   const [histories] = useState(() => new Map<string, History>());
@@ -109,7 +112,8 @@ export function useScene(project: string, scene: string): SceneState {
   const send_ = useCallback(
     async (edits: WriteEdit[], paths: Path[]) => {
       try {
-        await setSceneValues(project, scene, edits);
+        const { note } = await setSceneValues(project, scene, edits);
+        if (note) setConverted(note);
         return true;
       } catch (e) {
         setWriteError((e as Error).message);
@@ -202,6 +206,7 @@ export function useScene(project: string, scene: string): SceneState {
     missing,
     log,
     writeError,
+    converted,
     preview,
     commit,
     remove,

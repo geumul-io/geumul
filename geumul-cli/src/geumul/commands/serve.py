@@ -21,8 +21,8 @@ from geumul import __version__
 from geumul.cli_options import emits_json
 from geumul.exceptions import UsageError
 from geumul.output import OK, out, out_json, timing, warn
-from geumul.server.base import HOST, find_running_server
-from geumul.server.client import port_from
+from geumul.server.base import HOST, find_running_server, source_stamp
+from geumul.server.client import port_from, stop_background
 
 #: A background server (started by `geumul render`) goes away after this long with nothing to do.
 IDLE_MS = 15 * 60 * 1000
@@ -67,6 +67,11 @@ def app(
     # One server per user: if geumul is already up on this port, use it.
     if p != 0:
         running = find_running_server(p)
+        if running and running["background"] and running["stamp"] != source_stamp():
+            # one a command started, running other code (an older Geumul, before an update):
+            # this one takes its place, as a command that writes would
+            stop_background(p)
+            running = find_running_server(p)
         if running:
             if running["version"] and running["version"] != __version__:
                 warn(

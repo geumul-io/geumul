@@ -245,7 +245,7 @@ def append_log(root: Path, ref: SceneRef, entries: list[dict[str, Any]]) -> None
         return
     from geumul.scene.versions import next_v
 
-    v = next_v(read_lines(root, ref))
+    v = next_v(read_lines(root, ref), made=any(e.get("op") == "create" for e in entries))
     entries = [{**e, "v": v} for e in entries]
     file = log_file(root, ref)
     file.parent.mkdir(parents=True, exist_ok=True)

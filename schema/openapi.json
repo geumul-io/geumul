@@ -7246,6 +7246,10 @@
           "made": {
             "const": true,
             "description": "It made the scene."
+          },
+          "original": {
+            "const": true,
+            "description": "The file as it was before Geumul's first change: v1 of a scene Geumul didn't make. It has no time or signer."
           }
         },
         "required": [

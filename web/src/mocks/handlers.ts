@@ -25,6 +25,8 @@ import { applySceneEdits, type Edit } from "../scene/edit.ts";
 import { parsePath } from "../scene/paths.ts";
 import type { ScenePush } from "../scene/live.ts";
 import { readScene } from "../scene/validate.ts";
+import { sceneVersions } from "../scene/versions.ts";
+import { restoreEdits, textAt } from "./scene-versions.ts";
 import type { NewTaskBody, PostBody } from "@/lib/mycelium";
 import { PROJECT as DIRECTED, cue } from "./director.ts";
 import { EXAMPLE, PENDANT, exampleFolder, makeWorld, pickedFolder, addFolder, listed, projectList, type MockWorld } from "./fixtures.ts";
@@ -168,47 +170,26 @@ function newScene(p: MockProject, b: Record<string, unknown>): { path: string; n
 }
 
 /** Writes edits into a scene and pushes it, as the hub's write does. `who` is the writer, as the log records it. */
-/** A scene's versions, its saves, as geumul-cli's scene/versions.py reads them from the log:
- * one per run of lines with the same `v`, or, on lines without one, the same time, signer and thread. */
-export function sceneVersions(log: LogEntry[]) {
-  const rows: { v: number; at: string | null; by: string | null; from?: string; note?: string; thread?: unknown; changes: number; through: number; made?: true }[] = [];
-  let last: string | null = null;
-  let through = 0;
-  let n = 0;
-  for (const raw of log) {
-    const e = raw as LogEntry & { v?: number; op?: string; note?: string; restored?: string; via?: string; thread?: unknown };
-    const key = typeof e.v === "number" ? `v${e.v}` : JSON.stringify([e.at, e.who, e.thread ?? null]);
-    const change = "path" in e ? 1 : 0;
-    through += change;
-    if (key !== last) {
-      n = typeof e.v === "number" ? e.v : n + 1;
-      rows.push({ v: n, at: e.at ?? null, by: e.who ?? null, ...(e.thread ? { thread: e.thread } : {}), changes: 0, through });
-    }
-    const row = rows[rows.length - 1];
-    row.changes += change;
-    row.through = through;
-    if (!row.from && (e.restored || e.via)) row.from = e.restored ?? e.via;
-    if (!row.note && e.note) row.note = e.note;
-    if (e.op === "create") row.made = true;
-    last = key;
-  }
-  return rows.map(({ v, at, by, from, note, thread, changes, through, made }) => ({
-    v, at, by, ...(from ? { from } : {}), ...(note ? { note } : {}), ...(thread ? { thread } : {}), changes, through, ...(made ? { made } : {}),
-  }));
-}
-
-export function writeScene(p: MockProject, s: MockScene, edits: Edit[], who: Who, at = new Date().toISOString()) {
+export function writeScene(p: MockProject, s: MockScene, edits: Edit[], who: Who, at = new Date().toISOString(), said: Pick<LogEntry, "note" | "restored"> = {}) {
   const text = applySceneEdits(s.text, edits);
   const after = readScene(text, { exists: (f) => !!fileSample(p, f.replace(/^\.\//, "")) });
   const errors = after.problems.filter((x) => x.level === "error");
   if (errors.length) throw new MockError(422, errors.map((x) => `${s.file} ${x.path}: ${x.message}`).join("\n"));
   const changes = diffScenes(readScene(s.text).raw, after.raw);
   s.text = text;
-  const entries: LogEntry[] = changes.map((c) => ({ ...c, who, at }));
+  // a JSON scene's first change makes it USD, as the hub's write does (0.1.4): said once
+  let note: string | undefined;
+  if (changes.length && s.file.endsWith(".scene.json")) {
+    s.file = s.file.replace(/\.scene\.json$/, ".scene.usda");
+    note = `${s.name} is now ${s.file}; its JSON moved to .geumul/studio/${s.name}.scene.json`;
+  }
+  // one save is one version: its lines carry its number, and what it says
+  const v = (sceneVersions(s.log).at(-1)?.v ?? 0) + 1;
+  const entries: LogEntry[] = changes.map((c) => ({ ...c, who, at, v, ...said }));
   s.log.push(...entries);
   publish(channel.scene(p.project.slug, s.name), scenePush(p, s, changes.map((c) => c.path)) as unknown as { type: string });
   if (entries.length) publish(channel.scene(p.project.slug, s.name), { type: "log", project: p.project.slug, scene: s.name, entries });
-  return { text, raw: after.raw, changes, warnings: [] as string[] };
+  return { text, raw: after.raw, changes, warnings: [] as string[], ...(note ? { note } : {}) };
 }
 
 function parseEdits(raw: unknown): Edit[] | string {
@@ -389,7 +370,11 @@ export async function handleMock(req: Request): Promise<Response | null> {
     if (what === "scenes" && tail.length >= 1 && tail.length <= 2) {
       const s = p.scenes.get(tail[0]);
       if (!s) return notFound(`no scene "${tail[0]}" in ${slug}`);
-      if (tail.length === 1 && get) return json(scenePush(p, s));
+      if (tail.length === 1 && get) {
+        // ?v=6: the scene as it was after its sixth version
+        const v = url.searchParams.get("v");
+        return json(v === null ? scenePush(p, s) : scenePush(p, { ...s, text: textAt(s, Number(v.replace(/^v/, ""))) }));
+      }
       // The mock has no renderer: the page draws scene pictures itself, as with a server without a browser.
       if (tail[1] === "thumb" && get) return json({ error: "the mock draws no pictures: the page draws them" }, 503);
       // no scene change records its thread yet (build (a))
@@ -427,6 +412,14 @@ export async function handleMock(req: Request): Promise<Response | null> {
     if (what === "assets" && method === "POST" && tail.length === 1 && /^[a-z]+$/.test(tail[0])) {
       const b = await body(req);
       if (b instanceof Response) return b;
+      // a scene's version, put back as its newest (the scene's name as the asset)
+      const scene = tail[0] === "restore" && typeof b.scene === "string" ? p.scenes.get(b.scene) : undefined;
+      if (tail[0] === "restore" && typeof b.scene === "string" && !scene) return notFound(`no scene "${b.scene}" in ${slug}`);
+      if (scene) {
+        const v = Number(String(b.v ?? "").replace(/^v/, ""));
+        const written = writeScene(p, scene, restoreEdits(scene, v), PERSON, undefined, { restored: `v${v}`, ...(typeof b.note === "string" ? { note: b.note } : {}) });
+        return json({ ...written, file: scene.file });
+      }
       const by = typeof b.by === "string" && /^(julia|agent:[\w-]+|[a-z][\w-]*)$/.test(b.by) ? b.by : PERSON;
       const { result, ids } = perform(p, tail[0], b, by);
       if (ids.length) publish(channel.assets(slug), { type: "assets", project: slug, ids });
