@@ -158,7 +158,7 @@ def choose_server(port: int, studio: bool = False) -> Chosen:
         )
         return Chosen(port, False)
     if running and running["background"]:
-        _stop(port)
+        stop_background(port)
         if _start(port):
             return Chosen(port, True)
     elif not running and _start(port):
@@ -180,7 +180,7 @@ def choose_server(port: int, studio: bool = False) -> Chosen:
         if there and there["background"] and there["stamp"] == stamp:
             return Chosen(noted, False, f"{why}; used a private server on port {noted}")
         if there and there["background"]:
-            _stop(noted)
+            stop_background(noted)
     for _ in range(3):
         free = _free_port()
         if _start(free):
@@ -198,7 +198,7 @@ def _read_note() -> int | None:
     return port if isinstance(port, int) and not isinstance(port, bool) and port > 0 else None
 
 
-def _stop(port: int) -> None:
+def stop_background(port: int) -> None:
     """Asks a background server to stop (only those stop on request) and waits for it to go."""
     try:
         call(port, "/api/stop", {})

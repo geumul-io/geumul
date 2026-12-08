@@ -482,3 +482,20 @@ def test_lights_and_materials_sit_in_scopes_other_tools_follow(tmp_path: Path) -
         for section in ("/World/Objects", "/World/Looks", "/World/Lights"):
             assert stage.GetPrimAtPath(section).GetTypeName() == "Scope", (file.name, section)
     assert usd.read(scene) == raw
+
+
+def test_a_model_left_out_is_said_once(project: Path, geumul) -> None:
+    """A 0.1.3 project's scene can use a model nobody `geumul add`ed: the export says why it's
+    left out, and its list of what isn't in the package doesn't say it again."""
+    (project / "models").mkdir()
+    shutil.copyfile(REPO / "parity/project/models/ball.glb", project / "models/ball.glb")
+    (project / "scenes").mkdir()
+    (project / "scenes/s.scene.json").write_text(
+        json.dumps({"geumul": 1, "objects": {"ball": {"source": "models/ball.glb"}}})
+    )
+    code, _, err = geumul("export", "s", "--usdz")
+    assert code == 0, err
+    said = [line for line in err.splitlines() if "ball" in line and "warn" in line]
+    assert said == [
+        "[geumul] warn: ball: models/ball.glb isn't an asset (`geumul add` it), so it's left out"
+    ]

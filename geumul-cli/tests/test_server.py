@@ -503,3 +503,51 @@ def test_a_project_in_a_repositorys_subfolder_finds_its_models(
         assert body["files"]["models/x.glb"]["mtime"] > 0
 
     run(t)
+
+
+def test_a_scene_s_versions_one_as_it_was_and_a_restore(served: dict[str, Any]) -> None:
+    slug = served["slug"]
+
+    async def t(server: AppServer, s: aiohttp.ClientSession) -> None:
+        own = f"http://127.0.0.1:{server.port}"
+        page = {"Origin": own, "Sec-Fetch-Site": "same-origin"}
+        base = f"{server.url}api/projects/{slug}"
+        for n in (4, 5):
+            r = await s.post(f"{base}/scenes/demo/set",
+                             json={"edits": [{"path": "lights.key.intensity", "value": n}]})  # fmt: skip
+            assert r.status == 200
+        got = await (await s.get(f"{base}/scenes/demo/versions")).json()
+        # v1: the file before its first change (the demo is a JSON scene geumul didn't make)
+        assert [(v["v"], v["changes"]) for v in got["versions"]] == [(1, 0), (2, 1), (3, 1)]
+        # v2, as it was: a push's shape, saying which version it is and which is newest
+        then = await (await s.get(f"{base}/scenes/demo?v=2")).json()
+        assert (then["v"], then["latest"], then["errors"]) == (2, 3, [])
+        assert then["data"]["lights"]["key"]["intensity"] == 4
+        for bad, status in (("9", 422), ("x", 400), ("0", 400)):
+            r = await s.get(f"{base}/scenes/demo?v={bad}")
+            assert r.status == status, bad
+        assert (
+            "no v9; it has 3 versions"
+            in (await (await s.get(f"{base}/scenes/demo?v=9")).json())["error"]
+        )
+        # a restore from the page: a new version, by the person, saying what it put back
+        r = await s.post(f"{base}/assets/restore", json={"scene": "demo", "v": "v2"}, headers=page)
+        assert r.status == 200, await r.text()
+        assert (await r.json())["restored"] == "v2"
+        got = await (await s.get(f"{base}/scenes/demo/versions")).json()
+        assert got["versions"][-1] | {"at": None} == {
+            "v": 4, "at": None, "by": "julia", "from": "v2", "changes": 1, "through": 3,
+        }  # fmt: skip
+        now = await (await s.get(f"{base}/scenes/demo")).json()
+        assert now["data"]["lights"]["key"]["intensity"] == 4
+        r = await s.post(f"{base}/assets/restore", json={"scene": "demo", "v": 7}, headers=page)
+        assert (r.status, (await r.json())["error"]) == (
+            422,
+            "demo: there's no v7; it has 4 versions",
+        )
+        r = await s.post(f"{base}/assets/restore", json={"scene": "nope", "v": 1}, headers=page)
+        assert r.status == 404
+        r = await s.post(f"{base}/assets/restore", json={"scene": "demo"}, headers=page)
+        assert r.status == 400
+
+    run(t)

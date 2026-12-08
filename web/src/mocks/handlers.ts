@@ -168,6 +168,38 @@ function newScene(p: MockProject, b: Record<string, unknown>): { path: string; n
 }
 
 /** Writes edits into a scene and pushes it, as the hub's write does. `who` is the writer, as the log records it. */
+/** A scene's versions, its saves, as geumul-cli's scene/versions.py reads them from the log:
+ * one per run of lines with the same `v`, or, on lines without one, the same time, signer and thread.
+ * A log that doesn't start with the scene being made has the file before its first change as v1. */
+export function sceneVersions(log: LogEntry[]) {
+  const rows: { v: number; at: string | null; by: string | null; from?: string; note?: string; thread?: unknown; changes: number; through: number; made?: true; original?: true }[] = [];
+  const first = log[0] as (LogEntry & { v?: number; op?: string }) | undefined;
+  if (!first || (first.op !== "create" && first.v !== 1)) rows.push({ v: 1, at: null, by: null, changes: 0, through: 0, original: true });
+  let last: string | null = null;
+  let through = 0;
+  let n = rows.length;
+  for (const raw of log) {
+    const e = raw as LogEntry & { v?: number; op?: string; note?: string; restored?: string; via?: string; thread?: unknown };
+    const key = typeof e.v === "number" ? `v${e.v}` : JSON.stringify([e.at, e.who, e.thread ?? null]);
+    const change = "path" in e ? 1 : 0;
+    through += change;
+    if (key !== last) {
+      n = typeof e.v === "number" ? e.v : n + 1;
+      rows.push({ v: n, at: e.at ?? null, by: e.who ?? null, ...(e.thread ? { thread: e.thread } : {}), changes: 0, through });
+    }
+    const row = rows[rows.length - 1];
+    row.changes += change;
+    row.through = through;
+    if (!row.from && (e.restored || e.via)) row.from = e.restored ?? e.via;
+    if (!row.note && e.note) row.note = e.note;
+    if (e.op === "create") row.made = true;
+    last = key;
+  }
+  return rows.map(({ v, at, by, from, note, thread, changes, through, made, original }) => ({
+    v, at, by, ...(from ? { from } : {}), ...(note ? { note } : {}), ...(thread ? { thread } : {}), changes, through, ...(made ? { made } : {}), ...(original ? { original } : {}),
+  }));
+}
+
 export function writeScene(p: MockProject, s: MockScene, edits: Edit[], who: "agent" | "julia", at = new Date().toISOString()) {
   const text = applySceneEdits(s.text, edits);
   const after = readScene(text, { exists: (f) => !!fileSample(p, f.replace(/^\.\//, "")) });
@@ -356,7 +388,7 @@ export async function handleMock(req: Request): Promise<Response | null> {
       const paths = [`.geumul/renders/${name}.${sheet ? "sheet" : "iso"}.png`];
       return json({ paths, size: sheet ? [2400, 1200] : [1600, 1200], what: sheet ? `sheet ${(sheet as string[]).join("+")}` : "iso", cold: false, startMs: 0, warnings: [], ms: 900, browser: "mock" });
     }
-    // scenes: GET …/scenes/:name, GET …/scenes/:name/thumb, POST …/scenes/:name/set
+    // scenes: GET …/scenes/:name, …/thumb, …/versions, POST …/scenes/:name/set
     if (what === "scenes" && tail.length >= 1 && tail.length <= 2) {
       const s = p.scenes.get(tail[0]);
       if (!s) return notFound(`no scene "${tail[0]}" in ${slug}`);
@@ -365,6 +397,7 @@ export async function handleMock(req: Request): Promise<Response | null> {
       if (tail[1] === "thumb" && get) return json({ error: "the mock draws no pictures: the page draws them" }, 503);
       // no scene change records its thread yet (build (a))
       if (tail[1] === "worked-on" && get) return json([]);
+      if (tail[1] === "versions" && get) return json({ path: s.file, versions: sceneVersions(s.log) });
       if (tail[1] === "set" && method === "POST") {
         const b = await body(req);
         if (b instanceof Response) return b;
