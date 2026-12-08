@@ -473,3 +473,64 @@ def test_a_model_left_out_is_said_once(project: Path, geumul) -> None:
     assert said == [
         "[geumul] warn: ball: models/ball.glb isn't an asset (`geumul add` it), so it's left out"
     ]
+
+
+def test_the_camera_frames_what_the_package_leaves_out(tmp_path: Path) -> None:
+    """A robot isn't in the package, but the studio shows it: the camera a view places is
+    fit to it as well, as the studio's is, so the package frames the scene Geumul shows."""
+    shutil.copytree(REPO / "geumul-cli/tests/fixtures/robot", tmp_path / "robots")
+    (tmp_path / "scenes").mkdir()
+    scene_file = tmp_path / "scenes/s.scene.json"
+    raw = {
+        "geumul": 1,
+        "units": "cm",
+        "camera": {"view": "iso"},
+        "objects": {
+            "bot": {"source": "../robots/arm_description/urdf/arm.urdf", "at": [200, 0, 0]},
+            "box": {"build": {"primitive": "box", "size": 10}},
+        },
+    }
+    scene_file.write_text(json.dumps(raw))
+
+    boxes = usd_export.left_out_boxes(tmp_path, scene_file, raw)
+    assert len(boxes) == 1
+    lo, hi = boxes[0]
+    # the robot stands at x = 2 m, its base on the floor, Y up
+    assert lo[0] > 1.5 and hi[0] < 2.5
+    assert lo[1] == pytest.approx(0, abs=0.06) and hi[1] > 0.4
+
+    out = tmp_path / "s.usdz"
+    usd_export.build(raw, out, models={}, hdri=None, also_frame=boxes)
+    stage = Usd.Stage.Open(str(out))
+    at = (
+        UsdGeom.Xformable(stage.GetPrimAtPath("/World/Camera"))
+        .ComputeLocalToWorldTransform(Usd.TimeCode.Default())
+        .ExtractTranslation()
+    )
+    with_robot = usd_export.frame_view(stage, raw["camera"], boxes)
+    box_only = usd_export.frame_view(stage, raw["camera"])
+    assert with_robot and box_only
+    assert list(at) == pytest.approx(with_robot["at"])
+    # in the package's units (cm): the target moves toward the robot, and the camera back
+    assert with_robot["target"][0] > box_only["target"][0] + 50
+
+
+def test_a_camera_with_no_fov_gets_the_studios_lens(tmp_path: Path) -> None:
+    """A scene that names no fov is drawn at the studio's 35°: the package says so, or other
+    tools use USD's own lens, about 17°, and the frame comes out twice as close."""
+    raw = {
+        "geumul": 1,
+        "camera": {"view": "iso", "size": [1600, 900]},
+        "objects": {"box": {"build": {"primitive": "box", "size": 1}}},
+    }
+    out = tmp_path / "s.usdz"
+    usd_export.build(raw, out, models={}, hdri=None)
+    stage = Usd.Stage.Open(str(out))
+    cam = UsdGeom.Camera(stage.GetPrimAtPath("/World/Camera"))
+    va, ha, f = (
+        cam.GetVerticalApertureAttr().Get(),
+        cam.GetHorizontalApertureAttr().Get(),
+        cam.GetFocalLengthAttr().Get(),
+    )
+    assert math.degrees(2 * math.atan(va / 2 / f)) == pytest.approx(35, abs=1e-3)
+    assert ha / va == pytest.approx(16 / 9)
