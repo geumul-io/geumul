@@ -195,6 +195,13 @@ def _project_step(cwd: Path) -> Step:
     entry = register_project(cwd)
     if entry is None:
         return Step("project", "skipped", f"{root} couldn't be added")
+    if entry["path"] != str(root):
+        # a worktree of a listed repository: one of that project's checkouts, not a project (#201)
+        return Step(
+            "project",
+            "ok",
+            f"{root} is a worktree of {entry['slug']}, which is in the project list",
+        )
     return Step("project", "ok", f"{root} is in the project list as {entry['slug']}")
 
 
