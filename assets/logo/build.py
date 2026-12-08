@@ -25,11 +25,13 @@ from mathutils import Vector
 
 U = 0.01  # metres per block unit
 
+# The colors 조각보 cloth was dyed in (room memory design/palette-dyes). The keys are the
+# slots the geometry names: indigo, safflower (was yellow), persimmon (was red), moss (was jade).
 PALETTE = {
-    "indigo": "#3d63b8",
-    "red": "#d4553f",
-    "yellow": "#e8b93f",
-    "jade": "#4c9a7a",
+    "indigo": "#33437a",
+    "red": "#c4602f",  # persimmon
+    "yellow": "#d98a9b",  # safflower
+    "jade": "#6f8a55",  # moss
     "ink": "#16181d",
 }
 
