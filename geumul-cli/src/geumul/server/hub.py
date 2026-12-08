@@ -184,7 +184,7 @@ class SceneHub:
         slug: str,
         name: str,
         v: int,
-        who: str,
+        who: str | None,
         thread: dict[str, str] | None = None,
         note: str | None = None,
     ) -> dict[str, Any]:
@@ -228,15 +228,19 @@ class SceneHub:
         slug: str,
         name: str,
         edits: list[Edit],
-        who: str,
+        who: str | None,
         thread: dict[str, str] | None = None,
         said: dict[str, str] | None = None,
     ) -> dict[str, Any]:
-        """Writes edits through the scene writer, as ``who`` (in ``thread``, when
+        """Writes edits through the scene writer, as ``who``, or (None) the person at this
+        machine, by the project's ``user.name``, as asset writes are (in ``thread``, when
         given; ``said``: the version's note, or what it restored), and pushes the result at once."""
+        from geumul.server.assets import person
+
         entry = self._open(slug, name)
         try:
-            result = write_scene(entry.root, entry.ref, edits, who, thread=thread, said=said)
+            by = who or person(entry.root)
+            result = write_scene(entry.root, entry.ref, edits, by, thread=thread, said=said)
             if result.ref is not None:
                 entry.ref = result.ref  # a JSON scene's first change made it USD
             self._reload(entry, log=False)

@@ -13,7 +13,7 @@ export interface SceneVersion {
   v: number;
   /** ISO 8601; null on a line that didn't say. */
   at: string | null;
-  /** "julia", "agent", or "agent:<handle>"; null on a line that didn't say. */
+  /** A person by name ("julia" from before), "agent", or "agent:<handle>"; null on a line that didn't say. */
   by: string | null;
   /** "v3" for a restore, "disk" for an edit made outside Geumul. */
   from?: string;

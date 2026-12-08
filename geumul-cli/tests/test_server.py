@@ -87,6 +87,9 @@ def served(project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> di
     (project / "scenes" / "demo.scene.json").write_text(SCENE)
     (project / "models").mkdir()
     (project / "models" / "data.bin").write_bytes(bytes(range(256)) * 4)
+    # the person at the machine, by name: the studio's edits are signed with it
+    (project / ".geumul").mkdir(exist_ok=True)
+    (project / ".geumul" / "config.toml").write_text('[user]\nname = "ana"\n')
     p = register_project(project)
     assert p
     return {"slug": p["slug"], "root": project}
@@ -121,7 +124,7 @@ def test_who_may_ask(served: dict[str, Any]) -> None:
             assert r.status == 403, headers
         r = await s.post(set_url, data=body, headers={"Content-Type": "text/plain"})
         assert r.status == 415
-        # The CLI (no Origin) writes as the agent; the app's own page as the person.
+        # The CLI (no Origin) writes as the agent; the app's own page as the person, by name.
         r = await s.post(set_url, data=body, headers=js)
         assert r.status == 200
         assert (await r.json())["changes"][0]["to"] == 4
@@ -132,7 +135,7 @@ def test_who_may_ask(served: dict[str, Any]) -> None:
         )
         assert r.status == 200
         log = (await (await s.get(f"{server.url}api/projects/{slug}/scenes/demo")).json())["log"]
-        assert [e["who"] for e in log] == ["agent", "julia"]
+        assert [e["who"] for e in log] == ["agent", "ana"]
         # Its first change made the scene USD; the JSON, its comment and all, moved aside.
         assert (served["root"] / "scenes/demo.scene.usda").exists()
         assert (
@@ -541,7 +544,7 @@ def test_a_scene_s_versions_one_as_it_was_and_a_restore(served: dict[str, Any]) 
         assert (await r.json())["restored"] == "v2"
         got = await (await s.get(f"{base}/scenes/demo/versions")).json()
         assert got["versions"][-1] | {"at": None} == {
-            "v": 4, "at": None, "by": "julia", "from": "v2", "changes": 1, "through": 3,
+            "v": 4, "at": None, "by": "ana", "from": "v2", "changes": 1, "through": 3,
         }  # fmt: skip
         now = await (await s.get(f"{base}/scenes/demo")).json()
         assert now["data"]["lights"]["key"]["intensity"] == 4

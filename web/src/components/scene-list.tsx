@@ -10,7 +10,7 @@
 import { AlertTriangle, CheckCircle2, ChevronRight, Clapperboard, LayoutGrid, List, Play, SearchX, XCircle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { describeChange, whoName } from "@/scene/changes.ts";
+import { describeChange, isAgentWho, whoName } from "@/scene/changes.ts";
 import type { ScenePush } from "@/scene/live.ts";
 import { isLengthUnit, LENGTH_UNITS } from "@/scene/units.ts";
 import { EmptyState } from "@/components/empty-state";
@@ -289,7 +289,7 @@ function LastEdit({ push }: { push: ScenePush }) {
   if (!last) return <span className="text-micro text-faint">No changes yet</span>;
   return (
     <span className="flex min-w-0 items-baseline gap-1.5 text-micro">
-      <span className={cn("flex-shrink-0", last.who === "julia" ? "text-accent" : "text-muted-foreground")}>{whoName(last.who)}</span>
+      <span className={cn("flex-shrink-0", !isAgentWho(last.who) ? "text-accent" : "text-muted-foreground")}>{whoName(last.who)}</span>
       <span className="min-w-0 truncate font-mono text-text" title={describeChange(last)}>
         {describeChange(last)}
       </span>
