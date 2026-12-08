@@ -169,12 +169,15 @@ function newScene(p: MockProject, b: Record<string, unknown>): { path: string; n
 
 /** Writes edits into a scene and pushes it, as the hub's write does. `who` is the writer, as the log records it. */
 /** A scene's versions, its saves, as geumul-cli's scene/versions.py reads them from the log:
- * one per run of lines with the same `v`, or, on lines without one, the same time, signer and thread. */
+ * one per run of lines with the same `v`, or, on lines without one, the same time, signer and thread.
+ * A log that doesn't start with the scene being made has the file before its first change as v1. */
 export function sceneVersions(log: LogEntry[]) {
-  const rows: { v: number; at: string | null; by: string | null; from?: string; undoes?: string; note?: string; thread?: unknown; changes: number; through: number; made?: true }[] = [];
+  const rows: { v: number; at: string | null; by: string | null; from?: string; undoes?: string; note?: string; thread?: unknown; changes: number; through: number; made?: true; original?: true }[] = [];
+  const first = log[0] as (LogEntry & { v?: number; op?: string }) | undefined;
+  if (!first || (first.op !== "create" && first.v !== 1)) rows.push({ v: 1, at: null, by: null, changes: 0, through: 0, original: true });
   let last: string | null = null;
   let through = 0;
-  let n = 0;
+  let n = rows.length;
   for (const raw of log) {
     const e = raw as LogEntry & { v?: number; op?: string; note?: string; restored?: string; undoes?: string; via?: string; thread?: unknown };
     const key = typeof e.v === "number" ? `v${e.v}` : JSON.stringify([e.at, e.who, e.thread ?? null]);
@@ -193,8 +196,8 @@ export function sceneVersions(log: LogEntry[]) {
     if (e.op === "create") row.made = true;
     last = key;
   }
-  return rows.map(({ v, at, by, from, undoes, note, thread, changes, through, made }) => ({
-    v, at, by, ...(from ? { from } : {}), ...(undoes ? { undoes } : {}), ...(note ? { note } : {}), ...(thread ? { thread } : {}), changes, through, ...(made ? { made } : {}),
+  return rows.map(({ v, at, by, from, undoes, note, thread, changes, through, made, original }) => ({
+    v, at, by, ...(from ? { from } : {}), ...(undoes ? { undoes } : {}), ...(note ? { note } : {}), ...(thread ? { thread } : {}), changes, through, ...(made ? { made } : {}), ...(original ? { original } : {}),
   }));
 }
 
@@ -232,7 +235,7 @@ export function sceneUndoEdits(s: MockScene, v: number): Edit[] {
   const at = rows.findIndex((r) => r.v === v);
   const have = rows.length ? rows[rows.length - 1].v : 0;
   if (at < 0) throw new MockError(404, `there's no v${v}; it has ${have} ${have === 1 ? "version" : "versions"}`);
-  if ((rows[at] as { original?: true }).original || rows[at].made) throw new MockError(409, `v${v} is the scene's start; there's nothing before it to go back to`);
+  if (rows[at].original || rows[at].made) throw new MockError(409, `v${v} is the scene's start; there's nothing before it to go back to`);
   const saves = sceneSaves(s.log);
   const shift = rows.length - saves.length;
   const before = new Map<string, { was: unknown; gone: boolean }>();

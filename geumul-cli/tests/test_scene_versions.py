@@ -33,13 +33,15 @@ def test_an_old_log_reads_as_one_version_per_save() -> None:
         line("d", "2026-12-01T10:06:00.000Z"),
     ]
     rows = sv.versions(log)
-    assert [(r["v"], r["by"], r["changes"], r["through"]) for r in rows] == [
-        (1, "agent", 3, 3),
-        (2, "julia", 1, 4),
-        (3, "agent", 1, 5),
+    # v1 is the file before geumul's first change: the log doesn't start with it being made
+    assert rows[0] == sv.ORIGINAL
+    assert [(r["v"], r["by"], r["changes"], r["through"]) for r in rows[1:]] == [
+        (2, "agent", 3, 3),
+        (3, "julia", 1, 4),
+        (4, "agent", 1, 5),
     ]
-    assert rows[0]["thread"] == T
-    assert sv.next_v(log) == 4
+    assert rows[1]["thread"] == T
+    assert sv.next_v(log) == 5
 
 
 def test_each_line_is_numbered_as_its_version_is() -> None:
@@ -61,6 +63,7 @@ def test_lines_with_a_version_group_by_it() -> None:
     # two saves in the same millisecond by the same agent: v tells them apart
     at = "2026-12-01T10:00:00.000Z"
     log = [line("a", at, v=1), line("b", at, v=1), line("c", at, v=2)]
+    # a first change saved as v1 (before the original was a version) keeps its number
     assert [r["changes"] for r in sv.versions(log)] == [2, 1]
 
 
@@ -89,7 +92,7 @@ def test_a_made_scene_is_v1_with_who_made_it() -> None:
     assert sv.through(log, 2) == 1
     # the value lines alone, as the server's changes route sends them, number the same
     values = [e for e in log if sv.is_change(e)]
-    assert [r["v"] for r in sv.versions(values)] == [2]
+    assert [r["v"] for r in sv.versions(values)] == [1, 2]
     assert sv.through(values, 1) == 0
     assert sv.through(values, 2) == 1
     assert sv.next_v(log) == 3
@@ -114,9 +117,10 @@ def test_an_older_change_number_names_its_version() -> None:
         line("c", "2026-12-01T10:01:00.000Z"),
     ]
     # "change 2" was only ever written at a save's end, but any count maps to the save holding it
-    assert [sv.version_at(log, n) for n in (0, 1, 2, 3, 9)] == [0, 1, 1, 2, 2]
-    assert sv.through(log, 0) == 0
-    assert sv.through(log, 3) is None
+    assert [sv.version_at(log, n) for n in (0, 1, 2, 3, 9)] == [1, 2, 2, 3, 3]
+    assert sv.through(log, 1) == 0
+    assert sv.through(log, 3) == 3
+    assert sv.through(log, 4) is None
 
 
 # ── a scene at a version, saved for real ─────────────────────────────────────
@@ -147,22 +151,29 @@ def _saved(tmp_path: Path) -> tuple[Path, SceneRef]:
 
 def test_each_save_is_a_version_in_the_log(tmp_path: Path) -> None:
     root, ref = _saved(tmp_path)
-    assert [e["v"] for e in read_lines(root, ref)] == [1, 2, 2]
+    assert [e["v"] for e in read_lines(root, ref)] == [2, 3, 3]
     rows = sv.versions(read_lines(root, ref))
-    assert [(r["v"], r["by"], r["changes"]) for r in rows] == [(1, "agent", 1), (2, "julia", 2)]
+    assert [(r["v"], r["by"], r["changes"]) for r in rows] == [
+        (1, None, 0),
+        (2, "agent", 1),
+        (3, "julia", 2),
+    ]
 
 
 def test_a_scene_renders_as_it_was_at_a_version(tmp_path: Path) -> None:
     root, ref = _saved(tmp_path)
     target = Target("scene", root, "p", ref=ref)
     base = _load(target)
-    seen = sv.through(read_lines(root, ref), 1)
+    seen = sv.through(read_lines(root, ref), 2)
     assert seen == 1
-    then, words, said = _as_at_change(base, target, seen, 1)
+    then, words, said = _as_at_change(base, target, seen, 2)
     assert then.raw["objects"]["box"]["at"] == [1, 0, 0]
     assert "scale" not in then.raw["objects"]["box"]
-    assert words == "as at v1"
-    assert said == ["desk as at v1; it's at v2 now"]
+    assert words == "as at v2"
+    assert said == ["desk as at v2; it's at v3 now"]
+    # v1: the file before its first change
+    then, _, _ = _as_at_change(base, target, sv.through(read_lines(root, ref), 1), 1)
+    assert then.raw["objects"]["box"]["at"] == [0, 0, 0]
 
 
 def test_a_set_with_a_note_says_it_on_its_version(project: Path, geumul: Any) -> None:
@@ -173,32 +184,50 @@ def test_a_set_with_a_note_says_it_on_its_version(project: Path, geumul: Any) ->
     assert code == 0, err
     rows = sv.versions(read_lines(root, ref))
     assert rows[-1]["note"] == "before the lighting pass"
-    assert rows[-1]["v"] == 3
+    assert rows[-1]["v"] == 4
 
 
 def test_a_scene_restores_an_old_version_as_a_new_one(project: Path, geumul: Any) -> None:
-    root, ref = _saved(project)  # v1: box at x 1; v2: at x 2, scale 2
+    root, ref = _saved(project)  # v1: the file, box at 0; v2: at x 1; v3: at x 2, scale 2
     code, _, err = geumul("set", "desk", 'objects.lamp={"build":{"primitive":"sphere"}}')
-    assert code == 0, err  # v3: a lamp
-    code, _, err = geumul("restore", "desk@v1", "--note", "back to the first layout")
+    assert code == 0, err  # v4: a lamp
+    code, _, err = geumul("restore", "desk@v2", "--note", "back to the first layout")
     assert code == 0, err
     rows = sv.versions(read_lines(root, ref))
-    assert rows[-1]["v"] == 4
-    assert rows[-1]["from"] == "v1"
+    assert rows[-1]["v"] == 5
+    assert rows[-1]["from"] == "v2"
     assert rows[-1]["note"] == "back to the first layout"
     raw = load_scene(root, ref).raw
     assert raw["objects"]["box"]["at"] == [1, 0, 0]
     assert "scale" not in raw["objects"]["box"] and "lamp" not in raw["objects"]
     # and taken back, by restoring the version before it
-    assert geumul("restore", "desk", "v3")[0] == 0
+    assert geumul("restore", "desk", "v4")[0] == 0
     assert "lamp" in load_scene(root, ref).raw["objects"]
+    # the file as it was before geumul changed it is always there to go back to
+    assert geumul("restore", "desk", "v1")[0] == 0
+    raw = load_scene(root, ref).raw
+    assert raw["objects"]["box"]["at"] == [0, 0, 0] and "lamp" not in raw["objects"]
 
 
 def test_restoring_a_version_the_scene_hasnt_says_so(project: Path, geumul: Any) -> None:
     _saved(project)
     code, _, err = geumul("restore", "desk", "v9")
     assert code != 0
-    assert "there's no v9; it has 2 versions" in err
+    assert "there's no v9; it has 3 versions" in err
+
+
+def test_an_unchanged_scene_has_its_file_as_v1(project: Path, geumul: Any) -> None:
+    (project / "scenes").mkdir(exist_ok=True)
+    (project / "scenes" / "shelf.scene.json").write_text('{ "geumul": 1, "objects": {} }\n')
+    code, out, err = geumul("versions", "shelf")
+    assert code == 0, err
+    assert out.splitlines() == [
+        "v1  the file before its first change in Geumul",
+        "No changes yet: v1 is the file as it is.",
+    ]
+    assert geumul("set", "shelf", "look.exposure=1")[0] == 0
+    code, out, _ = geumul("versions", "shelf")
+    assert out.splitlines()[1].startswith("v2 ") and "1 change" in out
 
 
 def test_a_new_scene_is_its_v1_with_who_made_it(
