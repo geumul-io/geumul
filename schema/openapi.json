@@ -4047,6 +4047,11 @@
                       "type": "string",
                       "pattern": "^agent:[a-z0-9-]{1,32}$",
                       "description": "An agent by its name (GEUMUL_AGENT, or its Mycelium handle), here or over a link."
+                    },
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "A person, by name: user.name (the login, unless set), as asset writes say them. Logs from before say julia."
                     }
                   ],
                   "description": "Who made the newest change; absent when the files are newer than it (changed on disk) or it has no changes."
@@ -4170,6 +4175,11 @@
                 "type": "string",
                 "pattern": "^agent:[a-z0-9-]{1,32}$",
                 "description": "An agent by its name (GEUMUL_AGENT, or its Mycelium handle), here or over a link."
+              },
+              {
+                "type": "string",
+                "minLength": 1,
+                "description": "A person, by name: user.name (the login, unless set), as asset writes say them. Logs from before say julia."
               }
             ]
           },
@@ -5363,6 +5373,11 @@
                 "type": "string",
                 "pattern": "^agent:[a-z0-9-]{1,32}$",
                 "description": "An agent by its name (GEUMUL_AGENT, or its Mycelium handle), here or over a link."
+              },
+              {
+                "type": "string",
+                "minLength": 1,
+                "description": "A person, by name: user.name (the login, unless set), as asset writes say them. Logs from before say julia."
               }
             ]
           },

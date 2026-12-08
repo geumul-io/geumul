@@ -10,7 +10,7 @@
 // useActivity reads them, for one project or for all of them.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { Who } from "@/scene/changes.ts";
+import { isAgentWho, type Who } from "@/scene/changes.ts";
 
 export type AssetOp = "add" | "version" | "tag" | "untag" | "rename" | "move" | "remove";
 
@@ -209,7 +209,7 @@ export interface ActivityPageBody {
 export function fromApi(e: ApiEvent, project: string): ActivityEvent {
   const at = Date.parse(e.at);
   if (e.kind === "scene-file") return { kind: "scene-file", project, scene: e.scene, at, made: e.made, by: "", agent: false };
-  if (e.kind === "scene") return { kind: "scene", project, scene: e.scene, at, by: e.who.startsWith("agent:") ? e.who.slice(6) : e.who, agent: e.who !== "julia", path: e.path, from: e.from, to: e.to };
+  if (e.kind === "scene") return { kind: "scene", project, scene: e.scene, at, by: e.who.startsWith("agent:") ? e.who.slice(6) : e.who, agent: isAgentWho(e.who), path: e.path, from: e.from, to: e.to };
   const agent = e.by.startsWith("agent:");
   if (e.kind === "move") return { kind: "move", project, id: e.id, at, by: agent ? e.by.slice("agent:".length) : e.by, agent, moved: e.moved, files: e.files, undoes: e.undoes };
   return {
