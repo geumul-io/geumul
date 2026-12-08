@@ -30,6 +30,7 @@ export function useSceneVersions(project: string, scene: string, changed: unknow
 
 /** Who made a version, as the list says it. */
 function whoOf(ver: SceneVersion): { agent: boolean | null; who: string } {
+  if (ver.original) return { agent: null, who: "Original file" };
   if (ver.from === "disk") return { agent: null, who: "Changed outside Geumul" };
   if (ver.by?.startsWith("agent:")) return { agent: true, who: `@${ver.by.slice(6)}` };
   if (ver.by === "agent") return { agent: true, who: "an agent" };
@@ -59,16 +60,16 @@ export function SceneHistory({ versions, error, open, onOpen }: {
         {list.map((ver, i) => {
           const { agent, who } = whoOf(ver);
           return (
-            <VersionRow key={ver.v} v={ver.v} agent={agent} who={who} at={ver.at ? Date.parse(ver.at) : NaN} note={ver.note}
+            <VersionRow key={ver.v} v={ver.v} agent={agent} who={who} at={ver.at ? Date.parse(ver.at) : NaN} note={ver.original ? "The file before its first change in Geumul" : ver.note}
               current={(open ?? newest) === ver.v} rail={i < list.length - 1}
               onSelect={() => onOpen(ver.v === newest ? undefined : ver.v)}
               tag={ver.from && ver.from !== "disk" ? <VersionTag>from {ver.from}</VersionTag> : undefined}
-              meta={
+              meta={ver.original && !ver.thread ? undefined : (
                 <>
-                  <span className="tabular-nums">{ver.made ? "made the scene" : ver.changes === 1 ? "1 change" : `${ver.changes} changes`}</span>
+                  {!ver.original && <span className="tabular-nums">{ver.made ? "made the scene" : ver.changes === 1 ? "1 change" : `${ver.changes} changes`}</span>}
                   {ver.thread && <span className="truncate">in #{ver.thread.room}</span>}
                 </>
-              } />
+              )} />
           );
         })}
       </ol>

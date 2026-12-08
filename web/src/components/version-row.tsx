@@ -49,7 +49,7 @@ export function VersionRow({ v, agent, who, at, note, current = false, marked = 
             {agent === true ? <Bot className="size-3 text-muted-foreground" /> : agent === false ? <User className="size-3 text-muted-foreground" /> : null}
             <span className="truncate text-muted-foreground">{who}</span>
             {tag}
-            <span className="ml-auto flex-shrink-0 text-micro text-faint">{ago(at)}</span>
+            {Number.isFinite(at) && <span className="ml-auto flex-shrink-0 text-micro text-faint">{ago(at)}</span>}
           </span>
           {note && <span className="block text-micro text-muted-foreground">{note}</span>}
           {meta && <span className="mt-0.5 flex items-center gap-2 text-[11px] text-faint">{meta}</span>}

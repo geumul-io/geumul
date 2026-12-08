@@ -14,7 +14,8 @@ import { MockError, type MockScene } from "./store.ts";
 
 /** The lines of each version after `v`, oldest first. */
 function after(log: LogEntry[], v: number): LogEntry[] {
-  const rows = sceneVersions(log);
+  // the original (v1 of a scene Geumul didn't make) has no lines of its own
+  const rows = sceneVersions(log).filter((r) => !r.original);
   return saves(log).flatMap((group, i) => (rows[i].v > v ? group : []));
 }
 

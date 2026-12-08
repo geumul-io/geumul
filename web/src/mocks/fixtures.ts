@@ -180,15 +180,16 @@ function furnitureStudio(): MockProject {
 }
 `,
     [
-      // seven versions: two agents and Julia, an edit outside Geumul, a restore, one made in a thread
-      saved(1, "agent:design", 1500, "objects.lamp.at", [60, 0, -20], [55, 0, -20], { note: "Lamp and vase either side of the chair" }),
-      saved(1, "agent:design", 1500, "objects.vase.at", [-40, 0, 10], [-50, 0, 10], { note: "Lamp and vase either side of the chair" }),
-      saved(2, "julia", 900, "lights.warm.intensity", 60, 40),
-      saved(3, "agent:coder", 300, "materials.felt.baseColor", "#c9c2b5", "#e0d8ca", { note: "Lighter felt" }),
-      saved(4, "julia", 200, "environment.intensity", 1, 0.8, { via: "disk" }),
-      saved(5, "julia", 120, "materials.felt.baseColor", "#e0d8ca", "#c9c2b5", { restored: "v2" }),
-      saved(6, "agent:coder", 60, "materials.felt.baseColor", "#c9c2b5", "#d9d2c5", { note: "The stool's felt", thread: { room: "furniture-kit", task: "t_felt" } }),
-      saved(7, "julia", 14, "objects.chair.rotate", [0, 0, 0], [0, 20, 0]),
+      // v1 is the file before Geumul's first change; then seven saves: two agents and Julia, an edit
+      // outside Geumul, a restore, one made in a thread
+      saved(2, "agent:design", 1500, "objects.lamp.at", [60, 0, -20], [55, 0, -20], { note: "Lamp and vase either side of the chair" }),
+      saved(2, "agent:design", 1500, "objects.vase.at", [-40, 0, 10], [-50, 0, 10], { note: "Lamp and vase either side of the chair" }),
+      saved(3, "julia", 900, "lights.warm.intensity", 60, 40),
+      saved(4, "agent:coder", 300, "materials.felt.baseColor", "#c9c2b5", "#e0d8ca", { note: "Lighter felt" }),
+      saved(5, "julia", 200, "environment.intensity", 1, 0.8, { via: "disk" }),
+      saved(6, "julia", 120, "materials.felt.baseColor", "#e0d8ca", "#c9c2b5", { restored: "v3" }),
+      saved(7, "agent:coder", 60, "materials.felt.baseColor", "#c9c2b5", "#d9d2c5", { note: "The stool's felt", thread: { room: "furniture-kit", task: "t_felt" } }),
+      saved(8, "julia", 14, "objects.chair.rotate", [0, 0, 0], [0, 20, 0]),
     ],
   );
   s.scene(

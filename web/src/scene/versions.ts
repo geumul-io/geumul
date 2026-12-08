@@ -25,6 +25,8 @@ export interface SceneVersion {
   through: number;
   /** It made the scene. */
   made?: boolean;
+  /** The file before Geumul's first change: v1 of a scene Geumul didn't make. No time or signer. */
+  original?: boolean;
 }
 
 const keyOf = (e: LogEntry) => (typeof e.v === "number" ? `v${e.v}` : JSON.stringify([e.at, e.who, e.thread ?? null]));
@@ -42,11 +44,14 @@ export function saves(log: LogEntry[]): LogEntry[][] {
   return out;
 }
 
-/** Each version, oldest first. */
+/** Each version, oldest first. A log that doesn't start with the scene being made (or with
+ *  its own v1) has the file before its first change as v1, as scene/versions.py has it. */
 export function sceneVersions(log: LogEntry[]): SceneVersion[] {
   const rows: SceneVersion[] = [];
+  const first = log[0] as (LogEntry & { op?: string }) | undefined;
+  if (!first || (first.op !== "create" && first.v !== 1)) rows.push({ v: 1, at: null, by: null, changes: 0, through: 0, original: true });
   let through = 0;
-  let n = 0;
+  let n = rows.length;
   for (const group of saves(log)) {
     const first = group[0];
     n = typeof first.v === "number" ? first.v : n + 1;
