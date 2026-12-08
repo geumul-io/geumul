@@ -336,7 +336,9 @@ def test_a_post_about_a_scene_names_its_version(
     async def t(server: AppServer, s: aiohttp.ClientSession, page: dict[str, str]) -> None:
         for token, pinned in (
             # the version on screen, as a model's ref names its hash; the page's address stays the scene's
-            ("geumul:shelf/scene/desk", "geumul:shelf/scene/desk@v2"),
+            ("geumul:shelf/scene/desk", "geumul:shelf/scene/desk@v3"),  # v1: the file
+            # an older version open in the studio: the page names it, and it stays as named
+            ("geumul:shelf/scene/desk@v2", "geumul:shelf/scene/desk@v2"),
             # not on this machine's list, or the older form: no version to give
             ("geumul:elsewhere/scene/desk", "geumul:elsewhere/scene/desk"),
             ("geumul:scene/desk", "geumul:scene/desk"),
