@@ -456,3 +456,29 @@ def test_a_broken_hdr_stops_rather_than_looping(tmp_path: Path) -> None:
     (tmp_path / "bad.hdr").write_bytes(head + bytes([2, 2, 0, 8, 0]) + bytes(64))
     with pytest.raises(ValueError, match="don't add up"):
         usd_export.read_hdr(tmp_path / "bad.hdr")
+
+
+def test_lights_and_materials_sit_in_scopes_other_tools_follow(tmp_path: Path) -> None:
+    """Under a typeless parent, Blender doesn't carry the stage's units and up axis down to
+    the lights: a light 60 cm away landed 60 m away. Like Objects, both are Scopes."""
+    from geumul.scene import usd
+
+    raw = {
+        "geumul": 1,
+        "units": "cm",
+        "materials": {"clay": {"baseColor": "#d9d9d9"}},
+        "objects": {
+            "cube": {"build": {"primitive": "box", "size": [10, 10, 10]}, "material": "clay"}
+        },
+        "lights": {"rim": {"type": "spot", "intensity": 60, "at": [-40, 50, -60]}},
+    }
+    scene = tmp_path / "scenes" / f"s{usd.SUFFIX}"
+    scene.parent.mkdir()
+    usd.convert(raw, scene)
+    out = tmp_path / "s.usdz"
+    usd_export.build(raw, out, models={}, hdri=None)
+    for file in (usd.base_path(scene), out):
+        stage = Usd.Stage.Open(str(file))
+        for section in ("/World/Objects", "/World/Looks", "/World/Lights"):
+            assert stage.GetPrimAtPath(section).GetTypeName() == "Scope", (file.name, section)
+    assert usd.read(scene) == raw
