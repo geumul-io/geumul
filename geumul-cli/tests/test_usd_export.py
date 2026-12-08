@@ -427,6 +427,20 @@ def test_format_usd_is_one_layer_with_its_images_beside_it(example: Path, geumul
     assert [p.GetPath() for p in stage.Traverse()] == [p.GetPath() for p in package.Traverse()]
 
 
+def test_an_objects_meta_is_its_prims_own_custom_data(example: Path, geumul) -> None:
+    code, _, err = geumul(
+        "set", "example", "objects.ball.meta.sku=B-7", "objects.ball.meta.size.d=2"
+    )
+    assert code == 0, err
+    for fmt in ("usdz", "usd"):
+        code, _, err = geumul("export", "example", "--format", fmt)
+        assert code == 0, err
+        stage = Usd.Stage.Open(str(example / f"scenes/example.{fmt}"))
+        data = stage.GetPrimAtPath("/World/Objects/ball").GetCustomData()
+        assert data["sku"] == "B-7" and data["size"] == {"d": 2}
+        assert data["geumul"]["name"] == "ball"
+
+
 @pytest.mark.parametrize(
     ("argv", "says"),
     [

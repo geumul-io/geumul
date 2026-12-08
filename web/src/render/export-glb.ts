@@ -4,8 +4,8 @@
 // Each group part is a named node ("Floor 2", then "Kitchen" under it), each
 // object a node named by its id, its extras `{ ...meta, geumul: { id, group?,
 // source | build } }`: an object's `meta` at the top, as its USD prim's own
-// customData has it (@formats, #179), ours under `geumul`. Lights go out as KHR_lights_punctual, aimed down their -Z as glTF
-// has it; the camera as a glTF camera where the studio's framing puts it.
+// customData has it (#203), ours under `geumul`. Lights go out as
+// KHR_lights_punctual, aimed down their -Z as glTF has it; the camera as a glTF camera where the studio's framing puts it.
 // Nothing of the editor goes out: grid, light markers, shadow catcher.
 
 import * as THREE from "three";
@@ -126,8 +126,7 @@ export async function exportScene(view: SceneView, data: Scene, camera: ExportCa
     if (def.source) geumul.source = def.source;
     if (def.build) geumul.build = JSON.parse(JSON.stringify(def.build));
     // its meta at the top of extras, as in its USD prim's customData; `geumul` is ours
-    const meta = (def as { meta?: Record<string, unknown> }).meta;
-    copy.userData = { ...copy.userData, ...(meta ? JSON.parse(JSON.stringify(meta)) : {}), geumul };
+    copy.userData = { ...copy.userData, ...(def.meta ? JSON.parse(JSON.stringify(def.meta)) : {}), geumul };
     // groups have no transform of their own, so the object's own is its place
     parentFor(def.group).add(copy);
     objects++;
