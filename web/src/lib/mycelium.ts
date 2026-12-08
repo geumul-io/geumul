@@ -191,6 +191,16 @@ export function resetMyceliumMe(): void {
   me = null;
 }
 
+/** Stops a working member's turn so it reads a message the person already sent, as `@!` would have. */
+export async function interruptMember(room: string, messageId: string, handle: string): Promise<void> {
+  const r = await fetch("/api/mycelium/interrupt", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ room, message_id: messageId, handle }),
+  });
+  if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? `Couldn't interrupt @${handle}`);
+}
+
 export async function postToMycelium(body: PostBody): Promise<Posted> {
   const r = await fetch("/api/mycelium/post", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   if (!r.ok) throw new Error((await r.text().catch(() => "")) || `post: ${r.status}`);

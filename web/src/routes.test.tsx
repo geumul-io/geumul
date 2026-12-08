@@ -709,14 +709,15 @@ describe("other pages", () => {
     expect(within(dialog).getByRole("button", { name: "models" })).toBeDisabled();
     await userEvent.click(within(dialog).getByRole("button", { name: "renders" }));
     await waitFor(() => expect(screen.queryByText("chair.glb")).toBeNull());
-    const said = await screen.findByRole("status");
+    // the page's note, found by its words: the threads' "is working" line is a status too
+    const said = (await screen.findByText(/Moved chair\.glb to renders/)).closest<HTMLElement>('[role="status"]')!;
     expect(said).toHaveTextContent("Moved chair.glb to renders");
     await userEvent.click(within(folders).getByRole("link", { name: "renders" }));
     expect(await screen.findByText("chair.glb")).toBeInTheDocument();
     // Undo puts it back, and says so, with no Undo of its own
     await userEvent.click(within(said).getByRole("button", { name: "Undo" }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Moved chair.glb back to models"));
-    expect(within(screen.getByRole("status")).queryByRole("button", { name: "Undo" })).toBeNull();
+    const back = (await screen.findByText(/Moved chair\.glb back to models/)).closest<HTMLElement>('[role="status"]')!;
+    expect(within(back).queryByRole("button", { name: "Undo" })).toBeNull();
     await waitFor(() => expect(screen.queryByText("chair.glb")).toBeNull());
     // the project's activity: each move one line, the undo too
     await act(() => router.navigate("/p/furniture-studio"));
