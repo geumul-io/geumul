@@ -17,7 +17,7 @@ import pytest
 
 from conftest import Run
 from geumul import checkouts
-from geumul.home import register_project
+from geumul.home import add_folder, register_project
 from geumul.server.app import start_app_server
 
 SCENE = '{ "geumul": 1, "units": "m", "objects": {} }\n'
@@ -59,8 +59,8 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
 def test_another_checkouts_scenes_are_found(repo: dict[str, Path]) -> None:
     found = checkouts.other_checkouts(repo["main"])
     assert found == [{"path": str(repo["agent"]), "scenes": ["scenes/kitchen-night.scene.json"]}]
-    # once it's on the list, it isn't another checkout any more
-    register_project(repo["agent"])
+    # once it's on the list (its "Add it": asked for, so it is added), it isn't another checkout any more
+    add_folder(str(repo["agent"]))
     checkouts.forget_cache()
     assert checkouts.other_checkouts(repo["main"]) == []
 

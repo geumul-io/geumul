@@ -16,6 +16,7 @@
     ]
   },
   "stderr": [
-    "[geumul] add · <n>ms · 1 unchanged"
+    "[geumul] add · <n>ms · 1 unchanged",
+    "[geumul] note: records written to <project>, a project that isn't on the project list"
   ]
 }

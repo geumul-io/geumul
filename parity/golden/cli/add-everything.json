@@ -51,6 +51,7 @@
   },
   "stderr": [
     "[geumul] skipped 5 non-asset files; --all to include",
-    "[geumul] add · <n>ms · 5 added"
+    "[geumul] add · <n>ms · 5 added",
+    "[geumul] note: records written to <project>, a project that isn't on the project list"
   ]
 }
