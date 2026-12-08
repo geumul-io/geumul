@@ -67,7 +67,8 @@ export interface PostBody {
   /** Omitted for the room's channel. */
   thread?: string;
   text: string;
-  context: PostContext;
+  /** What was on screen; left out when nothing was (Home, the Library, a channel by itself). */
+  context?: PostContext;
   /** What was on screen, as a PNG data URL. */
   snapshot?: string;
 }
@@ -134,7 +135,8 @@ export interface NewTaskBody {
   text: string;
   /** Who it's for: a handle, with or without its @. */
   for?: string;
-  context: PostContext;
+  /** What was on screen; left out when nothing was (Home, the Library, a channel by itself). */
+  context?: PostContext;
   /** What was on screen, as a PNG data URL. */
   snapshot?: string;
 }

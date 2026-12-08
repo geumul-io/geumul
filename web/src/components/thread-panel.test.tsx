@@ -342,3 +342,61 @@ describe("the thread panel", { timeout: 15_000 }, () => {
     expect(saved?.room).toBe("factory-sim");
   });
 });
+
+// Julia, 0.1.4: on a page with no model or scene open, Enter and Send did nothing at all.
+// With nothing open, a message is its text alone, with no context block.
+describe("sending with nothing open", { timeout: 15_000 }, () => {
+  /** Every post's body, as it went out, while the mock still answers it. */
+  const watchPosts = () => {
+    const mock = globalThis.fetch;
+    const bodies: Record<string, unknown>[] = [];
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      if (/\/api\/mycelium\/(post|tasks)$/.test(String(url))) bodies.push(JSON.parse(String(init?.body)));
+      return mock(url, init);
+    });
+    return bodies;
+  };
+
+  for (const [page, route] of [["Home", "/p/furniture-studio"], ["the Library", "/library"]] as const) {
+    it(`sends from ${page}, with Enter and with Send`, async () => {
+      localStorage.clear();
+      renderApp(route, { mock: true });
+      const p = await screen.findByRole("region", { name: "Threads" }, { timeout: 5000 });
+      const box = await within(p).findByRole("textbox", { name: /^Message / }, { timeout: 5000 });
+      const bodies = watchPosts();
+      try {
+        await userEvent.type(box, "lunch at one?{Enter}");
+        await waitFor(() => expect(bodies).toHaveLength(1));
+        expect(bodies[0]).toMatchObject({ text: "lunch at one?" });
+        expect(bodies[0]).not.toHaveProperty("context");
+        // it lands as the text alone, and never says it couldn't send
+        // (the row drawn at once gives way to the thread's own once the post answers)
+        await waitFor(() => expect(within(p).getByText("lunch at one?")).toBeInTheDocument(), { timeout: 5000 });
+        await userEvent.type(box, "or two", { skipClick: true });
+        await userEvent.click(within(p).getByRole("button", { name: "Send" }));
+        await waitFor(() => expect(bodies).toHaveLength(2));
+        expect(bodies[1]).toMatchObject({ text: "or two" });
+        expect(within(p).queryByRole("alert")).toBeNull();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+  }
+
+  it("starts a task from Home, its text alone", async () => {
+    localStorage.clear();
+    renderApp("/p/furniture-studio", { mock: true });
+    const p = await screen.findByRole("region", { name: "Threads" }, { timeout: 5000 });
+    const bodies = watchPosts();
+    try {
+      await userEvent.click(await within(p).findByRole("button", { name: "New task" }, { timeout: 5000 }));
+      await userEvent.type(await within(p).findByRole("textbox", { name: "Title" }), "Tidy the props folder");
+      await userEvent.click(within(p).getByRole("button", { name: "Create task" }));
+      expect(await within(p).findByRole("textbox", { name: "Message Tidy the props folder" }, { timeout: 5000 })).toBeInTheDocument();
+      expect(bodies).toHaveLength(1);
+      expect(bodies[0]).not.toHaveProperty("context");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
