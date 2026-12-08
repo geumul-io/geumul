@@ -310,3 +310,16 @@ def test_a_link_to_a_version_counts_an_outside_edit_after_it(project: Path, geum
     code, out, err = geumul("ref", "geumul:proj/scene/desk@v3", "--json")
     assert code == 0, err
     assert (json.loads(out)["version"], json.loads(out)["latest"]) == (3, 4)
+
+
+def test_undoing_a_rename_takes_what_it_last_saved_back(project: Path, geumul: Any) -> None:
+    root, ref = _saved(project)
+    rows_before = sv.versions(read_lines(root, ref))
+    code, _, err = geumul("mv", "scenes/desk.scene.usda", "scenes/table.scene.usda")
+    assert code == 0, err
+    code, _, err = geumul("mv", "--undo")
+    assert code == 0, err
+    table = SceneRef("table", root / "scenes" / "table.scene.usda", "scenes/table.scene.usda")
+    assert saved_file(root, ref).is_file() and not saved_file(root, table).exists()
+    assert log_outside(root, ref) == []  # what it kept is still this scene's: no edit seen
+    assert sv.versions(read_lines(root, ref)) == rows_before
