@@ -834,5 +834,9 @@ CASES = [
     cli("usd-mv-folder", ["mv", "models", "shelf", "--json"]),
     cli("usd-mv-scene", ["mv", "scenes/lineup.scene.usda", "scenes/row.scene.usda", "--json"]),  # fmt: skip
     cli("usd-inspect-moved", ["inspect", "row", "--json"]),
+    # undo: the last move (the scene's) runs backwards, its name and layers with it
+    cli("usd-mv-undo", ["mv", "--undo", "--json"]),
+    cli("usd-inspect-undone", ["inspect", "lineup", "--json"]),
+    cli("mv-undo-unknown", ["mv", "--undo", "m_0000000000", "--json"], exit=2, stdout="none"),
     cli("mv-into-itself", ["mv", "shelf", "shelf/inner/", "--json"], exit=2, stdout="none"),
 ]

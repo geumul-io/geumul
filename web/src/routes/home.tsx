@@ -2,7 +2,7 @@
 // (new versions, scenes' changes, scenes made or changed on disk, by you or an
 // agent), newest first, then every scene, newest edit first.
 
-import { Bot, Box, Clapperboard, History, Play, User } from "lucide-react";
+import { Bot, Box, Clapperboard, FolderInput, History, Play, User } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ago, isVideo, useAssets, type Asset } from "@/lib/asset-model";
@@ -163,6 +163,23 @@ function StreamRow({ card: c, byKey, project, quick }: { card: Card; byKey: Map<
   }
 
   const e = c.events[0];
+  if (e.kind === "move") {
+    // a whole move, one row: what moved, and the folder it went to, which the row opens
+    const first = e.moved[0];
+    const where = folderOf(first?.path ?? "");
+    const same = e.moved.every((m) => folderOf(m.path) === where);
+    const back = e.undoes ? " back" : "";
+    const title =
+      e.moved.length === 1 ? nameOf(first.path)
+      : e.files === e.moved.length ? `${e.moved.length} files`
+      : `${e.moved.length} items`;
+    const verb =
+      e.moved.length === 1 && !e.undoes && folderOf(first.from) === where ? `renamed from ${nameOf(first.from)}`
+      : same ? `moved${back} to ${where || "the top"}/`
+      : `moved${back}`;
+    const to = `/p/${encodeURIComponent(slug)}/library${where && same ? `?in=${encodeURIComponent(where)}` : ""}`;
+    return row(to, icon(FolderInput), <>{name(title)}{tag(verb)}</>, project);
+  }
   const asset = byKey.get(`${slug}/${e.id}`);
   if (c.kind === "tags") {
     const { on, off } = tagsOf(c);
