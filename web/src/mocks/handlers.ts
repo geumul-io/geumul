@@ -19,7 +19,7 @@
  */
 
 import { parseRef } from "../lib/context-line.ts";
-import type { LogEntry } from "../scene/changes.ts";
+import type { LogEntry, Who } from "../scene/changes.ts";
 import { diffScenes } from "../scene/changes.ts";
 import { applySceneEdits, type Edit } from "../scene/edit.ts";
 import { getAt, parsePath } from "../scene/paths.ts";
@@ -39,7 +39,7 @@ import { MockError, fold, lightingPrint, list, logBytes, mockFolders, perform, r
 export const MOCK_HEADER = "x-geumul-mock";
 /** What the mock says its version is. */
 export const MOCK_VERSION = "0.0.0-mock";
-/** Who the app's own writes are by, as the server takes them from the page: the person. */
+/** Who the app's own writes are by, as the server takes them from the page: the person, by their user.name. */
 const PERSON = "julia";
 
 interface State {
@@ -205,7 +205,7 @@ export function sceneUndoEdits(s: MockScene, v: number): Edit[] {
   return [...before].map(([path, b]) => (b.gone ? { path: parsePath(path), value: undefined, remove: true } : { path: parsePath(path), value: b.was }));
 }
 
-export function writeScene(p: MockProject, s: MockScene, edits: Edit[], who: "agent" | "julia", at = new Date().toISOString(), said: Pick<LogEntry, "note" | "restored" | "undoes"> = {}) {
+export function writeScene(p: MockProject, s: MockScene, edits: Edit[], who: Who, at = new Date().toISOString(), said: Pick<LogEntry, "note" | "restored" | "undoes"> = {}) {
   const text = applySceneEdits(s.text, edits);
   const after = readScene(text, { exists: (f) => !!fileSample(p, f.replace(/^\.\//, "")) });
   const errors = after.problems.filter((x) => x.level === "error");
@@ -437,7 +437,7 @@ export async function handleMock(req: Request): Promise<Response | null> {
         const edits = parseEdits(b.edits);
         if (typeof edits === "string") return json({ error: edits }, 400);
         try {
-          return json(writeScene(p, s, edits, "julia"));
+          return json(writeScene(p, s, edits, PERSON));
         } catch (e) {
           if (e instanceof MockError) return json({ errors: e.message.split("\n") }, 422);
           return json({ errors: [(e as Error).message] }, 422);
@@ -480,7 +480,7 @@ export async function handleMock(req: Request): Promise<Response | null> {
       if (b.kind === "scene" && typeof b.scene === "string") {
         const s = p.scenes.get(b.scene);
         if (!s) return notFound(`no scene "${b.scene}" in ${slug}`);
-        const written = writeScene(p, s, sceneUndoEdits(s, v), "julia", undefined, { undoes: `v${v}` });
+        const written = writeScene(p, s, sceneUndoEdits(s, v), PERSON, undefined, { undoes: `v${v}` });
         return json({ scene: s.name, ...written, file: s.file, undid: `v${v}` });
       }
       if (b.kind === "asset" && typeof b.id === "string") {
@@ -505,7 +505,7 @@ export async function handleMock(req: Request): Promise<Response | null> {
       if (tail[0] === "restore" && typeof b.scene === "string" && !scene) return notFound(`no scene "${b.scene}" in ${slug}`);
       if (scene) {
         const v = Number(String(b.v ?? "").replace(/^v/, ""));
-        const written = writeScene(p, scene, restoreEdits(scene, v), "julia", undefined, { restored: `v${v}`, ...(typeof b.note === "string" ? { note: b.note } : {}) });
+        const written = writeScene(p, scene, restoreEdits(scene, v), PERSON, undefined, { restored: `v${v}`, ...(typeof b.note === "string" ? { note: b.note } : {}) });
         return json({ ...written, file: scene.file });
       }
       const by = typeof b.by === "string" && /^(julia|agent:[\w-]+|[a-z][\w-]*)$/.test(b.by) ? b.by : PERSON;

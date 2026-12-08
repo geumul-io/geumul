@@ -5,8 +5,15 @@
 
 import { formatPath, type Path } from "./paths.ts";
 
-/** The person, an agent with no name, or an agent by name, here or over a link: `agent:lead`. */
-export type Who = "agent" | "julia" | `agent:${string}`;
+/**
+ * Who made a change: an agent with no name, an agent by name, here or over a
+ * link (`agent:lead`), or a person by name (their user.name, as asset writes
+ * say them; logs from before say "julia").
+ */
+export type Who = "agent" | `agent:${string}` | (string & {});
+
+/** An agent's change, not a person's. */
+export const isAgentWho = (who: Who) => who === "agent" || who.startsWith("agent:");
 
 export interface Change {
   path: string;
@@ -67,5 +74,6 @@ export function describeChange(c: Change): string {
   return `${c.path} ${showValue(c.from)} → ${showValue(c.to)}`;
 }
 
-/** Who as a person reads it: Julia, the agent, or an agent by its name (`agent:lead` is lead). */
-export const whoName = (who: Who) => (who === "julia" ? "Julia" : who.startsWith("agent:") && who.length > 6 ? who.slice(6) : "agent");
+/** Who as a person reads it: a person by name ("julia", from before, as Julia), the agent, or an agent by its name (`agent:lead` is lead). */
+export const whoName = (who: Who) =>
+  who === "julia" ? "Julia" : !isAgentWho(who) ? who || "someone" : who.length > 6 ? who.slice(6) : "agent";

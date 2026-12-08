@@ -286,8 +286,9 @@ class AssetRoutes:
                 slug,
                 name,
                 v,
-                # as a scene's save is signed (server/app.py): the CLI's agent; the page is the person
-                signed_by(req) if cli else "julia",
+                # as a scene's save is signed (server/app.py): the CLI's agent; the page is the
+                # person, by their user.name (None: hub.write looks it up)
+                signed_by(req) if cli else None,
                 thread_of(b.get("thread")) if cli else None,
                 note,
             )

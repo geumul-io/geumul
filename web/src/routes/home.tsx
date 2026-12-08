@@ -19,7 +19,7 @@ import { cardAt, cardWho, folderOf, groupActivity, headsOf, isRestore, tagsOf, u
 import type { Project } from "@/lib/api";
 import { sceneCount, useProjects } from "@/lib/projects";
 import { SCENE_SORTS, editedAt, editedKey, useSceneSort, type SceneSort } from "@/lib/scene-edited";
-import { whoName } from "@/scene/changes.ts";
+import { isAgentWho, whoName } from "@/scene/changes.ts";
 import { cn } from "@/lib/utils";
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -244,8 +244,8 @@ function Scenes({ projects }: { projects: Project[] }) {
               </span>
               {who && (
                 <span className="flex items-center gap-1 text-micro text-muted-foreground">
-                  {who === "julia" ? <User className="size-3" /> : <Bot className="size-3" />}
-                  {who === "julia" ? whoName(who) : `@${whoName(who)}`}
+                  {!isAgentWho(who) ? <User className="size-3" /> : <Bot className="size-3" />}
+                  {!isAgentWho(who) ? whoName(who) : `@${whoName(who)}`}
                 </span>
               )}
               <span className="w-20 text-right text-micro text-faint">{at ? ago(at) : ""}</span>

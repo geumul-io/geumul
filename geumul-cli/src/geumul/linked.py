@@ -224,7 +224,7 @@ def _scene(it: Linked) -> dict[str, Any]:
         changes = log.get("changes") or []
         lines = changes  # value lines carry their version's number (scene/versions.py)
     else:
-        from geumul.scene.files import is_usd, read_lines, read_log, resolve_scene
+        from geumul.scene.files import is_usd, log_outside, read_lines, read_log, resolve_scene
 
         assert it.root is not None
         sref = resolve_scene(it.root, name, it.root)
@@ -239,6 +239,7 @@ def _scene(it: Linked) -> dict[str, Any]:
             text = json.dumps(usd.read(sref.file))
         else:
             text = sref.file.read_text(encoding="utf-8")
+        log_outside(it.root, sref)  # an edit made outside Geumul since is a version too
         changes = read_log(it.root, sref)
         lines = read_lines(it.root, sref)
     raw = read_scene(text).raw

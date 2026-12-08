@@ -819,13 +819,14 @@ def scene_version(ref: str) -> int | None:
         p = next((x for x in read_registry() if x["slug"] == named.project), None)
         if not p:
             return None
-        from geumul.scene.files import read_lines
+        from geumul.scene.files import log_outside, read_lines
         from geumul.scene.versions import versions
 
         root = Path(p["path"])
         scene = resolve_scene(root, named.scene, root)
         if not scene:
             return None
+        log_outside(root, scene)  # what's on screen may be an edit made outside Geumul
         rows = versions(read_lines(root, scene))
         return rows[-1]["v"] if rows else None
     except (OSError, ValueError):
