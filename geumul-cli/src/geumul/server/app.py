@@ -199,6 +199,7 @@ _SCENE = re.compile(r"^/api/projects/([^/]+)/scenes/([^/]+)(/set|/thumb|/version
 #: A scene's picture on the Scenes page: 4:3, as the page drew them.
 SCENE_THUMB_SIZE = (480, 360)
 _ACTIVITY = re.compile(r"^/api/projects/([^/]+)/activity$")
+_UNDO = re.compile(r"^/api/projects/([^/]+)/undo$")
 _FILE = re.compile(r"^/api/projects/([^/]+)/files/(.+)$")
 _ROOM_THREADS = re.compile(r"^/api/mycelium/rooms/([^/]+)/threads(?:/([^/]+)/messages)?$")
 
@@ -695,6 +696,8 @@ async def start_app_server(
             r = await scene_route(req, m)
             if r is not None:
                 return r
+        if (m := _UNDO.match(pathname)) and req.method == "POST":
+            return await undo_route(req, m)
         if (m := _ACTIVITY.match(pathname)) and req.method in ("GET", "HEAD"):
             try:
                 slug = decode_uri_component(m.group(1))
@@ -826,6 +829,80 @@ async def start_app_server(
         except Exception as e:  # noqa: BLE001
             return json_reply(500, {"error": str(e)})
         return None
+
+    def undo_move(req: web.BaseRequest, slug: str, b: dict[str, Any]) -> Reply:
+        """{ kind: "move", id }: the move run backwards, as `geumul mv --undo <id>`."""
+        mid = b.get("id")
+        if not isinstance(mid, str) or not re.fullmatch(r"m_[0-9a-f]{10}", mid):
+            return json_reply(400, {"error": 'send { kind: "move", id }, the move\'s id (m_…)'})
+        store = assets.store_for(slug)
+        if not store:
+            return json_reply(404, {"error": f'no project "{slug}"'})
+        try:
+            out = store.undo_move(assets._who(req, b.get("by"), store.root), mid)
+        except AssetError as e:
+            # no such move: 404; anything moved, taken or changed since, or undone already: 409
+            return json_reply(404 if str(e).startswith("no move") else 409, {"error": str(e)})
+        except LockedError as e:
+            return json_reply(409, {"error": str(e)})
+        assets.push(slug, [a["id"] for a in out.get("assets", [out] if "id" in out else [])])
+        return json_reply(200, {**out, "undid": mid})
+
+    async def undo_route(req: web.BaseRequest, m: re.Match[str]) -> Reply:
+        """POST …/undo: an Activity row taken back by a new entry that reverses it, refused
+        (409) when something changed since. { kind: "scene", scene, v }, { kind: "asset", id, v }
+        or { kind: "move", id } (a move's id, m_…: assets/moving.undo runs it backwards)."""
+        from geumul.scene.versions import Refused
+
+        if not local_ok(req):
+            return json_reply(403, {"error": "writes come from the geumul app or CLI only"})
+        if not is_json(req):
+            return json_reply(415, {"error": "send JSON"})
+        try:
+            slug = decode_uri_component(m.group(1))
+            b = json_parse(await read_body(req))
+        except (URIError, BadRequest) as e:
+            return json_reply(400, {"error": str(e)})
+        if not isinstance(b, dict):
+            return json_reply(400, {"error": "send a JSON object"})
+        kind, v = b.get("kind"), b.get("v")
+        if kind == "move":
+            return undo_move(req, slug, b)
+        if isinstance(v, str) and re.fullmatch(r"v[1-9][0-9]*", v):
+            v = int(v[1:])
+        if isinstance(v, bool) or not isinstance(v, int) or v < 1:
+            return json_reply(400, {"error": 'send v, the version to undo: 3 or "v3"'})
+        cli = cli_ok(req)
+        thread = thread_of(b.get("thread")) if cli else None
+        try:
+            if kind == "scene" and isinstance(b.get("scene"), str):
+                who = signed_by(req) if cli else "julia"  # as a scene's save is signed
+                return json_reply(
+                    200, {"scene": b["scene"], **hub.undo(slug, b["scene"], v, who, thread)}
+                )
+            if kind == "asset" and isinstance(b.get("id"), str):
+                store = assets.store_for(slug)
+                if not store:
+                    return json_reply(404, {"error": f'no project "{slug}"'})
+                out = store.undo(
+                    b["id"], v, by=assets._who(req, b.get("by"), store.root), thread=thread
+                )
+                assets.push(slug, [out["id"]])
+                return json_reply(200, out)
+            return json_reply(
+                400,
+                {
+                    "error": 'send { kind: "scene", scene, v }, { kind: "asset", id, v } or { kind: "move", id }'
+                },
+            )
+        except Refused as e:
+            return json_reply(409, {"error": str(e)})
+        except (SceneNotFound, LookupError) as e:
+            return json_reply(404, {"error": str(e).strip("'\"")})
+        except AssetError as e:  # no such asset
+            return json_reply(404, {"error": str(e)})
+        except LockedError as e:
+            return json_reply(409, {"error": str(e)})
 
     scene_thumbs: dict[str, asyncio.Future[list[float] | None]] = {}
 

@@ -17,6 +17,8 @@ export interface SceneVersion {
   by: string | null;
   /** "v3" for a restore, "disk" for an edit made outside Geumul. */
   from?: string;
+  /** It took back that version's own changes (Activity's Undo). */
+  undoes?: string;
   note?: string;
   thread?: { room: string; task?: string };
   /** How many values it changed. */
@@ -60,11 +62,13 @@ export function sceneVersions(log: LogEntry[]): SceneVersion[] {
     through += changes;
     const said = group.find((e) => e.restored || e.via);
     const note = group.find((e) => e.note)?.note;
+    const undoes = group.find((e) => e.undoes)?.undoes;
     rows.push({
       v: n,
       at: first.at ?? null,
       by: first.who ?? null,
       ...(said ? { from: said.restored ?? said.via } : {}),
+      ...(undoes ? { undoes } : {}),
       ...(note ? { note } : {}),
       ...(first.thread ? { thread: first.thread } : {}),
       changes,
@@ -73,4 +77,13 @@ export function sceneVersions(log: LogEntry[]): SceneVersion[] {
     });
   }
   return rows;
+}
+
+/** Each line's version number, as sceneVersions reads them (geumul-cli's scene/versions.numbered):
+ *  lines from before versions get their save's own, not a guess. */
+export function numbered(log: LogEntry[]): number[] {
+  const rows = sceneVersions(log);
+  const all = saves(log);
+  const shift = rows.length - all.length; // an original v1 has no lines
+  return all.flatMap((save, i) => save.map(() => rows[i + shift].v));
 }

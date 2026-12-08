@@ -90,6 +90,7 @@ function routes(p: Params, writes: boolean): Route[] {
     { path: "/api/projects/{slug}/scenes/{scene}", method: "get", url: `/api/projects/${s}/scenes/no-such-scene`, status: 404 },
     { path: "/api/projects/{slug}/scenes/{scene}/thumb", method: "get", url: `/api/projects/${s}/scenes/no-such-scene/thumb`, status: 404 },
     { path: "/api/projects/{slug}/scenes/{scene}/versions", method: "get", url: `/api/projects/${s}/scenes/${p.scene}/versions` },
+    { path: "/api/projects/{slug}/undo", method: "post", url: `/api/projects/${s}/undo`, body: { kind: "scene", scene: p.scene, v: 999 }, status: 404 },
     { path: "/api/projects/{slug}/checkouts", method: "get", url: `/api/projects/${s}/checkouts` },
     { path: "/api/projects/{slug}/checkouts", method: "get", url: "/api/projects/no-such-project/checkouts", status: 404 },
     { path: "/api/projects/{slug}/assets", method: "get", url: `/api/projects/${s}/assets` },
@@ -224,6 +225,43 @@ describe("the mock against the spec", () => {
     const { checked, problems } = await check(f, list, { skipSpecOnly: false });
     expect(problems).toEqual([]);
     expect(checked.length).toBe(list.length);
+  });
+
+  it("takes back an Activity row, or refuses saying what changed since, in the spec's shapes", async () => {
+    resetMock();
+    const p = mock();
+    const s = encodeURIComponent(p.slug);
+    const problems: string[] = [];
+    const undo = (body: unknown) => f(`/api/projects/${s}/undo`, json(body));
+    const sceneNow = async () => ((await (await f(`/api/projects/${s}/scenes/${p.scene}`)).json()) as { raw: { camera: { fov: number } } }).raw;
+    const was = (await sceneNow()).camera.fov;
+    await f(`/api/projects/${s}/scenes/${p.scene}/set`, json({ edits: [{ path: "camera.fov", value: was + 7 }] }));
+    const rows = ((await (await f(`/api/projects/${s}/scenes/${p.scene}/versions`)).json()) as { versions: { v: number }[] }).versions;
+    const newest = rows[rows.length - 1].v;
+    const done = await undo({ kind: "scene", scene: p.scene, v: newest });
+    expect(done.status).toBe(200);
+    problems.push(...validate(await done.json(), ref("SceneUndone"), SPEC, OPTIONS));
+    expect((await sceneNow()).camera.fov).toBe(was);
+    const after = ((await (await f(`/api/projects/${s}/scenes/${p.scene}/versions`)).json()) as { versions: { undoes?: string }[] }).versions;
+    expect(after[after.length - 1].undoes).toBe(`v${newest}`);
+    // the fov changed again in the undo itself: undoing the set again is refused
+    const refused = await undo({ kind: "scene", scene: p.scene, v: newest });
+    expect(refused.status).toBe(409);
+    expect(((await refused.json()) as { error: string }).error).toBe(`camera.fov changed since, in v${newest + 1}. Undoing v${newest} would lose that, so nothing was undone.`);
+    // a model: a restore made its newest version, and undoing that puts the one before back
+    const restored = (await (await f(`/api/projects/${s}/assets/restore`, json({ asset: p.id, v: "v1" }))).json()) as { v: number };
+    const back = await undo({ kind: "asset", id: p.id, v: restored.v });
+    expect(back.status).toBe(200);
+    problems.push(...validate(await back.json(), ref("AssetUndone"), SPEC, OPTIONS));
+    expect((await undo({ kind: "asset", id: p.id, v: 1 })).status).toBe(409);
+    // a move, run backwards; a second time it's refused
+    const moved = (await (await f(`/api/projects/${s}/assets/mv`, json({ asset: p.id, to: "contract-undo/" }))).json()) as { move: string };
+    const unmoved = await undo({ kind: "move", id: moved.move });
+    expect(unmoved.status).toBe(200);
+    problems.push(...validate(await unmoved.json(), ref("MoveUndone"), SPEC, OPTIONS));
+    expect((await undo({ kind: "move", id: moved.move })).status).toBe(409);
+    expect((await undo({ kind: "move", id: "m_0000000000" })).status).toBe(404);
+    expect(problems).toEqual([]);
   });
 
   it("answers the model page's Export… and Render a sheet in the spec's shapes", async () => {
@@ -482,6 +520,9 @@ describe(EXTERNAL ? `the server at ${EXTERNAL} against the spec` : "the server a
       { path: "/api/projects/{slug}/scenes/{scene}", method: "get", url: `/api/projects/${s}/scenes/${params.scene}?v=x`, status: 400 },
       { path: "/api/projects/{slug}/assets/restore", method: "post", url: `/api/projects/${s}/assets/restore`, body: { scene: params.scene, v: 1 } },
       { path: "/api/projects/{slug}/assets/restore", method: "post", url: `/api/projects/${s}/assets/restore`, body: { scene: params.scene, v: 999 }, status: 422 },
+      // Activity's Undo (the success cases are geumul-cli's tests/test_server.py)
+      { path: "/api/projects/{slug}/undo", method: "post", url: `/api/projects/${s}/undo`, body: { kind: "scene", scene: params.scene, v: 999 }, status: 404 },
+      { path: "/api/projects/{slug}/undo", method: "post", url: `/api/projects/${s}/undo`, body: { kind: "scene", scene: params.scene }, status: 400 },
       { path: "/api/projects/{slug}/scenes", method: "post", url: `/api/projects/${s}/scenes`, body: { name: "from-the-cli", from: "models/robot-arm.glb" } },
       { path: "/api/projects/{slug}/scenes", method: "post", url: `/api/projects/${s}/scenes`, body: { name: "from-the-cli" }, status: 422 },
       { path: "/api/projects/{slug}/render", method: "post", url: `/api/projects/${s}/render`, body: { target: "../outside.glb", options: {} }, status: 422 },

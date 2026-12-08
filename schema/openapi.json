@@ -3879,6 +3879,105 @@
           }
         }
       }
+    },
+    "/api/projects/{slug}/undo": {
+      "post": {
+        "operationId": "undo",
+        "description": "Activity's Undo: a row taken back by a new entry that reverses it. A scene's version: its own changes, each value back as it was. A model's: the version before it, restored. A move: run backwards, as `geumul mv --undo`. Refused when something changed since.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SceneUndone"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AssetUndone"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MoveUndone"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is missing something.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the geumul app or CLI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, scene, asset or version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Refused: something changed since (it says what), or there's nothing before it. Nothing was written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4208,6 +4307,11 @@
               "disk"
             ],
             "description": "An edit made outside Geumul, seen afterwards."
+          },
+          "undoes": {
+            "type": "string",
+            "pattern": "^v[1-9][0-9]*$",
+            "description": "The version whose own changes this save took back (Activity's Undo)."
           }
         },
         "required": [
@@ -5392,6 +5496,11 @@
           },
           "thread": {
             "$ref": "#/components/schemas/VersionThread"
+          },
+          "v": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The version (save) the change is part of, numbered as the scene's versions are: what Activity's Undo takes back."
           }
         },
         "required": [
@@ -5402,7 +5511,8 @@
           "who",
           "path",
           "from",
-          "to"
+          "to",
+          "v"
         ],
         "additionalProperties": false,
         "description": "One entry of a scene's change log."
@@ -7358,6 +7468,11 @@
           "original": {
             "const": true,
             "description": "The file as it was before Geumul's first change: v1 of a scene Geumul didn't make. It has no time or signer."
+          },
+          "undoes": {
+            "type": "string",
+            "pattern": "^v[1-9][0-9]*$",
+            "description": "It took back that version's own changes (Activity's Undo)."
           }
         },
         "required": [
@@ -7519,6 +7634,306 @@
           "warnings"
         ],
         "additionalProperties": false
+      },
+      "UndoBody": {
+        "description": "An Activity row to take back: a scene's version, or a model's.",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "scene"
+              },
+              "scene": {
+                "type": "string"
+              },
+              "v": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "description": "3 or v3."
+              }
+            },
+            "required": [
+              "kind",
+              "scene",
+              "v"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "asset"
+              },
+              "id": {
+                "type": "string",
+                "description": "An id, a link or a path."
+              },
+              "v": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "description": "3 or v3: the newest version."
+              },
+              "by": {
+                "type": "string"
+              },
+              "thread": {
+                "$ref": "#/components/schemas/VersionThread"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "v"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "move"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^m_[0-9a-f]{10}$",
+                "description": "The move's id, as Activity's move row and `mv` say it."
+              },
+              "by": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "SceneUndone": {
+        "type": "object",
+        "description": "A scene's version taken back: a new version, written as a set is.",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "A JSON scene's file as written; empty for a USD scene, whose values are in `raw`."
+          },
+          "raw": {
+            "description": "Any JSON value."
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Change"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "file": {
+            "type": "string",
+            "description": "The scene file, from the project's top."
+          },
+          "note": {
+            "type": "string",
+            "description": "Said once, when this write was a JSON scene's first change and made it USD: where the scene is now, and where its JSON moved (.geumul/studio/<name>.scene.json). `file` is the USD one."
+          },
+          "scene": {
+            "type": "string"
+          },
+          "undid": {
+            "type": "string",
+            "pattern": "^v[1-9][0-9]*$",
+            "description": "The version taken back."
+          }
+        },
+        "required": [
+          "scene",
+          "file",
+          "changes",
+          "warnings",
+          "undid"
+        ],
+        "additionalProperties": false
+      },
+      "AssetUndone": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^a_[0-9a-hjkmnp-tv-z]{8}$"
+          },
+          "path": {
+            "type": "string"
+          },
+          "v": {
+            "type": "integer"
+          },
+          "hash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "result": {
+            "enum": [
+              "added",
+              "version",
+              "same",
+              "readded"
+            ]
+          },
+          "tagged": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "undid": {
+            "type": "string",
+            "pattern": "^v[1-9][0-9]*$",
+            "description": "The version taken back, by restoring the one before it."
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "v",
+          "hash",
+          "size",
+          "result",
+          "tagged",
+          "undid"
+        ],
+        "additionalProperties": false,
+        "description": "A model's newest version taken back: the one before it restored as a new version."
+      },
+      "MoveUndone": {
+        "anyOf": [
+          {
+            "type": "object",
+            "description": "One asset moved, said as before.",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^a_[0-9a-hjkmnp-tv-z]{8}$"
+              },
+              "from": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "op": {
+                "enum": [
+                  "rename",
+                  "move"
+                ]
+              },
+              "scenes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/MovedScene"
+                }
+              },
+              "move": {
+                "type": "string",
+                "pattern": "^m_[0-9a-f]{10}$",
+                "description": "The move's id: `undo` takes it."
+              },
+              "undoes": {
+                "type": "string",
+                "pattern": "^m_[0-9a-f]{10}$",
+                "description": "The move this one undid."
+              },
+              "undid": {
+                "type": "string",
+                "pattern": "^m_[0-9a-f]{10}$",
+                "description": "The move run backwards."
+              }
+            },
+            "required": [
+              "id",
+              "from",
+              "path",
+              "op",
+              "move",
+              "undid"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "description": "Anything else: what moved on disk, each asset among it, and the scenes changed.",
+            "properties": {
+              "moved": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "from",
+                    "path"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "assets": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/MovedAsset"
+                }
+              },
+              "scenes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/MovedScene"
+                }
+              },
+              "move": {
+                "type": "string",
+                "pattern": "^m_[0-9a-f]{10}$",
+                "description": "The move's id: `undo` takes it."
+              },
+              "undoes": {
+                "type": "string",
+                "pattern": "^m_[0-9a-f]{10}$",
+                "description": "The move this one undid."
+              },
+              "undid": {
+                "type": "string",
+                "pattern": "^m_[0-9a-f]{10}$",
+                "description": "The move run backwards."
+              }
+            },
+            "required": [
+              "moved",
+              "assets",
+              "scenes",
+              "move",
+              "undid"
+            ],
+            "additionalProperties": false
+          }
+        ],
+        "description": "A move run backwards (`geumul mv --undo`), as a move says it, with the move it undid."
       }
     }
   }

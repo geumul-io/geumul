@@ -33,6 +33,8 @@ export interface LogEntry extends Change {
   note?: string;
   /** For a restore: the version it put back ("v3"). */
   restored?: string;
+  /** The version whose own changes this save took back ("v3"): Activity's Undo. */
+  undoes?: string;
   /** "disk": an edit made outside Geumul, seen afterwards. */
   via?: string;
 }

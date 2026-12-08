@@ -39,7 +39,7 @@ from geumul.scene.files import (
     find_scenes,
     iso,
     parse_time_ms,
-    read_log,
+    read_lines,
 )
 from geumul.server.base import encode_uri_component
 
@@ -126,12 +126,17 @@ def _asset_events(
 def _scene_events(root: Path, who: str | None) -> list[dict[str, Any]]:
     out = []
     for ref in find_scenes(root):
-        log = read_log(root, ref)
-        for entry in log:
-            if (who and entry.get("who") != who) or "move" in entry:
+        from geumul.scene.versions import is_change, numbered
+
+        lines = read_lines(root, ref)
+        log = [e for e in lines if is_change(e)]
+        for entry, v in zip(lines, numbered(lines), strict=True):
+            # a move's changes are its own event (_move_events)
+            if not is_change(entry) or (who and entry.get("who") != who) or "move" in entry:
                 continue
             event: dict[str, Any] = {"kind": "scene", "scene": ref.name, "file": ref.rel}
             event |= {k: entry[k] for k in SCENE_KEYS if k in entry}
+            event["v"] = v  # the version it was saved in (scene/versions.py), what Undo takes back
             out.append(event)
         # A scene made, or changed, without geumul writing its change log (a new scene, a file
         # an agent wrote itself): one event at the file's time. Nobody's recorded as doing it,
