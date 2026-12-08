@@ -362,6 +362,13 @@ class Writer:
 
     def _prim(self, path: str, type_name: str | None, define: bool) -> Any:
         if define:
+            # a part's section a Scope, as Objects is: a typeless parent leaves another tool
+            # (Blender) not carrying its units and up axis down to the lights and materials
+            for section in ("/World/Lights", "/World/Looks"):
+                if path.startswith(f"{section}/"):
+                    there = self.stage.GetPrimAtPath(section)
+                    if not there or not there.GetTypeName():
+                        self.stage.DefinePrim(section, "Scope")
             prim = self.stage.DefinePrim(path, type_name or "")
         else:
             prim = self.stage.OverridePrim(path)
