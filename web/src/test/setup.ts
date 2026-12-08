@@ -1,8 +1,16 @@
 import "@testing-library/jest-dom/vitest";
-import { afterEach } from "vitest";
+import { afterEach, vi } from "vitest";
 import { resetPending } from "@/lib/pending-messages";
 import { resetThreadReads } from "@/lib/threads";
 import { resetMyceliumMe } from "@/lib/mycelium";
+
+// Each test's clock reads today at midday, and keeps moving. The mock's
+// fixtures are minutes before it started, and the feeds group by day: just
+// after midnight they'd be yesterday's, and the tests that look for "Today"
+// failed for the first minutes of every day. Only Date is faked: timers run.
+const MIDDAY = new Date();
+MIDDAY.setHours(12, 0, 0, 0);
+vi.useFakeTimers({ toFake: ["Date"], now: MIDDAY, shouldAdvanceTime: true });
 
 // jsdom has neither. The panels and the studio measure themselves with
 // ResizeObserver; the theme and the layout ask matchMedia.
