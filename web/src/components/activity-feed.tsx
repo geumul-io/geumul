@@ -17,7 +17,7 @@ import { SearchBox, useUrlQuery } from "@/components/search-box";
 import { Button } from "@/components/ui/button";
 import { RoomAvatar } from "@/components/ui/room-avatar";
 import { Select } from "@/components/ui/select";
-import { cardAt, cardKind, cardStart, cardWho, folderOf, groupActivity, isRestore, tagsOf, type ActivityEvent, type AssetEvent, type Card, type CardKind } from "@/lib/activity";
+import { cardAt, cardKind, cardStart, cardWho, folderOf, groupActivity, isRestore, tagsOf, type ActivityEvent, type AssetEvent, type Card, type CardKind, type MoveEvent } from "@/lib/activity";
 import { dayLabel, localDay } from "@/lib/asset-files";
 import type { Asset } from "@/lib/asset-model";
 import { studioPath } from "@/lib/paths";
@@ -302,6 +302,7 @@ function CardView({ card: c, byKey, across, go }: { card: Card; byKey: Map<strin
   }
 
   const e = c.events[0];
+  if (e.kind === "move") return head(<MoveLine e={e} />, undefined, true);
   const name = (
     <To go={go(e)} className="font-mono text-[12px] text-text hover:underline">
       {nameOf(e.path)}
@@ -328,6 +329,37 @@ function CardView({ card: c, byKey, across, go }: { card: Card; byKey: Map<strin
     : e.op === "untag" ? <>took #{e.tag} off {name}</>
     : <>changed {name}</>;
   return head(verb, undefined, true);
+}
+
+/** A whole move, said as one line: "moved models/props to models/furniture/props (6 files)". */
+function MoveLine({ e }: { e: MoveEvent }) {
+  const code = (path: string) => <code className="font-mono text-[12px] text-text">{path || "the top"}</code>;
+  const first = e.moved[0];
+  if (!first) return <>moved nothing</>;
+  const files = e.files > 1 ? ` (${e.files} files)` : "";
+  // an undo's pairs run from where things were to where they were before: "moved … back to …"
+  const back = e.undoes ? " back" : "";
+  const where = folderOf(first.path);
+  const same = e.moved.every((m) => folderOf(m.path) === where);
+  if (e.moved.length === 1) {
+    const renamed = !e.undoes && folderOf(first.from) === where;
+    return (
+      <>
+        {renamed ? "renamed" : "moved"} {code(first.from)}
+        {back} to {code(first.path)}
+        {files}
+      </>
+    );
+  }
+  // every one a single file: "2 files"; else what moved, and the files in it
+  const loose = e.files === e.moved.length;
+  return (
+    <>
+      moved {e.moved.length} {loose ? "files" : "items"}
+      {back} to {same ? code(where) : "several folders"}
+      {loose ? "" : files}
+    </>
+  );
 }
 
 /** The first SHOWN of a card's items, then "+N more" to see the rest. */

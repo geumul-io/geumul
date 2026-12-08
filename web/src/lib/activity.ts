@@ -62,10 +62,27 @@ export type ActivityEvent =
       made: boolean;
       by: "";
       agent: false;
+    }
+  | {
+      /** A whole move (geumul mv, the Library): one line, whatever it moved. */
+      kind: "move";
+      project: string;
+      /** The move's id. */
+      id: string;
+      at: number;
+      by: string;
+      agent: boolean;
+      /** What moved on disk, from the project's top. */
+      moved: { from: string; path: string }[];
+      /** How many files moved, those in folders counted. */
+      files: number;
+      /** The move this one undid. */
+      undoes?: string;
     };
 
 export type AssetEvent = Extract<ActivityEvent, { kind: "asset" }>;
 export type SceneEvent = Extract<ActivityEvent, { kind: "scene" }>;
+export type MoveEvent = Extract<ActivityEvent, { kind: "move" }>;
 export type SceneFileEvent = Extract<ActivityEvent, { kind: "scene-file" }>;
 
 /** What a card is about, for the "what" filter. */
@@ -81,7 +98,7 @@ export type Card =
   /** One asset's tags put on or taken off, by one person: one line. */
   | { kind: "tags"; key: string; by: string; agent: boolean; id: string; path: string; events: AssetEvent[] }
   /** A rename, move, removal or restore: one line. */
-  | { kind: "line"; key: string; by: string; agent: boolean; events: [AssetEvent] }
+  | { kind: "line"; key: string; by: string; agent: boolean; events: [AssetEvent | MoveEvent] }
   /** A scene made, or changed on disk: one line, by nobody recorded. */
   | { kind: "scene-file"; key: string; by: ""; agent: false; scene: string; events: [SceneFileEvent] };
 
@@ -99,6 +116,7 @@ export const cardKind = (c: Card): CardKind => (c.kind === "scene-file" ? "scene
 function slot(e: ActivityEvent): { kind: Card["kind"]; on: string } {
   if (e.kind === "scene-file") return { kind: "scene-file", on: e.scene };
   if (e.kind === "scene") return { kind: "scene", on: e.scene };
+  if (e.kind === "move") return { kind: "line", on: "" };
   if (e.op === "add") return { kind: "added", on: folderOf(e.path) };
   if (e.op === "version" && !isRestore(e)) return { kind: "versions", on: e.id };
   if (e.op === "tag" || e.op === "untag") return { kind: "tags", on: e.id };
@@ -131,6 +149,7 @@ export function groupActivity(events: ActivityEvent[], gap = BURST_GAP_MS): Card
     let made: Card;
     if (e.kind === "scene-file") made = { kind: "scene-file", key, by: "", agent: false, scene: e.scene, events: [e] };
     else if (e.kind === "scene") made = { kind: "scene", key, by: e.by, agent: e.agent, scene: e.scene, events: [e] };
+    else if (e.kind === "move") made = { kind: "line", key, by: e.by, agent: e.agent, events: [e] };
     else if (kind === "added") made = { kind: "added", key, by: e.by, agent: e.agent, folder: on, events: [e] };
     else if (kind === "versions") made = { kind: "versions", key, by: e.by, agent: e.agent, id: e.id, path: e.path, events: [e] };
     else if (kind === "tags") made = { kind: "tags", key, by: e.by, agent: e.agent, id: e.id, path: e.path, events: [e] };
@@ -177,6 +196,7 @@ export type ApiEvent =
       thumb: string | null;
     }
   | { kind: "scene"; scene: string; file: string; at: string; who: Who; path: string; from: unknown; to: unknown }
+  | { kind: "move"; id: string; at: string; by: string; moved: { from: string; path: string }[]; files: number; undoes?: string }
   | { kind: "scene-file"; scene: string; file: string; at: string; made: boolean };
 
 export interface ActivityPageBody {
@@ -191,6 +211,7 @@ export function fromApi(e: ApiEvent, project: string): ActivityEvent {
   if (e.kind === "scene-file") return { kind: "scene-file", project, scene: e.scene, at, made: e.made, by: "", agent: false };
   if (e.kind === "scene") return { kind: "scene", project, scene: e.scene, at, by: e.who.startsWith("agent:") ? e.who.slice(6) : e.who, agent: e.who !== "julia", path: e.path, from: e.from, to: e.to };
   const agent = e.by.startsWith("agent:");
+  if (e.kind === "move") return { kind: "move", project, id: e.id, at, by: agent ? e.by.slice("agent:".length) : e.by, agent, moved: e.moved, files: e.files, undoes: e.undoes };
   return {
     kind: "asset",
     op: e.op,
@@ -211,8 +232,9 @@ export function fromApi(e: ApiEvent, project: string): ActivityEvent {
 }
 
 /** Changes when a version comes in, so a feed asks again: useActivity's `again`. */
-export function headsOf(assets: { place: string; id: string; head: { v: number } }[]): string {
-  return assets.map((a) => `${a.place}/${a.id}@${a.head.v}`).join(" ");
+export function headsOf(assets: { place: string; id: string; path: string; head: { v: number } }[]): string {
+  // a move or rename is news too: the path is part of it
+  return assets.map((a) => `${a.place}/${a.id}@${a.head.v}:${a.path}`).join(" ");
 }
 
 /** How many events a page asks for. */

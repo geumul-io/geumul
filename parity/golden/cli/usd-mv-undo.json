@@ -1,0 +1,26 @@
+{
+  "exit": 0,
+  "stdout": {
+    "moved": [
+      {
+        "from": "scenes/row.scene.json",
+        "path": "scenes/lineup.scene.json"
+      },
+      {
+        "from": "scenes/row",
+        "path": "scenes/lineup"
+      },
+      {
+        "from": "scenes/row.scene.usda",
+        "path": "scenes/lineup.scene.usda"
+      }
+    ],
+    "assets": [],
+    "scenes": [],
+    "move": "m_<5>",
+    "undoes": "m_<4>"
+  },
+  "stderr": [
+    "[geumul] mv · <n>ms · undid m_<4>"
+  ]
+}

@@ -33,6 +33,7 @@ from typing import Any
 from geumul.scene import usd
 from geumul.scene.paths import parse_path, set_at
 from geumul.scene.shots import value_at
+from geumul.scene.units import is_number
 
 #: The folder in the package the environment's image goes in.
 HDRI_DIR = "hdri"
@@ -104,9 +105,12 @@ def build(
     hdri: Path | None,
     shot: str | None = None,
     variant: str | None = None,
+    also_frame: list[tuple[list[float], list[float]]] | None = None,
 ) -> Built:
     """Writes the package. ``models`` maps a GLB `source`, as the scene writes it, to its .usdz;
-    ``hdri`` is the environment's file (None for none)."""
+    ``hdri`` is the environment's file (None for none). ``also_frame`` is the world boxes, in
+    meters, of what the package leaves out but the studio shows (left_out_boxes): the camera
+    a view places is fit to them too."""
     _, Sdf, Usd, UsdGeom, _, _ = usd._pxr()
     UsdUtils = _pxr_module("UsdUtils")
 
@@ -177,8 +181,13 @@ def build(
 
         # a camera placed by a view and a fit, as the studio frames it: other tools need a place
         cam_raw: dict[str, Any] = scene["camera"] if isinstance(scene.get("camera"), dict) else {}
+        if cam and not is_number(cam_raw.get("fov")):
+            # the studio's lens when the scene names none (scene/validate.py's camera defaults):
+            # without it the package has USD's own, a 50mm lens on a 15mm film back, about 17°
+            size = cam_raw.get("size") if isinstance(cam_raw.get("size"), list) else [1600, 1200]
+            usd.write_over(stage, scene, {"camera": {"fov": 35, "size": size}})
         if cam and "at" not in cam_raw:
-            placed = frame_view(stage, cam_raw)
+            placed = frame_view(stage, cam_raw, also_frame)
             if placed is not None:
                 usd.write_over(stage, scene, {"camera": placed})
 
@@ -304,7 +313,9 @@ def cam_size(scene: dict[str, Any]) -> tuple[float, float] | None:
     return None
 
 
-def frame_view(stage: Any, camera: dict[str, Any]) -> dict[str, Any] | None:
+def frame_view(
+    stage: Any, camera: dict[str, Any], also: list[tuple[list[float], list[float]]] | None = None
+) -> dict[str, Any] | None:
     """Where the studio's camera stands for a scene placed by `view` and `fit`, as
     web/src/studio/framing.ts's fitPoints finds it: { at, target } in the stage's units.
     Its points are every visible mesh's (models' too), as the studio's are; a shape that
@@ -345,6 +356,15 @@ def frame_view(stage: Any, camera: dict[str, Any]) -> dict[str, Any] | None:
         for p in own[::every]:
             q = to_world.Transform(Gf.Vec3d(*p))
             points.append((q[0], q[1], q[2]))
+    # what the package leaves out, as the studio still shows it: its box's corners, meters to units
+    k = 1 / UsdGeom.GetStageMetersPerUnit(stage)
+    for lo, hi in also or []:
+        points += [
+            (x * k, y * k, z * k)
+            for x in (lo[0], hi[0])
+            for y in (lo[1], hi[1])
+            for z in (lo[2], hi[2])
+        ]
     if not points:
         return None
     view = camera.get("view", "iso")
@@ -547,3 +567,75 @@ def hdri_as_exr(file: Path, into: Path) -> Path:
     out = into / f"{file.stem}.exr"
     write_exr(out, width, height, rgb)
     return out
+
+
+def left_out_boxes(
+    root: Path, scene_file: Path, scene: dict[str, Any]
+) -> list[tuple[list[float], list[float]]]:
+    """The world boxes, in meters, of the visible objects a package leaves out (robots, .gltf
+    and USD sources), placed as the studio places them, so the export's camera frames the
+    scene the studio shows. ``scene`` is the one exported (``chosen``); one that can't be read
+    is skipped: the camera frames the rest."""
+    from geumul.scene.files import exists_file, resolve_ref
+    from geumul.scene.gltf import (
+        compose,
+        empty_box,
+        euler_xyz,
+        expand_by_corners,
+        multiply,
+        read_gltf,
+    )
+    from geumul.scene.robot import Z_UP, is_robot, posed, robot_file, robot_values, robots_in
+    from geumul.scene.validate import USD_KINDS, check_scene
+
+    checked = check_scene(
+        scene, lambda f: exists_file(resolve_ref(root, scene_file, f)), robots_in(root, scene_file)
+    ).scene
+    if not checked:
+        return []
+    boxes: list[tuple[list[float], list[float]]] = []
+    for o in checked["objects"].values():
+        src = o.get("source")
+        if not o["visible"] or not isinstance(src, str) or src.lower().endswith(".glb"):
+            continue
+        file = resolve_ref(root, scene_file, src)
+        if file is None or not file.is_file():
+            continue
+        m = compose(o["at"], euler_xyz(o["rotate"]), o["scale"])
+        box = empty_box()
+        try:
+            if is_robot(src):
+                rf = robot_file(root, file)
+                p = posed(
+                    rf, robot_values(rf, o.get("joints") or {}, checked["units"]), multiply(m, Z_UP)
+                )
+                box = p.box
+            elif src.lower().endswith(USD_KINDS):
+                lo, hi = _usd_box(file)
+                expand_by_corners(box, lo, hi, m)
+            else:
+                info = read_gltf(file)
+                expand_by_corners(box, info["min"], info["max"], m)
+        except Exception:  # noqa: BLE001 - unreadable: framed without it
+            continue
+        if all(math.isfinite(v) for v in [*box["min"], *box["max"]]):
+            boxes.append((list(box["min"]), list(box["max"])))
+    return boxes
+
+
+def _usd_box(file: Path) -> tuple[list[float], list[float]]:
+    """A USD file's bounds in meters, Y up, as the studio shows it (made a GLB in Blender)."""
+    Usd, UsdGeom = _pxr_module("Usd"), _pxr_module("UsdGeom")
+    stage = Usd.Stage.Open(str(file))
+    cache = UsdGeom.BBoxCache(
+        Usd.TimeCode.Default(), [UsdGeom.Tokens.default_, UsdGeom.Tokens.render]
+    )
+    r = cache.ComputeWorldBound(stage.GetPseudoRoot()).ComputeAlignedRange()
+    if r.IsEmpty():
+        raise ValueError("no bounds")
+    k = UsdGeom.GetStageMetersPerUnit(stage)
+    lo, hi = [v * k for v in r.GetMin()], [v * k for v in r.GetMax()]
+    if UsdGeom.GetStageUpAxis(stage) == UsdGeom.Tokens.z:
+        # Z up to Y up: (x, y, z) → (x, z, -y)
+        lo, hi = [lo[0], lo[2], -hi[1]], [hi[0], hi[2], -lo[1]]
+    return lo, hi

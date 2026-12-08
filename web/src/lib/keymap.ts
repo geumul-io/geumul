@@ -126,8 +126,9 @@ export const KEYMAP: Binding[] = [
   { id: "look.stats", keys: ["p"], label: "Show / hide stats", group: "Look", scope: VIEWS },
 
   // ── Model ─────────────────────────────────────────────────────────────────
-  { id: "version.prev", keys: ["["], label: "Previous version", group: "Model", scope: "viewer" },
-  { id: "version.next", keys: ["]"], label: "Next version", group: "Model", scope: "viewer" },
+  // a model's versions in the viewer, a scene's in the studio
+  { id: "version.prev", keys: ["["], label: "Previous version", group: "Model", scope: VIEWS },
+  { id: "version.next", keys: ["]"], label: "Next version", group: "Model", scope: VIEWS },
   // V for versus: C is Gaming's down, held whatever modifiers are down (lead, Shift+C wouldn't fire)
   { id: "version.compare", keys: ["v"], label: "Compare with previous version", group: "Model", scope: "viewer" },
   { id: "tool.measure", keys: ["m"], label: "Measure", group: "Model", scope: "viewer" },

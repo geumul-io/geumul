@@ -123,8 +123,15 @@ describe("writes, and what the page hears", () => {
     await postJson("/api/projects/furniture-studio/assets/rm", { asset: id });
     const list = (await (await get("/api/projects/furniture-studio/assets")).json()) as { assets: ApiAsset[] };
     expect(list.assets.find((a) => a.id === id)).toBeUndefined();
-    const { events } = (await (await get("/api/projects/furniture-studio/activity?limit=4")).json()) as { events: { op?: string }[] };
-    expect(events.map((e) => e.op)).toEqual(["remove", "version", "move", "tag"]);
+    // the move is one event of its own, not its asset's row; at the same millisecond as
+    // the rest, it's where its line is in the log, not first or last of the tie
+    const p = mockState().world.projects.get("furniture-studio")!;
+    const same = p.events.at(-1)!.at;
+    for (const line of p.events.slice(-4)) line.at = same;
+    for (const m of p.moves ?? []) m.at = same;
+    const { events } = (await (await get("/api/projects/furniture-studio/activity?limit=4")).json()) as { events: { kind: string; op?: string }[] };
+    expect(events.map((e) => e.op ?? e.kind)).toEqual(["remove", "version", "move", "tag"]);
+    expect(events[2].kind).toBe("move");
   });
 
   it("writes a scene edit, logs it, and pushes the scene and the log", async () => {

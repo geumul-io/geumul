@@ -4,7 +4,8 @@
     "id": "a_<6>",
     "from": "notes.txt",
     "path": "docs/notes.txt",
-    "op": "move"
+    "op": "move",
+    "move": "m_<2>"
   },
   "stderr": [
     "[geumul] mv · <n>ms · notes.txt → docs/notes.txt"

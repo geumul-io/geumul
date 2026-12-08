@@ -5021,7 +5021,7 @@
       },
       "MoveBody": {
         "type": "object",
-        "description": "What moves: `assets` (files, folders or assets: paths absolute or from the project's top, or asset ids), or one `asset` as before.",
+        "description": "What moves: `assets` (files, folders or assets: paths absolute or from the project's top, or asset ids), or one `asset` as before, and `to`. Or `undo`: a move to run backwards.",
         "properties": {
           "asset": {
             "type": "string"
@@ -5038,12 +5038,35 @@
           },
           "by": {
             "type": "string"
+          },
+          "undo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^m_[0-9a-f]{10}$",
+                "description": "A move's id, as its result says it."
+              },
+              {
+                "const": true,
+                "description": "The last move this person made that isn't undone."
+              }
+            ],
+            "description": "Runs a move backwards: everything goes back, and scenes change back. Refused (422), with nothing moved, if anything it moved, or a path it changed in a scene, has changed since."
           }
         },
-        "required": [
-          "to"
-        ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "required": [
+              "to"
+            ]
+          },
+          {
+            "required": [
+              "undo"
+            ]
+          }
+        ]
       },
       "MoveResult": {
         "anyOf": [
@@ -5072,13 +5095,24 @@
                 "items": {
                   "$ref": "#/components/schemas/MovedScene"
                 }
+              },
+              "move": {
+                "type": "string",
+                "pattern": "^m_[0-9a-f]{10}$",
+                "description": "The move's id: `undo` takes it."
+              },
+              "undoes": {
+                "type": "string",
+                "pattern": "^m_[0-9a-f]{10}$",
+                "description": "The move this one undid."
               }
             },
             "required": [
               "id",
               "from",
               "path",
-              "op"
+              "op",
+              "move"
             ],
             "additionalProperties": false
           },
@@ -5116,12 +5150,23 @@
                 "items": {
                   "$ref": "#/components/schemas/MovedScene"
                 }
+              },
+              "move": {
+                "type": "string",
+                "pattern": "^m_[0-9a-f]{10}$",
+                "description": "The move's id: `undo` takes it."
+              },
+              "undoes": {
+                "type": "string",
+                "pattern": "^m_[0-9a-f]{10}$",
+                "description": "The move this one undid."
               }
             },
             "required": [
               "moved",
               "assets",
-              "scenes"
+              "scenes",
+              "move"
             ],
             "additionalProperties": false
           }
@@ -5362,6 +5407,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/SceneFileActivity"
+                },
+                {
+                  "$ref": "#/components/schemas/MoveActivity"
                 }
               ]
             },
@@ -7186,6 +7234,66 @@
           "folders"
         ],
         "additionalProperties": false
+      },
+      "MoveActivity": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "move"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^m_[0-9a-f]{10}$",
+            "description": "The move's id: `undo` takes it."
+          },
+          "at": {
+            "type": "string",
+            "description": "ISO 8601."
+          },
+          "by": {
+            "type": "string",
+            "description": "A person's name, or agent:<handle>."
+          },
+          "moved": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "from",
+                "path"
+              ],
+              "additionalProperties": false
+            },
+            "description": "What moved on disk: files and folders, from the project's top."
+          },
+          "files": {
+            "type": "integer",
+            "description": "How many files moved, those in folders counted."
+          },
+          "undoes": {
+            "type": "string",
+            "pattern": "^m_[0-9a-f]{10}$",
+            "description": "The move this one undid."
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "at",
+          "by",
+          "moved",
+          "files"
+        ],
+        "additionalProperties": false,
+        "description": "One move (geumul mv, the Library), from .geumul/moves.jsonl. The asset rows and scene changes it wrote aren't events of their own."
       },
       "SceneVersion": {
         "type": "object",
