@@ -30,7 +30,7 @@ from geumul.caller import writes_as
 from geumul.cli_options import emits_json, in_project
 from geumul.config import GeumulConfig
 from geumul.exceptions import GeumulError, UsageError
-from geumul.home import listed_project, named_project
+from geumul.home import listed_project, named_project, worktree_of
 from geumul.js import js_round, to_fixed
 from geumul.linked import read_link
 from geumul.output import OK, err, note, out, out_json, timing, warn
@@ -112,11 +112,36 @@ def _store(root: Path, merge_note: bool = True) -> AssetStore:
     return store
 
 
+def _wrote_to(root: Path) -> str:
+    """Which project, and which folder, a write's records went to (#201): with worktrees and
+    subfolders, which one is meant isn't always plain."""
+    main = worktree_of(root)
+    if main:
+        return f"records written to {root}, a worktree of {main['slug']}"
+    listed = listed_project(root)
+    if listed:
+        return f"records written to {root}, the project {listed['slug']}"
+    return f"records written to {root}, a project that isn't on the project list"
+
+
+#: The writes that say where their records went: those that make or move assets.
+SAYS_WHERE = ("add", "mv", "meta")
+
+
 def _write(
     op: str, body: dict[str, Any], root: Path, port: str | None = None, merge_note: bool = True
 ) -> Any:
     """A write: through the geumul server, its one writer, when one can be had;
-    else here, under the assets lock."""
+    else here, under the assets lock. Once written, add, mv and meta say where."""
+    result = _write_once(op, body, root, port, merge_note)
+    if op in SAYS_WHERE:
+        _NOTES.append(_wrote_to(root))
+    return result
+
+
+def _write_once(
+    op: str, body: dict[str, Any], root: Path, port: str | None, merge_note: bool
+) -> Any:
     by = _who(root)
     if not write_locally():
         proj = listed_project(root)

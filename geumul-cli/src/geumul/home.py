@@ -255,9 +255,63 @@ def iso_now() -> str:
 def register_project(start: Path | str) -> dict[str, Any] | None:
     """Adds the project containing ``start`` to the list; its entry, or None outside a project.
     Only for an explicit step (`geumul project add`, `geumul app` in a folder): other commands
-    look a project up with ``named_project`` and leave the list as it is."""
+    look a project up with ``named_project`` and leave the list as it is. A worktree of a
+    listed repository is never added (#201): it's one of that project's checkouts, so this
+    gives that project's entry and leaves the list as it is."""
     root = project_root(start)
-    return None if root is None else _register(root)
+    if root is None:
+        return None
+    return worktree_of(root) or _register(root)
+
+
+def worktree_of(root: Path | str) -> dict[str, Any] | None:
+    """The listed project ``root`` is a worktree of (#201): ``root`` is a git worktree other
+    than its repository's main checkout, and the same folder in the main checkout (its top,
+    or the same subfolder for a project in one, #155) is on the list. None otherwise, and
+    outside git."""
+    import subprocess
+
+    root = Path(root)
+    try:
+        r = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(root),
+                "rev-parse",
+                "--show-toplevel",
+                "--git-dir",
+                "--git-common-dir",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    lines = r.stdout.splitlines()
+    if r.returncode != 0 or len(lines) != 3:
+        return None
+    top = Path(lines[0])
+    git_dir, common = (Path(x) if os.path.isabs(x) else root / x for x in lines[1:])
+    try:
+        git_dir, common = git_dir.resolve(), common.resolve()
+        inside = root.resolve().relative_to(top.resolve())
+    except (OSError, ValueError):
+        return None
+    # the main checkout's own .git is the shared one; a bare repository has no main checkout
+    if git_dir == common or common.name != ".git":
+        return None
+    main = common.parent / inside
+    return next((p for p in read_registry() if _same_folder(Path(p["path"]), main)), None)
+
+
+def _same_folder(a: Path, b: Path) -> bool:
+    try:
+        return a == b or a.resolve() == b.resolve()
+    except OSError:
+        return a == b
 
 
 def listed_project(start: Path | str) -> dict[str, Any] | None:

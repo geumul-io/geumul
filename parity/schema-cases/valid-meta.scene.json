@@ -1,0 +1,18 @@
+{
+  "geumul": 1,
+  "objects": {
+    "desk": {
+      "build": { "primitive": "box" },
+      "meta": {
+        "sku": "T-100",
+        "price": 249.5,
+        "stock": 12,
+        "assembled": false,
+        "erp": { "id": "A-7731", "site": "Seoul" },
+        "colors": ["oak", "walnut"],
+        "sizes": [120, 140, 160],
+        "notes": []
+      }
+    }
+  }
+}

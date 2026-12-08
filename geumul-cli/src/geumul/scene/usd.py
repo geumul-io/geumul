@@ -19,6 +19,8 @@ The layout, and why:
   scene wrote it, as JSON. Reading takes it only when writing it again would give
   the values the prim has now; otherwise the part was changed elsewhere, and is
   read from its USD values.
+- An object's ``meta`` is its prim's own ``customData``, every key but ``geumul``: what
+  another USD tool shows and authors as the prim's data, and keeps on a save.
 
 Needs Pixar's ``usd-core``, one of geumul's dependencies.
 """
@@ -433,6 +435,10 @@ class Writer:
                 self.stage.OverridePrim(self.part_path("materials", obj["material"]))
             )
             self.UsdShade.MaterialBindingAPI.Apply(prim).Bind(mat)
+        if isinstance(obj.get("meta"), dict) and self.time == self.Usd.TimeCode.Default():
+            for k, v in obj["meta"].items():
+                if k != "geumul":
+                    prim.SetCustomDataByKey(k, _vt(v))
         self._written(prim, "written", _dump(obj if written is None else written))
         self._written(prim, "name", name)
 
@@ -1082,6 +1088,58 @@ def _same_value(key: str, written: Any, seen: Any, units: str) -> bool:
         return False
 
 
+def _vt(v: Any) -> Any:
+    """A meta value as customData holds it: lists as typed arrays (validate.py allows only
+    lists of strings or of numbers), objects as dictionaries."""
+    import pxr.Vt
+
+    Vt: Any = pxr.Vt  # its array types aren't in usd-core's stubs
+    if isinstance(v, dict):
+        return {k: _vt(x) for k, x in v.items()}
+    if isinstance(v, list):
+        if all(isinstance(x, str) for x in v):
+            return Vt.StringArray(v)
+        return Vt.DoubleArray([float(x) for x in v])
+    return v
+
+
+def _plain(v: Any) -> Any:
+    """A customData value as JSON."""
+    if isinstance(v, dict):
+        return {k: _plain(x) for k, x in v.items()}
+    if isinstance(v, (str, bool, int)):
+        return v
+    if isinstance(v, float):
+        return _clean(v)
+    try:
+        return [_plain(x) for x in v]
+    except TypeError:
+        return str(v)
+
+
+def _meta_of(prim: Any) -> dict[str, Any]:
+    """An object prim's meta: the customData authored on it but geumul's own (GetCustomData
+    also gives the schema's own, such as userDocBrief, which nobody wrote)."""
+    return {
+        k: _plain(v)
+        for k, v in dict(prim.GetCustomData()).items()
+        if k != "geumul" and prim.HasAuthoredCustomDataKey(k)
+    }
+
+
+def _same_meta(a: Any, b: Any) -> bool:
+    """Meta as written and as read back: the same but for a number's form (3 and 3.0)."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        return set(a) == set(b) and all(_same_meta(a[k], b[k]) for k in a)
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(_same_meta(x, y) for x, y in zip(a, b, strict=True))
+    if isinstance(a, bool) or isinstance(b, bool):
+        return a is b
+    if is_number(a) and is_number(b):
+        return math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-12)
+    return a == b
+
+
 def _as_written(seen: dict[str, Any], written: Any, units: str) -> dict[str, Any]:
     """The part read from USD, with each field as the scene wrote it where it still means the same."""
     if not isinstance(written, dict):
@@ -1162,6 +1220,16 @@ class _Probe:
         return {o.GetOpName(): o.Get() for o in xf.GetOrderedXformOps()} if xf else {}
 
     def object(self, prim: Any) -> tuple[str, dict[str, Any]]:
+        name, obj = self._object(prim)
+        # meta is the prim's own customData, whoever wrote it; as written, where it still says that
+        meta = _meta_of(prim)
+        said = obj.get("meta") if isinstance(obj.get("meta"), dict) else None
+        obj = {k: v for k, v in obj.items() if k != "meta"}
+        if meta:
+            obj["meta"] = said if said is not None and _same_meta(said, meta) else meta
+        return name, obj
+
+    def _object(self, prim: Any) -> tuple[str, dict[str, Any]]:
         name, written = self._written(prim)
         if self._agrees(prim, "objects", name, written, self._ctx("objects", name, written)):
             return name, written
@@ -1204,7 +1272,7 @@ class _Probe:
                 if group_path(written["group"]) == groups:
                     obj["group"] = written["group"]
         if isinstance(written, dict):
-            for k in ("joints",):
+            for k in ("joints", "meta"):
                 if k in written:
                     obj[k] = written[k]
         return name, _as_written(obj, written, self.units)
@@ -1515,7 +1583,15 @@ def _clear(stage: Any, before: dict[str, Any], after: dict[str, Any], part: KeyP
         return
     for prop in list(spec.properties):
         spec.RemoveProperty(prop)
-    for key in ("customData", "apiSchemas", "typeName"):
+    for key in ("apiSchemas", "typeName"):
         spec.ClearInfo(key)
+    if part[0] == "objects":
+        spec.ClearInfo("customData")  # an object's other keys are its meta, which writes them again
+    else:  # another tool's keys stay; only Geumul's own is written fresh
+        data = dict(spec.customData)
+        data.pop("geumul", None)
+        spec.ClearInfo("customData")
+        if data:
+            spec.customData = data
     for child in list(spec.nameChildren):
         del spec.nameChildren[child.name]
