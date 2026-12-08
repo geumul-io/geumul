@@ -136,3 +136,25 @@ def test_activity_shows_a_move_as_one_event(lineup: Path, geumul) -> None:
     # the rows and scene changes the moves wrote aren't events of their own
     assert not [e for e in events if e["kind"] == "asset" and e["op"] in ("move", "rename")]
     assert not [e for e in events if e["kind"] == "scene"]
+
+
+def test_a_move_at_the_same_moment_as_other_lines_is_where_it_was_written(
+    lineup: Path, geumul
+) -> None:
+    from geumul.server.activity import activity
+
+    assert geumul("add", "models/ball.glb")[0] == 0
+    mid = json.loads(geumul("--json", "mv", "models/ball.glb", "toys/")[1])["move"]
+    (lineup / "models/extra.glb").write_bytes((lineup / "toys/ball.glb").read_bytes() + b" ")
+    assert geumul("add", "models/extra.glb")[0] == 0
+    # every line, and the move, at one millisecond: the order is the log's, the last written first
+    for name in ("assets.jsonl", "moves.jsonl"):
+        f = lineup / ".geumul" / name
+        lines = [json.loads(x) for x in f.read_text().splitlines() if x.strip()]
+        f.write_text(
+            "".join(json.dumps({**x, "at": "2026-12-08T12:00:00.000Z"}) + "\n" for x in lines)
+        )
+    events = activity(AssetStore(lineup), "p", "?limit=200")["events"]
+    assert [e.get("op") or e["kind"] for e in events][:3] == ["add", "move", "add"]
+    assert events[0]["path"] == "models/extra.glb"
+    assert events[1]["id"] == mid

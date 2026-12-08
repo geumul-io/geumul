@@ -59,7 +59,11 @@ def _limit(text: str | None) -> int:
     return int(min(max(n, 1), 200))
 
 
-def _asset_events(store: AssetStore, slug: str, who: str | None) -> list[dict[str, Any]]:
+def _asset_events(
+    store: AssetStore, slug: str, who: str | None, move_events: dict[str, dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """The asset log's lines, as events. A move's lines are its one event, from ``move_events``
+    (taken out of it), where the first of them is."""
     base = f"/api/projects/{encode_uri_component(slug)}"
     store.log.refresh()
     out = []
@@ -97,7 +101,10 @@ def _asset_events(store: AssetStore, slug: str, who: str | None) -> list[dict[st
         if who and e["by"] not in (who, f"agent:{who}"):
             continue
         if "move" in e:
-            continue  # its move's event says it
+            # its move's event says it, where its first line is: a tie in time keeps the log's order
+            if (m := move_events.pop(e["move"], None)) is not None:
+                out.append(m)
+            continue
         asset = store.log.get(e["id"]) if isinstance(e.get("id"), str) else None
         if not asset:
             continue
@@ -176,8 +183,10 @@ def activity(store: AssetStore, slug: str, search: str) -> dict[str, Any]:
     limit = _limit(first.get("limit"))
     events: list[dict[str, Any]] = []
     if "asset" in kinds:
-        events += _asset_events(store, slug, who)
-        events += _move_events(store, who)
+        move_events = {m["id"]: m for m in _move_events(store, who)}
+        events += _asset_events(store, slug, who, move_events)
+        # a move with no asset lines (only folders, or scenes) is after them
+        events += move_events.values()
     if "scene" in kinds:
         events += _scene_events(store.root, who)
     # Newest first; lines written at the same moment, the last written first.

@@ -247,11 +247,22 @@ export function activity(p: MockProject, q: URLSearchParams) {
   const folded = fold(p);
   type Event = Record<string, unknown> & { at: string };
   const all: Event[] = [];
+  const moves = new Map<string, Event>();
   if (kinds.has("asset")) {
+    for (const m of p.moves ?? []) {
+      if (who && m.by !== who && m.by !== `agent:${who}`) continue;
+      moves.set(m.id, { kind: "move", id: m.id, at: m.at, by: m.by, moved: m.moved, files: m.files, ...(m.undoes ? { undoes: m.undoes } : {}) });
+    }
     for (const line of p.events) {
       // metadata changes aren't in the feed, as on the server
       if (line.op === "meta") continue;
-      if (line.move) continue; // its move's event says it
+      if (line.move) {
+        // its move's event says it, where its first line is: a tie in time keeps the log's order
+        const m = moves.get(line.move);
+        if (m) all.push(m);
+        moves.delete(line.move);
+        continue;
+      }
       if (who && line.by !== who && line.by !== `agent:${who}`) continue;
       const f = folded.get(line.id);
       if (!f) continue;
@@ -270,12 +281,8 @@ export function activity(p: MockProject, q: URLSearchParams) {
       all.push({ kind: "asset", ...e, path, thumb });
     }
   }
-  if (kinds.has("asset")) {
-    for (const m of p.moves ?? []) {
-      if (who && m.by !== who && m.by !== `agent:${who}`) continue;
-      all.push({ kind: "move", id: m.id, at: m.at, by: m.by, moved: m.moved, files: m.files, ...(m.undoes ? { undoes: m.undoes } : {}) });
-    }
-  }
+  // a move with no asset lines (only folders, or scenes) is after them
+  all.push(...moves.values());
   if (kinds.has("scene")) {
     for (const s of p.scenes.values()) {
       for (const l of s.log) {
