@@ -1,0 +1,77 @@
+{
+  "exit": 0,
+  "stdout": {
+    "kind": "scene",
+    "file": "valid-meta.scene.json",
+    "units": "m",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "triangles": 12,
+    "warnings": [
+      "lights: the scene has no lights and no environment, so it will render dark"
+    ],
+    "objects": [
+      {
+        "name": "desk",
+        "build": {
+          "primitive": "box",
+          "size": [
+            1,
+            1,
+            1
+          ]
+        },
+        "triangles": 12,
+        "size": [
+          1,
+          1,
+          1
+        ],
+        "at": [
+          0,
+          0,
+          0
+        ],
+        "rotate": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "visible": true
+      }
+    ],
+    "materials": {},
+    "lights": {},
+    "camera": {
+      "view": "iso",
+      "fit": 0.8,
+      "fov": 35,
+      "size": [
+        1600,
+        1200
+      ],
+      "background": "transparent"
+    },
+    "look": {
+      "toneMapping": "pbr-neutral",
+      "exposure": 0
+    },
+    "environment": {
+      "hdri": "studio",
+      "intensity": 1,
+      "rotate": 0
+    },
+    "variants": []
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · valid-meta.scene.json"
+  ]
+}

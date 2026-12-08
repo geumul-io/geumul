@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-meta-geumul.scene.json",
+    "errors": [
+      "invalid-meta-geumul.scene.json objects.desk.meta.geumul: is Geumul's own key; give it another name"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-meta-geumul.scene.json",
+    "[geumul] error: invalid-meta-geumul.scene.json objects.desk.meta.geumul: is Geumul's own key; give it another name"
+  ]
+}

@@ -241,7 +241,7 @@ class Checker {
   }
 
   private object(v: unknown, path: Path): SceneObject | undefined {
-    if (!this.fields(v, path, ["source", "build", "at", "rotate", "scale", "material", "visible", "group", "joints"])) return undefined;
+    if (!this.fields(v, path, ["source", "build", "at", "rotate", "scale", "material", "visible", "group", "joints", "meta"])) return undefined;
     const o: SceneObject = { at: [0, 0, 0], rotate: [0, 0, 0], scale: [1, 1, 1], visible: true };
     if (v.source !== undefined && v.build !== undefined) this.error(path, "has both source and build; give it one");
     else if (v.source === undefined && v.build === undefined) this.error(path, 'needs a source (a .glb file) or a build (such as { "primitive": "box" })');
@@ -265,8 +265,34 @@ class Checker {
       if (typeof v.group === "string" && v.group.split("/").every((s) => s.trim() !== "")) o.group = v.group;
       else this.error([...path, "group"], 'must be a path like "Floor 2/Kitchen", with no empty part');
     }
+    if (v.meta !== undefined) {
+      const meta = this.meta(v.meta, [...path, "meta"]);
+      if (meta) o.meta = meta;
+    }
     if (v.joints !== undefined) o.joints = this.joints(v.joints, [...path, "joints"], v.source);
     return o;
+  }
+
+  /** An object's own data, kept as written: in USD its prim's customData (geumul-cli's scene/usd.py),
+   *  so only what that holds: text, numbers, true/false, objects of those, and lists of only text or only numbers. */
+  private meta(v: unknown, path: Path): Record<string, unknown> | undefined {
+    if (!isObj(v)) return void this.error(path, "must be an object of your own keys and values");
+    if ("geumul" in v && path[path.length - 1] === "meta") return void this.error([...path, "geumul"], "is Geumul's own key; give it another name");
+    let ok = true;
+    for (const key of Object.keys(v)) {
+      const x = v[key];
+      if (isObj(x)) ok = this.meta(x, [...path, key]) !== undefined && ok;
+      else if (Array.isArray(x)) {
+        if (!(x.every((y) => typeof y === "string") || x.every((y) => typeof y === "number"))) {
+          this.error([...path, key], "must be a list of only text or only numbers");
+          ok = false;
+        }
+      } else if (!(typeof x === "string" || typeof x === "boolean" || typeof x === "number")) {
+        this.error([...path, key], "must be text, a number, true or false, an object or a list");
+        ok = false;
+      }
+    }
+    return ok ? { ...v } : undefined;
   }
 
   /** A robot's joint values, as written: degrees or "0.4rad" for a turning joint, a length for a sliding one. */

@@ -432,3 +432,57 @@ def test_files_a_scene_names_resolve_for_other_tools(
     )
     base.GetRootLayer().Save()
     assert usd.read(scene)["materials"]["m"]["baseColorTexture"] == "scenes/here.png"
+
+
+def test_meta_is_the_object_prims_own_custom_data(lineup: Path, geumul) -> None:
+    """An object's meta is its prim's customData, but geumul's: set writes a key there,
+    a key another tool authors there is meta too, and a save from Geumul keeps it."""
+    base = lineup.parent / "lineup/base.usda"
+    code, _, err = geumul(
+        "set", "lineup", 'objects.block.meta={"sku": "T-100", "sizes": [120, 140]}'
+    )
+    assert code == 0, err
+    stage = Usd.Stage.Open(str(base))
+    block = next(p for p in stage.Traverse() if p.GetName() == "block")
+    at = block.GetPath()
+    assert block.GetCustomDataByKey("sku") == "T-100"
+    assert list(block.GetCustomDataByKey("sizes")) == [120, 140]
+    # another tool adds its own key, and changes nothing else
+    block.SetCustomDataByKey("erp", {"id": "A-7731"})
+    stage.GetRootLayer().Save()
+    assert usd.read(lineup)["objects"]["block"]["meta"] == {
+        "sku": "T-100", "sizes": [120, 140], "erp": {"id": "A-7731"},
+    }  # fmt: skip
+    # a save from Geumul writes the part again; the other tool's key is still there
+    assert geumul("set", "lineup", "objects.block.at=[1, 0, 0]")[0] == 0
+    stage = Usd.Stage.Open(str(base))
+    block = stage.GetPrimAtPath(at)
+    assert block.GetCustomDataByKey("erp") == {"id": "A-7731"}
+    assert block.GetAttribute("xformOp:translate").Get()[0] == 1  # the save did write the part
+    assert 'string id = "A-7731"' in base.read_text()  # in the file, not only a layer in memory
+    assert usd.read(lineup)["objects"]["block"]["meta"]["erp"] == {"id": "A-7731"}
+
+
+def test_another_tools_custom_data_on_any_part_stays_through_a_save(lineup: Path, geumul) -> None:
+    """A light's, a material's or the camera's customData from another tool isn't
+    Geumul's to drop when it writes the part again."""
+    base = lineup.parent / "lineup/base.usda"
+    parts = ("/World/Lights/rim", "/World/Looks/paint", "/World/Camera")
+    stage = Usd.Stage.Open(str(base))
+    for p in parts:
+        stage.GetPrimAtPath(p).SetCustomDataByKey("erp", {"id": p})
+    stage.GetRootLayer().Save()
+    code, _, err = geumul(
+        "set", "lineup", "lights.rim.intensity=70", "materials.paint.roughness=0.3", "camera.fov=40"
+    )
+    assert code == 0, err
+    stage = Usd.Stage.Open(str(base))
+    for p in parts:
+        prim = stage.GetPrimAtPath(p)
+        assert prim.GetCustomDataByKey("erp") == {"id": p}, p
+        assert prim.GetCustomDataByKey("geumul")  # and Geumul's own written fresh
+    assert base.read_text().count("dictionary erp") == 3  # in the file, not only in memory
+    got = usd.read(lineup)
+    assert got["lights"]["rim"]["intensity"] == 70
+    assert got["materials"]["paint"]["roughness"] == 0.3
+    assert got["camera"]["fov"] == 40

@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-meta-nested-null.scene.json",
+    "errors": [
+      "invalid-meta-nested-null.scene.json objects.desk.meta.erp.id: must be text, a number, true or false, an object or a list"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-meta-nested-null.scene.json",
+    "[geumul] error: invalid-meta-nested-null.scene.json objects.desk.meta.erp.id: must be text, a number, true or false, an object or a list"
+  ]
+}
