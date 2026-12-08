@@ -432,3 +432,32 @@ def test_files_a_scene_names_resolve_for_other_tools(
     )
     base.GetRootLayer().Save()
     assert usd.read(scene)["materials"]["m"]["baseColorTexture"] == "scenes/here.png"
+
+
+def test_meta_is_the_object_prims_own_custom_data(lineup: Path, geumul) -> None:
+    """An object's meta is its prim's customData, but geumul's: set writes a key there,
+    a key another tool authors there is meta too, and a save from Geumul keeps it."""
+    base = lineup.parent / "lineup/base.usda"
+    code, _, err = geumul(
+        "set", "lineup", 'objects.block.meta={"sku": "T-100", "sizes": [120, 140]}'
+    )
+    assert code == 0, err
+    stage = Usd.Stage.Open(str(base))
+    block = next(p for p in stage.Traverse() if p.GetName() == "block")
+    at = block.GetPath()
+    assert block.GetCustomDataByKey("sku") == "T-100"
+    assert list(block.GetCustomDataByKey("sizes")) == [120, 140]
+    # another tool adds its own key, and changes nothing else
+    block.SetCustomDataByKey("erp", {"id": "A-7731"})
+    stage.GetRootLayer().Save()
+    assert usd.read(lineup)["objects"]["block"]["meta"] == {
+        "sku": "T-100", "sizes": [120, 140], "erp": {"id": "A-7731"},
+    }  # fmt: skip
+    # a save from Geumul writes the part again; the other tool's key is still there
+    assert geumul("set", "lineup", "objects.block.at=[1, 0, 0]")[0] == 0
+    stage = Usd.Stage.Open(str(base))
+    block = stage.GetPrimAtPath(at)
+    assert block.GetCustomDataByKey("erp") == {"id": "A-7731"}
+    assert block.GetAttribute("xformOp:translate").Get()[0] == 1  # the save did write the part
+    assert 'string id = "A-7731"' in base.read_text()  # in the file, not only a layer in memory
+    assert usd.read(lineup)["objects"]["block"]["meta"]["erp"] == {"id": "A-7731"}

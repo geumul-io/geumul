@@ -49,6 +49,12 @@ attributes; `export --usdz` and the viewer tessellate primitive shapes (`Cube`,
 `Sphere`, `Cylinder`, `Cone`, `Capsule`, `Plane`) at studio segments so external
 prims match smoothness and `inspect` triangle counts.
 
+**An object's own data (`meta`).** `geumul set shelf 'objects.net.meta={"sku": "T-100"}'`
+gives an object data Geumul carries and never changes: ids from another system,
+SKUs, notes. In USD it is the prim's own `customData` (every key but `geumul`),
+so a key another USD tool authors there shows up in `meta` too. Values are text,
+numbers, true/false, objects of those, or lists of only text or only numbers.
+
 **Opening external USD (`geumul open`).** `geumul open <file.usd>` writes
 `scenes/<name>.scene.usda` without modifying the source file, brings its lights,
 camera, and HDRI into the scene for `geumul set`, shows in the studio without
