@@ -838,3 +838,23 @@ def test_interrupting_a_member_with_the_persons_message(
         "--room",
         "geumul",
     ]
+
+
+def test_one_rooms_members_and_who_is_working(calls: Callable[[], list[list[str]]]) -> None:
+    async def t(server: AppServer, s: aiohttp.ClientSession, page: dict[str, str]) -> None:
+        url = f"{server.url}api/mycelium/rooms/geumul/members"
+        async with s.get(url, headers=page) as r:
+            assert r.status == 200
+            assert await r.json() == [
+                {"handle": "julia", "kind": "person", "working": False},
+                {"handle": "lead", "kind": "agent", "working": True},
+                {"handle": "coder", "kind": "agent", "working": False},
+            ]
+        async with s.get(f"{server.url}api/mycelium/rooms/not-mine/members", headers=page) as r:
+            assert r.status == 404
+
+    run(t)
+    # that room's, and no other's
+    assert [c for c in calls() if c[1:3] == ["room", "members"]] == [
+        ["--json", "room", "members", "--room", "geumul"]
+    ]

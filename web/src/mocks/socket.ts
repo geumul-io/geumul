@@ -8,6 +8,8 @@
 //   { type: "watch-assets", project | projects: [...] | "*" } → { type: "assets", project, ids } on each change
 //   { type: "unwatch-assets" }
 //   { type: "camera", … }       taken and ignored
+//   { type: "watch-room", room } → { type: "room-activity", … } for who is working there (WORKING), again each minute
+//   { type: "unwatch-room" }
 
 import { PROJECT as DIRECTED, cue } from "./director.ts";
 import { MOCK_VERSION, mockState, scenePush } from "./handlers.ts";
@@ -20,9 +22,19 @@ export interface MockSocket {
   close(): void;
 }
 
+/** Who is working in a room, as the relay sends it (server/room_activity.py): furniture-kit's
+ *  @design on the chair, the thread most pages open on, and @coder on the pendant lamp. */
+const WORKING: Record<string, { handle: string; thread: string; title: string }[]> = {
+  "furniture-kit": [
+    { handle: "design", thread: "t_chair", title: "Chair: a back that reads at a glance" },
+    { handle: "coder", thread: "t_pendant", title: "A pendant lamp for the dining set" },
+  ],
+};
+
 export function mockSocket(send: (frame: Frame) => void): MockSocket {
   let scene: (() => void) | undefined;
   let assets: (() => void) | undefined;
+  let room: ReturnType<typeof setInterval> | undefined;
   send({ type: "hello", version: MOCK_VERSION });
 
   return {
@@ -57,11 +69,25 @@ export function mockSocket(send: (frame: Frame) => void): MockSocket {
       } else if (m.type === "unwatch-assets") {
         assets?.();
         assets = undefined;
+      } else if (m.type === "watch-room" && typeof m.room === "string") {
+        clearInterval(room);
+        const name = m.room;
+        const tell = () => {
+          for (const w of WORKING[name] ?? [])
+            send({ type: "room-activity", room: name, handle: w.handle, state: "responding", thread: w.thread, ttl_s: 90, task: { key: `work/${w.thread}`, title: w.title } });
+        };
+        tell();
+        // a turn's frame lasts 90 s: said again before then, as a long turn's are
+        room = setInterval(tell, 60_000);
+      } else if (m.type === "unwatch-room") {
+        clearInterval(room);
+        room = undefined;
       }
     },
     close() {
       scene?.();
       assets?.();
+      clearInterval(room);
     },
   };
 }

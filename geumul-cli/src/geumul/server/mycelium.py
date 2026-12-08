@@ -494,6 +494,11 @@ class Relay:
         ]
         return {"messages": messages, "next": messages[0]["at"] if more and messages else None}
 
+    async def room_members(self, room: str) -> list[dict[str, Any]]:
+        """The room's members now, for the thread panel's "is working" line."""
+        await self._has_room(room)
+        return await self._members(room)
+
     async def interrupt(self, body: Any) -> dict[str, Any]:
         """Stops a working member's turn so it reads a message the person already sent, the way @!
         would have. Mycelium says no unless the message is the person's and mentions the member,

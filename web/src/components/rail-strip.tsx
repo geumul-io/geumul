@@ -18,6 +18,8 @@ export interface StripItem {
   label: string;
   icon: LucideIcon;
   open: boolean;
+  /** What's going on in the column: a working dot on its icon, and this in its tooltip. */
+  busy?: string;
   onClick: () => void;
 }
 
@@ -42,8 +44,8 @@ export function RailStrip({ side, label, items, onShowAll }: { side: "left" | "r
         </button>
       </Tooltip>
       <div className="my-1 h-px w-4 bg-border" />
-      {items.map(({ id, label: name, icon: Icon, open, onClick }) => (
-        <Tooltip key={id} content={open ? `Hide ${name.toLowerCase()}` : `Show ${name.toLowerCase()}`} side={tip}>
+      {items.map(({ id, label: name, icon: Icon, open, busy, onClick }) => (
+        <Tooltip key={id} content={`${open ? "Hide" : "Show"} ${name.toLowerCase()}${busy ? `: ${busy}` : ""}`} side={tip}>
           <button
             type="button"
             onClick={onClick}
@@ -52,6 +54,13 @@ export function RailStrip({ side, label, items, onShowAll }: { side: "left" | "r
             className={cn(button, open ? "bg-hairline text-text" : "text-muted-foreground")}
           >
             <Icon className="size-3.5" />
+            {busy && (
+              // geumul's working dot (components/composer-hints.tsx, Mycelium's), on the icon's corner
+              <span data-testid="strip-working" aria-hidden className="absolute -top-0.5 -right-0.5 inline-flex size-2 items-center justify-center">
+                <span className="absolute size-2 rounded-full bg-yellow/40 motion-safe:animate-ping" />
+                <span className="size-1.5 rounded-full bg-yellow" />
+              </span>
+            )}
           </button>
         </Tooltip>
       ))}
