@@ -1583,7 +1583,15 @@ def _clear(stage: Any, before: dict[str, Any], after: dict[str, Any], part: KeyP
         return
     for prop in list(spec.properties):
         spec.RemoveProperty(prop)
-    for key in ("customData", "apiSchemas", "typeName"):
+    for key in ("apiSchemas", "typeName"):
         spec.ClearInfo(key)
+    if part[0] == "objects":
+        spec.ClearInfo("customData")  # an object's other keys are its meta, which writes them again
+    else:  # another tool's keys stay; only Geumul's own is written fresh
+        data = dict(spec.customData)
+        data.pop("geumul", None)
+        spec.ClearInfo("customData")
+        if data:
+            spec.customData = data
     for child in list(spec.nameChildren):
         del spec.nameChildren[child.name]

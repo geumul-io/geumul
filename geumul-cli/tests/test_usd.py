@@ -461,3 +461,28 @@ def test_meta_is_the_object_prims_own_custom_data(lineup: Path, geumul) -> None:
     assert block.GetAttribute("xformOp:translate").Get()[0] == 1  # the save did write the part
     assert 'string id = "A-7731"' in base.read_text()  # in the file, not only a layer in memory
     assert usd.read(lineup)["objects"]["block"]["meta"]["erp"] == {"id": "A-7731"}
+
+
+def test_another_tools_custom_data_on_any_part_stays_through_a_save(lineup: Path, geumul) -> None:
+    """A light's, a material's or the camera's customData from another tool isn't
+    Geumul's to drop when it writes the part again."""
+    base = lineup.parent / "lineup/base.usda"
+    parts = ("/World/Lights/rim", "/World/Looks/paint", "/World/Camera")
+    stage = Usd.Stage.Open(str(base))
+    for p in parts:
+        stage.GetPrimAtPath(p).SetCustomDataByKey("erp", {"id": p})
+    stage.GetRootLayer().Save()
+    code, _, err = geumul(
+        "set", "lineup", "lights.rim.intensity=70", "materials.paint.roughness=0.3", "camera.fov=40"
+    )
+    assert code == 0, err
+    stage = Usd.Stage.Open(str(base))
+    for p in parts:
+        prim = stage.GetPrimAtPath(p)
+        assert prim.GetCustomDataByKey("erp") == {"id": p}, p
+        assert prim.GetCustomDataByKey("geumul")  # and Geumul's own written fresh
+    assert base.read_text().count("dictionary erp") == 3  # in the file, not only in memory
+    got = usd.read(lineup)
+    assert got["lights"]["rim"]["intensity"] == 70
+    assert got["materials"]["paint"]["roughness"] == 0.3
+    assert got["camera"]["fov"] == 40
