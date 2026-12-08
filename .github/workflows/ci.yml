@@ -126,6 +126,8 @@ jobs:
         with:
           name: parity-work
           path: /tmp/geumul-parity-*
+          # the project's .geumul/ (logs, renders) and the server's stderr
+          include-hidden-files: true
           retention-days: 7
 
   # render --video encodes in the render page (WebCodecs). Open-source Chromium
