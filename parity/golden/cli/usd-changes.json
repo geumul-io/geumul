@@ -17,7 +17,7 @@
         ],
         "who": "agent:tester",
         "at": "<time>",
-        "v": 1
+        "v": 2
       },
       {
         "path": "lights.key.intensity",
@@ -25,7 +25,7 @@
         "to": 5,
         "who": "agent:tester",
         "at": "<time>",
-        "v": 1
+        "v": 2
       }
     ]
   },

@@ -80,7 +80,7 @@ class ServerConfig(BaseModel):
 
 class MyceliumSection(BaseModel):
     enabled: StrictBool | None = Field(
-        None, description="false turns off the rooms window's link to Mycelium"
+        None, description="the rooms window's link to Mycelium: on unless false"
     )
     cli: StrictStr | None = Field(
         None, description="the mycelium command the rooms window posts through"
@@ -138,7 +138,7 @@ def _login() -> str | None:
 DEFAULTS: dict[str, Any] = {
     "user.name": lambda: _login() or "someone",
     "server.public_url": lambda: "http://127.0.0.1:5180",
-    "mycelium.enabled": lambda: False,
+    "mycelium.enabled": lambda: True,
     "mycelium.cli": lambda: "mycelium",
     "mycelium.room": lambda: None,
     "mycelium.backlinks": lambda: False,

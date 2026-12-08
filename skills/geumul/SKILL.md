@@ -205,8 +205,10 @@ A version is its bytes' hash. v1, v2, v3 are labels counted by time, so they
 can change when versions made on two branches are merged: name a version in a
 message by its link (below), not its label.
 
-**A scene's versions are its saves.** Making it is v1. Each `set`, studio
-edit, shot key or restore is one more, whatever it changed:
+**A scene's versions are its saves.** Making it is v1; for a scene Geumul
+didn't make (one from 0.1.3, or a file put in the project), v1 is the file as
+it was before Geumul's first change, so `restore desk v1` can always go back to
+it. Each `set`, studio edit, shot key or restore is one more, whatever it changed:
 
 ```bash
 geumul versions desk                          # v1 made, v2 3 changes, … who, when, the note, the thread

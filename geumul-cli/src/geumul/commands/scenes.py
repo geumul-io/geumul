@@ -360,7 +360,7 @@ def set(  # noqa: A001 - the command's name
     port: str | None = typer.Option(None, "--port", hidden=True, help="The Geumul server's port."),
     project: Path | None = None,
 ) -> None:
-    """Change values in a scene file without touching its comments or layout.
+    """Change values in a scene, leaving the rest of its file as it was.
 
     Each set is one version of the scene (`geumul versions <scene>` lists them).
     """
