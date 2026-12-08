@@ -41,6 +41,9 @@ cancels the picker, `=off` is a machine without one.
 `GEUMUL_UI_MOCK_DIRECTOR=off` holds pendant-lamp where it starts (the
 screenshots do); `GEUMUL_UI_MOCK_STEP_MS` sets the director's pace (6000).
 
+`GEUMUL_UI_MOCK_THREAD_MS` makes each thread's messages that long in coming
+(0 by default): a slow Mycelium, to see the thread panel switch mid-read.
+
 ## How it works
 
 `vite-plugin.ts` is added to the dev server when `GEUMUL_UI_MOCK=1`:

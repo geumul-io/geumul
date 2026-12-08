@@ -13,7 +13,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useParams, useSearchParams } from "react-router";
-import { Check, Columns2, TriangleAlert, X } from "lucide-react";
+import { Check, Columns2, History, Info, TriangleAlert, X } from "lucide-react";
 import { useDocumentTitle } from "@/components/brand";
 import { ShellSlot } from "@/components/shell-slots";
 import { Crumb } from "@/components/title-bar";
@@ -21,6 +21,12 @@ import { FileCrumb } from "@/components/file-crumb";
 import { VersionRow, VersionTag } from "@/components/version-row";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { cn } from "@/lib/utils";
+import { HideColumnButton } from "@/components/rail-strip";
+import { RailSheet } from "@/components/rail-sheet";
+import { inspectFoldWidth } from "@/lib/panel-layout";
+import { useHideWhenNarrow, useSideColumn, useSideColumns } from "@/lib/side-columns";
+import { useStoredState } from "@/lib/stored-state";
+import { useSheetLayout } from "@/lib/use-viewport";
 import { ago, bytes, clock, findAsset, isImage, isVideo, latest, tokenOf, useAssets, useVersions, type Asset, type Version } from "@/lib/asset-model";
 import type { PaletteCommand } from "@/lib/commands";
 import { usePaletteCommands } from "@/lib/palette";
@@ -138,6 +144,22 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
   }, [videos]);
   const [note, setNote] = useState<string>();
   const [tab, setTab] = useState<"inspect" | "versions">(startTab);
+  // Inspect and Versions fold to their icons on the window's right-hand strip, as the studio's
+  // Properties and History do (lib/side-columns.tsx): the panel's open whichever tab shows.
+  const [inspectOpen, setInspectOpen] = useStoredState("geumul:viewer-inspect-open", true);
+  const threadsOpen = useSideColumns("right").some((c) => c.id === "threads" && c.open);
+  useHideWhenNarrow(inspectFoldWidth(threadsOpen), inspectOpen, setInspectOpen);
+  const sheet = useSheetLayout();
+  const showTab = (t: "inspect" | "versions") => (open: boolean) => {
+    if (open) {
+      setTab(t);
+      setInspectOpen(true);
+    } else if (tab === t) setInspectOpen(false);
+  };
+  // the I key and the version badges, outside the panel, show it on their tab
+  const openTab = (t: "inspect" | "versions") => showTab(t)(true);
+  useSideColumn({ id: "inspect", side: "right", label: "Inspect", icon: Info, open: inspectOpen, lit: inspectOpen && tab === "inspect", setOpen: showTab("inspect"), order: 0 });
+  useSideColumn({ id: "versions", side: "right", label: "Versions", icon: History, open: inspectOpen, lit: inspectOpen && tab === "versions", setOpen: showTab("versions"), order: 1 });
   const count = asset.count;
   const history = useVersions(asset);
   // until the history arrives, the head is all there is
@@ -178,7 +200,7 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
   };
 
   const frameModel = useCallback(() => leader.current?.frame(), []);
-  useViewerKeys({ leader, model: !image, setV, count, compare, startCompare, endCompare: () => setCompare(undefined), setMeasuring, setTab, setStyle, setXray: setXrayOn, cycleBackdrop });
+  useViewerKeys({ leader, model: !image, setV, count, compare, startCompare, endCompare: () => setCompare(undefined), setMeasuring, setTab: openTab, setStyle, setXray: setXrayOn, cycleBackdrop });
   // the link to the version showing: by its hash, as links name a version
   const shown = tokenOf(asset, versions.find((x) => x.v === v)?.hash);
   // what a message from the thread panel is about: this asset at this version, as the camera and clip are when it asks
@@ -224,9 +246,47 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
   }, [versions, asset, v, count, compare, image, measuring, shown, frameModel]);
   usePaletteCommands(commands);
 
+  const inspectPanel = (
+    <section aria-label="Inspect" className="flex min-h-0 flex-1 flex-col bg-bg">
+      <header role="tablist" className="flex h-8 flex-shrink-0 items-stretch gap-3 border-b border-border bg-surface px-3 text-label">
+        {(["inspect", "versions"] as const).map((id) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
+            className={cn("-mb-px flex items-center gap-1.5 border-b-2", tab === id ? "border-accent text-text" : "border-transparent text-muted-foreground hover:text-text")}>
+            {id === "inspect" ? "Inspect" : <>Versions<span className="rounded bg-muted px-1 font-mono text-[11px] text-muted-foreground">{count}</span></>}
+          </button>
+        ))}
+        <span className="-mr-2 ml-auto flex items-center">
+          <HideColumnButton side="right" label={tab === "versions" ? "Versions" : "Inspect"} onClick={() => setInspectOpen(false)} />
+        </span>
+      </header>
+      {tab === "versions" ? (
+        <Versions versions={versions} loading={!history.versions && !history.error} v={v} setV={setV} compare={compare} setCompare={(c) => { setMeasuring(false); setCompare(c); }} />
+      ) : (
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {image ? (
+          <MediaInspect kind={media!} ver={version} format={asset.format} m={dims[v]} />
+        ) : (
+          <>
+            {stats?.animation && <AnimationSection a={stats.animation} />}
+            {stats ? <Inspect stats={stats} /> : <p className="px-3 py-2 text-label text-faint">Loading…</p>}
+          </>
+        )}
+        <Section title="Actions">
+          <div className="flex flex-col gap-1 px-2 pb-3">
+            {!image && actions.sheet}
+            {!image && asset.id.startsWith("a_") && actions.export}
+            <Action icon={<Columns2 className="size-3.5" />} label="Compare versions" hint={media === "video" ? "side by side, played together" : image ? "side by side" : "side by side, cameras linked"} onClick={() => { startCompare(); setTab("versions"); }} />
+            {!image && actions.scene}
+          </div>
+        </Section>
+      </div>
+      )}
+    </section>
+  );
+
   return (
     <>
-      {header?.({ v, version, count, showVersions: () => setTab("versions") })}
+      {header?.({ v, version, count, showVersions: () => openTab("versions") })}
       {actions.windows}
       {!embedded && <>
       <ShellSlot name="crumb">
@@ -234,7 +294,7 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
           <span className="truncate text-muted-foreground">{asset.project}</span>
           <span aria-hidden className="text-faint">›</span>
           <FileCrumb name={asset.name} project={asset.slug} rel={asset.path} />
-          <button type="button" onClick={() => setTab("versions")} className="ml-1 rounded bg-muted px-1 font-mono text-micro text-muted-foreground hover:text-text">
+          <button type="button" onClick={() => openTab("versions")} className="ml-1 rounded bg-muted px-1 font-mono text-micro text-muted-foreground hover:text-text">
             v{v}{count > 1 && <span className="text-faint"> of {count}</span>}
           </button>
         </Crumb>
@@ -289,42 +349,18 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
             {note && <div role="status" className="absolute bottom-3 left-3 max-w-md rounded-md border border-border bg-bg px-3 py-2 text-label shadow-md">{note}</div>}
           </div>
         </ResizablePanel>
-        <ResizableHandle withHandle />
-        <ResizablePanel id="viewer-inspect" defaultSize="290px" minSize="240px" maxSize="420px" groupResizeBehavior="preserve-pixel-size" className="flex flex-col">
-          <section aria-label="Inspect" className="flex min-h-0 flex-1 flex-col bg-bg">
-            <header role="tablist" className="flex h-8 flex-shrink-0 items-stretch gap-3 border-b border-border bg-surface px-3 text-label">
-              {(["inspect", "versions"] as const).map((id) => (
-                <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-                  className={cn("-mb-px flex items-center gap-1.5 border-b-2", tab === id ? "border-accent text-text" : "border-transparent text-muted-foreground hover:text-text")}>
-                  {id === "inspect" ? "Inspect" : <>Versions<span className="rounded bg-muted px-1 font-mono text-[11px] text-muted-foreground">{count}</span></>}
-                </button>
-              ))}
-            </header>
-            {tab === "versions" ? (
-              <Versions versions={versions} loading={!history.versions && !history.error} v={v} setV={setV} compare={compare} setCompare={(c) => { setMeasuring(false); setCompare(c); }} />
-            ) : (
-            <div className="min-h-0 flex-1 overflow-y-auto">
-              {image ? (
-                <MediaInspect kind={media!} ver={version} format={asset.format} m={dims[v]} />
-              ) : (
-                <>
-                  {stats?.animation && <AnimationSection a={stats.animation} />}
-                  {stats ? <Inspect stats={stats} /> : <p className="px-3 py-2 text-label text-faint">Loading…</p>}
-                </>
-              )}
-              <Section title="Actions">
-                <div className="flex flex-col gap-1 px-2 pb-3">
-                  {!image && actions.sheet}
-                  {!image && asset.id.startsWith("a_") && actions.export}
-                  <Action icon={<Columns2 className="size-3.5" />} label="Compare versions" hint={media === "video" ? "side by side, played together" : image ? "side by side" : "side by side, cameras linked"} onClick={() => { startCompare(); setTab("versions"); }} />
-                  {!image && actions.scene}
-                </div>
-              </Section>
-            </div>
-            )}
-          </section>
-        </ResizablePanel>
+        {inspectOpen && !sheet && (
+          <>
+            <ResizableHandle withHandle />
+            <ResizablePanel id="viewer-inspect" defaultSize="290px" minSize="240px" maxSize="420px" groupResizeBehavior="preserve-pixel-size" className="flex flex-col">
+              {inspectPanel}
+            </ResizablePanel>
+          </>
+        )}
       </ResizablePanelGroup>
+      <RailSheet open={sheet && inspectOpen} onClose={() => setInspectOpen(false)} side="right" label="Inspect">
+        {inspectPanel}
+      </RailSheet>
     </>
   );
 }

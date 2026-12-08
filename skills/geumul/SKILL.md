@@ -34,7 +34,7 @@ geumul render models/chair.glb --view iso     # a model on its own
 geumul inspect shelf                          # the scene as text: warnings, objects, sizes, materials
 geumul changes shelf --since 10m              # who changed what (you, or the person in the studio)
 geumul open models/kitchen.usda               # make a scene of an external USD file without modifying it
-geumul export shelf --usdz                    # package shelf.usdz beside the scene (--shot, --variant)
+geumul export shelf --format glb              # export a whole scene as glb, usdz, or usd (--usdz is a short form)
 geumul convert legacy                         # convert a 0.1.3 .scene.json on purpose
 ```
 
@@ -45,9 +45,16 @@ keys edited in another USD tool read back automatically, except camera/spot
 `target` and directional light `direction` (stored as rotations in USD).
 `usd-core` drops `#` comments on save. A torus is written as a 24×64 mesh other
 tools draw and still reads back as a torus even if another tool strips Geumul's
-attributes; `export --usdz` and the viewer tessellate primitive shapes (`Cube`,
+attributes; `export` and the viewer tessellate primitive shapes (`Cube`,
 `Sphere`, `Cylinder`, `Cone`, `Capsule`, `Plane`) at studio segments so external
 prims match smoothness and `inspect` triangle counts.
+
+**An object's own data (`meta`).** `geumul set shelf 'objects.net.meta={"sku": "T-100"}'`
+gives an object data Geumul carries and never changes: ids from another system,
+SKUs, notes. In USD it is the prim's own `customData` (every key but `geumul`),
+so a key another USD tool authors there shows up in `meta` too; in a GLB export
+it goes at the top of the object node's `extras`. Values are text, numbers,
+true/false, objects of those, or lists of only text or only numbers.
 
 **Opening external USD (`geumul open`).** `geumul open <file.usd>` writes
 `scenes/<name>.scene.usda` without modifying the source file, brings its lights,
@@ -193,6 +200,7 @@ geumul versions models/chair.glb              # v1, v2, … who, when, the note,
 geumul restore models/chair.glb v1            # v1's bytes back, recorded as a new version
 geumul tag models/chair.glb hero              # and untag; the history stays through mv and rm
 geumul mv models/props models/furniture/      # move folders or several files; scenes naming them update too
+geumul mv --undo                              # undo your last move (or `--undo <id>`), scenes and folders included
 ```
 
 A file changed on disk shows as *changed on disk* until `geumul add` records
@@ -318,14 +326,16 @@ link's id in `geumul assets`: `ref` reads it. Both work over `--remote`.
 
 ## Exporting, converting, cleaning and decimating
 
-`geumul export` packages a scene as `.usdz` or exports a model as GLB, USDZ, or
-STL. `geumul toolkit` runs Blender for model chores; each toolkit step writes a
-`.glb` and adds it as a version with a note saying what was done ("Decimated to
-30%"):
+`geumul export` exports a whole scene as **GLB**, **USDZ**, or **USD** (`--out`
+and `--force` override the default path beside the scene), or exports one model
+as GLB, USDZ, or STL. `geumul toolkit` runs Blender for model chores; each
+toolkit step writes a `.glb` and adds it as a version with a note saying what
+was done ("Decimated to 30%"):
 
 ```bash
-geumul export shelf --usdz                               # shelf.usdz beside the scene (GLB payloads via Blender; robots/non-GLB omitted with warning)
-geumul export shelf --usdz --shot push-in --variant dark # bake a shot and/or select a variant
+geumul export shelf --format glb                         # one GLB from the studio scene, no Blender needed (--variant)
+geumul export shelf --format usdz                        # self-contained .usdz package (--usdz is a short form; --shot, --variant)
+geumul export shelf --format usd                         # one flattened binary .usd layer + shelf_assets/ beside it (--shot, --variant)
 geumul export models/chair.glb --format usdz             # export one model as glb, usdz, or stl (--scale, --up, --add)
 geumul toolkit convert models/chair.fbx                  # FBX, OBJ, STL, PLY, USD, DAE, Alembic → models/chair.glb
 geumul toolkit clean models/chair.glb                    # merge duplicate points, fix normals, remove loose parts, apply scale
@@ -333,15 +343,49 @@ geumul toolkit clean models/chair.glb --no-scale         # each step can be swit
 geumul toolkit decimate models/chair.glb --ratio 0.3     # or --triangles 5000
 ```
 
+**Choosing a scene export format:**
+- **`--format glb` (Three.js, web apps, game engines):** written from the
+  studio's own Three.js scene so placement, primitive tessellation, and
+  materials match the studio. Needs **no Blender** for primitives, GLB/glTF
+  models, or URDF/MJCF robots. Includes `KHR_lights_punctual` lights and the
+  scene's camera; `--variant` works, `--shot` is refused (a GLB is a still).
+  **Left out** (each printed as `not in it: …`): hidden objects
+  (`visible: false`), the environment image (HDRI), and any object whose file
+  failed to load; editor helpers stay out.
+- **`--format usdz` (or `--usdz`, Blender, Apple, USD tools):** packages one
+  self-contained `.usdz` with camera framing, materials, lighting, bundled EXR
+  environments, GLB models converted via Blender (cached by model version;
+  un-added models pack too), and optional `--shot` baked per frame. Robots and
+  non-GLB models are omitted with a warning. Giving both `--usdz` and `--format`
+  is refused.
+- **`--format usd` (USD pipelines wanting one plain layer):** flattens the
+  package into one binary `.usd` layer with models inlined (no sublayers,
+  references, or payloads). Because `.usd` cannot embed images, textures and the
+  environment HDRI are written to `<name>_assets/` beside the file (`--json`
+  lists them in `beside`). Supports `--shot` and `--variant`.
+
+**Groups, ids, `meta`, and `GLTFLoader` names:**
+- Scene groups export as named parent nodes (`group: "Room / Table"` → `Room` ›
+  `Table` › objects).
+- In **GLB**, each object node is named by its scene id, `extras.geumul` holds
+  `{ id, group?, source | build }` (lights carry `extras.geumul.id`), and the
+  object's `meta` sits at the top of `extras`. In **USD / USDZ**, `meta` is the
+  prim's own `customData` (Blender's USD importer reads `userProperties:` rather
+  than `customData`, so `meta` reaches Blender through GLB `extras`).
+- Three.js's `GLTFLoader` sanitizes node names (`"Table top"` → `"Table_top"`).
+  The GLB stores the exact name, `GLTFLoader` puts the original in
+  `userData.name`, and `extras.geumul.id` always holds the exact scene id.
+  Blender preserves names as written.
+
 clean and decimate start from the asset's newest version, so they refuse when
 its file has changes no version holds (`geumul add` it first, or `--force`).
 The note names only what changed; when nothing did, no version is added.
 Decimating a model with only a few hundred triangles often breaks its shape:
 it warns, and `geumul render` shows you. `--json` gives the exact settings and
-the triangles before and after. Toolkit commands, model export, GLB-to-USDZ
+the triangles before and after. Toolkit commands, model export, scene USD/USDZ
 packaging, and FBX viewing need Blender: `geumul install --blender` downloads
-4.5 LTS. Blender 5 reads no DAE files. USD models show without Blender via
-`usd-core` (with Blender as fallback).
+4.5 LTS. Blender 5 reads no DAE files. Scene GLB export needs no Blender, and
+USD models show without Blender via `usd-core` (with Blender as fallback).
 
 ## Working on someone else's Geumul
 

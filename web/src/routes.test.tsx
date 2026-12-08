@@ -709,19 +709,32 @@ describe("other pages", () => {
     expect(within(dialog).getByRole("button", { name: "models" })).toBeDisabled();
     await userEvent.click(within(dialog).getByRole("button", { name: "renders" }));
     await waitFor(() => expect(screen.queryByText("chair.glb")).toBeNull());
-    const said = await screen.findByRole("status");
+    // the page's note, found by its words: the threads' "is working" line is a status too
+    const said = (await screen.findByText(/Moved chair\.glb to renders/)).closest<HTMLElement>('[role="status"]')!;
     expect(said).toHaveTextContent("Moved chair.glb to renders");
     await userEvent.click(within(folders).getByRole("link", { name: "renders" }));
     expect(await screen.findByText("chair.glb")).toBeInTheDocument();
     // Undo puts it back, and says so, with no Undo of its own
     await userEvent.click(within(said).getByRole("button", { name: "Undo" }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Moved chair.glb back to models"));
-    expect(within(screen.getByRole("status")).queryByRole("button", { name: "Undo" })).toBeNull();
+    const back = (await screen.findByText(/Moved chair\.glb back to models/)).closest<HTMLElement>('[role="status"]')!;
+    expect(within(back).queryByRole("button", { name: "Undo" })).toBeNull();
     await waitFor(() => expect(screen.queryByText("chair.glb")).toBeNull());
     // the project's activity: each move one line, the undo too
     await act(() => router.navigate("/p/furniture-studio"));
     const lines = await screen.findAllByText((_, el) => el?.tagName === "SPAN" && /^(@?\w+ )?moved /.test(el.textContent ?? "") && el.querySelector("code") !== null);
     expect(lines.map((l) => l.textContent?.replace(/^\S+ /, ""))).toEqual(expect.arrayContaining(["moved renders/chair.glb back to models/chair.glb", "moved models/chair.glb to renders/chair.glb"]));
+  });
+
+  it("a project's Library hides its folders to an icon and shows them again, remembered", async () => {
+    renderApp("/p/furniture-studio/library?in=models", { mock: true });
+    const folders = await screen.findByRole("navigation", { name: "Folders" });
+    await userEvent.click(within(folders).getByRole("button", { name: "Hide folders" }));
+    expect(screen.queryByRole("navigation", { name: "Folders" })).toBeNull();
+    const strip = screen.getByRole("complementary", { name: "Folders" });
+    expect(localStorage.getItem("geumul:folders-open")).toBe("false");
+    await userEvent.click(within(strip).getByRole("button", { name: "Folders" }));
+    expect(await screen.findByRole("navigation", { name: "Folders" })).toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "Folders" })).toBeNull();
   });
 
   it("plays a real model's clip strip on hover, once it has loaded, over the clip's length", async () => {

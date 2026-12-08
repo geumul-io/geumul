@@ -26,13 +26,18 @@ import { composerMentions } from "@/lib/composer-mentions";
 import { forPeople, splitContext } from "@/lib/context-line";
 import { MessageContextChip } from "@/components/message-context-chip";
 import { draftKey, loadDraft, loadSent, rememberSent, saveDraft } from "@/lib/drafts";
-import { INTERRUPT_MENTION_SIGIL, MENTION_SIGIL, mentionMode, parseMentions, parseSilentMentions } from "@/lib/mentions";
+import { INTERRUPT_MENTION_SIGIL, MENTION_SIGIL, mentionMode, parseInterruptMentions, parseMentions, parseSilentMentions } from "@/lib/mentions";
+import { SENT_TO_WORKING_MS, SentToWorking } from "@/components/sent-to-working";
+import { WorkingLine } from "@/components/working-line";
+import { useRoomWorking, type Working } from "@/lib/use-working";
+import type { Responding } from "@/lib/working";
 import { mentionRank } from "@/lib/people";
 import { RECENT_MENTIONS_CHANGED, readRecentMentions, recordMentions } from "@/lib/recent-mentions";
 import { linkIndex, type LinkIndex } from "@/lib/message-links";
 import { studioPath } from "@/lib/paths";
 import { usePlaces } from "@/lib/places";
 import { useMyceliumMe, useMyceliumRooms, type PostContext } from "@/lib/mycelium";
+import { HideColumnButton } from "@/components/rail-strip";
 import { useProjects } from "@/lib/projects";
 import { readScreenContext, type ScreenContext } from "@/lib/room-context";
 import { forget, retryPending, sendPending, usePendingMessages, type Landed, type PendingMessage } from "@/lib/pending-messages";
@@ -252,6 +257,7 @@ export interface ThreadPanelProps {
 }
 
 const NOTHING_WORKED: WorkedOn[] = [];
+const NOBODY: Responding[] = [];
 
 export function ThreadPanel({ room, project, subject, versionOf, versions = "", onClose }: ThreadPanelProps) {
   const links = useLinkIndex(project);
@@ -284,10 +290,11 @@ export function ThreadPanel({ room, project, subject, versionOf, versions = "", 
                   </Tooltip>
                 )}
                 <Tooltip content="New task"><button type="button" aria-label="New task" onClick={() => setPage({ at: "new" })} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-hairline hover:text-text"><Plus className="size-4" /></button></Tooltip>
-                <Tooltip content="Close"><button type="button" aria-label="Close" onClick={onClose} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-hairline hover:text-text"><X className="size-4" /></button></Tooltip>
+                <HideColumnButton side="right" label="Threads" onClick={onClose} />
               </span>
             </header>
-            {open ? <ThreadView thread={open} onPosted={workedAgain} onSwitch={() => setSwitching(true)} /> : <ol className="flex min-h-0 flex-1 flex-col justify-end py-2"><MessagesLoading /></ol>}
+            {open ? <ThreadView thread={open} onPosted={workedAgain} onSwitch={() => setSwitching(true)}
+              onOpenThread={(id, title) => setPage({ at: "thread", thread: id ? { room, thread_id: id, kind: "task", title: title ?? id } : channel })} /> : <ol className="flex min-h-0 flex-1 flex-col justify-end py-2"><MessagesLoading /></ol>}
           </>
         )}
       </section>
@@ -372,9 +379,15 @@ function made(hashes: string[], versionOf?: (hash: string) => number | undefined
 }
 
 /** One thread, read in place, and the box that sends into it. */
-function ThreadView({ thread, onPosted, onSwitch }: { thread: Open; onPosted: () => void; onSwitch: () => void }) {
-  const { messages, stale, error, older, again } = useThreadMessages(thread);
-  const landed = useMemo<Landed[]>(() => (stale || !messages ? [] : messages.map((m) => ({ id: m.id, kind: m.kind, text: m.text, at: m.at }))), [messages, stale]);
+function ThreadView({ thread, onPosted, onSwitch, onOpenThread }: {
+  thread: Open; onPosted: () => void; onSwitch: () => void;
+  /** Opens another thread of the room, or its channel (null). */
+  onOpenThread: (thread: string | null, title?: string) => void;
+}) {
+  const working = useRoomWorking();
+  const responding = working.room === thread.room ? working.responding : NOBODY;
+  const { messages, error, older, again } = useThreadMessages(thread);
+  const landed = useMemo<Landed[]>(() => (!messages ? [] : messages.map((m) => ({ id: m.id, kind: m.kind, text: m.text, at: m.at }))), [messages]);
   const pending = usePendingMessages(thread.room, thread.thread_id, landed);
   // once Mycelium has one (sent now, or on Try again), the thread and where the asset was worked on are asked again
   const sent = pending.filter((e) => e.state === "sent").map((e) => e.id).join(" ");
@@ -407,11 +420,14 @@ function ThreadView({ thread, onPosted, onSwitch }: { thread: Open; onPosted: ()
         {messages === undefined ? <MessagesLoading />
           : messages.length === 0 && !pending.length ? <li className="px-4 text-micro text-faint">{error ? "Mycelium didn't answer." : "No messages yet"}</li>
           : messages.map((m, i) => <MessageRow key={m.id} m={m} latest={i === messages.length - 1} />)}
-        {!stale && <PendingRows pending={pending} />}
+        <PendingRows pending={pending} />
       </ol>
+      <WorkingLine entries={responding} room={thread.room} thread={thread.thread_id}
+        onOpenThread={(id) => onOpenThread(id, responding.find((r) => r.thread === id)?.title)} />
       <Composer
         key={key}
         to={thread}
+        working={working.room === thread.room ? working : undefined}
         onSwitch={onSwitch}
         onSent={() => {
           pinned.current = true;
@@ -460,7 +476,7 @@ const COMPOSER_TEXT = "px-3.5 py-2 text-label leading-relaxed";
 /** How tall the box grows before its text scrolls. */
 const COMPOSER_MAX_ROWS = 10;
 
-function Composer({ to, onSwitch, onSent }: { to: Open; onSwitch: () => void; onSent: () => void }) {
+function Composer({ to, onSwitch, onSent, working }: { to: Open; onSwitch: () => void; onSent: () => void; working?: Working }) {
   // What was typed here and not sent is kept per room and thread (lib/drafts.ts); the composer is keyed per thread.
   const key = draftKey(to.room, to.thread_id);
   const [text, setTextNow] = useState(() => loadDraft(key));
@@ -479,7 +495,22 @@ function Composer({ to, onSwitch, onSent }: { to: Open; onSwitch: () => void; on
   };
   const { rooms } = useMyceliumRooms();
   const me = useMyceliumMe();
-  const members = useMemo(() => rooms?.find((r) => r.room === to.room)?.members ?? [], [rooms, to.room]);
+  // the room's members as last read for the "is working" line, fresher than the room list read once
+  const members = useMemo(() => working?.members ?? rooms?.find((r) => r.room === to.room)?.members ?? [], [working?.members, rooms, to.room]);
+  // who's mid-turn: what the frames say, and what members' status does
+  const busy = useMemo(() => {
+    const set = new Set((working?.responding ?? []).map((r) => r.handle.toLowerCase()));
+    for (const m of members) if (m.working) set.add(m.handle.toLowerCase());
+    return set;
+  }, [working?.responding, members]);
+  // After a plain `@` went to someone working: who, and the message, for its Interrupt (Mycelium's).
+  const [toWorking, setToWorking] = useState<{ messageId: string; handles: string[] } | null>(null);
+  const dismissToWorking = useCallback(() => setToWorking(null), []);
+  useEffect(() => {
+    if (!toWorking) return;
+    const t = setTimeout(dismissToWorking, SENT_TO_WORKING_MS);
+    return () => clearTimeout(t);
+  }, [toWorking, dismissToWorking]);
   // Who you mentioned last in this room, newest first among equally good matches.
   const [recent, setRecent] = useState(() => readRecentMentions(to.room));
   useEffect(() => {
@@ -504,11 +535,11 @@ function Composer({ to, onSwitch, onSent }: { to: Open; onSwitch: () => void; on
         insert: `${trigger.sigil}${m.handle}`,
         primary: `@${m.handle}`,
         secondary: me && m.handle.toLowerCase() === me.toLowerCase() ? "you" : m.kind,
-        working: m.working,
+        working: busy.has(m.handle.toLowerCase()),
         // A plain `@` to a member mid-turn offers the interrupt beside it.
-        interrupt: m.working && trigger.sigil === MENTION_SIGIL ? `${INTERRUPT_MENTION_SIGIL}${m.handle}` : undefined,
+        interrupt: busy.has(m.handle.toLowerCase()) && trigger.sigil === MENTION_SIGIL ? `${INTERRUPT_MENTION_SIGIL}${m.handle}` : undefined,
       }));
-  }, [trigger, members, recent, me]);
+  }, [trigger, members, recent, me, busy]);
   const shown = Math.min(highlight, Math.max(0, candidates.length - 1));
   // `@!` and `@~` say what they'll do, over the list and to a screen reader.
   const mode = trigger ? mentionMode(trigger.sigil) : null;
@@ -549,7 +580,8 @@ function Composer({ to, onSwitch, onSent }: { to: Open; onSwitch: () => void; on
   const send = () => {
     const body = text.trim();
     const context = read();
-    if (!body || !context) return;
+    // nothing open (Home, the Library) sends the text alone, with no context block
+    if (!body) return;
     const snapshot = picture && attached ? (readScreenContext()?.snapshot?.() ?? undefined) : undefined;
     setText("");
     setCaret(0);
@@ -557,7 +589,13 @@ function Composer({ to, onSwitch, onSent }: { to: Open; onSwitch: () => void; on
     setRecall(null);
     // Whoever this names goes to the top of the next `@` list.
     recordMentions(to.room, [...parseMentions(body), ...parseSilentMentions(body)]);
-    void sendPending({ room: to.room, ...(to.thread_id ? { thread: to.thread_id } : {}), text: body, context, ...(snapshot ? { snapshot } : {}) });
+    // a plain `@` (not `@!`) to someone mid-turn reaches them when it ends: once sent, say so, with an Interrupt
+    const interrupting = new Set(parseInterruptMentions(body).map((h) => h.toLowerCase()));
+    const toBusy = parseMentions(body).filter((h) => !interrupting.has(h.toLowerCase()) && busy.has(h.toLowerCase()));
+    setToWorking(null);
+    void sendPending({ room: to.room, ...(to.thread_id ? { thread: to.thread_id } : {}), text: body, ...(context ? { context } : {}), ...(snapshot ? { snapshot } : {}) }).then((id) => {
+      if (id && toBusy.length) setToWorking({ messageId: id, handles: toBusy });
+    });
     onSent();
   };
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -606,6 +644,8 @@ function Composer({ to, onSwitch, onSent }: { to: Open; onSwitch: () => void; on
         return;
       }
     }
+    // An empty box's ⌘↵ is the Interrupt's while the note offers one.
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && toWorking && !text.trim()) return;
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       send();
@@ -622,6 +662,12 @@ function Composer({ to, onSwitch, onSent }: { to: Open; onSwitch: () => void; on
           <ChevronDown className="size-3 flex-none text-faint" />
         </button>
       </div>
+      {/* After a plain `@` went to someone working: its own row over the box, on the right (Mycelium's). */}
+      {toWorking && (
+        <div className="mb-1.5 flex min-w-0 justify-end px-1">
+          <SentToWorking room={to.room} messageId={toWorking.messageId} handles={toWorking.handles} onDone={dismissToWorking} keyLive={!text.trim()} />
+        </div>
+      )}
       <div className="relative rounded-xl border border-border bg-surface focus-within:border-border2">
         {/* Always here, so a screen reader hears the mention mode the moment `@!` or `@~` turns it on. */}
         <span aria-live="polite" className="sr-only">{mode ? `${mode.label} mention: ${mode.about}` : ""}</span>
@@ -785,11 +831,11 @@ function NewTaskForm({ room, back, onMade, onClose }: { room: string; back: () =
   const { view, attached, setAttached, read } = useView();
   const make = async () => {
     const context = read();
-    if (!title.trim() || busy || !context) return;
+    if (!title.trim() || busy) return;
     setBusy(true);
     setProblem(undefined);
     try {
-      const t = await newTask({ room, title: title.trim(), text: text.trim() || title.trim(), ...(who ? { for: who } : {}), context });
+      const t = await newTask({ room, title: title.trim(), text: text.trim() || title.trim(), ...(who ? { for: who } : {}), ...(context ? { context } : {}) });
       onMade(t);
     } catch (e) {
       setProblem((e as Error).message || "Mycelium didn't make the task.");

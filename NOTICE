@@ -16,7 +16,8 @@ changed. Unless it says otherwise, each was taken at mycelium-io/mycelium
   web/src/components/theme-provider.tsx (rewritten for Vite; same theme model)
   web/src/components/theme-toggle.tsx   (changed: geumul's groups)
   web/src/components/empty-state.tsx
-  web/src/components/rail-sheet.tsx
+  web/src/components/rail-sheet.tsx     (changed: stops short of two strips)
+  web/src/components/rail-strip.tsx     (from room-inspector.tsx: its folded strip, for several columns)
   web/src/components/ui/copy-field.tsx
   web/src/components/ui/icon-button.tsx (changed: plain-text key hints)
   web/src/components/ui/resizable.tsx
@@ -78,6 +79,19 @@ changed. Unless it says otherwise, each was taken at mycelium-io/mycelium
 
   and its logic in the Composer in web/src/components/thread-panel.tsx: the
   @ list's order, @~ and @!, drafts, and Up through what was sent.
+
+  Who is working, in the thread panel, at mycelium-io/mycelium 93221371:
+  web/src/lib/working.ts                  (from lib/activity.ts; changed: geumul's
+                                           relay's frames, members' status for herdr's)
+  web/src/lib/working.test.ts             (from lib/activity.test.ts; changed: the same)
+  web/src/components/working-line.tsx     (from responding-mark.tsx, agent-opener.tsx's
+                                           RespondingNames and event-stream.tsx's
+                                           RespondingLine; changed: the panel's thread)
+  web/src/components/sent-to-working.tsx  (from messages/mention-wakes.tsx; changed:
+                                           geumul's relay, no ⚡ beside the time)
+
+  and the "Sent to someone working" logic in the Composer, and the shimmer in
+  web/src/styles/geumul.css.
 
 The Python CLI (geumul-cli/, phase 1 of the port from TypeScript), its
 installer and its release build also come from Mycelium, under the same
@@ -199,6 +213,11 @@ commit 93221371832170920781a47403ca10b991c03564 (2026-12-06). They are:
   geumul-desktop/src-tauri/src/signature.rs
   geumul-desktop/scripts/updater.sh         (geumul's release URL)
   geumul-desktop/src/update.ts              (geumul's words)
+
+geumul-desktop/scripts/app-icon.mjs is from mycelium-desktop/scripts/app-icon.mjs
+(mycelium-io/mycelium#1770), under the same license and the same rule, changed for
+geumul: geumul's plate and glyph, the repository's Playwright and optimize-png, and the
+files geumul's tauri.conf.json bundles.
 
 The three environments shipped in web/public/hdri/ are 1k HDRIs from Poly Haven
 (https://polyhaven.com), CC0 1.0 (public domain; https://polyhaven.com/license),

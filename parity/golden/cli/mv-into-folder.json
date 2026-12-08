@@ -8,6 +8,7 @@
     "move": "m_<1>"
   },
   "stderr": [
-    "[geumul] mv · <n>ms · models/chair.glb → models/furniture/chair.glb"
+    "[geumul] mv · <n>ms · models/chair.glb → models/furniture/chair.glb",
+    "[geumul] note: records written to <project>, a project that isn't on the project list"
   ]
 }

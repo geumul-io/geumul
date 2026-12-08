@@ -77,6 +77,8 @@ export const KEYMAP: Binding[] = [
 
   // ── Navigate ──────────────────────────────────────────────────────────────
   { id: "rail.toggle", keys: ["alt+b"], label: "Collapse / expand the sidebar", group: "Navigate", scope: "global" },
+  // As Mycelium's `\` folds its rail: here, every side column on the page, and back (Julia, 0b3308fa).
+  { id: "columns.toggle", keys: ["\\"], label: "Hide or show side panels", group: "Navigate", scope: "global" },
   {
     id: "projects.digit",
     keys: PROJECT_DIGIT_KEYS,
@@ -96,6 +98,9 @@ export const KEYMAP: Binding[] = [
 
   // ⌘/ shows and hides the thread panel, as Mycelium's agent screen opens with it; only where there's something to talk about.
   { id: "rooms.window", keys: ["mod+Slash"], label: "Show or hide threads", group: "Navigate", scope: "global" },
+  // Live only while the thread panel's box is empty and says a plain `@` just went to someone working
+  // (Mycelium's, as it is); with text in the box, ⌘↵ isn't taken.
+  { id: "composer.interrupt", keys: ["mod+Enter"], label: "Interrupt who you just mentioned", group: "Navigate", scope: "global", palette: false },
 
   // ── Camera: the viewer and the studio ──────────────────────────────────────
   { id: "camera.move", keys: ["w", "a", "s", "d"], every: true, hold: true, label: "Move", group: "Camera", scope: VIEWS, palette: false },

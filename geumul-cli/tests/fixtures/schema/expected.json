@@ -567,7 +567,7 @@
   "errors": [],
   "warnings": [
    "extra: isn't a scene field; Geumul ignores it",
-   "objects.a.colour: isn't a field here; expected one of source, build, at, rotate, scale, material, visible, group, joints",
+   "objects.a.colour: isn't a field here; expected one of source, build, at, rotate, scale, material, visible, group, joints, meta",
    "camera.zoom: isn't a field here; expected one of view, fit, fov, size, background, at, target"
   ]
  },

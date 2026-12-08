@@ -3,6 +3,7 @@
 // agent's PNG and Julia's viewport come from the same code. The server's side
 // is geumul-cli's render/engine.py.
 
+import type { ExportResult } from "@/render/export-glb.ts";
 import type { FeedFrame } from "./feed.ts";
 import type { Scene } from "./types.ts";
 
@@ -144,4 +145,6 @@ export interface RenderPage {
   videoEnd(): Promise<VideoResult>;
   /** The built-in `studio` environment as an equirect image: width × width/2 linear RGB floats, top row first, base64. */
   studioEnvironment(width: number): Promise<string>;
+  /** The scene as one GLB, from the studio's own scene (web/src/render/export-glb.ts). */
+  exportGlb(job: ViewJob): Promise<ExportResult>;
 }

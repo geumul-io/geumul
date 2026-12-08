@@ -233,7 +233,9 @@ def test_posts_as_the_person_with_what_was_on_screen(calls: Callable[[], list[li
         for wrong, status in (
             ({"room": "nope", "text": "x", "context": {"token": TOKEN}}, 404),
             ({"room": "geumul", "thread": "t_nope", "text": "x", "context": {"token": TOKEN}}, 404),
-            ({"room": "geumul", "text": "no context"}, 400),
+            # a context is what was on screen, and names it: one without its token isn't one
+            ({"room": "geumul", "text": "x", "context": {"selection": ["seat"]}}, 400),
+            ({"room": "geumul", "text": "x", "context": "geumul:7k2p9qxm"}, 400),
             ({"room": "geumul", "text": "  ", "context": {"token": TOKEN}}, 400),
             (
                 {
@@ -257,6 +259,12 @@ def test_posts_as_the_person_with_what_was_on_screen(calls: Callable[[], list[li
             r = await s.post(post, data=json.dumps(wrong), headers=js)
             assert r.status == status, wrong
         assert len(sent(calls())) == before
+
+        # nothing open on the page (Home, the Library, a channel by itself): the text alone
+        r = await s.post(post, data=json.dumps({"room": "geumul", "text": "lunch?"}), headers=js)
+        assert r.status == 200
+        last = sent(calls())[-1]
+        assert last[last.index("--body") + 1] == "lunch?"
 
     run(t)
 
@@ -527,6 +535,11 @@ def test_a_new_task_as_the_person_with_what_was_on_screen(
             {**body, "context": {}},
         ):
             assert (await s.post(url, data=json.dumps(bad), headers=js)).status == 400
+        # nothing open on the page: the task's text alone, with no context block
+        bare = {"room": "geumul", "title": "Tidy the shelf", "text": "the props folder"}
+        assert (await s.post(url, data=json.dumps(bare), headers=js)).status == 200
+        made = [c for c in calls() if c[1:3] == ["board", "new"]][-1]
+        assert made[made.index("--body") + 1] == "the props folder"
         elsewhere = await s.post(url, data=json.dumps({**body, "room": "nowhere"}), headers=js)
         assert elsewhere.status == 404
 
@@ -695,3 +708,153 @@ def test_who_posts_is_asked_once(calls: Callable[[], list[list[str]]]) -> None:
         assert r.status == 403
 
     run(t)
+
+
+# Who is working: the page asks over its live socket, and the relay runs one
+# `mycelium room watch --activity` per room (server/room_activity.py).
+
+TURN = {
+    "type": "agent_activity",
+    "handle": "lead",
+    "state": "responding",
+    "episode": "urn:mycelium:episode:geumul:t_chair",
+    "ttl_s": 90,
+    "task": {"key": "work/chair-back-rail", "title": "Chair: a thinner back rail"},
+}
+SAID_BY_LEAD = {
+    "message_type": "direct",
+    "sender_handle": "lead",
+    "content": "rail's thinner",
+    "episode": "urn:mycelium:episode:geumul:t_chair",
+}
+
+
+async def _next_of(ws: aiohttp.ClientWebSocketResponse, kinds: tuple[str, ...]) -> dict:
+    while True:
+        m = await asyncio.wait_for(ws.receive_json(), 10)
+        if m.get("type") in kinds:
+            return m
+
+
+def _watching(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, frames: list[dict]) -> None:
+    f = tmp_path / "frames.jsonl"
+    f.write_text("".join(json.dumps(x) + "\n" for x in frames))
+    monkeypatch.setenv("FAKE_MYCELIUM_WATCH", str(f))
+
+
+def test_a_page_hears_who_is_working_in_its_room(
+    calls: Callable[[], list[list[str]]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _watching(tmp_path, monkeypatch, [TURN, SAID_BY_LEAD])
+
+    async def t(server: AppServer, s: aiohttp.ClientSession, page: dict[str, str]) -> None:
+        async with s.ws_connect(f"{server.url}api/live", origin=page["Origin"]) as ws:
+            await ws.send_json({"type": "watch-room", "room": "geumul"})
+            kinds = ("room-activity", "room-said")
+            assert await _next_of(ws, kinds) == {
+                "type": "room-activity",
+                "room": "geumul",
+                "handle": "lead",
+                "state": "responding",
+                "thread": "t_chair",
+                "ttl_s": 90.0,
+                "task": {"key": "work/chair-back-rail", "title": "Chair: a thinner back rail"},
+            }
+            # lead's reply is the turn ending, whatever the frames say
+            assert await _next_of(ws, kinds) == {
+                "type": "room-said",
+                "room": "geumul",
+                "handle": "lead",
+                "thread": "t_chair",
+            }
+
+    run(t)
+    watches = [c for c in calls() if c[1:3] == ["room", "watch"] and "--help" not in c]
+    assert watches == [["--json", "room", "watch", "--room", "geumul", "--activity", "--all"]]
+
+
+def test_a_page_that_comes_mid_turn_hears_it_first(
+    calls: Callable[[], list[list[str]]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _watching(tmp_path, monkeypatch, [TURN])
+
+    async def t(server: AppServer, s: aiohttp.ClientSession, page: dict[str, str]) -> None:
+        async with s.ws_connect(f"{server.url}api/live", origin=page["Origin"]) as one:
+            await one.send_json({"type": "watch-room", "room": "geumul"})
+            await _next_of(one, ("room-activity",))
+            async with s.ws_connect(f"{server.url}api/live", origin=page["Origin"]) as two:
+                await two.send_json({"type": "watch-room", "room": "geumul"})
+                m = await _next_of(two, ("room-activity",))
+                assert (m["handle"], m["state"]) == ("lead", "responding")
+
+    run(t)
+    # the two pages share one watch
+    assert len([c for c in calls() if c[1:3] == ["room", "watch"] and "--help" not in c]) == 1
+
+
+def test_no_watch_for_a_cli_before_activity_or_a_room_not_the_persons(
+    calls: Callable[[], list[list[str]]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _watching(tmp_path, monkeypatch, [TURN])
+
+    async def t(server: AppServer, s: aiohttp.ClientSession, page: dict[str, str]) -> None:
+        async with s.ws_connect(f"{server.url}api/live", origin=page["Origin"]) as ws:
+            await ws.send_json({"type": "watch-room", "room": "not-mine"})
+            await ws.send_json({"type": "watch-room", "room": "geumul"})
+            with pytest.raises(TimeoutError):
+                await _next_of(ws, ("room-activity",))
+
+    monkeypatch.setenv("FAKE_MYCELIUM_OLD", "1")
+    run(t)
+    asked = [c for c in calls() if "watch" in c]
+    # asked whether it has --activity, and nothing more
+    assert asked == [["room", "watch", "--help"]]
+
+
+def test_interrupting_a_member_with_the_persons_message(
+    calls: Callable[[], list[list[str]]],
+) -> None:
+    async def t(server: AppServer, s: aiohttp.ClientSession, page: dict[str, str]) -> None:
+        url = f"{server.url}api/mycelium/interrupt"
+        body = {"room": "geumul", "message_id": "m_mine", "handle": "@lead"}
+        async with s.post(url, json=body) as r:
+            assert r.status == 403  # the app's own page only
+        async with s.post(url, json=body, headers=page) as r:
+            assert r.status == 200
+            assert await r.json() == {"room": "geumul", "message_id": "m_mine", "handle": "lead"}
+        async with s.post(url, json={**body, "message_id": "m_theirs"}, headers=page) as r:
+            assert r.status == 409
+            assert "isn't yours" in (await r.json())["error"]
+        async with s.post(url, json={**body, "handle": "--all"}, headers=page) as r:
+            assert r.status == 400
+
+    run(t)
+    assert [c for c in calls() if c[1:3] == ["room", "interrupt"]][0] == [
+        "--json",
+        "room",
+        "interrupt",
+        "m_mine",
+        "@lead",
+        "--room",
+        "geumul",
+    ]
+
+
+def test_one_rooms_members_and_who_is_working(calls: Callable[[], list[list[str]]]) -> None:
+    async def t(server: AppServer, s: aiohttp.ClientSession, page: dict[str, str]) -> None:
+        url = f"{server.url}api/mycelium/rooms/geumul/members"
+        async with s.get(url, headers=page) as r:
+            assert r.status == 200
+            assert await r.json() == [
+                {"handle": "julia", "kind": "person", "working": False},
+                {"handle": "lead", "kind": "agent", "working": True},
+                {"handle": "coder", "kind": "agent", "working": False},
+            ]
+        async with s.get(f"{server.url}api/mycelium/rooms/not-mine/members", headers=page) as r:
+            assert r.status == 404
+
+    run(t)
+    # that room's, and no other's
+    assert [c for c in calls() if c[1:3] == ["room", "members"]] == [
+        ["--json", "room", "members", "--room", "geumul"]
+    ]

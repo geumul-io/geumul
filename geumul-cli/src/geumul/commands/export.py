@@ -8,10 +8,14 @@ It goes through the geumul server's POST /api/projects/:slug/assets/export when 
 had, the route the model page's Export… uses, else runs here. --add then adds the file, as
 `geumul add` does: a new asset, or the next version of the one at that path.
 
-``geumul export <scene> --usdz`` packages a whole
-scene as one .usdz other tools open (scene/usd_export.py): each GLB model's .usdz is made
-here first, as `export <model> --format usdz --add` makes it, unless the one beside it was
-made from the model's newest version already.
+``geumul export <scene> --format glb`` writes a whole scene as one GLB, made from the studio's
+own scene in the render page (web/src/render/export-glb.ts, issue #179): no Blender.
+
+``geumul export <scene> --format usdz`` (or ``--usdz``) packages a whole scene as one .usdz
+other tools open (scene/usd_export.py): each GLB model's .usdz is made here first, as
+`export <model> --format usdz --add` makes it, unless the one beside it was made from the
+model's newest version already. ``--format usd`` is that package flattened into one plain
+.usd layer, models inlined, its images in ``<name>_assets/`` beside it.
 """
 
 from __future__ import annotations
@@ -27,6 +31,9 @@ from geumul.commands.assets import PORT_OPTION, THREAD_OPTION, _asset_arg, _done
 from geumul.exceptions import UsageError
 from geumul.output import out, out_json, timing
 from geumul.toolkit.export import FORMATS, UP, usdz_of
+
+#: What a scene exports as (issue #179): one GLB, a USDZ package, or one plain USD layer.
+SCENE_FORMATS = ("glb", "usdz", "usd")
 
 
 def _size(size: list[float] | None, scale: float) -> str:
@@ -46,21 +53,23 @@ def _size(size: list[float] | None, scale: float) -> str:
 def export(
     ctx: typer.Context,
     asset: str = typer.Argument(
-        ..., help="The asset: its id, link or path. A .glb. With --usdz, a scene."
+        ..., help="The asset: its id, link or path. A .glb, or a scene (its name or file)."
     ),
-    fmt: str | None = typer.Option(None, "--format", "-f", help="glb, usdz or stl."),
+    fmt: str | None = typer.Option(
+        None, "--format", "-f", help="A model: glb, usdz or stl. A scene: glb, usdz or usd."
+    ),
     usdz: bool = typer.Option(
         False,
         "--usdz",
-        help="A scene as one .usdz, with its models and environment: a still unless --shot names one.",
+        help="A scene as one .usdz: the same as --format usdz.",
     ),
     shot: str | None = typer.Option(
         None,
         "--shot",
-        help="With --usdz: a shot, baked in a frame at a time. Default: none, a still.",
+        help="A scene's .usdz or .usd: a shot, baked in a frame at a time. Default: none, a still.",
     ),
     variant: str | None = typer.Option(
-        None, "--variant", help="With --usdz: the variant it shows. Default: none."
+        None, "--variant", help="A scene's export: the variant it shows. Default: none."
     ),
     scale: float = typer.Option(
         1.0, "--scale", help="Multiplies every length, such as 1000 for an STL in millimeters."
@@ -95,26 +104,43 @@ def export(
     """
     started = time.perf_counter()
     assert project is not None
-    if usdz:
-        if fmt is not None or scale != 1.0 or up is not None or version or add or note:
+    # a scene: --format glb|usdz|usd (--usdz is --format usdz)
+    if usdz and fmt is not None:
+        raise UsageError("--usdz is --format usdz; give one of them")
+    scene_fmt = "usdz" if usdz else fmt.lower().lstrip(".") if fmt is not None else None
+    if scene_fmt in SCENE_FORMATS and (usdz or _names_a_scene(project, asset)):
+        if scale != 1.0 or up is not None or version or add or note:
             given = next(
                 f
                 for f, on in (
-                    ("--format", fmt is not None), ("--scale", scale != 1.0), ("--up", up),
-                    ("--version", version), ("--add", add), ("--note", note),
+                    ("--scale", scale != 1.0), ("--up", up), ("--version", version),
+                    ("--add", add), ("--note", note),
                 )
                 if on
             )  # fmt: skip
-            raise UsageError(f"{given} is for a model's export; --usdz exports a scene")
-        _scene_usdz(ctx, project, asset, shot, variant, out_path, force, thread, port, started)
+            raise UsageError(f"{given} is for a model's export, not a scene's")
+        if scene_fmt == "glb":
+            if shot is not None:
+                raise UsageError("--shot is for a scene's .usdz or .usd; a GLB is a still")
+            _scene_glb(ctx, project, asset, variant, out_path, force, port, started)
+        else:
+            _scene_usdz(ctx, project, asset, shot, variant, out_path, force, thread, port, started, flat=scene_fmt == "usd")  # fmt: skip
         return
     if shot is not None or variant is not None:
-        raise UsageError(f"--{'shot' if shot is not None else 'variant'} is for a scene's --usdz")
+        raise UsageError(
+            f"--{'shot' if shot is not None else 'variant'} is for a scene's export: give --format usdz or usd"
+        )
     if fmt is None:
-        raise UsageError("export needs --format glb, usdz or stl (or --usdz, for a scene)")
+        raise UsageError(
+            "export needs --format: glb, usdz or stl for a model; glb, usdz or usd for a scene"
+        )
     fmt = fmt.lower().lstrip(".")
     if fmt not in FORMATS:
-        raise UsageError(f"--format is glb, usdz or stl, not {fmt}")
+        if fmt == "usd":
+            raise UsageError(
+                f"--format usd is for a scene, and {asset} isn't one; a model exports as glb, usdz or stl"
+            )
+        raise UsageError(f"--format is glb, usdz or stl for a model, not {fmt}")
     if up is not None and up.lower() not in ("y", "z"):
         raise UsageError(f"--up is y or z, not {up}")
     if note is not None and not add:
@@ -181,9 +207,11 @@ def _scene_usdz(
     thread: str | None,
     port: str | None,
     started: float,
+    flat: bool = False,
 ) -> None:
     """A scene as one .usdz: its GLB models' .usdz first (made, and added as versions, when
-    the newest isn't made from the model's newest version), then the package."""
+    the newest isn't made from the model's newest version), then the package. With ``flat``,
+    a plain .usd instead: the package flattened into one layer, its images beside it."""
     import os
     import tempfile
 
@@ -211,9 +239,10 @@ def _scene_usdz(
     if shot is not None and shot not in shots:
         raise UsageError(f'{ref.file.name} has no shot "{shot}" (its shots: {", ".join(shots) or "none"})')  # fmt: skip
 
-    dest = Path(out_path).absolute() if out_path else ref.file.with_name(f"{ref.name}.usdz")
-    if dest.suffix.lower() != ".usdz":
-        raise UsageError(f"--usdz writes a .usdz file, not {dest.name}")
+    ext = ".usd" if flat else ".usdz"
+    dest = Path(out_path).absolute() if out_path else ref.file.with_name(f"{ref.name}{ext}")
+    if dest.suffix.lower() != ext:
+        raise UsageError(f"--format {ext[1:]} writes a {ext} file, not {dest.name}")
     if dest.exists() and not force:
         raise UsageError(f"{os.path.relpath(dest)} is there already. Pass --force to write over it, or --out to write elsewhere")  # fmt: skip
 
@@ -276,10 +305,13 @@ def _scene_usdz(
         warn(f"the environment's image {hdri_name} isn't there, so the package has none")
         hdri = None
 
+    # a .usd: the package is built aside first, then flattened into the file
+    packed = tempfile.TemporaryDirectory(prefix="geumul-export-usd-") if flat else None
+    package = Path(packed.name) / f"{ref.name}.usdz" if packed else dest
     try:
         built = usd_export.build(
             raw,
-            dest,
+            package,
             models=models,
             hdri=hdri,
             shot=shot,
@@ -290,10 +322,15 @@ def _scene_usdz(
         raise UsageError(str(e)) from None
     finally:
         loose.cleanup()
-    problems = usd_export.check(dest)
+    try:
+        problems = usd_export.check(package)
+        beside = usd_export.flatten_to_usd(package, dest) if flat else []
+    finally:
+        if packed:
+            packed.cleanup()
     rel_out = os.path.relpath(dest)
     if ctx.obj.get("json"):
-        out_json({"usdz": str(dest), **{k: v for k, v in built.__dict__.items() if k != "file"}, "file": str(dest), "problems": problems})  # fmt: skip
+        out_json({"usd" if flat else "usdz": str(dest), **{k: v for k, v in built.__dict__.items() if k != "file"}, "file": str(dest), "problems": problems, **({"beside": [str(p) for p in beside]} if flat else {})})  # fmt: skip
     else:
         out(str(dest))
     for line in built.left_out:
@@ -311,5 +348,106 @@ def _scene_usdz(
         said.append(f"shot {built.shot}, {n(built.frames, 'frame')}")
     if built.variant:
         said.append(f"variant {built.variant}")
+    if beside:
+        # a .usd holds no images: they're in a folder next to it, which goes where it goes
+        said.append(f"{n(len(beside), 'image')} in {os.path.relpath(beside[0].parent)}")
     timing("export", started, rel_out, " · ".join(said))
+    _done()
+
+
+def _names_a_scene(project: Path, given: str) -> bool:
+    """Whether `export` was given a scene (its name or file) rather than a model."""
+    from geumul.scene.files import is_scene_file, resolve_scene
+
+    if given.lower().endswith((".glb", ".gltf")) and not is_scene_file(given):
+        return False
+    return resolve_scene(project, given, Path.cwd()) is not None
+
+
+def _scene_glb(
+    ctx: typer.Context,
+    project: Path,
+    name: str,
+    variant: str | None,
+    out_path: str | None,
+    force: bool,
+    port: str | None,
+    started: float,
+) -> None:
+    """A scene as one GLB: the studio's own scene, exported in the render page by the geumul server."""
+    import base64
+    import os
+
+    from geumul.exceptions import GeumulError
+    from geumul.output import note, warn
+    from geumul.scene.files import resolve_scene
+    from geumul.server.client import call, choose_server, port_from
+
+    ref = resolve_scene(project, name, Path.cwd())
+    assert ref is not None
+    dest = Path(out_path).absolute() if out_path else ref.file.with_name(f"{ref.name}.glb")
+    if dest.suffix.lower() != ".glb":
+        raise UsageError(f"--format glb writes a .glb file, not {dest.name}")
+    if dest.exists() and not force:
+        raise UsageError(f"{os.path.relpath(dest)} is there already. Pass --force to write over it, or --out to write elsewhere")  # fmt: skip
+    server = choose_server(port_from(port))
+    ask: dict[str, Any] = {"root": str(project), "target": name, "cwd": os.getcwd()}
+    if variant:
+        ask["variant"] = variant
+    try:
+        status, body = call(server.port, "/api/export-scene", ask)
+    except OSError as e:
+        if server.note:
+            note(server.note)
+        raise GeumulError(
+            f"the geumul server on port {server.port} stopped answering: {e}"
+        ) from None
+    if status != 200:
+        if server.note:
+            note(server.note)
+        if status == 404:
+            raise GeumulError(
+                f"the geumul server on port {server.port} is older than `geumul export --format glb`; stop it and run this again"
+            )
+        lines = body.get("errors") or [body.get("error") or f"the server answered {status}"]
+        if status >= 500:
+            raise GeumulError("\n".join(lines))
+        raise UsageError("\n".join(lines))
+    glb = base64.b64decode(body["glb"])
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    part = dest.with_name(f".{dest.name}.{os.getpid()}.tmp")
+    try:
+        part.write_bytes(glb)
+        part.replace(dest)
+    except BaseException:
+        part.unlink(missing_ok=True)
+        raise
+    left_out: list[str] = body.get("leftOut") or []
+    if ctx.obj.get("json"):
+        out_json({
+            "glb": str(dest),
+            "file": str(dest),
+            "bytes": len(glb),
+            "objects": body.get("objects"),
+            "groups": body.get("groups"),
+            "lights": body.get("lights"),
+            "leftOut": left_out,
+            "warnings": body.get("warnings") or [],
+        })  # fmt: skip
+    else:
+        out(str(dest))
+    for line in body.get("warnings") or []:
+        warn(line)
+    for line in left_out:
+        warn(f"not in it: {line}")
+
+    def n(count: int, word: str) -> str:
+        return f"{count} {word}{'' if count == 1 else 's'}"
+
+    said = [
+        n(body.get("objects") or 0, "object"),
+        n(body.get("groups") or 0, "group"),
+        n(body.get("lights") or 0, "light"),
+    ]
+    timing("export", started, os.path.relpath(dest), " · ".join(said))
     _done()

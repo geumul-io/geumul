@@ -15,6 +15,11 @@ Mycelium state of its own and holds no token.
   GET  /api/mycelium/rooms/:room/threads/:thread|channel/messages?limit=&before=
                                       one thread, a page at a time, oldest first within the page
   POST /api/mycelium/tasks            { room, title, text, for?, context, snapshot? }: a new task, as the person
+  GET  /api/mycelium/rooms/:room/members
+                                      who's in the room and who's working now, asked afresh: the
+                                      thread panel's "is working" line asks it again every few seconds
+  POST /api/mycelium/interrupt        { room, message_id, handle }: interrupts a member a message the
+                                      person sent mentions (`mycelium room interrupt`), as the person
 
 Shapes are schema/openapi.json's MyceliumRoom, MyceliumThread,
 MyceliumPosted, ThreadSummary, ThreadPage, ThreadMessage and the rest.
@@ -489,23 +494,51 @@ class Relay:
         ]
         return {"messages": messages, "next": messages[0]["at"] if more and messages else None}
 
+    async def room_members(self, room: str) -> list[dict[str, Any]]:
+        """The room's members now, for the thread panel's "is working" line."""
+        await self._has_room(room)
+        return await self._members(room)
+
+    async def interrupt(self, body: Any) -> dict[str, Any]:
+        """Stops a working member's turn so it reads a message the person already sent, the way @!
+        would have. Mycelium says no unless the message is the person's and mentions the member,
+        and the member hasn't read it yet."""
+        b = body if isinstance(body, dict) else {}
+        room, message_id, handle = b.get("room"), b.get("message_id"), b.get("handle")
+        m = _HANDLE.match(handle) if isinstance(handle, str) else None
+        if (
+            not isinstance(room, str)
+            or not room
+            or not isinstance(message_id, str)
+            or not message_id
+            or not m
+        ):
+            raise RelayError(400, "send { room, message_id, handle }")
+        await self._has_room(room)
+        code, _, err = await _run(
+            ["--json", "room", "interrupt", message_id, f"@{m.group(1)}", "--room", room]
+        )
+        if code != 0:
+            raise RelayError(409, _said(err) or f"couldn't interrupt @{m.group(1)}")
+        return {"room": room, "message_id": message_id, "handle": m.group(1)}
+
     async def new_task(self, body: Any, app: str | None = None) -> dict[str, Any]:
         b = body if isinstance(body, dict) else {}
         room, title, text, context = b.get("room"), b.get("title"), b.get("text"), b.get("context")
         who = b.get("for")
+        # context is what was on screen; with nothing open (Home, the Library) there's none
+        task_shape = "send { room, title, text }, and context: { token } when something is open"
         if not isinstance(room, str) or not room or not isinstance(title, str) or not title.strip():
-            raise RelayError(400, "send { room, title, text, context: { token } }")
-        if not isinstance(text, str) or not isinstance(context, dict):
-            raise RelayError(400, "send { room, title, text, context: { token } }")
-        if not isinstance(context.get("token"), str):
-            raise RelayError(400, "send { room, title, text, context: { token } }")
+            raise RelayError(400, task_shape)
+        if not isinstance(text, str) or not _context_ok(context):
+            raise RelayError(400, task_shape)
         if who is not None and (not isinstance(who, str) or not _HANDLE.match(who)):
             raise RelayError(400, "for is a handle, such as @design")
         snapshot = b.get("snapshot")
         if snapshot is not None and not isinstance(snapshot, str):
             raise RelayError(400, "snapshot is a PNG data URL")
         await self._has_room(room)
-        parts = [text.rstrip(), "", context_text(context, app)]
+        parts = [text.rstrip(), *(["", context_text(context, app)] if context else [])]
         if snapshot:
             parts.append(await self._upload(room, snapshot))
         owner = _handle(who)
@@ -659,10 +692,11 @@ class Relay:
             b.get("text"),
             b.get("context"),
         )
+        post_shape = "send { room, text }, and context: { token } when something is open"
         if not isinstance(room, str) or not room or not isinstance(text, str) or not text.strip():
-            raise RelayError(400, "send { room, text, context: { token } }")
-        if not isinstance(context, dict) or not isinstance(context.get("token"), str):
-            raise RelayError(400, "send { room, text, context: { token } }")
+            raise RelayError(400, post_shape)
+        if not _context_ok(context):
+            raise RelayError(400, post_shape)
         if thread is not None and (not isinstance(thread, str) or not thread):
             raise RelayError(400, "thread is a thread's id")
         snapshot = b.get("snapshot")
@@ -673,7 +707,8 @@ class Relay:
         if thread and not await self._thread(room, thread):
             raise RelayError(404, f'no thread "{thread}" in {room}')
 
-        parts = [text.rstrip(), "", context_text(context, app)]
+        # nothing open on the page: the text alone, with no context block
+        parts = [text.rstrip(), *(["", context_text(context, app)] if context else [])]
         if snapshot:
             parts.append(await self._upload(room, snapshot))
         content = "\n".join(parts)
@@ -769,6 +804,11 @@ def _now() -> str:
 def _iso(v: Any) -> str:
     """ISO 8601, as the CLI gives it; a missing time sorts last."""
     return v if isinstance(v, str) and v else "1970-01-01T00:00:00Z"
+
+
+def _context_ok(context: Any) -> bool:
+    """None (nothing was open on the page), or what was: a dict with its token."""
+    return context is None or (isinstance(context, dict) and isinstance(context.get("token"), str))
 
 
 def context_text(context: dict[str, Any], app: str | None) -> str:

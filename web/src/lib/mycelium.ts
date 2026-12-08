@@ -67,7 +67,8 @@ export interface PostBody {
   /** Omitted for the room's channel. */
   thread?: string;
   text: string;
-  context: PostContext;
+  /** What was on screen; left out when nothing was (Home, the Library, a channel by itself). */
+  context?: PostContext;
   /** What was on screen, as a PNG data URL. */
   snapshot?: string;
 }
@@ -134,7 +135,8 @@ export interface NewTaskBody {
   text: string;
   /** Who it's for: a handle, with or without its @. */
   for?: string;
-  context: PostContext;
+  /** What was on screen; left out when nothing was (Home, the Library, a channel by itself). */
+  context?: PostContext;
   /** What was on screen, as a PNG data URL. */
   snapshot?: string;
 }
@@ -187,6 +189,16 @@ export function useMyceliumMe(): string | null | undefined {
 /** Forget who posts. For tests. */
 export function resetMyceliumMe(): void {
   me = null;
+}
+
+/** Stops a working member's turn so it reads a message the person already sent, as `@!` would have. */
+export async function interruptMember(room: string, messageId: string, handle: string): Promise<void> {
+  const r = await fetch("/api/mycelium/interrupt", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ room, message_id: messageId, handle }),
+  });
+  if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? `Couldn't interrupt @${handle}`);
 }
 
 export async function postToMycelium(body: PostBody): Promise<Posted> {

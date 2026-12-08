@@ -26,6 +26,8 @@ export interface SceneObject {
   group?: string;
   /** A robot's joint values, as written: degrees or "0.4rad" for a turning joint, a length for a sliding one. See robot.ts. */
   joints?: Record<string, number | string>;
+  /** Its own data, kept as written; in USD, its prim's customData. Geumul reads it and leaves it alone. */
+  meta?: Record<string, unknown>;
 }
 
 export interface Material {

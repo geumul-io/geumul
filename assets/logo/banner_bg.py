@@ -14,7 +14,7 @@ import sys
 import bpy
 from mathutils import Vector
 
-PALETTE = {"indigo": "#3d63b8", "red": "#d4553f", "yellow": "#e8b93f", "jade": "#4c9a7a"}
+PALETTE = {"indigo": "#33437a", "red": "#c4602f", "yellow": "#d98a9b", "jade": "#6f8a55"}
 BG = "#0d1117"
 FADE = (2.5, 8.0)  # metres from the camera: full strength, then gone
 

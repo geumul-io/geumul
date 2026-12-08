@@ -8,6 +8,7 @@
     "move": "m_<2>"
   },
   "stderr": [
-    "[geumul] mv · <n>ms · notes.txt → docs/notes.txt"
+    "[geumul] mv · <n>ms · notes.txt → docs/notes.txt",
+    "[geumul] note: records written to <project>, a project that isn't on the project list"
   ]
 }
