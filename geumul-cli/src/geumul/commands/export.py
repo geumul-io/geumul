@@ -277,7 +277,15 @@ def _scene_usdz(
         hdri = None
 
     try:
-        built = usd_export.build(raw, dest, models=models, hdri=hdri, shot=shot, variant=variant)
+        built = usd_export.build(
+            raw,
+            dest,
+            models=models,
+            hdri=hdri,
+            shot=shot,
+            variant=variant,
+            also_frame=usd_export.left_out_boxes(project, ref.file, scene),
+        )
     except ValueError as e:
         raise UsageError(str(e)) from None
     finally:
