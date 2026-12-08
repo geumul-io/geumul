@@ -876,7 +876,8 @@ async def start_app_server(
         thread = thread_of(b.get("thread")) if cli else None
         try:
             if kind == "scene" and isinstance(b.get("scene"), str):
-                who = signed_by(req) if cli else "julia"  # as a scene's save is signed
+                # as a scene's save is signed (#188): the CLI's agent, or (None) the person by name
+                who = signed_by(req) if cli else None
                 return json_reply(
                     200, {"scene": b["scene"], **hub.undo(slug, b["scene"], v, who, thread)}
                 )

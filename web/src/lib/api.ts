@@ -269,3 +269,17 @@ async function written(res: Response): Promise<{ note?: string }> {
   const body = (await res.json().catch(() => null)) as { note?: unknown } | null;
   return typeof body?.note === "string" && body.note ? { note: body.note } : {};
 }
+
+/** An Activity row to take back: a scene's version, a model's, or a move (its m_… id). */
+export type UndoRow = { kind: "scene"; scene: string; v: number } | { kind: "asset"; id: string; v: number } | { kind: "move"; id: string };
+
+/** Takes a row back with a new version. Refused, with the server's sentence to show as it is,
+ *  when something changed since. */
+export async function undoRow(project: string, row: UndoRow): Promise<void> {
+  const res = await fetch(`/api/projects/${encodeURIComponent(project)}/undo`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(row),
+  });
+  if (!res.ok) throw new Error(await said(res, `undo: ${res.status}`));
+}
