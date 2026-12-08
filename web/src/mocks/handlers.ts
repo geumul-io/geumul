@@ -22,7 +22,7 @@ import { parseRef } from "../lib/context-line.ts";
 import type { LogEntry } from "../scene/changes.ts";
 import { diffScenes } from "../scene/changes.ts";
 import { applySceneEdits, type Edit } from "../scene/edit.ts";
-import { parsePath } from "../scene/paths.ts";
+import { getAt, parsePath } from "../scene/paths.ts";
 import type { ScenePush } from "../scene/live.ts";
 import { readScene } from "../scene/validate.ts";
 import type { NewTaskBody, PostBody } from "@/lib/mycelium";
@@ -171,12 +171,12 @@ function newScene(p: MockProject, b: Record<string, unknown>): { path: string; n
 /** A scene's versions, its saves, as geumul-cli's scene/versions.py reads them from the log:
  * one per run of lines with the same `v`, or, on lines without one, the same time, signer and thread. */
 export function sceneVersions(log: LogEntry[]) {
-  const rows: { v: number; at: string | null; by: string | null; from?: string; note?: string; thread?: unknown; changes: number; through: number; made?: true }[] = [];
+  const rows: { v: number; at: string | null; by: string | null; from?: string; undoes?: string; note?: string; thread?: unknown; changes: number; through: number; made?: true }[] = [];
   let last: string | null = null;
   let through = 0;
   let n = 0;
   for (const raw of log) {
-    const e = raw as LogEntry & { v?: number; op?: string; note?: string; restored?: string; via?: string; thread?: unknown };
+    const e = raw as LogEntry & { v?: number; op?: string; note?: string; restored?: string; undoes?: string; via?: string; thread?: unknown };
     const key = typeof e.v === "number" ? `v${e.v}` : JSON.stringify([e.at, e.who, e.thread ?? null]);
     const change = "path" in e ? 1 : 0;
     through += change;
@@ -189,22 +189,72 @@ export function sceneVersions(log: LogEntry[]) {
     row.through = through;
     if (!row.from && (e.restored || e.via)) row.from = e.restored ?? e.via;
     if (!row.note && e.note) row.note = e.note;
+    if (!row.undoes && e.undoes) row.undoes = e.undoes;
     if (e.op === "create") row.made = true;
     last = key;
   }
-  return rows.map(({ v, at, by, from, note, thread, changes, through, made }) => ({
-    v, at, by, ...(from ? { from } : {}), ...(note ? { note } : {}), ...(thread ? { thread } : {}), changes, through, ...(made ? { made } : {}),
+  return rows.map(({ v, at, by, from, undoes, note, thread, changes, through, made }) => ({
+    v, at, by, ...(from ? { from } : {}), ...(undoes ? { undoes } : {}), ...(note ? { note } : {}), ...(thread ? { thread } : {}), changes, through, ...(made ? { made } : {}),
   }));
 }
 
-export function writeScene(p: MockProject, s: MockScene, edits: Edit[], who: "agent" | "julia", at = new Date().toISOString()) {
+type Line = LogEntry & { v?: number; op?: string; path?: string; from?: unknown; to?: unknown };
+
+/** The log's lines, one list per save, as sceneVersions groups them. */
+function sceneSaves(log: LogEntry[]): Line[][] {
+  const out: Line[][] = [];
+  let last: string | null = null;
+  for (const raw of log) {
+    const e = raw as Line & { thread?: unknown };
+    const key = typeof e.v === "number" ? `v${e.v}` : JSON.stringify([e.at, e.who, e.thread ?? null]);
+    if (key === last) out[out.length - 1].push(e);
+    else out.push([e]);
+    last = key;
+  }
+  return out;
+}
+
+/** Two log paths that name the same value, or one inside the other (camera, camera.fov). */
+const overlap = (a: string | undefined, b: string) => !!a && (a === b || a.startsWith(`${b}.`) || a.startsWith(`${b}[`) || b.startsWith(`${a}.`) || b.startsWith(`${a}[`));
+
+/** Activity's Undo of a scene's version, as geumul-cli's scene/versions.undo_edits: its own
+ * changes taken back, each value as it was before; refused (409) when one changed since. */
+export function sceneUndoEdits(s: MockScene, v: number): Edit[] {
+  const rows = sceneVersions(s.log);
+  const at = rows.findIndex((r) => r.v === v);
+  const have = rows.length ? rows[rows.length - 1].v : 0;
+  if (at < 0) throw new MockError(404, `there's no v${v}; it has ${have} ${have === 1 ? "version" : "versions"}`);
+  if ((rows[at] as { original?: true }).original || rows[at].made) throw new MockError(409, `v${v} is the scene's start; there's nothing before it to go back to`);
+  const saves = sceneSaves(s.log);
+  const shift = rows.length - saves.length;
+  const before = new Map<string, { was: unknown; gone: boolean }>();
+  const after = new Map<string, { to: unknown; gone: boolean }>();
+  for (const line of saves[at - shift]) {
+    if (line.path === undefined) continue;
+    if (!before.has(line.path)) before.set(line.path, { was: line.from, gone: !("from" in line) });
+    after.set(line.path, { to: line.to, gone: !("to" in line) });
+  }
+  if (!after.size) throw new MockError(409, `v${v} changed no values, so there's nothing to undo`);
+  const raw = readScene(s.text).raw;
+  for (const [path, left] of after) {
+    const now = getAt(raw, parsePath(path));
+    const same = left.gone ? now === undefined : JSON.stringify(now) === JSON.stringify(left.to);
+    if (same) continue;
+    let later: number | null = null;
+    for (let j = at + 1; j < rows.length && later === null; j++) if (saves[j - shift].some((l) => overlap(l.path, path))) later = rows[j].v;
+    throw new MockError(409, `${path} changed since, ${later === null ? "outside Geumul" : `in v${later}`}. Undoing v${v} would lose that, so nothing was undone.`);
+  }
+  return [...before].map(([path, b]) => (b.gone ? { path: parsePath(path), value: undefined, remove: true } : { path: parsePath(path), value: b.was }));
+}
+
+export function writeScene(p: MockProject, s: MockScene, edits: Edit[], who: "agent" | "julia", at = new Date().toISOString(), said: Record<string, string> = {}) {
   const text = applySceneEdits(s.text, edits);
   const after = readScene(text, { exists: (f) => !!fileSample(p, f.replace(/^\.\//, "")) });
   const errors = after.problems.filter((x) => x.level === "error");
   if (errors.length) throw new MockError(422, errors.map((x) => `${s.file} ${x.path}: ${x.message}`).join("\n"));
   const changes = diffScenes(readScene(s.text).raw, after.raw);
   s.text = text;
-  const entries: LogEntry[] = changes.map((c) => ({ ...c, who, at }));
+  const entries: LogEntry[] = changes.map((c) => ({ ...c, who, at, ...said }));
   s.log.push(...entries);
   publish(channel.scene(p.project.slug, s.name), scenePush(p, s, changes.map((c) => c.path)) as unknown as { type: string });
   if (entries.length) publish(channel.scene(p.project.slug, s.name), { type: "log", project: p.project.slug, scene: s.name, entries });
@@ -364,7 +414,7 @@ export async function handleMock(req: Request): Promise<Response | null> {
     p.project = { ...p.project, room: b.room === null ? null : (b.room as string).trim() };
     return json(listed(p));
   }
-  if (!["scenes", "files", "assets", "objects", "thumbs", "activity", "render"].includes(what)) return null;
+  if (!["scenes", "files", "assets", "objects", "thumbs", "activity", "render", "undo"].includes(what)) return null;
   if (!p || p.project.missing) return notFound(`no project "${slug}"`);
   try {
     // a new scene, from a model (the model page's Make a scene from it; `geumul new --from`)
@@ -423,6 +473,32 @@ export async function handleMock(req: Request): Promise<Response | null> {
     if (slug === DIRECTED && (what === "activity" || (what === "assets" && tail[1] === "versions"))) cue();
 
     if (what === "activity" && tail.length === 0 && get) return json(activity(p, url.searchParams));
+
+    // Activity's Undo, as geumul-cli's server/app.py undo_route: a row taken back by a new entry, or refused (409) saying what changed since
+    if (what === "undo" && tail.length === 0 && method === "POST") {
+      const b = await body(req);
+      if (b instanceof Response) return b;
+      const v = typeof b.v === "number" ? b.v : typeof b.v === "string" && /^v[1-9]\d*$/.test(b.v) ? Number(b.v.slice(1)) : NaN;
+      if (!Number.isInteger(v) || v < 1) return json({ error: 'send v, the version to undo: 3 or "v3"' }, 400);
+      if (b.kind === "scene" && typeof b.scene === "string") {
+        const s = p.scenes.get(b.scene);
+        if (!s) return notFound(`no scene "${b.scene}" in ${slug}`);
+        const written = writeScene(p, s, sceneUndoEdits(s, v), "julia", undefined, { undoes: `v${v}` });
+        return json({ scene: s.name, ...written, file: s.file, undid: `v${v}` });
+      }
+      if (b.kind === "asset" && typeof b.id === "string") {
+        const f = resolve(p, b.id);
+        const rows = [...f.versions].sort((x, y) => x.v - y.v);
+        const at = rows.findIndex((r) => r.v === v);
+        if (at < 0) throw new MockError(404, `${f.asset.path} has no v${v}; it has ${rows.length} ${rows.length === 1 ? "version" : "versions"}`);
+        if (at === 0) throw new MockError(409, `v${v} is when ${f.asset.path} was added; there's nothing before it to go back to`);
+        if (at !== rows.length - 1) throw new MockError(409, `${f.asset.path} changed since, in v${rows[at + 1].v}. Undoing v${v} would lose that, so nothing was undone.`);
+        const { result, ids } = perform(p, "restore", { asset: f.asset.id, v: `v${rows[at - 1].v}` }, PERSON);
+        publish(channel.assets(slug), { type: "assets", project: slug, ids });
+        return json({ ...(result as Record<string, unknown>), undid: `v${v}` });
+      }
+      return json({ error: 'send { kind: "scene", scene, v } or { kind: "asset", id, v }' }, 400);
+    }
 
     if (what === "assets" && method === "POST" && tail.length === 1 && /^[a-z]+$/.test(tail[0])) {
       const b = await body(req);
