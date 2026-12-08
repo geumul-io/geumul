@@ -2,7 +2,7 @@
 // Copyright 2026 Mycelium Contributors
 //
 // From mycelium-desktop/scripts/app-icon.mjs (mycelium-io/mycelium#1770). Changed for
-// geumul: the plate is geumul's, the glyph is the 3D 그물 mark, Playwright and
+// geumul: the plate is geumul's, the glyph is 그 from the 3D mark, Playwright and
 // optimize-png are the repository's own, and the files kept are those geumul's
 // tauri.conf.json bundles.
 
@@ -12,8 +12,8 @@
 //   node scripts/app-icon.mjs --plate dark --out /some/where.png   (a look at another plate, nothing else written)
 //
 // macOS 26 puts an icon that isn't Apple's rounded-square shape on a gray plate. So
-// the icon is the glyph (src-tauri/icons/source/glyph.png, the 1024 mark with
-// transparency) on its own plate: a 1024 canvas, the plate a continuous-corner rounded
+// the icon is the glyph (src-tauri/icons/source/glyph.png: 그, cut from the 3D 그물
+// render with transparency, 물's thin lines being too fine at icon sizes) on its own plate: a 1024 canvas, the plate a continuous-corner rounded
 // square 824 wide inset 100, the glyph centered on it. This writes the plate as
 // source/icon.svg, renders it at 1024, runs `tauri icon` on that and keeps the files
 // tauri.conf.json bundles (the .icns and the PNGs). The tray icon is its own, and isn't
@@ -47,8 +47,10 @@ const SHIPPED = "paper";
 const CANVAS = 1024;
 const INSET = 100;
 const SIZE = CANVAS - INSET * 2;
-/** The glyph's art spans 843 × 738 of its 1024 canvas, centered; at 728 it's about 600 wide on the plate. */
-const GLYPH = { x: 148, y: 148, size: 728 };
+/** The glyph (335 × 461, cut to its edges) centered, 500 tall: about 60% of the plate. */
+const GLYPH = { width: 364, height: 500 };
+GLYPH.x = (CANVAS - GLYPH.width) / 2;
+GLYPH.y = (CANVAS - GLYPH.height) / 2;
 
 /** A superellipse (n = 5), close to Apple's continuous corner, as a path. */
 function squircle(x, y, size, n = 5, steps = 360) {
@@ -74,7 +76,7 @@ function plateSvg(glyphHref, plate) {
   </defs>
   <path d="${shape}" fill="url(#plate)"/>
   <path d="${shape}" fill="url(#sheen)"/>
-  <g clip-path="url(#shape)"><image href="${glyphHref}" x="${GLYPH.x}" y="${GLYPH.y}" width="${GLYPH.size}" height="${GLYPH.size}"/></g>
+  <g clip-path="url(#shape)"><image href="${glyphHref}" x="${GLYPH.x}" y="${GLYPH.y}" width="${GLYPH.width}" height="${GLYPH.height}"/></g>
   <path d="${shape}" fill="none" stroke="${plate.rim}" stroke-width="3"/>
 </svg>
 `;
