@@ -487,6 +487,37 @@ class AssetStore:
 
         return self._write(run)
 
+    def undo(
+        self, ref: str, v: int, *, by: str, thread: dict[str, str] | None = None
+    ) -> dict[str, Any]:
+        """Takes back version ``v``, the newest, by restoring the one before it as a new
+        version. Raises LookupError for a version it hasn't, and scene.versions.Refused when
+        it isn't the newest (taking it back would lose what came after) or is the first."""
+        from geumul.scene.versions import Refused
+
+        a = self.resolve(ref)
+        rows = sorted(self.log.versions(a.id), key=lambda r: r["v"])
+        at = next((i for i, r in enumerate(rows) if r["v"] == v), None)
+        if at is None:
+            have = rows[-1]["v"] if rows else 0
+            raise LookupError(
+                f"{a.path} has no v{v}; it has {have} {'version' if have == 1 else 'versions'}"
+            )
+        if at == 0:
+            raise Refused(
+                f"v{v} is when {a.path} was added; there's nothing before it to go back to"
+            )
+        if at != len(rows) - 1:
+            raise Refused(
+                f"{a.path} changed since, in v{rows[at + 1]['v']}. Undoing v{v} would lose that, "
+                "so nothing was undone."
+            )
+        try:
+            out = self.restore(a.id, f"v{rows[at - 1]['v']}", by=by, thread=thread)
+        except AssetError as e:  # changed on disk since, with no version holding it
+            raise Refused(str(e)) from e
+        return {**out, "undid": f"v{v}"}
+
     def versions(self, ref: str) -> tuple[Asset, list[dict[str, Any]]]:
         """Every version, oldest first, and whether its bytes are on this machine
         (brought back from the working file or git's history first, if they can be)."""

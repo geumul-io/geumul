@@ -478,6 +478,9 @@ describe(EXTERNAL ? `the server at ${EXTERNAL} against the spec` : "the server a
       { path: "/api/projects/{slug}/scenes/{scene}", method: "get", url: `/api/projects/${s}/scenes/${params.scene}?v=x`, status: 400 },
       { path: "/api/projects/{slug}/assets/restore", method: "post", url: `/api/projects/${s}/assets/restore`, body: { scene: params.scene, v: 1 } },
       { path: "/api/projects/{slug}/assets/restore", method: "post", url: `/api/projects/${s}/assets/restore`, body: { scene: params.scene, v: 999 }, status: 422 },
+      // Activity's Undo (the success cases are geumul-cli's tests/test_server.py)
+      { path: "/api/projects/{slug}/undo", method: "post", url: `/api/projects/${s}/undo`, body: { kind: "scene", scene: params.scene, v: 999 }, status: 404 },
+      { path: "/api/projects/{slug}/undo", method: "post", url: `/api/projects/${s}/undo`, body: { kind: "scene", scene: params.scene, v: 1 }, status: 409 },
       { path: "/api/projects/{slug}/scenes", method: "post", url: `/api/projects/${s}/scenes`, body: { name: "from-the-cli", from: "models/robot-arm.glb" } },
       { path: "/api/projects/{slug}/scenes", method: "post", url: `/api/projects/${s}/scenes`, body: { name: "from-the-cli" }, status: 422 },
       { path: "/api/projects/{slug}/render", method: "post", url: `/api/projects/${s}/render`, body: { target: "../outside.glb", options: {} }, status: 422 },

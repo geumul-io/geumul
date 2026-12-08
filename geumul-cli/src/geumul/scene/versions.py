@@ -15,7 +15,8 @@ geumul). Versions are numbered from 1 in the order they were saved, as a model's
 - A line with ``op`` and no ``path`` is a version that changed no value:
   ``{"op": "create"}`` is the scene being made, its v1.
 - A version's other words are on its lines: ``note``, ``restored`` (the version it
-  put back, "v3") and ``via: "disk"`` (an edit made outside geumul, seen afterwards).
+  put back, "v3"), ``undoes`` (the version whose changes it took back, "v3") and
+  ``via: "disk"`` (an edit made outside geumul, seen afterwards).
 
 "Change N", in a message's older ↳ line, counts value lines: the scene after its first
 N. A version's ``through`` is that count for the scene after it, so both name a state.
@@ -72,6 +73,9 @@ def versions(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
         said = next((line for line in group if line.get("restored") or line.get("via")), None)
         if said is not None:
             row["from"] = said.get("restored") or said.get("via")
+        undoes = next((line["undoes"] for line in group if line.get("undoes")), None)
+        if undoes:
+            row["undoes"] = undoes
         note = next((line["note"] for line in group if line.get("note")), None)
         if note:
             row["note"] = note
@@ -127,10 +131,72 @@ def said_of(body: Any) -> dict[str, str]:
     note = body.get("note")
     if isinstance(note, str) and note.strip():
         out["note"] = " ".join(note.split())[:200]
-    restored = body.get("restored")
-    if isinstance(restored, str) and re.fullmatch(r"v[1-9][0-9]*", restored):
-        out["restored"] = restored
+    for k in ("restored", "undoes"):
+        v = body.get(k)
+        if isinstance(v, str) and re.fullmatch(r"v[1-9][0-9]*", v):
+            out[k] = v
     return out
+
+
+def _overlap(a: Any, b: str) -> bool:
+    """Two log paths that name the same value, or one inside the other (camera, camera.fov)."""
+    if not isinstance(a, str):
+        return False
+    inner, outer = (a, b) if len(a) >= len(b) else (b, a)
+    return inner == outer or inner.startswith((outer + ".", outer + "["))
+
+
+class Refused(ValueError):
+    """An undo that would take back what someone changed since: says what, and nothing is written."""
+
+
+def undo_edits(raw: Any, lines: list[dict[str, Any]], v: int) -> list[Any]:
+    """The edits that take back version ``v``'s own changes from the scene as it is now
+    (``raw``): each value it set goes back to what it was before. Only that version's: later
+    ones stay. Raises LookupError for a version the log doesn't have, and Refused when it
+    changed nothing to take back, or a value it set has changed since."""
+    from geumul.scene.edit import Edit
+    from geumul.scene.paths import MISSING, get_at, parse_path
+
+    rows = versions(lines)
+    saves = groups(lines)
+    have = rows[-1]["v"] if rows else 0
+    at = next((i for i, r in enumerate(rows) if r["v"] == v), None)
+    if at is None:
+        raise LookupError(
+            f"there's no v{v}; it has {have} {'version' if have == 1 else 'versions'}"
+        )
+    row = rows[at]
+    if row.get("original") or row.get("made"):
+        raise Refused(f"v{v} is the scene's start; there's nothing before it to go back to")
+    group = saves[at - (1 if rows[0].get("original") else 0)]
+    # each path: what it was before the version, and what the version left it at
+    before: dict[str, Any] = {}
+    after: dict[str, Any] = {}
+    for line in group:
+        if not is_change(line):
+            continue
+        before.setdefault(line["path"], line.get("from", MISSING))
+        after[line["path"]] = line.get("to", MISSING)
+    if not after:
+        raise Refused(f"v{v} changed no values, so there's nothing to undo")
+    for path, left in after.items():
+        now = get_at(raw, parse_path(path))
+        if now is not left and now != left:
+            # the first later version that set it, when the log has one (else an edit outside geumul)
+            later = next(
+                (rows[j]["v"] for j in range(at + 1, len(rows)) for line in saves[j - (len(rows) - len(saves))]
+                 if _overlap(line.get("path"), path)),
+                None,
+            )  # fmt: skip
+            since = f"in v{later}" if later is not None else "outside Geumul"
+            raise Refused(
+                f"{path} changed since, {since}. Undoing v{v} would lose that, so nothing was undone."
+            )
+    return [
+        Edit(parse_path(p), None, remove=True) if was is MISSING else Edit(parse_path(p), was)
+        for p, was in before.items()
+    ]
 
 
 def restore_edits(raw: Any, lines: list[dict[str, Any]], v: int) -> list[Any]:

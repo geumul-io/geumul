@@ -3879,6 +3879,102 @@
           }
         }
       }
+    },
+    "/api/projects/{slug}/undo": {
+      "post": {
+        "operationId": "undo",
+        "description": "Activity's Undo: a row taken back by a new entry that reverses it. A scene's version: its own changes, each value back as it was. A model's: the version before it, restored. Refused when something changed since.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The project's slug."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SceneUndone"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AssetUndone"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is missing something.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the geumul app or CLI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, scene, asset or version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Refused: something changed since (it says what), or there's nothing before it. Nothing was written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4198,6 +4294,11 @@
               "disk"
             ],
             "description": "An edit made outside geumul, seen afterwards."
+          },
+          "undoes": {
+            "type": "string",
+            "pattern": "^v[1-9][0-9]*$",
+            "description": "The version whose own changes this save took back (Activity's Undo)."
           }
         },
         "required": [
@@ -7231,6 +7332,11 @@
           "made": {
             "const": true,
             "description": "It made the scene."
+          },
+          "undoes": {
+            "type": "string",
+            "pattern": "^v[1-9][0-9]*$",
+            "description": "It took back that version's own changes (Activity's Undo)."
           }
         },
         "required": [
@@ -7392,6 +7498,168 @@
           "warnings"
         ],
         "additionalProperties": false
+      },
+      "UndoBody": {
+        "description": "An Activity row to take back: a scene's version, or a model's.",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "scene"
+              },
+              "scene": {
+                "type": "string"
+              },
+              "v": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "description": "3 or v3."
+              }
+            },
+            "required": [
+              "kind",
+              "scene",
+              "v"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "asset"
+              },
+              "id": {
+                "type": "string",
+                "description": "An id, a link or a path."
+              },
+              "v": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "description": "3 or v3: the newest version."
+              },
+              "by": {
+                "type": "string"
+              },
+              "thread": {
+                "$ref": "#/components/schemas/VersionThread"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "v"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "SceneUndone": {
+        "type": "object",
+        "description": "A scene's version taken back: a new version, written as a set is.",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "A JSON scene's file as written; empty for a USD scene, whose values are in `raw`."
+          },
+          "raw": {
+            "description": "Any JSON value."
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Change"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "file": {
+            "type": "string",
+            "description": "The scene file, from the project's top."
+          },
+          "note": {
+            "type": "string",
+            "description": "Said once, when this write was a JSON scene's first change and made it USD: where the scene is now, and where its JSON moved (.geumul/studio/<name>.scene.json). `file` is the USD one."
+          },
+          "scene": {
+            "type": "string"
+          },
+          "undid": {
+            "type": "string",
+            "pattern": "^v[1-9][0-9]*$",
+            "description": "The version taken back."
+          }
+        },
+        "required": [
+          "scene",
+          "file",
+          "changes",
+          "warnings",
+          "undid"
+        ],
+        "additionalProperties": false
+      },
+      "AssetUndone": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^a_[0-9a-hjkmnp-tv-z]{8}$"
+          },
+          "path": {
+            "type": "string"
+          },
+          "v": {
+            "type": "integer"
+          },
+          "hash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "result": {
+            "enum": [
+              "added",
+              "version",
+              "same",
+              "readded"
+            ]
+          },
+          "tagged": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "undid": {
+            "type": "string",
+            "pattern": "^v[1-9][0-9]*$",
+            "description": "The version taken back, by restoring the one before it."
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "v",
+          "hash",
+          "size",
+          "result",
+          "tagged",
+          "undid"
+        ],
+        "additionalProperties": false,
+        "description": "A model's newest version taken back: the one before it restored as a new version."
       }
     }
   }

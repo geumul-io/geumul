@@ -210,6 +210,24 @@ class SceneHub:
         said = {"restored": f"v{v}", **said_of({"note": note})}
         return {**self.write(slug, name, edits, who, thread, said), "restored": f"v{v}"}
 
+    def undo(
+        self, slug: str, name: str, v: int, who: str, thread: dict[str, str] | None = None
+    ) -> dict[str, Any]:
+        """Takes back version ``v``'s own changes, as one new version (marked as undoing it),
+        written and pushed as ``write`` does. Raises SceneNotFound, LookupError for a version
+        it hasn't, or versions.Refused saying what changed since (scene/versions.undo_edits)."""
+        from geumul.scene.files import read_lines
+        from geumul.scene.versions import undo_edits
+
+        entry = self._open(slug, name)
+        try:
+            raw = load_scene(entry.root, entry.ref).raw
+            edits = undo_edits(raw, read_lines(entry.root, entry.ref), v)
+        except BaseException:
+            self._done_with(entry)
+            raise
+        return {**self.write(slug, name, edits, who, thread, {"undoes": f"v{v}"}), "undid": f"v{v}"}
+
     def subscribe(self, slug: str, name: str, listener: Listener) -> Callable[[], None]:
         entry = self._open(slug, name)
         entry.listeners.append(listener)

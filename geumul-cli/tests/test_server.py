@@ -550,3 +550,75 @@ def test_a_scene_s_versions_one_as_it_was_and_a_restore(served: dict[str, Any]) 
         assert r.status == 400
 
     run(t)
+
+
+def test_undo_takes_back_one_row_or_says_what_changed_since(served: dict[str, Any]) -> None:
+    from geumul.assets.store import AssetStore
+
+    slug, root = served["slug"], served["root"]
+    model = root / "models" / "box.obj"
+    store = AssetStore(root)
+    model.write_text("v 0 0 0\n")
+    aid = store.add([str(model)], by="agent")[0]["id"]
+    model.write_text("v 1 0 0\n")
+    store.add([str(model)], by="agent")
+
+    async def t(server: AppServer, s: aiohttp.ClientSession) -> None:
+        own = f"http://127.0.0.1:{server.port}"
+        page = {"Origin": own, "Sec-Fetch-Site": "same-origin"}
+        undo = f"{server.url}api/projects/{slug}/undo"
+        set_url = f"{server.url}api/projects/{slug}/scenes/demo/set"
+
+        async def post(body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+            r = await s.post(undo, json=body, headers=page)
+            return r.status, await r.json()
+
+        # a scene: one save sets the key light, the next the fov; undoing the first takes back only its own
+        scene_url = f"{server.url}api/projects/{slug}/scenes/demo"
+        before = (await (await s.get(scene_url)).json())["raw"]
+        for path, n in (("lights.key.intensity", 4), ("camera.fov", 30)):
+            assert (
+                await s.post(set_url, json={"edits": [{"path": path, "value": n}]})
+            ).status == 200
+        rows = (await (await s.get(f"{scene_url}/versions")).json())["versions"]
+        key, fov = (r["v"] for r in rows if r["changes"])
+        status, got = await post({"kind": "scene", "scene": "demo", "v": key})
+        assert status == 200, got
+        assert (got["scene"], got["undid"]) == ("demo", f"v{key}")
+        now = (await (await s.get(scene_url)).json())["raw"]
+        assert now["lights"]["key"].get("intensity") == before["lights"]["key"].get("intensity")
+        assert now["camera"]["fov"] == 30
+        rows = (await (await s.get(f"{scene_url}/versions")).json())["versions"]
+        assert (rows[-1]["v"], rows[-1]["undoes"], rows[-1]["by"]) == (fov + 1, f"v{key}", "julia")
+        # the fov changed again after its save: refused, saying what, and nothing written
+        assert (
+            await s.post(set_url, json={"edits": [{"path": "camera.fov", "value": 40}]})
+        ).status == 200
+        status, got = await post({"kind": "scene", "scene": "demo", "v": fov})
+        assert (status, got["error"]) == (
+            409,
+            # the demo had no camera, so its save logged the whole new camera
+            f"camera changed since, in v{fov + 2}. Undoing v{fov} would lose that, so nothing was undone.",
+        )
+        assert (await (await s.get(scene_url)).json())["raw"]["camera"]["fov"] == 40
+        # an undo of an undo puts it back
+        status, got = await post({"kind": "scene", "scene": "demo", "v": fov + 1})
+        assert status == 200, got
+        assert (await (await s.get(scene_url)).json())["raw"]["lights"]["key"]["intensity"] == 4
+        assert (await post({"kind": "scene", "scene": "demo", "v": 99}))[0] == 404
+        assert (await post({"kind": "scene", "scene": "nope", "v": 2}))[0] == 404
+        # a model: its newest version taken back by restoring the one before
+        status, got = await post({"kind": "asset", "id": aid, "v": "v2"})
+        assert status == 200, got
+        assert got["undid"] == "v2" and model.read_text() == "v 0 0 0\n"
+        status, got = await post({"kind": "asset", "id": aid, "v": 2})
+        assert (status, got["error"]) == (
+            409,
+            "models/box.obj changed since, in v3. Undoing v2 would lose that, so nothing was undone.",
+        )
+        status, got = await post({"kind": "asset", "id": aid, "v": 1})
+        assert status == 409 and "when models/box.obj was added" in got["error"]
+        assert (await post({"kind": "move", "v": 1}))[0] == 400
+        assert (await post({"kind": "scene", "scene": "demo"}))[0] == 400
+
+    run(t)

@@ -440,6 +440,8 @@ def _scene_version_line(v: dict[str, Any]) -> str:
         if v.get("from")
         else ""
     )
+    if v.get("undoes"):
+        came += f"  undoes {v['undoes']}"
     said = f'  "{v["note"]}"' if v.get("note") else ""
     t = v.get("thread")
     made_in = (
