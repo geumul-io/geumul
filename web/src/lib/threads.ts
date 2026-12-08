@@ -131,13 +131,12 @@ export function resetThreadReads(): void {
 
 /**
  * One thread's messages, oldest first; `older` loads the page before; `again` asks now (after a post).
- * Switching threads, the one before stays (`stale`) until the new one's messages arrive, as Mycelium's
- * keepPreviousData does; a thread read before shows from its last read at once.
+ * Switching threads clears at once: undefined (loading) until the new one's messages arrive, as a
+ * Mycelium thread view reads its own episode; a thread read before shows its own last read at once.
+ * Only the open thread's answers are ever shown: a late one for the thread before is never drawn here.
  */
 export function useThreadMessages(t: { room: string; thread_id: string | null } | null): {
   messages?: ThreadMessage[];
-  /** The messages shown are another thread's, until this one's arrive. */
-  stale: boolean;
   error?: string;
   older: (() => void) | null;
   again: () => void;
@@ -162,6 +161,8 @@ export function useThreadMessages(t: { room: string; thread_id: string | null } 
     if (!t) return;
     try {
       const page = await getJson<ThreadPage>(url(), signal);
+      // asked for a thread no longer open (or asked again since): its answer isn't this one's
+      if (signal.aborted) return;
       setGot((was) => {
         const g = was?.key === key ? was : reads.get(key);
         if (g?.key !== key) return { key, messages: page.messages, next: page.next };
@@ -179,13 +180,17 @@ export function useThreadMessages(t: { room: string; thread_id: string | null } 
         void getJson<ThreadPage>(url(cur.next!)).then((page) =>
           setGot((was) => {
             const g = was?.key === key ? was : reads.get(key);
-            return g ? { key, messages: [...page.messages, ...g.messages], next: page.next } : was;
+            if (!g) return was;
+            const read = { key, messages: [...page.messages, ...g.messages], next: page.next };
+            if (was?.key === key) return read;
+            // another thread is open now: this one's read is kept for when it opens again, not shown
+            reads.set(key, read);
+            return was;
           }),
         );
       }
     : null;
-  const shown = cur ?? got;
-  return { messages: shown?.messages, stale: !cur && shown !== undefined, error: cur?.error, older, again: useCallback(() => setN((x) => x + 1), []) };
+  return { messages: cur?.messages, error: cur?.error, older, again: useCallback(() => setN((x) => x + 1), []) };
 }
 
 /** The threads an asset or scene was worked on in, newest first; undefined while it asks. A change in `stamp` (its versions) asks again. */
