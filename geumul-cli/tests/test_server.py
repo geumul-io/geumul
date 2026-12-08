@@ -538,7 +538,7 @@ def test_a_scene_s_versions_one_as_it_was_and_a_restore(served: dict[str, Any]) 
         assert (await r.json())["restored"] == "v1"
         got = await (await s.get(f"{base}/scenes/demo/versions")).json()
         assert got["versions"][-1] | {"at": None} == {
-            "v": 3, "at": None, "by": "julia", "from": "v1", "changes": 1, "through": 3,
+            "v": 3, "at": None, "by": "ana", "from": "v1", "changes": 1, "through": 3,
         }  # fmt: skip
         now = await (await s.get(f"{base}/scenes/demo")).json()
         assert now["data"]["lights"]["key"]["intensity"] == 4
