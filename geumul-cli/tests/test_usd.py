@@ -520,3 +520,47 @@ def test_another_tools_attributes_stay_through_a_save(lineup: Path, geumul) -> N
     assert got["materials"]["paint"]["roughness"] == 0.3
     assert got["camera"]["fov"] == 40
     assert got["objects"]["block"]["at"] == [1, 0, 0]
+
+
+def test_another_tools_child_prims_stay_through_a_save(lineup: Path, geumul) -> None:
+    """A child prim another tool adds under a part isn't Geumul's to drop when it writes
+    the part again (a material's own shaders are), and doesn't make the part read as
+    changed elsewhere."""
+    base = lineup.parent / "lineup/base.usda"
+    added = {
+        "/World/Lights/rim": ("Marker", "Scope"),
+        "/World/Looks/paint": ("Preview", "Shader"),  # a shader of its own, beside Geumul's
+        "/World/Camera": ("Rig", "Xform"),
+        "/World/Objects/block": ("Label", "Scope"),
+    }
+    before = usd.read(lineup)
+    stage = Usd.Stage.Open(str(base))
+    for part, (name, type_) in added.items():
+        stage.DefinePrim(f"{part}/{name}", type_)
+    stage.GetRootLayer().Save()
+    assert usd.read(lineup) == before  # the scene reads as it was written
+    code, _, err = geumul(
+        "set",
+        "lineup",
+        "lights.rim.intensity=70",
+        "materials.paint.roughness=0.3",
+        "camera.fov=40",
+        "objects.block.at=[1, 0, 0]",
+    )
+    assert code == 0, err
+    stage = Usd.Stage.Open(str(base))
+    for part, (name, type_) in added.items():
+        assert stage.GetPrimAtPath(f"{part}/{name}").GetTypeName() == type_, part
+    text = base.read_text()
+    for part, (name, type_) in added.items():
+        assert f'def {type_} "{name}"' in text, part  # in the file, not only in memory
+    # Geumul's own shader is still written once, with the new value
+    assert [c.GetName() for c in stage.GetPrimAtPath("/World/Looks/paint").GetChildren()].count(
+        "Surface"
+    ) == 1
+    got = usd.read(lineup)
+    assert got["materials"]["paint"]["roughness"] == 0.3
+    assert got["lights"]["rim"]["intensity"] == 70
+    assert got["camera"]["fov"] == 40
+    assert got["objects"]["block"]["at"] == [1, 0, 0]
+    assert set(got["objects"]) == set(before["objects"])  # a child isn't read as an object
