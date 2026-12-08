@@ -16,7 +16,8 @@ changed. Unless it says otherwise, each was taken at mycelium-io/mycelium
   web/src/components/theme-provider.tsx (rewritten for Vite; same theme model)
   web/src/components/theme-toggle.tsx   (changed: geumul's groups)
   web/src/components/empty-state.tsx
-  web/src/components/rail-sheet.tsx
+  web/src/components/rail-sheet.tsx     (changed: stops short of two strips)
+  web/src/components/rail-strip.tsx     (from room-inspector.tsx: its folded strip, for several columns)
   web/src/components/ui/copy-field.tsx
   web/src/components/ui/icon-button.tsx (changed: plain-text key hints)
   web/src/components/ui/resizable.tsx

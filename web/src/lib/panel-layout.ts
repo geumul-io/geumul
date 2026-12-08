@@ -74,6 +74,15 @@ export const THREADS_DOCK = { default: 400, min: 300, max: 640 };
 
 const px = (value: string) => Number.parseInt(value, 10);
 
+/** The Library's Folders column, and the least its gallery should have beside it (two cards). */
+export const FOLDERS_COLUMN = { width: 224 } as const;
+const GALLERY_MIN = 480;
+
+/** The window width under which the Library hides its folders before they squeeze the gallery,
+ *  with the threads open beside it or not. */
+export const foldersFoldWidth = (threads: boolean) =>
+  px(RAIL_PANEL.default) + FOLDERS_COLUMN.width + GALLERY_MIN + (threads ? THREADS_DOCK.default : 0) + 2 * SEAM + FOLD_MARGIN;
+
 /** The window width at which the rail folds itself to its strip. */
 /** Under this window width, the studio beside the thread panel folds the rail to its strip:
  *  with the rail open its workspace would fall under STUDIO_SHEET_WIDTH. */

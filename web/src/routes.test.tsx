@@ -724,6 +724,18 @@ describe("other pages", () => {
     expect(lines.map((l) => l.textContent?.replace(/^\S+ /, ""))).toEqual(expect.arrayContaining(["moved renders/chair.glb back to models/chair.glb", "moved models/chair.glb to renders/chair.glb"]));
   });
 
+  it("a project's Library hides its folders to an icon and shows them again, remembered", async () => {
+    renderApp("/p/furniture-studio/library?in=models", { mock: true });
+    const folders = await screen.findByRole("navigation", { name: "Folders" });
+    await userEvent.click(within(folders).getByRole("button", { name: "Hide folders" }));
+    expect(screen.queryByRole("navigation", { name: "Folders" })).toBeNull();
+    const strip = screen.getByRole("complementary", { name: "Folders" });
+    expect(localStorage.getItem("geumul:folders-open")).toBe("false");
+    await userEvent.click(within(strip).getByRole("button", { name: "Folders" }));
+    expect(await screen.findByRole("navigation", { name: "Folders" })).toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "Folders" })).toBeNull();
+  });
+
   it("plays a real model's clip strip on hover, once it has loaded, over the clip's length", async () => {
     // jsdom loads no images: this one loads when asked
     const loads: string[] = [];
