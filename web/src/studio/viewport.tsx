@@ -170,7 +170,9 @@ export function Viewport({ data, files = {}, pose = null, selected, onSelect, lo
 
   // T, R, Y: the handles on the selected object move, turn or scale it; letting go writes it.
   const [tool, setTool] = useState<Tool>("move");
-  const handled = !failed && !!selected && selected.startsWith("objects.");
+  // no handles where nothing can be written (an older version)
+  const editable = !!onTransform;
+  const handled = editable && !failed && !!selected && selected.startsWith("objects.");
   useKeyAction("tool.move", () => setTool("move"), { enabled: handled });
   useKeyAction("tool.rotate", () => setTool("rotate"), { enabled: handled });
   useKeyAction("tool.scale", () => setTool("scale"), { enabled: handled });
@@ -480,7 +482,7 @@ export function Viewport({ data, files = {}, pose = null, selected, onSelect, lo
   useEffect(() => {
     const s = stage.current;
     if (!s) return;
-    const o = selected?.startsWith("objects.") ? s.view.objectFor(selected) : undefined;
+    const o = editable && selected?.startsWith("objects.") ? s.view.objectFor(selected) : undefined;
     if (o && o.visible) {
       if (s.transform.object !== o) s.transform.attach(o);
       s.transform.setMode(MODES[tool]);
@@ -490,7 +492,7 @@ export function Viewport({ data, files = {}, pose = null, selected, onSelect, lo
       s.transform.detach();
     }
     s.request();
-  }, [selected, data, drawn, lookHidden, tool]);
+  }, [selected, data, drawn, lookHidden, tool, editable]);
 
   if (failed) {
     return (
