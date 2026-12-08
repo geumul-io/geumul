@@ -214,6 +214,11 @@ commit 93221371832170920781a47403ca10b991c03564 (2026-12-06). They are:
   geumul-desktop/scripts/updater.sh         (geumul's release URL)
   geumul-desktop/src/update.ts              (geumul's words)
 
+geumul-desktop/scripts/app-icon.mjs is from mycelium-desktop/scripts/app-icon.mjs
+(mycelium-io/mycelium#1770), under the same license and the same rule, changed for
+geumul: geumul's plate and glyph, the repository's Playwright and optimize-png, and the
+files geumul's tauri.conf.json bundles.
+
 The three environments shipped in web/public/hdri/ are 1k HDRIs from Poly Haven
 (https://polyhaven.com), CC0 1.0 (public domain; https://polyhaven.com/license),
 renamed and otherwise unchanged:
