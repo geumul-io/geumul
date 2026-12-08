@@ -337,7 +337,7 @@ class _Checker:
         return v
 
     def _object(self, v: Any, path: Path) -> dict[str, Any] | None:
-        if not self._fields(v, path, ["source", "build", "at", "rotate", "scale", "material", "visible", "group", "joints"]):  # fmt: skip
+        if not self._fields(v, path, ["source", "build", "at", "rotate", "scale", "material", "visible", "group", "joints", "meta"]):  # fmt: skip
             return None
         o: dict[str, Any] = {"at": [0, 0, 0], "rotate": [0, 0, 0], "scale": [1, 1, 1], "visible": True}  # fmt: skip
         source, build = _get(v, "source"), _get(v, "build")
@@ -376,10 +376,38 @@ class _Checker:
                 self.error(
                     [*path, "group"], 'must be a path like "Floor 2/Kitchen", with no empty part'
                 )
+        if (meta := _get(v, "meta")) is not MISSING:
+            _put(o, "meta", self._meta(meta, [*path, "meta"]))
         robot = self._robot(o.get("source"), [*path, "source"])
         if (joints := _get(v, "joints")) is not MISSING:
             _put(o, "joints", self._joints(joints, [*path, "joints"], source, robot))
         return o
+
+    def _meta(self, v: Any, path: Path) -> dict[str, Any] | None:
+        """An object's own data, kept as written: in USD its prim's customData (scene/usd.py),
+        so only what that holds: text, numbers, true/false, objects of those, and lists of
+        only text or only numbers."""
+        if not _is_obj(v):
+            self.error(path, "must be an object of your own keys and values")
+            return None
+        if "geumul" in v and path[-1] == "meta":
+            self.error([*path, "geumul"], "is Geumul's own key; give it another name")
+            return None
+        ok = True
+        for key in js_keys(v):
+            x = v[key]
+            if _is_obj(x):
+                ok = self._meta(x, [*path, key]) is not None and ok
+            elif isinstance(x, list):
+                if not (all(isinstance(y, str) for y in x) or all(is_number(y) for y in x)):
+                    self.error([*path, key], "must be a list of only text or only numbers")
+                    ok = False
+            elif not (isinstance(x, (str, bool)) or is_number(x)):
+                self.error(
+                    [*path, key], "must be text, a number, true or false, an object or a list"
+                )
+                ok = False
+        return dict(v) if ok else None
 
     def _robot(self, source: str | None, path: Path) -> Any:
         """A robot source as its joints, with what's wrong with it said; None when it isn't one or isn't read."""

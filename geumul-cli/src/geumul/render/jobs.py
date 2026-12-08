@@ -319,6 +319,40 @@ async def render_scene_thumb(
     return base64.b64decode(value["png"]), measured if has_size else None
 
 
+async def export_scene_glb(
+    engine: RenderEngine, target: Target, variant: str | None = None
+) -> dict[str, Any]:
+    """A scene as one GLB, made from the studio's own scene in the render page (issue #179):
+    { glb: bytes, leftOut, objects, groups, lights, warnings, cold }. Its camera stands where
+    a render of the scene's camera does."""
+    base = _load(target)
+    scene = _with_variant(base, target, variant) if variant else base
+    cam = scene.data["camera"]
+    view = _own_camera(cam) or angles(cam["view"])
+    value, cold, _ms = await engine.run(
+        lambda page: page.export_glb({
+            "key": f"export/{scene.key}",
+            "data": scene.data,
+            "files": scene.files,
+            "theme": "dark",
+            "size": cam["size"],
+            "view": view,
+            "fit": cam["fit"],
+            "fov": cam["fov"],
+            "clean": True,
+            "background": "transparent",
+            "viewName": "scene",
+            "units": scene.data["units"],
+        })
+    )  # fmt: skip
+    return {
+        **value,
+        "glb": base64.b64decode(value["glb"]),
+        "warnings": scene.warnings,
+        "cold": cold,
+    }
+
+
 async def render_strip(
     engine: RenderEngine,
     *,

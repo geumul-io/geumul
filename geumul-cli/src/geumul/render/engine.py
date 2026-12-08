@@ -63,6 +63,9 @@ class PageCalls:
     async def studio_environment(self, width: int) -> str:
         return await self._call("studioEnvironment", width)
 
+    async def export_glb(self, job: dict[str, Any]) -> dict[str, Any]:
+        return await self._call("exportGlb", job)
+
 
 class RenderEngine:
     def __init__(self, base_url: str) -> None:

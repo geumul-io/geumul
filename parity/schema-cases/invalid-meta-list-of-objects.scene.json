@@ -1,0 +1,6 @@
+{
+  "geumul": 1,
+  "objects": {
+    "desk": { "build": { "primitive": "box" }, "meta": { "parts": [{ "id": 1 }] } }
+  }
+}
