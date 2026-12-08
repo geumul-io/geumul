@@ -214,6 +214,14 @@ function sceneSaves(log: LogEntry[]): Line[][] {
   return out;
 }
 
+/** Each line's version number, as sceneVersions reads them (geumul-cli's scene/versions.numbered). */
+export function sceneNumbered(log: LogEntry[]): number[] {
+  const rows = sceneVersions(log);
+  const saves = sceneSaves(log);
+  const shift = rows.length - saves.length;
+  return saves.flatMap((save, i) => save.map(() => rows[i + shift].v));
+}
+
 /** Two log paths that name the same value, or one inside the other (camera, camera.fov). */
 const overlap = (a: string | undefined, b: string) => !!a && (a === b || a.startsWith(`${b}.`) || a.startsWith(`${b}[`) || b.startsWith(`${a}.`) || b.startsWith(`${a}[`));
 
@@ -318,10 +326,11 @@ export function activity(p: MockProject, q: URLSearchParams) {
   }
   if (kinds.has("scene")) {
     for (const s of p.scenes.values()) {
-      for (const l of s.log) {
-        if (who && l.who !== who) continue;
-        all.push({ kind: "scene", scene: s.name, file: s.file, at: l.at, who: l.who, path: l.path, from: l.from, to: l.to });
-      }
+      const nums = sceneNumbered(s.log);
+      s.log.forEach((l, i) => {
+        if ((l as Line).path === undefined || (who && l.who !== who)) return;
+        all.push({ kind: "scene", scene: s.name, file: s.file, at: l.at, who: l.who, path: l.path, from: l.from, to: l.to, v: nums[i] });
+      });
       // made, or changed on disk: nobody's recorded, so a `who` leaves it out
       const e = sceneEdited(s, p.project.addedAt);
       if (!who && e.onDisk) all.push({ kind: "scene-file", scene: s.name, file: s.file, at: e.at, made: e.made });

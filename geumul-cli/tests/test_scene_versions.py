@@ -42,6 +42,21 @@ def test_an_old_log_reads_as_one_version_per_save() -> None:
     assert sv.next_v(log) == 4
 
 
+def test_each_line_is_numbered_as_its_version_is() -> None:
+    old = [
+        line("a", "2026-12-01T10:00:00.000Z"),
+        line("b", "2026-12-01T10:00:00.000Z"),
+        line("c", "2026-12-01T10:05:00.000Z"),
+    ]
+    rows = sv.versions(old)
+    assert sv.numbered(old) == [rows[-2]["v"], rows[-2]["v"], rows[-1]["v"]]
+    made = [
+        {"op": "create", "who": "agent", "at": "2026-12-01T09:00:00.000Z", "v": 1},
+        line("a", "2026-12-01T10:00:00.000Z", v=2),
+    ]
+    assert sv.numbered(made) == [1, 2]
+
+
 def test_lines_with_a_version_group_by_it() -> None:
     # two saves in the same millisecond by the same agent: v tells them apart
     at = "2026-12-01T10:00:00.000Z"

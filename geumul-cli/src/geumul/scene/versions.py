@@ -89,6 +89,14 @@ def versions(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return rows
 
 
+def numbered(lines: list[dict[str, Any]]) -> list[int]:
+    """Each line's version number, as ``versions`` reads them: lines from before versions
+    get theirs from their save's place, not a guess."""
+    rows = versions(lines)
+    shift = len(rows) - len(groups(lines))  # an original v1 has no lines
+    return [rows[i + shift]["v"] for i, group in enumerate(groups(lines)) for _ in group]
+
+
 def next_v(lines: list[dict[str, Any]]) -> int:
     """The number the next save gets."""
     rows = versions(lines)

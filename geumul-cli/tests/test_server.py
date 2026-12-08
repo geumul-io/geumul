@@ -260,7 +260,15 @@ def test_activity_pages_back_keeping_moments_whole(served: dict[str, Any]) -> No
         rest = await (await s.get(f"{url}?limit=2&before={page['before']}")).json()
         assert ([e["path"] for e in rest["events"]], rest["before"]) == (["p0"], None)
         e = page["events"][0]
-        assert list(e) == ["kind", "scene", "file", "at", "who", "path", "from", "to"]
+        assert list(e) == ["kind", "scene", "file", "at", "who", "path", "from", "to", "v"]
+        # each change's version, read as `versions` reads them, though these lines have no v:
+        # the two at 11:00 are one save
+        rows = (
+            await (await s.get(f"{server.url}api/projects/{slug}/scenes/demo/versions")).json()
+        )["versions"]
+        first = next(r["v"] for r in rows if r["changes"])
+        got = [e["v"] for e in [*page["events"], *rest["events"]]]
+        assert got == [first + 2, first + 1, first + 1, first]
         assert (await (await s.get(f"{url}?kinds=asset")).json())["events"] == []
         assert (await s.get(f"{server.url}api/projects/nope/activity")).status == 404
 
