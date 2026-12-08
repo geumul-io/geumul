@@ -26,6 +26,7 @@ to hear about scene and asset changes.
   GET  /api/theme                             ~/.mycelium/theme.json, or 204
   GET  /api/projects/:slug/activity           the project's record, newest first (see activity.py)
   POST /api/render                            `geumul render`'s work
+  POST /api/export-scene                      `geumul export <scene> --format glb`: the GLB, made in the render page
   WS   /api/live                              hello; watch / camera / unwatch / watch-assets / unwatch-assets;
                                               projects, to every page, when the list changes (see projects.py)
   GET  /api/mycelium/rooms, /threads?ref=     the rooms window's, asked of the mycelium CLI (see mycelium.py)
@@ -45,6 +46,7 @@ from none (the CLI: a browser always sends one).
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
 import json
 import math
@@ -104,6 +106,7 @@ from geumul.render.engine import RenderEngine
 from geumul.render.jobs import (
     RenderInputError,
     Target,
+    export_scene_glb,
     render_robot_thumb,
     render_scene_thumb,
     render_strip,
@@ -686,6 +689,12 @@ async def start_app_server(
             r0 := await agents.route(req, pathname, search)
         ) is not None:
             return r0
+        if route == "POST /api/export-scene":
+            if not local_ok(req):
+                return json_reply(403, {"error": "exports are asked for by the Geumul CLI only"})
+            if not is_json(req):
+                return json_reply(415, {"error": "send JSON"})
+            return await export_scene_route(req)
         if route == "POST /api/render":
             if not local_ok(req):
                 return json_reply(403, {"error": "renders are asked for by the Geumul CLI only"})
@@ -1119,6 +1128,60 @@ async def start_app_server(
         if said:
             done = {**done, "warnings": [*said, *(done.get("warnings") or [])]}
         return json_reply(200, {**done, "ms": ms, "browser": engine().which})
+
+    async def export_scene_route(req: web.BaseRequest) -> Reply:
+        """``{ root, target, cwd, variant? }``: a scene as one GLB, from the studio's own scene
+        in the render page (render/jobs.py's export_scene_glb): { glb (base64), leftOut, … }."""
+        try:
+            body = json.loads(await read_body(req))
+        except BadRequest as e:
+            return json_reply(400, {"error": str(e)})
+        except ValueError:
+            return json_reply(400, {"error": "the body isn't JSON"})
+        b = body if isinstance(body, dict) else {}
+        root_, target, cwd, variant = b.get("root"), b.get("target"), b.get("cwd"), b.get("variant")
+        if not isinstance(root_, str) or not isinstance(target, str) or not isinstance(cwd, str):
+            return json_reply(400, {"error": "send { root, target, cwd, variant? }"})
+        if variant is not None and not isinstance(variant, str):
+            return json_reply(400, {"error": "variant is a variant's name"})
+        project = unlisted_project(root_)
+        if not project:
+            return json_reply(
+                422, {"error": f"{root_} isn't in a project (no git repository above it)"}
+            )
+        proot = Path(project["path"])
+        ref = resolve_scene(proot, target, Path(cwd))
+        if not ref:
+            return json_reply(422, {"error": f'no scene "{target}" in {project["slug"]}'})
+        t0 = time.perf_counter()
+        try:
+            done = await export_scene_glb(
+                engine(), Target("scene", proot, project["slug"], ref=ref), variant
+            )
+        except SceneError as e:
+            return json_reply(422, {"errors": str(e).split("\n")})
+        except RenderInputError as e:
+            return json_reply(422, {"error": str(e)})
+        except NoBrowserError as e:
+            return json_reply(503, {"error": str(e)})
+        except Exception as e:  # noqa: BLE001
+            return json_reply(
+                500,
+                {
+                    "error": f"the export failed: {str(e).splitlines()[0] if str(e) else type(e).__name__}"
+                },
+            )
+        glb = done.pop("glb")
+        return json_reply(
+            200,
+            {
+                **done,
+                "glb": base64.b64encode(glb).decode("ascii"),
+                "file": ref.rel,
+                "ms": js_round((time.perf_counter() - t0) * 1000),
+                "browser": engine().which,
+            },
+        )
 
     async def add_render(
         slug: str, made: dict[str, Any], options: dict[str, Any]
