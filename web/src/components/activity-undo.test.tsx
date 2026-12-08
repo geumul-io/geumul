@@ -42,12 +42,14 @@ describe("Activity's Undo", { timeout: 25_000 }, () => {
 
   it("takes a move back, by its id", async () => {
     localStorage.clear();
-    const { router } = renderApp("/library", { mock: true });
-    await screen.findByRole("link", { name: /furniture-studio/ }, { timeout: 5000 });
+    // an empty project to wait on: the Library draws ~2,400 rows, which on a slow CI runner
+    // took the move's card past its wait (#210's checks)
+    const { router } = renderApp("/p/scratch", { mock: true });
+    await screen.findByText("No assets in scratch yet", {}, { timeout: 10_000 });
     const mv = await fetch("/api/projects/furniture-studio/assets/mv", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ assets: ["models/vase.glb"], to: "renders/" }) });
     expect(mv.ok).toBe(true);
     await router.navigate("/p/furniture-studio");
-    const undo = await screen.findByRole("button", { name: "Undo the move of models/vase.glb" }, { timeout: 5000 });
+    const undo = await screen.findByRole("button", { name: "Undo the move of models/vase.glb" }, { timeout: 15_000 });
     expect(undo).toHaveTextContent(/^Undo$/);
     // rows undone earlier this session still say so
     const before = screen.queryAllByText("Undone").length;
