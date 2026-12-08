@@ -334,7 +334,9 @@ def doctor(ctx: typer.Context, project: Path | None = None) -> None:
     timing(
         "doctor",
         started,
-        f"{failed} failed" if failed else "all ok",
+        # "all ok" only when nothing needs a look
+        *([f"{failed} failed"] if failed else []),
         *([f"{warned} to look at"] if warned else []),
+        *([] if failed or warned else ["all ok"]),
     )
     raise typer.Exit(CHECK if failed else OK)
