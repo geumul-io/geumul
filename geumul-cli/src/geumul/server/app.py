@@ -13,6 +13,8 @@ to hear about scene and asset changes.
   GET  /api/projects/:slug/checkouts          { checkouts }: the repository's other checkouts, off the list, with scenes
   POST /api/reveal                            { path }: shows a project's file in the file manager (the app's page only)
   GET  /api/projects/:slug/scenes/:scene      the scene as the page gets it (ScenePush)
+  GET  /api/projects/:slug/scenes/:scene?v=3  the scene as it was after its v3, in the same shape, with v and latest
+  GET  /api/projects/:slug/scenes/:scene/versions  { path, versions }: its saves, oldest first (scene/versions.py)
   GET  /api/projects/:slug/scenes/:scene/thumb  { src, size }: the scene's picture, drawn once per state of
                                                its file and the files it names, and its size in metres
   POST /api/projects/:slug/scenes/:scene/set  { edits: [{ path, value } | { path, remove: true }] }: as the person from the app,
@@ -192,7 +194,7 @@ _FORGET = re.compile(r"^/api/projects/([^/]+)/forget$")
 _CHECKOUTS = re.compile(r"^/api/projects/([^/]+)/checkouts$")
 _ROOM = re.compile(r"^/api/projects/([^/]+)/room$")
 _WORKED_ON = re.compile(r"^/api/projects/([^/]+)/(assets|scenes)/([^/]+)/worked-on$")
-_SCENE = re.compile(r"^/api/projects/([^/]+)/scenes/([^/]+)(/set|/thumb)?$")
+_SCENE = re.compile(r"^/api/projects/([^/]+)/scenes/([^/]+)(/set|/thumb|/versions)?$")
 #: A scene's picture on the Scenes page: 4:3, as the page drew them.
 SCENE_THUMB_SIZE = (480, 360)
 _ACTIVITY = re.compile(r"^/api/projects/([^/]+)/activity$")
@@ -343,6 +345,7 @@ async def start_app_server(
         return req.headers.get("sec-fetch-site") in (None, "same-origin")
 
     assets = AssetRoutes(cli_ok, local_ok)
+    assets.scenes = hub
     relay = Relay()
     held: dict[str, RenderEngine] = {}
 
@@ -770,7 +773,18 @@ async def start_app_server(
             return json_reply(500, {"error": str(e)})
         try:
             if not m.group(3) and req.method == "GET":
+                if "v" in req.query:
+                    # the scene as it was after a version, for a page to show, not edit
+                    v = req.query["v"].removeprefix("v")
+                    if not v.isdigit() or int(v) < 1:
+                        return json_reply(400, {"error": "v is a version: 3 or v3"})
+                    try:
+                        return json_reply(200, hub.at(slug, name, int(v)))
+                    except ValueError as e:
+                        return json_reply(422, {"error": str(e)})
                 return json_reply(200, hub.snapshot(slug, name))
+            if m.group(3) == "/versions" and req.method == "GET":
+                return json_reply(200, hub.versions(slug, name))
             if m.group(3) == "/thumb" and req.method == "GET":
                 return json_reply(200, await scene_thumb(slug, name))
             if m.group(3) and req.method == "POST":
