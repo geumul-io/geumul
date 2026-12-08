@@ -436,7 +436,7 @@ def _scene_version_line(v: dict[str, Any]) -> str:
         return f"v{v['v']}  the file before its first change in Geumul"
     what = "made" if v.get("made") else f"{n} {'change' if n == 1 else 'changes'}"
     came = (
-        "  changed outside geumul"
+        "  changed outside Geumul"
         if v.get("from") == "disk"
         else f"  restored from {v['from']}"
         if v.get("from")
@@ -472,10 +472,11 @@ def versions(
         else _scene_named(project, asset[0] if asset else None)
     )
     if scene is not None:
-        from geumul.scene.files import read_lines
+        from geumul.scene.files import log_outside, read_lines
         from geumul.scene.versions import versions as scene_versions
 
         assert project is not None
+        log_outside(project, scene)  # an edit made outside geumul since is a version too
         rows = scene_versions(read_lines(project, scene))
         if ctx.obj.get("json"):
             out_json({"scene": {"name": scene.name, "path": scene.rel}, "versions": rows})
@@ -636,8 +637,9 @@ def _restore_scene(
         ref = _scene_named(project, name)
         if ref is None:
             return False
-        from geumul.scene.files import load_scene, read_log
+        from geumul.scene.files import load_scene, log_outside, read_log
 
+        log_outside(project, ref)  # so the log can rebuild across an edit made outside geumul
         name, rel = ref.name, ref.rel
         raw, lines = load_scene(project, ref).raw, read_log(project, ref)
     if v is None or not re.fullmatch(r"v?\d+", v):
@@ -848,6 +850,12 @@ def mv(
     args: list[str] | None = typer.Argument(
         None, help="What moves (files, folders or assets), then where it goes."
     ),
+    undo: bool = typer.Option(
+        False,
+        "--undo",
+        help="Undo your last move, or the move whose id is given (as --json says it): everything "
+        "goes back, and scenes change back. Refused if anything it moved has changed since.",
+    ),
     port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
@@ -860,12 +868,26 @@ def mv(
     """
     started = time.perf_counter()
     args = args or []
+    assert project is not None
+    if undo:
+        if len(args) > 1:
+            raise UsageError("mv --undo takes one move's id, or none for your last move")
+        result = _write("mv", {"undo": args[0] if args else True}, project, port=port)
+        if ctx.obj.get("json"):
+            out_json(result)
+        else:
+            for m in result["moved"]:
+                out(str(project.joinpath(*m["path"].split("/"))))
+            for s in result.get("scenes", []):
+                note(f"changed {s['file']}: {s['changes']} path{'' if s['changes'] == 1 else 's'}")
+        timing("mv", started, f"undid {result['undoes']}")
+        _done()
+        return
     if len(args) < 2:
         raise UsageError(
             "mv needs what moves and where it goes, such as `geumul mv models/chair.glb models/old/`"
         )
     *given, to = args
-    assert project is not None
     dest = os.path.abspath(to) + (os.sep if re.search(r"[/\\]$", to) else "")
     sources = [_asset_arg(g, "mv") for g in given]
     result = _write("mv", {"assets": sources, "to": dest}, project, port=port)

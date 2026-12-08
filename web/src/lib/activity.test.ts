@@ -85,3 +85,20 @@ describe("fromApi", () => {
     expect([whoName("agent:lead"), whoName("agent"), whoName("julia")]).toEqual(["lead", "agent", "Julia"]);
   });
 });
+
+describe("a scene change by a person", () => {
+  it("is theirs, by name, not an agent's", () => {
+    const e = fromApi({ kind: "scene", scene: "lineup", file: "scenes/lineup.scene.usda", at: "2026-12-08T10:00:00Z", who: "ana", path: "objects.ball.at", from: [0, 0, 0], to: [1, 0, 0] }, "shelf");
+    expect(e).toMatchObject({ by: "ana", agent: false });
+    expect(fromApi({ kind: "scene", scene: "lineup", file: "s", at: "2026-12-08T10:00:00Z", who: "agent:lead", path: "p", from: 0, to: 1 }, "shelf")).toMatchObject({ by: "lead", agent: true });
+  });
+});
+
+describe("a move in the feed", () => {
+  it("is one line, whatever it moved", () => {
+    const e = fromApi({ kind: "move", id: "m_0123456789", at: "2026-12-07T10:00:00Z", by: "agent:coder", moved: [{ from: "models/props", path: "models/furniture/props" }], files: 6 }, "shelf");
+    expect(e).toMatchObject({ kind: "move", by: "coder", agent: true, files: 6 });
+    const cards = groupActivity([e, { ...e, at: e.at + 1000 }]);
+    expect(cards.map((c) => c.kind)).toEqual(["line", "line"]);
+  });
+});

@@ -90,6 +90,12 @@ def perform(store: AssetStore, op: str, b: dict[str, Any], by: str) -> tuple[Any
             op == "untag",
         )
         return out, [out["id"]] if out["changed"] else []
+    if op == "mv" and "undo" in b:
+        u = b["undo"]
+        if not (u is True or (isinstance(u, str) and u)):
+            raise BadOp("send { undo: <move id> }, or { undo: true } for your last move")
+        out = store.undo_move(by, u if isinstance(u, str) else None)
+        return out, [a["id"] for a in out.get("assets", [out] if "id" in out else [])]
     if op == "mv":
         many = texts("assets")
         if many is None and text("asset") is None:

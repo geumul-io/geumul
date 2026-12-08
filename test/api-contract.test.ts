@@ -151,6 +151,10 @@ function routes(p: Params, writes: boolean): Route[] {
     { path: a("mv"), method: "post", url: at("mv"), body: { asset: p.id, to: `${p.root}/moved/${p.id}-${Date.now().toString(36)}.glb` } },
     // the Library's: paths from the project's top, several things, folders
     { path: a("mv"), method: "post", url: at("mv"), body: { assets: [p.id], to: `moved-${Date.now().toString(36)}/` } },
+    // Undo: your last move run backwards; an id it doesn't know, refused; a body it can't read, 400
+    { path: a("mv"), method: "post", url: at("mv"), body: { undo: true } },
+    { path: a("mv"), method: "post", url: at("mv"), body: { undo: "m_0000000000" }, status: 422 },
+    { path: a("mv"), method: "post", url: at("mv"), body: { undo: 3 }, status: 400 },
     { path: a("mkdir"), method: "post", url: at("mkdir"), body: { path: `contract-${stamp}` } },
     { path: a("mkdir"), method: "post", url: at("mkdir"), body: { path: `contract-${stamp}` }, status: 422 },
     { path: a("rmdir"), method: "post", url: at("rmdir"), body: { path: `contract-${stamp}` } },
@@ -250,6 +254,13 @@ describe("the mock against the spec", () => {
     expect(back.status).toBe(200);
     problems.push(...validate(await back.json(), ref("AssetUndone"), SPEC, OPTIONS));
     expect((await undo({ kind: "asset", id: p.id, v: 1 })).status).toBe(409);
+    // a move, run backwards; a second time it's refused
+    const moved = (await (await f(`/api/projects/${s}/assets/mv`, json({ asset: p.id, to: "contract-undo/" }))).json()) as { move: string };
+    const unmoved = await undo({ kind: "move", id: moved.move });
+    expect(unmoved.status).toBe(200);
+    problems.push(...validate(await unmoved.json(), ref("MoveUndone"), SPEC, OPTIONS));
+    expect((await undo({ kind: "move", id: moved.move })).status).toBe(409);
+    expect((await undo({ kind: "move", id: "m_0000000000" })).status).toBe(404);
     expect(problems).toEqual([]);
   });
 

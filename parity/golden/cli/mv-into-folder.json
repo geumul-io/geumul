@@ -4,7 +4,8 @@
     "id": "a_<3>",
     "from": "models/chair.glb",
     "path": "models/furniture/chair.glb",
-    "op": "move"
+    "op": "move",
+    "move": "m_<1>"
   },
   "stderr": [
     "[geumul] mv · <n>ms · models/chair.glb → models/furniture/chair.glb"

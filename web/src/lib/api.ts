@@ -270,8 +270,8 @@ async function written(res: Response): Promise<{ note?: string }> {
   return typeof body?.note === "string" && body.note ? { note: body.note } : {};
 }
 
-/** An Activity row to take back: a scene's version, or a model's. */
-export type UndoRow = { kind: "scene"; scene: string; v: number } | { kind: "asset"; id: string; v: number };
+/** An Activity row to take back: a scene's version, a model's, or a move (its m_… id). */
+export type UndoRow = { kind: "scene"; scene: string; v: number } | { kind: "asset"; id: string; v: number } | { kind: "move"; id: string };
 
 /** Takes a row back with a new version. Refused, with the server's sentence to show as it is,
  *  when something changed since. */

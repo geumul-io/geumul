@@ -14,7 +14,14 @@ import pytest
 from geumul.render.jobs import Target, _as_at_change, _load
 from geumul.scene import versions as sv
 from geumul.scene.edit import Edit
-from geumul.scene.files import SceneRef, load_scene, read_lines, write_scene
+from geumul.scene.files import (
+    SceneRef,
+    load_scene,
+    log_outside,
+    read_lines,
+    saved_file,
+    write_scene,
+)
 
 T = {"room": "geumul", "task": "work/kitchen"}
 
@@ -245,3 +252,89 @@ def test_a_new_scene_is_its_v1_with_who_made_it(
     code, out, _ = geumul("versions", "desk")
     first = out.splitlines()[0]
     assert first.startswith("v1 ") and "  made  in " in first and first.endswith("/work/kitchen")
+
+
+# ── edits made outside geumul (PR 1b) ────────────────────────────────────────
+
+
+def _edit_outside(root: Path, ref: SceneRef, change: Any) -> None:
+    """Rewrites the scene's file as another tool would, without geumul knowing."""
+    from geumul.scene import usd
+
+    raw = load_scene(root, ref).raw
+    change(raw)
+    usd.convert(raw, ref.file, project=root)
+
+
+def test_an_edit_made_outside_geumul_is_a_version_of_its_own(project: Path, geumul: Any) -> None:
+    root, ref = _saved(project)  # v1 the file, v2, v3
+    _edit_outside(root, ref, lambda raw: raw["objects"]["box"].update(at=[5, 0, 0]))
+    code, out, _ = geumul("versions", "desk")
+    assert code == 0
+    assert out.splitlines()[-1].startswith("v4 ") and "changed outside Geumul" in out
+    rows = sv.versions(read_lines(root, ref))
+    assert rows[-1]["from"] == "disk" and rows[-1]["changes"] == 1
+    # the next save is a version after it, and a restore rebuilds across it
+    assert geumul("set", "desk", "look.exposure=1")[0] == 0
+    assert [r.get("from") for r in sv.versions(read_lines(root, ref))] == [
+        None,
+        None,
+        None,
+        "disk",
+        None,
+    ]
+    assert geumul("restore", "desk", "v3")[0] == 0
+    assert load_scene(root, ref).raw["objects"]["box"]["at"] == [2, 0, 0]
+
+
+def test_a_save_after_an_outside_edit_logs_the_edit_first(tmp_path: Path) -> None:
+    root, ref = _saved(tmp_path)
+    _edit_outside(root, ref, lambda raw: raw["objects"]["box"].update(at=[5, 0, 0]))
+    write_scene(root, ref, [Edit(["objects", "box", "scale"], 3)], "julia")
+    rows = sv.versions(read_lines(root, ref))
+    assert [(r["v"], r.get("from"), r["by"]) for r in rows[-2:]] == [
+        (4, "disk", "agent"),
+        (5, None, "julia"),
+    ]
+    assert log_outside(root, ref) == []  # nothing left unlogged
+
+
+def test_a_scene_from_before_versions_is_taken_as_it_is(tmp_path: Path) -> None:
+    root, ref = _saved(tmp_path)
+    saved_file(root, ref).unlink()  # as a scene saved before this kept nothing
+    _edit_outside(root, ref, lambda raw: raw["objects"]["box"].update(at=[5, 0, 0]))
+    assert log_outside(root, ref) == []
+    assert saved_file(root, ref).is_file()
+    _edit_outside(root, ref, lambda raw: raw["objects"]["box"].update(at=[6, 0, 0]))
+    assert [e["to"] for e in log_outside(root, ref)] == [[6, 0, 0]]
+
+
+def test_a_renamed_scene_takes_what_it_last_saved_with_it(project: Path, geumul: Any) -> None:
+    root, ref = _saved(project)
+    code, _, err = geumul("mv", "scenes/desk.scene.usda", "scenes/table.scene.usda")
+    assert code == 0, err
+    table = SceneRef("table", root / "scenes" / "table.scene.usda", "scenes/table.scene.usda")
+    assert not saved_file(root, ref).exists() and saved_file(root, table).is_file()
+    assert log_outside(root, table) == []  # what it kept is still this scene's
+    assert [r["v"] for r in sv.versions(read_lines(root, table))] == [1, 2, 3]
+
+
+def test_a_link_to_a_version_counts_an_outside_edit_after_it(project: Path, geumul: Any) -> None:
+    root, ref = _saved(project)  # v1 the file, v2, v3
+    _edit_outside(root, ref, lambda raw: raw["objects"]["box"].update(at=[5, 0, 0]))
+    code, out, err = geumul("ref", "geumul:proj/scene/desk@v3", "--json")
+    assert code == 0, err
+    assert (json.loads(out)["version"], json.loads(out)["latest"]) == (3, 4)
+
+
+def test_undoing_a_rename_takes_what_it_last_saved_back(project: Path, geumul: Any) -> None:
+    root, ref = _saved(project)
+    rows_before = sv.versions(read_lines(root, ref))
+    code, _, err = geumul("mv", "scenes/desk.scene.usda", "scenes/table.scene.usda")
+    assert code == 0, err
+    code, _, err = geumul("mv", "--undo")
+    assert code == 0, err
+    table = SceneRef("table", root / "scenes" / "table.scene.usda", "scenes/table.scene.usda")
+    assert saved_file(root, ref).is_file() and not saved_file(root, table).exists()
+    assert log_outside(root, ref) == []  # what it kept is still this scene's: no edit seen
+    assert sv.versions(read_lines(root, ref)) == rows_before

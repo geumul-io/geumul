@@ -19,7 +19,7 @@
  */
 
 import { parseRef } from "../lib/context-line.ts";
-import type { LogEntry } from "../scene/changes.ts";
+import type { LogEntry, Who } from "../scene/changes.ts";
 import { diffScenes } from "../scene/changes.ts";
 import { applySceneEdits, type Edit } from "../scene/edit.ts";
 import { getAt, parsePath } from "../scene/paths.ts";
@@ -39,7 +39,7 @@ import { MockError, fold, lightingPrint, list, logBytes, mockFolders, perform, r
 export const MOCK_HEADER = "x-geumul-mock";
 /** What the mock says its version is. */
 export const MOCK_VERSION = "0.0.0-mock";
-/** Who the app's own writes are by, as the server takes them from the page: the person. */
+/** Who the app's own writes are by, as the server takes them from the page: the person, by their user.name. */
 const PERSON = "julia";
 
 interface State {
@@ -205,7 +205,7 @@ export function sceneUndoEdits(s: MockScene, v: number): Edit[] {
   return [...before].map(([path, b]) => (b.gone ? { path: parsePath(path), value: undefined, remove: true } : { path: parsePath(path), value: b.was }));
 }
 
-export function writeScene(p: MockProject, s: MockScene, edits: Edit[], who: "agent" | "julia", at = new Date().toISOString(), said: Pick<LogEntry, "note" | "restored" | "undoes"> = {}) {
+export function writeScene(p: MockProject, s: MockScene, edits: Edit[], who: Who, at = new Date().toISOString(), said: Pick<LogEntry, "note" | "restored" | "undoes"> = {}) {
   const text = applySceneEdits(s.text, edits);
   const after = readScene(text, { exists: (f) => !!fileSample(p, f.replace(/^\.\//, "")) });
   const errors = after.problems.filter((x) => x.level === "error");
@@ -260,10 +260,22 @@ export function activity(p: MockProject, q: URLSearchParams) {
   const folded = fold(p);
   type Event = Record<string, unknown> & { at: string };
   const all: Event[] = [];
+  const moves = new Map<string, Event>();
   if (kinds.has("asset")) {
+    for (const m of p.moves ?? []) {
+      if (who && m.by !== who && m.by !== `agent:${who}`) continue;
+      moves.set(m.id, { kind: "move", id: m.id, at: m.at, by: m.by, moved: m.moved, files: m.files, ...(m.undoes ? { undoes: m.undoes } : {}) });
+    }
     for (const line of p.events) {
       // metadata changes aren't in the feed, as on the server
       if (line.op === "meta") continue;
+      if (line.move) {
+        // its move's event says it, where its first line is: a tie in time keeps the log's order
+        const m = moves.get(line.move);
+        if (m) all.push(m);
+        moves.delete(line.move);
+        continue;
+      }
       if (who && line.by !== who && line.by !== `agent:${who}`) continue;
       const f = folded.get(line.id);
       if (!f) continue;
@@ -282,6 +294,8 @@ export function activity(p: MockProject, q: URLSearchParams) {
       all.push({ kind: "asset", ...e, path, thumb });
     }
   }
+  // a move with no asset lines (only folders, or scenes) is after them
+  all.push(...moves.values());
   if (kinds.has("scene")) {
     for (const s of p.scenes.values()) {
       const nums = numbered(s.log);
@@ -423,7 +437,7 @@ export async function handleMock(req: Request): Promise<Response | null> {
         const edits = parseEdits(b.edits);
         if (typeof edits === "string") return json({ error: edits }, 400);
         try {
-          return json(writeScene(p, s, edits, "julia"));
+          return json(writeScene(p, s, edits, PERSON));
         } catch (e) {
           if (e instanceof MockError) return json({ errors: e.message.split("\n") }, 422);
           return json({ errors: [(e as Error).message] }, 422);
@@ -449,12 +463,24 @@ export async function handleMock(req: Request): Promise<Response | null> {
     if (what === "undo" && tail.length === 0 && method === "POST") {
       const b = await body(req);
       if (b instanceof Response) return b;
+      if (b.kind === "move") {
+        if (typeof b.id !== "string" || !/^m_[0-9a-f]{10}$/.test(b.id)) return json({ error: 'send { kind: "move", id }, the move\'s id (m_…)' }, 400);
+        try {
+          const { result, ids } = perform(p, "mv", { undo: b.id }, PERSON);
+          publish(channel.assets(slug), { type: "assets", project: slug, ids });
+          return json({ ...(result as Record<string, unknown>), undid: b.id });
+        } catch (e) {
+          // as server/app.py's undo_move: no such move 404, anything else changed since 409
+          if (e instanceof MockError) return json({ error: e.message }, e.message.startsWith("no move") ? 404 : 409);
+          throw e;
+        }
+      }
       const v = typeof b.v === "number" ? b.v : typeof b.v === "string" && /^v[1-9]\d*$/.test(b.v) ? Number(b.v.slice(1)) : NaN;
       if (!Number.isInteger(v) || v < 1) return json({ error: 'send v, the version to undo: 3 or "v3"' }, 400);
       if (b.kind === "scene" && typeof b.scene === "string") {
         const s = p.scenes.get(b.scene);
         if (!s) return notFound(`no scene "${b.scene}" in ${slug}`);
-        const written = writeScene(p, s, sceneUndoEdits(s, v), "julia", undefined, { undoes: `v${v}` });
+        const written = writeScene(p, s, sceneUndoEdits(s, v), PERSON, undefined, { undoes: `v${v}` });
         return json({ scene: s.name, ...written, file: s.file, undid: `v${v}` });
       }
       if (b.kind === "asset" && typeof b.id === "string") {
@@ -468,7 +494,7 @@ export async function handleMock(req: Request): Promise<Response | null> {
         publish(channel.assets(slug), { type: "assets", project: slug, ids });
         return json({ ...(result as Record<string, unknown>), undid: `v${v}` });
       }
-      return json({ error: 'send { kind: "scene", scene, v } or { kind: "asset", id, v }' }, 400);
+      return json({ error: 'send { kind: "scene", scene, v }, { kind: "asset", id, v } or { kind: "move", id }' }, 400);
     }
 
     if (what === "assets" && method === "POST" && tail.length === 1 && /^[a-z]+$/.test(tail[0])) {
@@ -479,7 +505,7 @@ export async function handleMock(req: Request): Promise<Response | null> {
       if (tail[0] === "restore" && typeof b.scene === "string" && !scene) return notFound(`no scene "${b.scene}" in ${slug}`);
       if (scene) {
         const v = Number(String(b.v ?? "").replace(/^v/, ""));
-        const written = writeScene(p, scene, restoreEdits(scene, v), "julia", undefined, { restored: `v${v}`, ...(typeof b.note === "string" ? { note: b.note } : {}) });
+        const written = writeScene(p, scene, restoreEdits(scene, v), PERSON, undefined, { restored: `v${v}`, ...(typeof b.note === "string" ? { note: b.note } : {}) });
         return json({ ...written, file: scene.file });
       }
       const by = typeof b.by === "string" && /^(julia|agent:[\w-]+|[a-z][\w-]*)$/.test(b.by) ? b.by : PERSON;

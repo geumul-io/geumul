@@ -18,7 +18,6 @@ import contextlib
 import os
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -28,14 +27,12 @@ from geumul.scene.edit import Edit
 from geumul.scene.files import (
     LoadedScene,
     SceneRef,
-    append_log,
-    iso,
     load_scene,
+    log_outside,
     problem_line,
     pushed_file,
     read_log,
     resolve_scene,
-    unlogged,
     write_scene,
 )
 from geumul.server.base import encode_uri_component
@@ -187,7 +184,7 @@ class SceneHub:
         slug: str,
         name: str,
         v: int,
-        who: str,
+        who: str | None,
         thread: dict[str, str] | None = None,
         note: str | None = None,
     ) -> dict[str, Any]:
@@ -249,15 +246,19 @@ class SceneHub:
         slug: str,
         name: str,
         edits: list[Edit],
-        who: str,
+        who: str | None,
         thread: dict[str, str] | None = None,
         said: dict[str, str] | None = None,
     ) -> dict[str, Any]:
-        """Writes edits through the scene writer, as ``who`` (in ``thread``, when
+        """Writes edits through the scene writer, as ``who``, or (None) the person at this
+        machine, by the project's ``user.name``, as asset writes are (in ``thread``, when
         given; ``said``: the version's note, or what it restored), and pushes the result at once."""
+        from geumul.server.assets import person
+
         entry = self._open(slug, name)
         try:
-            result = write_scene(entry.root, entry.ref, edits, who, thread=thread, said=said)
+            by = who or person(entry.root)
+            result = write_scene(entry.root, entry.ref, edits, by, thread=thread, said=said)
             if result.ref is not None:
                 entry.ref = result.ref  # a JSON scene's first change made it USD
             self._reload(entry, log=False)
@@ -337,11 +338,10 @@ class SceneHub:
                     if before.get(f["file"]) != (f["mtime"], f.get("stamp"))
                 ]
             if log and diff:
-                now = datetime.now(UTC)
-                fresh = unlogged(entry.root, entry.ref, diff, now)
-                if fresh:
-                    entries = [{**c, "who": "agent", "at": iso(now)} for c in fresh]
-                    append_log(entry.root, entry.ref, entries)
+                # an edit outside geumul: a version of its own (scene/files.log_outside)
+                assert entry.last is not None
+                entries = log_outside(entry.root, entry.ref, before=entry.last[0])
+                if entries:
                     self._emit(
                         entry,
                         {

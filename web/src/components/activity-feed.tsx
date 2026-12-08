@@ -17,7 +17,7 @@ import { SearchBox, useUrlQuery } from "@/components/search-box";
 import { Button } from "@/components/ui/button";
 import { RoomAvatar } from "@/components/ui/room-avatar";
 import { Select } from "@/components/ui/select";
-import { cardAt, cardKind, cardStart, cardWho, folderOf, groupActivity, isRestore, tagsOf, type ActivityEvent, type AssetEvent, type Card, type CardKind } from "@/lib/activity";
+import { cardAt, cardKind, cardStart, cardWho, folderOf, groupActivity, isRestore, tagsOf, type ActivityEvent, type AssetEvent, type Card, type CardKind, type MoveEvent } from "@/lib/activity";
 import { dayLabel, localDay } from "@/lib/asset-files";
 import type { Asset } from "@/lib/asset-model";
 import { studioPath } from "@/lib/paths";
@@ -174,11 +174,16 @@ function To({ go, className, title, label, children }: { go: Go | null; classNam
   return <Link to={to} {...quick} className={className} title={title} aria-label={label}>{children}</Link>;
 }
 
-/** What a card's Undo takes back: its newest version, a model's or a scene's; null where there's nothing to. */
+/** Rows undone this session, by project and row: an undo changes the project, the feed
+ *  refetches and its cards are drawn again, and they should still say "Undone". */
+const undone = new Set<string>();
+
+/** What a card's Undo takes back: its newest version, a model's or a scene's, or a move; null where there's nothing to. */
 export function undoOf(c: Card): UndoRow | null {
-  if (c.kind === "versions" || (c.kind === "line" && c.events[0].op === "version")) {
-    const v = c.events[0].v;
-    return v === undefined ? null : { kind: "asset", id: c.events[0].id, v };
+  if (c.kind === "line" && c.events[0].kind === "move") return { kind: "move", id: c.events[0].id };
+  const e = c.events[0];
+  if (e.kind === "asset" && (c.kind === "versions" || (c.kind === "line" && e.op === "version"))) {
+    return e.v === undefined ? null : { kind: "asset", id: e.id, v: e.v };
   }
   if (c.kind === "scene") {
     const v = c.events.find((e) => e.v !== undefined)?.v;
@@ -192,22 +197,28 @@ function CardView({ card: c, byKey, across, go }: { card: Card; byKey: Map<strin
   const project = c.events[0].project;
   // Undo takes the card's newest version back with a new one; the server refuses, saying why, when something changed since
   const row = undoOf(c);
-  const [undo, setUndo] = useState<{ busy?: boolean; done?: boolean; refused?: string }>({});
+  const rowKey = row && JSON.stringify([project, row]);
+  const [undo, setUndo] = useState<{ busy?: boolean; done?: boolean; refused?: string }>(() => (rowKey && undone.has(rowKey) ? { done: true } : {}));
   const takeBack = () => {
-    if (!row) return;
+    if (!row || !rowKey) return;
     setUndo({ busy: true });
     undoRow(project, row).then(
-      () => setUndo({ done: true }),
+      () => {
+        undone.add(rowKey);
+        setUndo({ done: true });
+      },
       (e: unknown) => setUndo({ refused: e instanceof Error ? e.message : String(e) }),
     );
   };
+  // a version's Undo names it ("Undo v3"); a move's is plain, its line says what moved
+  const undoLabel = !row ? "" : row.kind === "move" ? `Undo the move of ${(c.events[0] as MoveEvent).moved[0]?.from ?? "nothing"}` : `Undo v${row.v} of ${row.kind === "scene" ? row.scene : nameOf((c.events[0] as AssetEvent).path)}`;
   const undoButton = row && (
     undo.done ? (
       <span className="flex-shrink-0 text-micro text-faint">Undone</span>
     ) : (
-      <button type="button" onClick={takeBack} disabled={undo.busy} aria-label={`Undo v${row.v} of ${row.kind === "scene" ? row.scene : nameOf((c.events[0] as AssetEvent).path)}`}
+      <button type="button" onClick={takeBack} disabled={undo.busy} aria-label={undoLabel}
         className="flex-shrink-0 rounded px-1.5 text-micro text-muted-foreground hover:bg-hairline hover:text-text disabled:opacity-50">
-        Undo v{row.v}
+        {row.kind === "move" ? "Undo" : `Undo v${row.v}`}
       </button>
     )
   );
@@ -341,6 +352,7 @@ function CardView({ card: c, byKey, across, go }: { card: Card; byKey: Map<strin
   }
 
   const e = c.events[0];
+  if (e.kind === "move") return head(<MoveLine e={e} />, undefined, true);
   const name = (
     <To go={go(e)} className="font-mono text-[12px] text-text hover:underline">
       {nameOf(e.path)}
@@ -367,6 +379,37 @@ function CardView({ card: c, byKey, across, go }: { card: Card; byKey: Map<strin
     : e.op === "untag" ? <>took #{e.tag} off {name}</>
     : <>changed {name}</>;
   return head(verb, undefined, true);
+}
+
+/** A whole move, said as one line: "moved models/props to models/furniture/props (6 files)". */
+function MoveLine({ e }: { e: MoveEvent }) {
+  const code = (path: string) => <code className="font-mono text-[12px] text-text">{path || "the top"}</code>;
+  const first = e.moved[0];
+  if (!first) return <>moved nothing</>;
+  const files = e.files > 1 ? ` (${e.files} files)` : "";
+  // an undo's pairs run from where things were to where they were before: "moved … back to …"
+  const back = e.undoes ? " back" : "";
+  const where = folderOf(first.path);
+  const same = e.moved.every((m) => folderOf(m.path) === where);
+  if (e.moved.length === 1) {
+    const renamed = !e.undoes && folderOf(first.from) === where;
+    return (
+      <>
+        {renamed ? "renamed" : "moved"} {code(first.from)}
+        {back} to {code(first.path)}
+        {files}
+      </>
+    );
+  }
+  // every one a single file: "2 files"; else what moved, and the files in it
+  const loose = e.files === e.moved.length;
+  return (
+    <>
+      moved {e.moved.length} {loose ? "files" : "items"}
+      {back} to {same ? code(where) : "several folders"}
+      {loose ? "" : files}
+    </>
+  );
 }
 
 /** The first SHOWN of a card's items, then "+N more" to see the rest. */

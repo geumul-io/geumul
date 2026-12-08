@@ -152,6 +152,8 @@ ID_BODY = "[0-9a-hjkmnp-tv-z]{8}"
 ASSET_ID = re.compile(rf"(?<![\w])a_({ID_BODY})(?![\w])")
 #: A token, with its project (geumul:parity-project/<id>) or in the older form: the project stays.
 TOKEN = re.compile(rf"geumul:((?:[a-z0-9-]+/)?)({ID_BODY})(?![0-9a-z])")
+#: A move's id (geumul mv): random, so numbered as ids are, in their own count.
+MOVE_ID = re.compile(r"(?<![\w])m_([0-9a-f]{10})(?![\w])")
 DURATION = re.compile(r"(?<![\w.])\d+ms\b")
 
 
@@ -163,6 +165,7 @@ class Normaliser:
     def __init__(self) -> None:
         self.paths: list[tuple[str, str]] = []
         self.ids: dict[str, int] = {}
+        self.moves: dict[str, int] = {}
         self.port: int | None = None
         self.version: str | None = None
         self.login = getpass.getuser().lower()
@@ -187,6 +190,7 @@ class Normaliser:
         s = ISO_TIME.sub("<time>", s)
         s = ASSET_ID.sub(lambda m: "a_" + self._id(m.group(1)), s)
         s = TOKEN.sub(lambda m: "geumul:" + m.group(1) + self._id(m.group(2)), s)
+        s = MOVE_ID.sub(lambda m: f"m_<{self.moves.setdefault(m.group(1), len(self.moves) + 1)}>", s)
         if self.version and s == self.version:
             s = "<version>"
         if s == self.login:

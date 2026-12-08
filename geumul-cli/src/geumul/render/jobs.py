@@ -670,7 +670,7 @@ def _as_at_change(
                 base,
                 "",
                 [
-                    f"{base.name}'s file was changed outside geumul since v{version}, "
+                    f"{base.name}'s file was changed outside Geumul since v{version}, "
                     "so this is the scene now"
                 ],
             )

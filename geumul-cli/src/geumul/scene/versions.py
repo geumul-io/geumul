@@ -246,7 +246,7 @@ def restore_edits(raw: Any, lines: list[dict[str, Any]], v: int) -> list[Any]:
     then = scene_at(raw, [e for e in lines if is_change(e)], seen)
     if then is None:
         raise ValueError(
-            f"its file was changed outside geumul since v{v}, so the log can't rebuild v{v}"
+            f"its file was changed outside Geumul since v{v}, so the log can't rebuild v{v}"
         )
     return [
         Edit(parse_path(c["path"]), c["to"])

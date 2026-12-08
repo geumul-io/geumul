@@ -27,6 +27,8 @@ def chair(project: Path, geumul: Run) -> dict[str, str]:
     """models/chair.glb at v1 (the robot arm's bytes, with a note) and v2 (the chair's), tagged and with meta."""
     # On this machine's list, so a link to it is found from any folder.
     assert geumul("project", "add")[0] == 0
+    # the person at the machine, by name: their versions say it
+    assert geumul("config", "set", "user.name", "ana")[0] == 0
     (project / "models").mkdir()
     shutil.copy(MODELS / "robot-arm.glb", project / "models/chair.glb")
     assert geumul("add", "models/chair.glb", "--note", "first cut")[0] == 0
@@ -44,8 +46,8 @@ def test_ref_reads_a_link_to_an_older_version(chair: dict[str, str], geumul: Run
     rows = out.splitlines()
     assert rows[0] == chair["v1"]
     assert rows[1].startswith("model    models/chair.glb in proj (a_")
-    assert rows[2] == 'version  v1 of 2 by agent just now  "first cut"'
-    assert rows[3] == f"newest   v2 by agent just now: {chair['v2']}"
+    assert rows[2] == 'version  v1 of 2 by ana just now  "first cut"'
+    assert rows[3] == f"newest   v2 by ana just now: {chair['v2']}"
     assert rows[4] == "size     93 KB, 900 triangles, 3 clips: Idle, Wave, Pick"
     assert rows[5:] == ["tags     #sample", "meta     license: CC0"]
 

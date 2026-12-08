@@ -87,6 +87,9 @@ def served(project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> di
     (project / "scenes" / "demo.scene.json").write_text(SCENE)
     (project / "models").mkdir()
     (project / "models" / "data.bin").write_bytes(bytes(range(256)) * 4)
+    # the person at the machine, by name: the studio's edits are signed with it
+    (project / ".geumul").mkdir(exist_ok=True)
+    (project / ".geumul" / "config.toml").write_text('[user]\nname = "ana"\n')
     p = register_project(project)
     assert p
     return {"slug": p["slug"], "root": project}
@@ -121,7 +124,7 @@ def test_who_may_ask(served: dict[str, Any]) -> None:
             assert r.status == 403, headers
         r = await s.post(set_url, data=body, headers={"Content-Type": "text/plain"})
         assert r.status == 415
-        # The CLI (no Origin) writes as the agent; the app's own page as the person.
+        # The CLI (no Origin) writes as the agent; the app's own page as the person, by name.
         r = await s.post(set_url, data=body, headers=js)
         assert r.status == 200
         assert (await r.json())["changes"][0]["to"] == 4
@@ -132,7 +135,7 @@ def test_who_may_ask(served: dict[str, Any]) -> None:
         )
         assert r.status == 200
         log = (await (await s.get(f"{server.url}api/projects/{slug}/scenes/demo")).json())["log"]
-        assert [e["who"] for e in log] == ["agent", "julia"]
+        assert [e["who"] for e in log] == ["agent", "ana"]
         # Its first change made the scene USD; the JSON, its comment and all, moved aside.
         assert (served["root"] / "scenes/demo.scene.usda").exists()
         assert (
@@ -229,6 +232,11 @@ def test_the_live_socket(served: dict[str, Any]) -> None:
             f.write_text(f.read_text().replace("inputs:intensity = 7", "inputs:intensity = 8"))
             got = [await ws.receive_json(timeout=3), await ws.receive_json(timeout=3)]
             assert {m["type"] for m in got} == {"scene", "log"}
+            # a version of its own, said to be from outside geumul (scene/versions.py)
+            seen = next(m for m in got if m["type"] == "log")["entries"]
+            assert [(e["path"], e["to"], e["via"], e["v"]) for e in seen] == [
+                ("lights.key.intensity", 8, "disk", 3)  # v1: the file
+            ]
             await ws.send_json({"type": "watch", "project": slug, "scene": "nope"})
             assert (await ws.receive_json(timeout=3))["type"] == "scene-missing"
 
@@ -544,7 +552,7 @@ def test_a_scene_s_versions_one_as_it_was_and_a_restore(served: dict[str, Any]) 
         assert (await r.json())["restored"] == "v2"
         got = await (await s.get(f"{base}/scenes/demo/versions")).json()
         assert got["versions"][-1] | {"at": None} == {
-            "v": 4, "at": None, "by": "julia", "from": "v2", "changes": 1, "through": 3,
+            "v": 4, "at": None, "by": "ana", "from": "v2", "changes": 1, "through": 3,
         }  # fmt: skip
         now = await (await s.get(f"{base}/scenes/demo")).json()
         assert now["data"]["lights"]["key"]["intensity"] == 4
@@ -627,6 +635,19 @@ def test_undo_takes_back_one_row_or_says_what_changed_since(served: dict[str, An
         )
         status, got = await post({"kind": "asset", "id": aid, "v": 1})
         assert status == 409 and "when models/box.obj was added" in got["error"]
+        # a move: run backwards, as `geumul mv --undo <id>`; once only
+        moved = store.move_many([str(model.relative_to(root))], "props/", "agent")
+        assert (root / "props" / "box.obj").exists()
+        status, got = await post({"kind": "move", "id": moved["move"]})
+        assert status == 200, got
+        assert (
+            got["undid"] == moved["move"]
+            and model.exists()
+            and not (root / "props" / "box.obj").exists()
+        )
+        status, got = await post({"kind": "move", "id": moved["move"]})
+        assert (status, got["error"]) == (409, f"the move {moved['move']} is already undone")
+        assert (await post({"kind": "move", "id": "m_0000000000"}))[0] == 404
         assert (await post({"kind": "move", "v": 1}))[0] == 400
         assert (await post({"kind": "scene", "scene": "demo"}))[0] == 400
 

@@ -27,8 +27,11 @@ import {
   folderTree,
   makeFolder,
   moveInto,
+  moveSaying,
   moveTo,
+  undoMove,
   under,
+  type MoveResult,
   useFolders,
   type Dir,
 } from "@/lib/library-folders";
@@ -59,13 +62,20 @@ export function ProjectLibrary({ place, assets, places, loading, errors }: Props
   const tree = useMemo(() => folderTree(place.name, folders ?? [], own), [place.name, folders, own]);
   const dir = findDir(tree, params.get("in") ?? "") ?? tree;
   const [error, setError] = useState<string | null>(null);
+  // the last move, said, with its Undo (an undo's own line has none)
+  const [moved, setMoved] = useState<{ text: string; move?: string } | null>(null);
   const [moving, setMoving] = useState<{ paths: string[]; done?: () => void } | null>(null);
 
   // Each write: the server's own sentence when it refuses, and the folders read again either way.
   const run = async (write: Promise<unknown>, done?: () => void) => {
     setError(null);
+    setMoved(null);
     try {
-      await write;
+      const got = await write;
+      if (got && typeof got === "object" && "move" in got) {
+        const r = got as MoveResult;
+        setMoved({ text: moveSaying(r, place.name), move: r.undoes ? undefined : r.move });
+      }
       done?.();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -119,6 +129,19 @@ export function ProjectLibrary({ place, assets, places, loading, errors }: Props
           <p role="alert" className="flex items-center gap-2 border-b border-border bg-red/5 px-3 py-1.5 text-label text-red">
             <span className="min-w-0 flex-1">{error}</span>
             <button type="button" aria-label="Dismiss" onClick={() => setError(null)} className={iconButtonClass("sm")}>
+              <X className="size-3.5" />
+            </button>
+          </p>
+        )}
+        {moved && (
+          <p role="status" className="flex items-center gap-2 border-b border-border bg-surface px-3 py-1.5 text-label text-text">
+            <span className="min-w-0 flex-1 truncate">{moved.text}</span>
+            {moved.move && (
+              <Button variant="outline" size="xs" onClick={() => void run(undoMove(slug, moved.move!))}>
+                Undo
+              </Button>
+            )}
+            <button type="button" aria-label="Dismiss" onClick={() => setMoved(null)} className={iconButtonClass("sm")}>
               <X className="size-3.5" />
             </button>
           </p>
