@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import math
 import os
+import re
 import shutil
 import struct
 import tempfile
@@ -639,3 +640,74 @@ def _usd_box(file: Path) -> tuple[list[float], list[float]]:
         # Z up to Y up: (x, y, z) → (x, z, -y)
         lo, hi = [lo[0], lo[2], -hi[1]], [hi[0], hi[2], -lo[1]]
     return lo, hi
+
+
+def flatten_to_usd(package: Path, dest: Path) -> list[Path]:
+    """A built package as one plain .usd layer (issue #179): its models inlined, every payload
+    loaded and flattened in. Images can't live inside a .usd as they do in a .usdz, so each
+    one the stage names (a model's textures, the environment's HDRI) is copied into
+    ``<name>_assets/`` beside it, named from there. The files copied, in order."""
+    Ar, Sdf, Usd = _pxr_module("Ar"), _pxr_module("Sdf"), _pxr_module("Usd")
+    stage = Usd.Stage.Open(str(package), Usd.Stage.LoadAll)
+    flat = stage.Flatten()
+    folder = dest.parent / f"{dest.stem}_assets"
+    copied: dict[str, str] = {}
+    written: list[Path] = []
+    resolver = Ar.GetResolver()
+
+    def moved(value: Any) -> Any:
+        if not isinstance(value, Sdf.AssetPath) or not value.path:
+            return value
+        at = value.resolvedPath or value.path
+        if at not in copied:
+            asset = resolver.OpenAsset(Ar.ResolvedPath(at))
+            if asset is None:
+                return value
+            # the file's own name, made unique: two models may each have a base.png
+            name = re.split(r"[/\[\]]", at.rstrip("]"))[-1] or "file"
+            stem, dot, ext = name.rpartition(".")
+            used = set(copied.values())
+            n, candidate = 1, name
+            while candidate in used:
+                n += 1
+                candidate = f"{stem}-{n}.{ext}" if dot else f"{name}-{n}"
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / candidate).write_bytes(asset.GetBuffer())
+            written.append(folder / candidate)
+            copied[at] = candidate
+        return Sdf.AssetPath(f"./{folder.name}/{copied[at]}")
+
+    def visit(path: Any) -> None:
+        spec = flat.GetObjectAtPath(path)
+        if not isinstance(spec, Sdf.AttributeSpec):
+            return
+        if spec.typeName not in (Sdf.ValueTypeNames.Asset, Sdf.ValueTypeNames.AssetArray):
+            return
+        if spec.HasDefaultValue():
+            v = spec.default
+            spec.default = (
+                Sdf.AssetPathArray([moved(x) for x in v])
+                if isinstance(v, Sdf.AssetPathArray)
+                else moved(v)
+            )
+        for t in flat.ListTimeSamplesForPath(path):
+            v = flat.QueryTimeSample(path, t)
+            flat.SetTimeSample(
+                path,
+                t,
+                Sdf.AssetPathArray([moved(x) for x in v])
+                if isinstance(v, Sdf.AssetPathArray)
+                else moved(v),
+            )
+
+    # flattened, a path inside the package is absolute: "…/s.usdz[hdri/studio.exr]", which Ar opens
+    flat.Traverse(Sdf.Path.absoluteRootPath, visit)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    part = dest.with_name(f".{dest.stem}.{os.getpid()}.tmp.usdc")
+    try:
+        flat.Export(str(part))
+        part.replace(dest)
+    except BaseException:
+        part.unlink(missing_ok=True)
+        raise
+    return written

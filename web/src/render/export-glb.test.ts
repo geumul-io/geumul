@@ -100,9 +100,8 @@ describe("a scene as one GLB", () => {
   });
 
   it("puts an object's meta at the top of its extras, ours under geumul", async () => {
-    const { v, scene } = studio(RAW);
-    // the field @formats adds to scenes; set here as the checked scene will carry it
-    (scene.objects["Table top"] as { meta?: unknown }).meta = { sku: "T-100", size: { seats: 4 }, tags: ["oak", "kitchen"] };
+    const meta = { sku: "T-100", size: { seats: 4 }, tags: ["oak", "kitchen"] };
+    const { v, scene } = studio({ ...RAW, objects: { ...RAW.objects, "Table top": { ...RAW.objects["Table top"], meta } } });
     const done = await exportScene(v, scene, null);
     const { nodes } = json(done.glb);
     expect(nodes.find((n) => n.name === "Table top")!.extras).toEqual({
