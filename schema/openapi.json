@@ -4207,7 +4207,7 @@
             "enum": [
               "disk"
             ],
-            "description": "An edit made outside geumul, seen afterwards."
+            "description": "An edit made outside Geumul, seen afterwards."
           }
         },
         "required": [

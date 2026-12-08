@@ -614,10 +614,13 @@ def _refuse_split_usd(store: AssetStore, files: dict[str, str], scenes: list[Sce
 
 
 def _move_log(store: AssetStore, was: str, now: str) -> list[tuple[Path, Path]]:
-    from geumul.scene.files import SceneRef, log_file
+    """A renamed scene's change log, and its values as last saved (scene/files.saved_file),
+    renamed with it: (from, to) for each, for taking the move back."""
+    from geumul.scene.files import SceneRef, log_file, saved_file
 
-    old = log_file(store.root, SceneRef(was, Path(), ""))
-    new = log_file(store.root, SceneRef(now, Path(), ""))
+    old_ref, new_ref = SceneRef(was, Path(), ""), SceneRef(now, Path(), "")
+    old = log_file(store.root, old_ref)
+    new = log_file(store.root, new_ref)
     if not old.exists():
         return []
     if new.exists():
@@ -626,7 +629,12 @@ def _move_log(store: AssetStore, was: str, now: str) -> list[tuple[Path, Path]]:
             f"is already in .geumul/studio; give it another name"
         )
     os.rename(old, new)
-    return [(old, new)]
+    moved = [(old, new)]
+    kept_old, kept_new = saved_file(store.root, old_ref), saved_file(store.root, new_ref)
+    if kept_old.exists():
+        os.replace(kept_old, kept_new)
+        moved.append((kept_old, kept_new))
+    return moved
 
 
 def _write(store: AssetStore, s: _Scene, edits: list[Edit], by: str, mid: str) -> None:
