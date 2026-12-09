@@ -328,3 +328,10 @@ def test_a_robots_card_picture_is_drawn_again_when_a_mesh_changes(
     (project / URDF).write_text((project / URDF).read_text() + "\n<!-- edited -->\n")
     rows = {r["path"]: r for r in AssetStore(project).listing()}
     assert robot_look(project, rows[URDF]) is None
+
+
+def test_inspect_says_a_robots_format(project: Path, arm: Path, geumul: Run) -> None:
+    code, out, err = geumul("inspect", URDF)
+    assert code == 0, err
+    data = json.loads(out)
+    assert (data["kind"], data["format"]) == ("robot", "URDF")

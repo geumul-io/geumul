@@ -19,7 +19,7 @@ import typer
 from geumul.cli_options import emits_json, in_project
 from geumul.commands.assets import PORT_OPTION
 from geumul.exceptions import GeumulError, UsageError
-from geumul.output import CHECK, OK, note, out, out_json, timing, warn
+from geumul.output import CHECK, OK, note, out_json, timing, warn
 
 #: How many of a failing check's finds the text lists; --json has every one.
 SHOWN = 12
@@ -122,10 +122,7 @@ def test(
             f'no check "{check}" in {ref.rel}; its checks: {", ".join(body.get("names") or [])}'
         )
     passed = body["failed"] == 0 and body["skipped"] == 0
-    if ctx.obj.get("json"):
-        out_json({k: v for k, v in body.items() if k not in ("browser", "key", "names")})
-    else:
-        out("\n".join(_lines(body)))
+    out_json({k: v for k, v in body.items() if k not in ("browser", "key", "names")})
     for line in body.get("warnings") or []:
         warn(line)
     for name in body.get("shapeless") or []:

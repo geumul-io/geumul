@@ -5,6 +5,9 @@
     "command": "shot",
     "result": {
       "path": "<project>/scenes/dolly.scene.usda",
+      "shot": "push-in",
+      "duration": 8,
+      "fps": 24,
       "changes": [
         {
           "path": "shots",
