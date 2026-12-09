@@ -59,7 +59,9 @@ def _usage(why: str) -> UsageError:
     return UsageError(f"{why}\n{SHOT_USAGE}")
 
 
-def _read(project: Path | None, name: str) -> tuple[str, dict[str, Any], dict[str, Any] | None]:
+def _read(
+    project: Path | None, name: str, command: str = "shot"
+) -> tuple[str, dict[str, Any], dict[str, Any] | None]:
     """The scene as written, and as read (None while it has errors): (its path, raw, scene)."""
     if remote.ACTIVE:
         c = remote.client()
@@ -67,7 +69,7 @@ def _read(project: Path | None, name: str) -> tuple[str, dict[str, Any], dict[st
         shown = c.where(rel)
     else:
         assert project is not None
-        ref = _scene_arg(project, name, "shot")
+        ref = _scene_arg(project, name, command)
         shown = str(ref.file)
         if is_usd(ref.file):
             from geumul.scene.usd import read

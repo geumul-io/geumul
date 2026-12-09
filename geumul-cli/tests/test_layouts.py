@@ -147,3 +147,136 @@ def test_editing_a_layout_rewrites_its_prim_and_removing_it_takes_it_out(project
     assert not base(file).GetPrimAtPath("/World/Layouts/seating")
     write_scene(project, ref, [Edit(["layouts", "seating"], SEATING)], "tester")
     assert list(usd.read(file)["layouts"]) == ["tables", "seating"]
+
+
+# ── where they go ─────────────────────────────────────────────────────────────
+
+SMALL = {"kind": "rows", "of": "chair", "at": [0, 0, 0], "facing": "stage", "rows": 2, "seats": 4, "rowPitch": 100, "seatPitch": 50, "aisles": [2], "aisleWidth": 100, "names": "chair-{row}{seat}"}  # fmt: skip
+
+
+def placed(name: str, raw: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    from geumul.scene.layout import plan
+
+    r = read_scene(json.dumps(raw))
+    assert r.scene is not None, r.problems
+    return plan(name, raw, r.scene).objects
+
+
+def test_rows_go_back_from_the_stage_seat_one_on_the_left_each_turned_to_it() -> None:
+    chairs = placed("seating", hall(seating=SMALL))
+    assert list(chairs) == [f"chair-{r}{s}" for r in "AB" for s in range(1, 5)]
+    # the stage is at -z, so the left is -x; the aisle adds its width between seats 2 and 3
+    assert [chairs[f"chair-A{s}"]["at"] for s in range(1, 5)] == [[-125, 0, 0], [-75, 0, 0], [75, 0, 0], [125, 0, 0]]  # fmt: skip
+    assert chairs["chair-B1"]["at"] == [-125, 0, 100]
+    # +z turned toward the stage: about 180°, the end seats a little in toward its middle
+    yaws = [chairs[f"chair-A{s}"]["rotate"][1] for s in range(1, 5)]
+    assert yaws == pytest.approx([165.964, 171.469, -171.469, -165.964])
+    a1 = chairs["chair-A1"]
+    assert a1["build"] == {"primitive": "box", "size": [50, 90, 50]}
+    assert "visible" not in a1  # a hidden original places copies that show
+    assert a1["group"] == "seating"
+    assert a1["meta"] == {"layout": "seating", "row": "A", "seat": 1}
+
+
+def test_an_arc_curves_round_the_stage_at_its_radius() -> None:
+    import math
+
+    arc = {**SMALL, "kind": "arc", "aisles": [], "seats": 5, "seatPitch": 100}
+    chairs = placed("seating", hall(seating=arc))
+    middle = [0, -500]  # as far as the stage, by default
+    for row, radius in (("A", 500), ("B", 600)):
+        for s in range(1, 6):
+            x, _, z = chairs[f"chair-{row}{s}"]["at"]
+            assert math.hypot(x - middle[0], z - middle[1]) == pytest.approx(radius, abs=1e-3)
+    assert chairs["chair-A3"]["at"] == [0, 0, 0]
+    assert chairs["chair-A1"]["at"][0] < 0 and chairs["chair-A1"]["at"][2] < 0  # curving in
+
+
+def test_a_grid_facing_nothing_sits_round_its_middle_as_its_original_faces() -> None:
+    raw = hall(tables=TABLES)
+    raw["objects"]["chair"]["rotate"] = [0, 90, 0]
+    tables = placed("tables", raw)
+    assert [t["at"] for t in tables.values()] == [
+        [200, 0, 100], [0, 0, 100], [-200, 0, 100], [200, 0, -100], [0, 0, -100], [-200, 0, -100],
+    ]  # fmt: skip
+    assert {tuple(t["rotate"]) for t in tables.values()} == {(0, 90, 0)}
+    assert list(tables)[0] == "chair-A1" and tables["chair-B3"]["meta"]["column"] == 3
+
+
+# ── geumul layout ─────────────────────────────────────────────────────────────
+
+
+def scene_file(project: Path, raw: dict[str, Any]) -> Path:
+    file = project / "scenes" / "hall.scene.json"
+    file.parent.mkdir(exist_ok=True)
+    file.write_text(json.dumps(raw))
+    return file
+
+
+def objects(project: Path) -> dict[str, Any]:
+    return usd.read(project / "scenes" / f"hall{usd.SUFFIX}")["objects"]
+
+
+def test_placing_writes_one_version_and_placing_again_changes_nothing(
+    project: Path, geumul
+) -> None:
+    scene_file(project, hall(seating=SMALL))
+    code, out, _ = geumul("layout", "hall")
+    assert (code, out) == (0, "seating  rows  8 to place; not placed yet\n")
+    code, out, err = geumul("layout", "hall", "seating")
+    assert code == 0, err
+    assert out.splitlines()[1:] == [
+        "seating: 8 placed",
+        "  rows A–B, 4 seats each, of chair",
+        "  rows 100 cm apart, seats 50 cm apart, an aisle 100 cm wide after seat 2",
+        "  each faces stage",
+        "  added 8",
+    ]
+    assert len([k for k in objects(project) if k.startswith("chair-")]) == 8
+    code, out, err = geumul("layout", "hall", "seating")
+    assert out.splitlines()[-1] == "  every one already where it says"
+    assert "seating: no change" in err
+    code, out, _ = geumul("versions", "hall")
+    assert len(out.splitlines()) == 2  # the conversion to USD, and the placing
+
+
+def test_placing_again_puts_back_what_moved_and_removes_what_it_no_longer_places(
+    project: Path, geumul
+) -> None:
+    scene_file(project, hall(seating=SMALL))
+    geumul("layout", "hall", "seating")
+    geumul("set", "hall", "objects.chair-A1.at=[0,0,50]", "layouts.seating.rows=1")
+    code, out, err = geumul("--json", "layout", "hall", "seating")
+    assert code == 0, err
+    got = json.loads(out)
+    assert (got["changed"], got["removed"], got["written"]) == (["chair-A1"], ["chair-B1", "chair-B2", "chair-B3", "chair-B4"], True)  # fmt: skip
+    assert objects(project)["chair-A1"]["at"] == [-125, 0, 0]
+    assert not [k for k in objects(project) if k.startswith("chair-B")]
+
+
+def test_a_dry_run_writes_nothing(project: Path, geumul) -> None:
+    file = scene_file(project, hall(seating=SMALL))
+    code, out, err = geumul("layout", "hall", "seating", "--dry-run")
+    assert code == 0 and "added 8" in out and "nothing written" in err
+    assert "chair-A1" not in json.loads(file.read_text())["objects"]
+
+
+def test_too_few_for_its_count_fails_and_writes_nothing(project: Path, geumul) -> None:
+    file = scene_file(project, hall(seating={**SMALL, "count": 9}))
+    code, _, err = geumul("layout", "hall", "seating")
+    assert code == 1
+    assert "seating places 8; it needs 9. Nothing was written" in err
+    assert "chair-A1" not in json.loads(file.read_text())["objects"]
+
+
+def test_a_name_another_object_has_is_refused(project: Path, geumul) -> None:
+    raw = hall(seating=SMALL)
+    raw["objects"]["chair-A2"] = {"build": {"primitive": "sphere"}}
+    scene_file(project, raw)
+    code, _, err = geumul("layout", "hall", "seating")
+    assert code == 2
+    assert "chair-A2 is already an object in the scene, not one seating placed; change names" in err
+    code, out, _ = geumul("layout", "hall")
+    assert "can't be placed: chair-A2 is already an object" in out
+    code, _, err = geumul("layout", "hall", "nope")
+    assert code == 2 and 'hall has no layout "nope"; it has seating' in err
