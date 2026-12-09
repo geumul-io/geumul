@@ -1,7 +1,16 @@
 {
   "exit": 2,
-  "stdout": null,
-  "stderr": [
-    "[geumul] error: config takes get or set, not \"unset\"; `geumul config` lists the settings"
-  ]
+  "stdout": {
+    "ok": false,
+    "command": "config",
+    "error": {
+      "says": "No such command 'unset'. Did you mean 'set'?",
+      "fix": null,
+      "problems": []
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
+  },
+  "stderr": []
 }

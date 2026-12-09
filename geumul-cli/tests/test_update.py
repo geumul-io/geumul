@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from conftest import Run
+from geumul import output
 from geumul.commands import update as update_cmd
 from release_fakes import program, publish, serve
 
@@ -73,9 +74,10 @@ def test_update_then_rollback(geumul: Run, releases: Path, installed: Path) -> N
     assert f'exec "{installed}/current/geumul"' in (installed / "bin/geumul").read_text()
     assert json.loads((installed / "install.json").read_text())["previous"] == "0.1.0"
 
-    assert geumul("update")[1] == "0.1.1\n"  # current already
+    got = json.loads(geumul("update")[1])
+    assert (got["version"], got["updated"]) == ("0.1.1", False)  # current already
     code, out, _ = geumul("update", "--rollback")
-    assert (code, out) == (0, "0.1.0\n")
+    assert (code, json.loads(out)["version"]) == (0, "0.1.0")
     assert os.readlink(installed / "current") == "versions/0.1.0"
 
 
@@ -111,7 +113,8 @@ def test_a_pinned_older_version(geumul: Run, releases: Path, installed: Path) ->
     publish(releases, "0.1.1")
     publish(releases, "0.0.9")
     code, out, _ = geumul("update", "--version", "0.0.9")
-    assert (code, out) == (0, "0.0.9\n")
+    got = json.loads(out)
+    assert (code, got["version"], got["updated"]) == (0, "0.0.9", True)
     assert geumul("update", "--version", "../x")[0] == 2
 
 
@@ -130,8 +133,8 @@ def test_rollback_goes_back_and_forward_again(geumul: Run, releases: Path, insta
     assert code == 2 and "no earlier version" in err
     publish(releases, "0.1.1")
     geumul("update")
-    assert geumul("update", "--rollback")[1] == "0.1.0\n"
-    assert geumul("update", "--rollback")[1] == "0.1.1\n"
+    assert json.loads(geumul("update", "--rollback")[1])["version"] == "0.1.0"
+    assert json.loads(geumul("update", "--rollback")[1])["version"] == "0.1.1"
     assert os.readlink(installed / "current") == "versions/0.1.1"
     assert geumul("update", "--rollback", "--check")[0] == 2
 
@@ -145,14 +148,15 @@ def test_the_daily_notice(
     (installed / "update-check.json").write_text(
         json.dumps({"checkedAt": now - 1000, "latest": "0.2.0", "channel": "stable"})
     )
+    output.begin("doctor")
     update_cmd.notice_after(["doctor"], 0, tty=True, now=now, refresh=lambda: refreshed.append(1))
-    assert (
-        capsys.readouterr().err == "[geumul] note: 0.2.0 is out (you have 0.1.0): geumul update\n"
-    )
+    assert output.answer(output.OK)["notes"] == ["0.2.0 is out (you have 0.1.0): geumul update"]
     assert refreshed == []
     for argv, tty in ((["doctor", "--json"], True), (["doctor"], False), (["update"], True)):
+        output.begin(argv[0])
         update_cmd.notice_after(argv, 0, tty=tty, now=now, refresh=lambda: refreshed.append(1))
-    assert capsys.readouterr().err == ""
+        assert output.answer(output.OK)["notes"] == []
+    assert capsys.readouterr().err == ""  # the notice is in the answer, not on stderr
     update_cmd.notice_after(
         ["doctor"],
         0,

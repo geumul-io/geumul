@@ -611,13 +611,13 @@ class Run:
                 }
             self.save(part, case["name"], got)
             if case["images"]:
-                self.keep_images(case["name"], json.loads(r.stdout)["paths"])
+                self.keep_images(case["name"], json.loads(r.stdout)["result"]["paths"])
             self.report(part, case["name"], [])
             return
         golden = self.load(part, case["name"])
         failures, notes = self.compare_cli(golden, got, case)
         if case["images"] and r.returncode == 0:
-            failures += self.check_images(case, json.loads(r.stdout)["paths"])
+            failures += self.check_images(case, json.loads(r.stdout)["result"]["paths"])
         self.report(part, case["name"], failures, notes)
 
     def keep_images(self, name: str, paths: list[str]) -> None:
@@ -689,7 +689,7 @@ class Run:
                 raise Fail(
                     f"`geumul app --port 0 --json` printed nothing: {self._server_said()}"
                 )
-            reply = json.loads(line)
+            reply = json.loads(line)["result"]
             self.port = int(reply["port"])
             self.norm.port = self.port
             if reply.get("url") != f"http://127.0.0.1:{self.port}/":

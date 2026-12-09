@@ -7,6 +7,7 @@ replace it; a server someone started themselves is used as it is."""
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
@@ -48,13 +49,14 @@ def test_a_server_someone_started_is_used_as_it_is(port: dict[str, Any], geumul:
     code, out, err = geumul("app", "--port", "5299")
     assert code == 0, err
     assert port["stopped"] == [] and port["served"] == []
-    assert out.strip() == "http://127.0.0.1:5299/"
+    got = json.loads(out)
+    assert (got["url"], got["reused"]) == ("http://127.0.0.1:5299/", True)
     assert "the running server is geumul 0.1.3" in err
 
 
 def test_a_background_server_of_this_build_is_used(port: dict[str, Any], geumul: Run) -> None:
     port["running"] = {"version": "0.1.4", "stamp": "this-build", "background": True}
-    code, _, err = geumul("app", "--port", "5299")
+    code, out, err = geumul("app", "--port", "5299")
     assert code == 0, err
     assert port["stopped"] == [] and port["served"] == []
-    assert "already running" in err
+    assert json.loads(out)["reused"] is True

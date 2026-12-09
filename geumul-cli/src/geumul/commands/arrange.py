@@ -38,7 +38,7 @@ from geumul.commands.assets import THREAD_OPTION, thread_arg
 from geumul.commands.scenes import _scene_arg, write_edits
 from geumul.commands.shots import _read
 from geumul.exceptions import UsageError
-from geumul.output import OK, out, out_json, timing
+from geumul.output import OK, out, out_json, timing, warn
 from geumul.scene.edit import Edit
 from geumul.scene.inspect import length, measure_object
 from geumul.scene.units import LENGTH_UNITS, to_metres
@@ -446,6 +446,7 @@ def distribute(
     head = f"{len(moved)} of {len(them)} moved: {_len(step, scene['units'])} between each, along {along}"  # fmt: skip
     if step < 0:
         head += "; they overlap: the first and last are closer than their sizes"
+        warn(f"they overlap: {them[0]} and {them[-1]} are closer than their sizes")
     lines = [head, *_moves(moved, unit, scene["units"])]
     report = {"along": along, "gap": _clean(step / unit), "objects": moved}
     _write(ctx, project, scene_name, shown, edits, port, thread, started, "distribute", f"{len(moved)} spaced", lines, report)  # fmt: skip

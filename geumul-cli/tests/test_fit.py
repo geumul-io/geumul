@@ -103,8 +103,13 @@ def test_fit_says_what_it_changed_as_one_version(hall: Path, geumul) -> None:
         "fit", "hall", "lectern", "--height", "1.2m", "--note", "lectern to size"
     )
     assert code == 0, err
-    assert out.strip().endswith("hall.scene.usda")
-    assert "lectern: 60 × 310 × 40 → 23.2 × 120 × 15.5 cm (scale 0.387097)" in err
+    got = json.loads(out)
+    assert got["path"].endswith("hall.scene.usda")
+    # lectern: 60 × 310 × 40 → 23.2 × 120 × 15.5 cm (scale 0.387097)
+    (lectern,) = got["fitted"]
+    assert (lectern["name"], lectern["scale"], lectern["changed"]) == ("lectern", 0.387097, True)
+    assert lectern["before"] == pytest.approx([0.6, 3.1, 0.4])
+    assert lectern["after"] == pytest.approx([0.232, 1.2, 0.155], abs=5e-4)
     code, out, _ = geumul("--json", "changes", "hall")
     changes = json.loads(out)["changes"]
     # its base stays where it was (155 cm below its middle), so it moves up by what it lost below
@@ -129,8 +134,13 @@ def test_a_dry_run_changes_nothing(hall: Path, geumul) -> None:
     before = (hall / "scenes/hall.scene.json").read_text()
     code, out, err = geumul("fit", "hall", "chair-A1", "--width", "60cm", "--dry-run")
     assert code == 0, err
-    assert out.startswith("chair-A1: 48 × 50.5 × 48 → 60 × 63.1 × 60 cm (scale 1.25)")
-    assert "would change" in err
+    got = json.loads(out)
+    # chair-A1: 48 × 50.5 × 48 → 60 × 63.1 × 60 cm (scale 1.25), which it would change
+    (chair,) = got["fitted"]
+    assert (chair["name"], chair["scale"], chair["changed"]) == ("chair-A1", 1.25, True)
+    assert chair["before"] == pytest.approx([0.48, 0.505, 0.48])
+    assert chair["after"] == pytest.approx([0.6, 0.631, 0.6], abs=5e-4)
+    assert got["dryRun"] is True
     assert (hall / "scenes/hall.scene.json").read_text() == before
     assert not (hall / "scenes/hall.scene.usda").exists()
 
@@ -139,7 +149,10 @@ def test_fit_already_that_size_writes_nothing(hall: Path, geumul) -> None:
     before = (hall / "scenes/hall.scene.json").read_text()
     code, out, err = geumul("fit", "hall", "lectern", "--height", "310cm")
     assert code == 0, err
-    assert "(already)" in out and "nothing to change" in err
+    got = json.loads(out)
+    # already that size: nothing to change
+    assert got["dryRun"] is False
+    assert [(f["name"], f["changed"]) for f in got["fitted"]] == [("lectern", False)]
     assert (hall / "scenes/hall.scene.json").read_text() == before
 
 
@@ -212,8 +225,13 @@ def test_fit_scales_a_model_in_its_file(models: Path, geumul) -> None:
     bin_before = glb.read_bytes()[-1000:]
     code, out, err = geumul("fit", "models/chair.glb", "--height", "90cm")
     assert code == 0, err
-    assert out.strip() == str(glb)
-    assert "models/chair.glb: 0.48 × 0.505 × 0.48 → 0.855 × 0.9 × 0.855 m (scale 1.78218)" in err
+    got = json.loads(out)
+    assert got["path"] == str(glb)
+    (f,) = got["fitted"]
+    assert f["path"] == "models/chair.glb" and f["changed"]
+    assert f["before"] == pytest.approx([0.48, 0.505, 0.48], abs=1e-4)
+    assert f["after"] == pytest.approx([0.855, 0.9, 0.855], abs=1e-3)
+    assert f["scale"] == pytest.approx(1.78218, abs=1e-5)
     assert size_of(read_gltf(glb)) == pytest.approx(
         [0.48 * 0.9 / 0.505, 0.9, 0.48 * 0.9 / 0.505], rel=1e-6
     )
@@ -221,7 +239,7 @@ def test_fit_scales_a_model_in_its_file(models: Path, geumul) -> None:
     # fitted again to the same size: nothing to do, nothing written
     written = glb.read_bytes()
     code, out, err = geumul("fit", "models/chair.glb", "--height", "0.9")  # a bare number is meters
-    assert code == 0 and "(already)" in out and "nothing to change" in err
+    assert code == 0 and [f["changed"] for f in json.loads(out)["fitted"]] == [False]
     assert glb.read_bytes() == written
 
 
@@ -244,7 +262,10 @@ def test_a_dry_run_leaves_the_model_file_as_it_was(models: Path, geumul) -> None
     before = (models / "models/chair.glb").read_bytes()
     code, out, err = geumul("fit", "models/chair.glb", "--width", "96cm", "--dry-run")
     assert code == 0, err
-    assert out.startswith("models/chair.glb: 0.48 × 0.505 × 0.48 → 0.96 × 1.01 × 0.96 m (scale 2)")
+    (f,) = json.loads(out)["fitted"]
+    assert f["after"] == pytest.approx([0.96, 1.01, 0.96], abs=1e-4) and f[
+        "scale"
+    ] == pytest.approx(2)
     assert (models / "models/chair.glb").read_bytes() == before
 
 
@@ -302,7 +323,7 @@ def test_fit_like_makes_scene_objects_the_usual_size(hall: Path, geumul) -> None
     assert all(judge("chair", f["after"]).ok for f in got)  # type: ignore[union-attr]
     # again: nothing to change, nothing written
     code, out, err = geumul("fit", "hall", "chair-*", "--like", "chair")
-    assert code == 0 and "nothing to change" in err
+    assert code == 0 and not any(f["changed"] for f in json.loads(out)["fitted"])
 
 
 def test_fit_like_makes_a_model_file_the_usual_size(models: Path, geumul) -> None:

@@ -32,7 +32,7 @@ def test_commands_in_a_folder_leave_the_list_alone(project: Path, geumul: Run) -
     assert geumul("inspect", "scenes/box.scene.usda")[0] == 0
     code, out, _ = geumul("ref", "models/chair.glb")
     # A link still names the project, by its folder's name
-    assert code == 0 and out.startswith("geumul:proj/")
+    assert code == 0 and json.loads(out)["token"].startswith("geumul:proj/")
     assert not home.registry_path().exists()
 
 
@@ -68,7 +68,10 @@ def test_project_add_ls_and_rm(project: Path, tmp_path: Path, geumul: Run) -> No
     assert geumul("project", "add", str(other))[0] == 0
     assert (other / ".geumul").is_dir()  # as the app's Add a folder… marks it
     code, out, _ = geumul("project", "ls")
-    assert out.splitlines() == [f"proj  {project}", f"other  {other}"]
+    assert [(p["slug"], p["path"]) for p in json.loads(out)["projects"]] == [
+        ("proj", str(project)),
+        ("other", str(other)),
+    ]
 
     code, _, err = geumul("project", "rm", "nope")
     assert code == 2 and 'no project "nope"' in err

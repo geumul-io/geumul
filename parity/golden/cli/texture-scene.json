@@ -1,10 +1,15 @@
 {
   "exit": 0,
   "stdout": {
-    "path": "<project>/scenes/swatch.scene.usda",
-    "name": "swatch"
+    "ok": true,
+    "command": "new",
+    "result": {
+      "path": "<project>/scenes/swatch.scene.usda",
+      "name": "swatch"
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] new · <n>ms · scenes/swatch.scene.usda"
-  ]
+  "stderr": []
 }

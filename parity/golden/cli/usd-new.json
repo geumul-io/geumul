@@ -1,10 +1,15 @@
 {
   "exit": 0,
   "stdout": {
-    "path": "<project>/scenes/usd-demo.scene.usda",
-    "name": "usd-demo"
+    "ok": true,
+    "command": "new",
+    "result": {
+      "path": "<project>/scenes/usd-demo.scene.usda",
+      "name": "usd-demo"
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] new · <n>ms · scenes/usd-demo.scene.usda"
-  ]
+  "stderr": []
 }

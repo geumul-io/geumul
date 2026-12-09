@@ -20,7 +20,7 @@ import typer
 from geumul.assets.derived import MODEL, ROBOT
 from geumul.cli_options import emits_json, in_project
 from geumul.exceptions import UsageError
-from geumul.output import OK, USAGE, err, out, out_json, timing
+from geumul.output import OK, USAGE, fail, failed, out, out_json, timing
 from geumul.scene.files import is_scene_file, resolve_scene
 from geumul.scene.gltf import GltfError
 from geumul.scene.inspect import inspect_model, inspect_robot, inspect_scene
@@ -96,6 +96,6 @@ def inspect(
         report = inspect_scene(project, ref)
     out_json(report.data) if ctx.obj.get("json") else out(report.text)
     timing("inspect", started, os.path.basename(target))
-    for e in report.errors:
-        err(f"[geumul] error: {e}")
+    if report.errors:
+        fail(failed(report.errors[0], problems=list(report.errors)))
     raise typer.Exit(USAGE if report.errors else OK)

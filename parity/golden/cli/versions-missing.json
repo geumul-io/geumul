@@ -1,7 +1,16 @@
 {
   "exit": 2,
-  "stdout": null,
-  "stderr": [
-    "[geumul] error: no asset at models/nope.glb; `geumul assets` lists them"
-  ]
+  "stdout": {
+    "ok": false,
+    "command": "versions",
+    "error": {
+      "says": "no asset at models/nope.glb; `geumul assets` lists them",
+      "fix": null,
+      "problems": []
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
+  },
+  "stderr": []
 }

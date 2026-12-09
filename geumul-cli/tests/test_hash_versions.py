@@ -187,8 +187,10 @@ def test_the_meta_command(home: Path, project: Path, geumul: Any) -> None:
     (project / "tag.glb").write_bytes(b"glTF 1")
     geumul("add", "tag.glb", "--meta", "license=CC-BY-4.0")
     code, out, err = geumul("meta", "tag.glb", "source=https://example.com/tag", "license=")
-    assert code == 0 and out == "source: https://example.com/tag\n"
-    assert "set license, source" in err
+    assert code == 0, err
+    got = json.loads(out)
+    assert got["meta"] == {"source": "https://example.com/tag"}
+    assert got["changed"] == ["license", "source"]
     code, out, _ = geumul("--json", "meta", "tag.glb")
     assert json.loads(out)["meta"] == {"source": "https://example.com/tag"}
     code, _, err = geumul("meta", "tag.glb", "license")
@@ -397,13 +399,16 @@ def test_sync_makes_a_version_of_a_file_a_pull_changed_and_names_the_commit(
     monkeypatch.chdir(repo)
     code, out, err = geumul("sync")
     assert code == 0, err
-    assert out.strip() == f"{a['id']}  v2  models/tag.glb  new version, from {sha[:7]} by Ana"
-    assert "1 new version" in err
+    got = json.loads(out)
+    (c,) = got["changed"]
+    assert (c["id"], c["v"], c["path"], c["git"]) == (a["id"], 2, "models/tag.glb", {"commit": sha, "author": "Ana"})  # fmt: skip
+    assert (got["missing"], got["dryRun"]) == ([], False)
     v2 = AssetStore(repo).versions(a["id"])[1][-1]
     assert v2["git"] == {"commit": sha, "author": "Ana"}
     # run again: nothing to do
     code, out, err = geumul("sync")
-    assert out == "" and "nothing changed" in err
+    got = json.loads(out)
+    assert (code, got["changed"], got["missing"]) == (0, [], [])
 
 
 @needs_git
@@ -432,14 +437,16 @@ def test_dry_run_changes_nothing_and_a_gone_file_is_only_reported(
     before = log_path(project).read_text()
     code, out, err = geumul("sync", "--dry-run")
     assert code == 0, err
-    assert out.splitlines() == [
-        f"{a['id']}  v2  a.glb  would be a new version",
-        f"{b['id']}  b.glb  isn't on disk",
-    ]
+    got = json.loads(out)
+    # a.glb would be a new version, v2; b.glb isn't on disk
+    assert [(c["id"], c["v"], c["path"]) for c in got["changed"]] == [(a["id"], 2, "a.glb")]
+    assert got["missing"] == [{"id": b["id"], "path": "b.glb"}]
+    assert got["dryRun"] is True
     assert log_path(project).read_text() == before
-    assert "would make 1 new version" in err
     code, out, _ = geumul("sync")
-    assert out.splitlines()[0] == f"{a['id']}  v2  a.glb  new version"
+    got = json.loads(out)
+    assert [(c["id"], c["v"], c["path"]) for c in got["changed"]] == [(a["id"], 2, "a.glb")]
+    assert got["dryRun"] is False
     assert AssetStore(project).log.get(b["id"]).removed is False  # type: ignore[union-attr]
 
 
@@ -462,7 +469,7 @@ def test_sync_takes_both_sides_of_a_merge_that_stopped_on_the_log(
 
     code, out, err = geumul("sync")
     assert code == 0, err
-    assert ".geumul/assets.jsonl  took both sides of the merge" in out
+    assert json.loads(out)["merged"] is True  # .geumul/assets.jsonl took both sides of the merge
     assert "git add .geumul/assets.jsonl" in err
     text = log_path(repo).read_text()
     assert "<<<<<<<" not in text and "=======" not in text and ">>>>>>>" not in text

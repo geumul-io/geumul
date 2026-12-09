@@ -1,59 +1,64 @@
 {
   "exit": 0,
   "stdout": {
-    "asset": {
-      "id": "a_<3>",
-      "path": "models/chair.glb",
-      "head": {
-        "v": 3,
-        "hash": "689543445c56b21ee9676230215ef8206d8e80c7f2f6f827ee9f0cb33681ef73",
-        "size": 14896,
-        "at": "<time>",
-        "by": "agent:tester",
-        "from": "v1"
+    "ok": true,
+    "command": "versions",
+    "result": {
+      "asset": {
+        "id": "a_<3>",
+        "path": "models/chair.glb",
+        "head": {
+          "v": 3,
+          "hash": "689543445c56b21ee9676230215ef8206d8e80c7f2f6f827ee9f0cb33681ef73",
+          "size": 14896,
+          "at": "<time>",
+          "by": "agent:tester",
+          "from": "v1"
+        },
+        "versions": 3,
+        "tags": [],
+        "removed": false,
+        "createdAt": "<time>",
+        "updatedAt": "<time>",
+        "updatedBy": "agent:tester",
+        "meta": {}
       },
-      "versions": 3,
-      "tags": [],
-      "removed": false,
-      "createdAt": "<time>",
-      "updatedAt": "<time>",
-      "updatedBy": "agent:tester",
-      "meta": {}
+      "versions": [
+        {
+          "v": 1,
+          "hash": "689543445c56b21ee9676230215ef8206d8e80c7f2f6f827ee9f0cb33681ef73",
+          "size": 14896,
+          "at": "<time>",
+          "by": "agent:tester",
+          "meta": {},
+          "present": true
+        },
+        {
+          "v": 2,
+          "hash": "a7a989f68defc5bf7b96736a154a854501c620360dc4372faecf3f07d9e108e8",
+          "size": 28616,
+          "at": "<time>",
+          "by": "agent:tester",
+          "from": "disk",
+          "note": "taller back",
+          "meta": {},
+          "present": true
+        },
+        {
+          "v": 3,
+          "hash": "689543445c56b21ee9676230215ef8206d8e80c7f2f6f827ee9f0cb33681ef73",
+          "size": 14896,
+          "at": "<time>",
+          "by": "agent:tester",
+          "from": "v1",
+          "meta": {},
+          "present": true
+        }
+      ]
     },
-    "versions": [
-      {
-        "v": 1,
-        "hash": "689543445c56b21ee9676230215ef8206d8e80c7f2f6f827ee9f0cb33681ef73",
-        "size": 14896,
-        "at": "<time>",
-        "by": "agent:tester",
-        "meta": {},
-        "present": true
-      },
-      {
-        "v": 2,
-        "hash": "a7a989f68defc5bf7b96736a154a854501c620360dc4372faecf3f07d9e108e8",
-        "size": 28616,
-        "at": "<time>",
-        "by": "agent:tester",
-        "from": "disk",
-        "note": "taller back",
-        "meta": {},
-        "present": true
-      },
-      {
-        "v": 3,
-        "hash": "689543445c56b21ee9676230215ef8206d8e80c7f2f6f827ee9f0cb33681ef73",
-        "size": 14896,
-        "at": "<time>",
-        "by": "agent:tester",
-        "from": "v1",
-        "meta": {},
-        "present": true
-      }
-    ]
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] versions · <n>ms · models/chair.glb · 3 versions"
-  ]
+  "stderr": []
 }

@@ -376,7 +376,7 @@ async function pythonServer(): Promise<{ server: ChildProcess; url: string; para
   geumul(root, env, "add", "models/chair.glb", "--tag", "fixture");
   cpSync(path.join(root, "models", "ball.glb"), path.join(root, "models", "ball-copy.glb"));
   const server = spawn(GEUMUL, ["--json", "app", "--port", "0"], { cwd: root, env, stdio: ["ignore", "pipe", "inherit"] });
-  // --json's first line is { url, port, reused, ms }
+  // its one line is the answer: { ok, command, result: { url, port, reused }, … }
   const first = await new Promise<string>((resolve, reject) => {
     let got = "";
     server.stdout!.on("data", (d: Buffer) => {
@@ -385,7 +385,11 @@ async function pythonServer(): Promise<{ server: ChildProcess; url: string; para
     });
     server.once("exit", (code) => reject(new Error(`geumul app exited (${code}) before it listened`)));
   });
-  const url = (JSON.parse(first) as { url: string }).url;
+  const url = (JSON.parse(first) as { result?: { url?: string } }).result?.url;
+  if (!url) {
+    server.kill();
+    throw new Error(`geumul app's answer has no result.url: ${first}`);
+  }
   const { projects } = (await (await fetch(new URL("/api/projects", url))).json()) as { projects: { slug: string; path: string }[] };
   const slug = projects.find((p) => p.path === root)!.slug;
   const res = await fetch(new URL(`/api/projects/${slug}/assets?q=chair.glb`, url));

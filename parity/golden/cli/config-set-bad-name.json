@@ -1,7 +1,16 @@
 {
   "exit": 2,
-  "stdout": null,
-  "stderr": [
-    "[geumul] error: user.name is a short name: lower-case letters, digits, . _ -"
-  ]
+  "stdout": {
+    "ok": false,
+    "command": "config set",
+    "error": {
+      "says": "user.name is a short name: lower-case letters, digits, . _ -",
+      "fix": null,
+      "problems": []
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
+  },
+  "stderr": []
 }

@@ -1,11 +1,16 @@
 {
   "exit": 0,
   "stdout": {
-    "token": "geumul:parity-project/<3>",
-    "id": "a_<3>",
-    "path": "models/chair.glb"
+    "ok": true,
+    "command": "ref",
+    "result": {
+      "token": "geumul:parity-project/<3>",
+      "id": "a_<3>",
+      "path": "models/chair.glb"
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] ref · <n>ms · models/chair.glb"
-  ]
+  "stderr": []
 }

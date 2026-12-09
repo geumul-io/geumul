@@ -1,7 +1,16 @@
 {
   "exit": 2,
-  "stdout": null,
-  "stderr": [
-    "[geumul] error: shelf can't move into itself"
-  ]
+  "stdout": {
+    "ok": false,
+    "command": "mv",
+    "error": {
+      "says": "shelf can't move into itself",
+      "fix": null,
+      "problems": []
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
+  },
+  "stderr": []
 }

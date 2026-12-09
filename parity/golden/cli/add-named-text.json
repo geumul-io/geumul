@@ -1,22 +1,28 @@
 {
   "exit": 0,
   "stdout": {
-    "assets": [
-      {
-        "id": "a_<6>",
-        "path": "notes.txt",
-        "v": 1,
-        "hash": "00ba245714cc9f4b22c5368c9715d7679a8787de3637417b83d13c80afc624d4",
-        "size": 62,
-        "result": "added",
-        "tagged": [
-          "doc"
-        ]
-      }
-    ]
+    "ok": true,
+    "command": "add",
+    "result": {
+      "assets": [
+        {
+          "id": "a_<6>",
+          "path": "notes.txt",
+          "v": 1,
+          "hash": "00ba245714cc9f4b22c5368c9715d7679a8787de3637417b83d13c80afc624d4",
+          "size": 62,
+          "result": "added",
+          "tagged": [
+            "doc"
+          ]
+        }
+      ]
+    },
+    "warnings": [],
+    "notes": [
+      "records written to <project>, a project that isn't on the project list"
+    ],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] add · <n>ms · 1 added",
-    "[geumul] note: records written to <project>, a project that isn't on the project list"
-  ]
+  "stderr": []
 }

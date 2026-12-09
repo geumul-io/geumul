@@ -1,39 +1,44 @@
 {
   "exit": 0,
   "stdout": {
-    "paths": [
-      "<project>/.geumul/renders/example.sheet.png"
-    ],
-    "cold": "<volatile>",
-    "startMs": "<volatile>",
-    "size": [
-      240,
-      240
-    ],
-    "what": "sheet dark",
+    "ok": true,
+    "command": "render",
+    "result": {
+      "paths": [
+        "<project>/.geumul/renders/example.sheet.png"
+      ],
+      "cold": "<volatile>",
+      "startMs": "<volatile>",
+      "size": [
+        240,
+        240
+      ],
+      "what": "sheet dark",
+      "warnings": [],
+      "receipts": [
+        {
+          "geumul": "<version>",
+          "project": "parity-project",
+          "kind": "scene",
+          "file": "scenes/example.scene.usda",
+          "theme": "dark",
+          "background": "theme",
+          "quality": "preview",
+          "command": "geumul render example --sheet dark --size 240 --json",
+          "image": "example.sheet.png",
+          "size": [
+            966,
+            240
+          ]
+        }
+      ],
+      "ms": "<volatile>",
+      "browser": "<volatile>",
+      "serverStarted": "<volatile>"
+    },
     "warnings": [],
-    "receipts": [
-      {
-        "geumul": "<version>",
-        "project": "parity-project",
-        "kind": "scene",
-        "file": "scenes/example.scene.usda",
-        "theme": "dark",
-        "background": "theme",
-        "quality": "preview",
-        "command": "geumul render example --sheet dark --size 240 --json",
-        "image": "example.sheet.png",
-        "size": [
-          966,
-          240
-        ]
-      }
-    ],
-    "ms": "<volatile>",
-    "browser": "<volatile>",
-    "serverStarted": "<volatile>"
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] render · <n>ms · warm · preview · 240x240 · sheet dark · example"
-  ]
+  "stderr": []
 }

@@ -1,14 +1,25 @@
 {
   "exit": 2,
   "stdout": {
-    "kind": "scene",
-    "file": "invalid-background.scene.json",
-    "errors": [
-      "invalid-background.scene.json camera.background: must be a hex color such as \"#d9d9d9\""
-    ]
+    "ok": false,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "invalid-background.scene.json",
+      "errors": [
+        "invalid-background.scene.json camera.background: must be a hex color such as \"#d9d9d9\""
+      ]
+    },
+    "error": {
+      "says": "invalid-background.scene.json camera.background: must be a hex color such as \"#d9d9d9\"",
+      "fix": null,
+      "problems": [
+        "invalid-background.scene.json camera.background: must be a hex color such as \"#d9d9d9\""
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · invalid-background.scene.json",
-    "[geumul] error: invalid-background.scene.json camera.background: must be a hex color such as \"#d9d9d9\""
-  ]
+  "stderr": []
 }

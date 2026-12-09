@@ -1,14 +1,25 @@
 {
   "exit": 2,
   "stdout": {
-    "kind": "scene",
-    "file": "invalid-shot-name-word.scene.json",
-    "errors": [
-      "invalid-shot-name-word.scene.json shots.ls: is one of geumul shot's own words (add, ls, rm, key, unkey); call the shot something else"
-    ]
+    "ok": false,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "invalid-shot-name-word.scene.json",
+      "errors": [
+        "invalid-shot-name-word.scene.json shots.ls: is one of geumul shot's own words (add, ls, rm, key, unkey); call the shot something else"
+      ]
+    },
+    "error": {
+      "says": "invalid-shot-name-word.scene.json shots.ls: is one of geumul shot's own words (add, ls, rm, key, unkey); call the shot something else",
+      "fix": null,
+      "problems": [
+        "invalid-shot-name-word.scene.json shots.ls: is one of geumul shot's own words (add, ls, rm, key, unkey); call the shot something else"
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · invalid-shot-name-word.scene.json",
-    "[geumul] error: invalid-shot-name-word.scene.json shots.ls: is one of geumul shot's own words (add, ls, rm, key, unkey); call the shot something else"
-  ]
+  "stderr": []
 }

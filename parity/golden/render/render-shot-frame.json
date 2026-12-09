@@ -1,65 +1,70 @@
 {
   "exit": 0,
   "stdout": {
-    "paths": [
-      "<project>/.geumul/renders/example.lift.1s.png"
-    ],
-    "cold": "<volatile>",
-    "startMs": "<volatile>",
-    "size": [
-      320,
-      240
-    ],
-    "what": "shot lift at 1 s",
-    "warnings": [],
-    "receipts": [
-      {
-        "geumul": "<version>",
-        "project": "parity-project",
-        "kind": "scene",
-        "file": "scenes/example.scene.usda",
-        "shot": "lift",
-        "at": 1,
-        "theme": "dark",
-        "background": "theme",
-        "clean": true,
-        "quality": "preview",
-        "command": "geumul render example --shot lift --at 1 --size 320x240 --clean --json",
-        "image": "example.lift.1s.png",
-        "size": [
-          320,
-          240
-        ],
-        "camera": {
-          "position": [
-            0.6531,
-            0.4688,
-            0.6609
-          ],
-          "target": [
-            0,
-            0.12,
-            0
-          ],
-          "fov": 30
-        },
-        "link": "↳ geumul:parity-project/scene/example · view from 0.653,0.469,0.661 to 0,0.12,0 at 30°",
-        "facts": {
+    "ok": true,
+    "command": "render",
+    "result": {
+      "paths": [
+        "<project>/.geumul/renders/example.lift.1s.png"
+      ],
+      "cold": "<volatile>",
+      "startMs": "<volatile>",
+      "size": [
+        320,
+        240
+      ],
+      "what": "shot lift at 1 s",
+      "warnings": [],
+      "receipts": [
+        {
+          "geumul": "<version>",
+          "project": "parity-project",
+          "kind": "scene",
+          "file": "scenes/example.scene.usda",
+          "shot": "lift",
+          "at": 1,
+          "theme": "dark",
+          "background": "theme",
+          "clean": true,
+          "quality": "preview",
+          "command": "geumul render example --shot lift --at 1 --size 320x240 --clean --json",
+          "image": "example.lift.1s.png",
           "size": [
-            0.44,
-            0.315,
-            0.44
+            320,
+            240
           ],
-          "units": "m",
-          "triangles": 5484
+          "camera": {
+            "position": [
+              0.6531,
+              0.4688,
+              0.6609
+            ],
+            "target": [
+              0,
+              0.12,
+              0
+            ],
+            "fov": 30
+          },
+          "link": "↳ geumul:parity-project/scene/example · view from 0.653,0.469,0.661 to 0,0.12,0 at 30°",
+          "facts": {
+            "size": [
+              0.44,
+              0.315,
+              0.44
+            ],
+            "units": "m",
+            "triangles": 5484
+          }
         }
-      }
-    ],
-    "ms": "<volatile>",
-    "browser": "<volatile>",
-    "serverStarted": "<volatile>"
+      ],
+      "ms": "<volatile>",
+      "browser": "<volatile>",
+      "serverStarted": "<volatile>"
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] render · <n>ms · warm · preview · 320x240 · shot lift at 1 s · example"
-  ]
+  "stderr": []
 }

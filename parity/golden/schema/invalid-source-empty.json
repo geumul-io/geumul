@@ -1,14 +1,25 @@
 {
   "exit": 2,
   "stdout": {
-    "kind": "scene",
-    "file": "invalid-source-empty.scene.json",
-    "errors": [
-      "invalid-source-empty.scene.json objects.a.source: must be a file path"
-    ]
+    "ok": false,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "invalid-source-empty.scene.json",
+      "errors": [
+        "invalid-source-empty.scene.json objects.a.source: must be a file path"
+      ]
+    },
+    "error": {
+      "says": "invalid-source-empty.scene.json objects.a.source: must be a file path",
+      "fix": null,
+      "problems": [
+        "invalid-source-empty.scene.json objects.a.source: must be a file path"
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · invalid-source-empty.scene.json",
-    "[geumul] error: invalid-source-empty.scene.json objects.a.source: must be a file path"
-  ]
+  "stderr": []
 }

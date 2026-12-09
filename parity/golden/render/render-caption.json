@@ -1,69 +1,74 @@
 {
   "exit": 0,
   "stdout": {
-    "paths": [
-      "<project>/.geumul/renders/example.iso.png"
-    ],
-    "cold": "<volatile>",
-    "startMs": "<volatile>",
-    "size": [
-      400,
-      300
-    ],
-    "what": "iso",
-    "warnings": [],
-    "receipts": [
-      {
-        "geumul": "<version>",
-        "project": "parity-project",
-        "kind": "scene",
-        "file": "scenes/example.scene.usda",
-        "theme": "light",
-        "background": "theme",
-        "quality": "preview",
-        "command": "geumul render example --size 400x300 --theme light --json",
-        "image": "example.iso.png",
-        "size": [
-          400,
-          300
-        ],
-        "checks": {
-          "passed": 3,
-          "failed": 0,
-          "skipped": 0,
-          "total": 3,
-          "says": []
-        },
-        "camera": {
-          "position": [
-            0.5512,
-            0.5054,
-            0.5512
-          ],
-          "target": [
-            0.0216,
-            0.073,
-            0.0216
-          ],
-          "fov": 30
-        },
-        "link": "↳ geumul:parity-project/scene/example · view from 0.551,0.505,0.551 to 0.022,0.073,0.022 at 30°",
-        "facts": {
+    "ok": true,
+    "command": "render",
+    "result": {
+      "paths": [
+        "<project>/.geumul/renders/example.iso.png"
+      ],
+      "cold": "<volatile>",
+      "startMs": "<volatile>",
+      "size": [
+        400,
+        300
+      ],
+      "what": "iso",
+      "warnings": [],
+      "receipts": [
+        {
+          "geumul": "<version>",
+          "project": "parity-project",
+          "kind": "scene",
+          "file": "scenes/example.scene.usda",
+          "theme": "light",
+          "background": "theme",
+          "quality": "preview",
+          "command": "geumul render example --size 400x300 --theme light --json",
+          "image": "example.iso.png",
           "size": [
-            0.44,
-            0.252,
-            0.44
+            400,
+            300
           ],
-          "units": "m",
-          "triangles": 5484
+          "checks": {
+            "passed": 3,
+            "failed": 0,
+            "skipped": 0,
+            "total": 3,
+            "says": []
+          },
+          "camera": {
+            "position": [
+              0.5512,
+              0.5054,
+              0.5512
+            ],
+            "target": [
+              0.0216,
+              0.073,
+              0.0216
+            ],
+            "fov": 30
+          },
+          "link": "↳ geumul:parity-project/scene/example · view from 0.551,0.505,0.551 to 0.022,0.073,0.022 at 30°",
+          "facts": {
+            "size": [
+              0.44,
+              0.252,
+              0.44
+            ],
+            "units": "m",
+            "triangles": 5484
+          }
         }
-      }
-    ],
-    "ms": "<volatile>",
-    "browser": "<volatile>",
-    "serverStarted": "<volatile>"
+      ],
+      "ms": "<volatile>",
+      "browser": "<volatile>",
+      "serverStarted": "<volatile>"
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] render · <n>ms · warm · preview · 400x300 · iso · example"
-  ]
+  "stderr": []
 }

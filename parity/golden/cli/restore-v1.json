@@ -1,15 +1,20 @@
 {
   "exit": 0,
   "stdout": {
-    "id": "a_<3>",
-    "path": "models/chair.glb",
-    "v": 3,
-    "hash": "689543445c56b21ee9676230215ef8206d8e80c7f2f6f827ee9f0cb33681ef73",
-    "size": 14896,
-    "result": "version",
-    "tagged": []
+    "ok": true,
+    "command": "restore",
+    "result": {
+      "id": "a_<3>",
+      "path": "models/chair.glb",
+      "v": 3,
+      "hash": "689543445c56b21ee9676230215ef8206d8e80c7f2f6f827ee9f0cb33681ef73",
+      "size": 14896,
+      "result": "version",
+      "tagged": []
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] restore · <n>ms · models/chair.glb v1 → v3"
-  ]
+  "stderr": []
 }

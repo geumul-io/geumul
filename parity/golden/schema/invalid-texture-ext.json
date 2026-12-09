@@ -1,14 +1,25 @@
 {
   "exit": 2,
   "stdout": {
-    "kind": "scene",
-    "file": "invalid-texture-ext.scene.json",
-    "errors": [
-      "invalid-texture-ext.scene.json materials.m.baseColorTexture: must be a .png, .jpg, .jpeg or .webp file"
-    ]
+    "ok": false,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "invalid-texture-ext.scene.json",
+      "errors": [
+        "invalid-texture-ext.scene.json materials.m.baseColorTexture: must be a .png, .jpg, .jpeg or .webp file"
+      ]
+    },
+    "error": {
+      "says": "invalid-texture-ext.scene.json materials.m.baseColorTexture: must be a .png, .jpg, .jpeg or .webp file",
+      "fix": null,
+      "problems": [
+        "invalid-texture-ext.scene.json materials.m.baseColorTexture: must be a .png, .jpg, .jpeg or .webp file"
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · invalid-texture-ext.scene.json",
-    "[geumul] error: invalid-texture-ext.scene.json materials.m.baseColorTexture: must be a .png, .jpg, .jpeg or .webp file"
-  ]
+  "stderr": []
 }
