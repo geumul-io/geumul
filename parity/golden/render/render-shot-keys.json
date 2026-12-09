@@ -12,6 +12,25 @@
     ],
     "what": "shot lift · keys at 0, 2, 4 s",
     "warnings": [],
+    "receipts": [
+      {
+        "geumul": "<version>",
+        "project": "parity-project",
+        "kind": "scene",
+        "file": "scenes/example.scene.usda",
+        "shot": "lift",
+        "theme": "dark",
+        "background": "theme",
+        "clean": true,
+        "quality": "preview",
+        "command": "geumul render example --shot lift --size 240x180 --clean --json",
+        "image": "example.lift.keys.png",
+        "size": [
+          724,
+          180
+        ]
+      }
+    ],
     "ms": "<volatile>",
     "browser": "<volatile>",
     "serverStarted": "<volatile>"

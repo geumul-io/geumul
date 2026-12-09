@@ -28,6 +28,17 @@ describe("shapes", () => {
     const found = Shapes.of(v, scene).overlapping();
     expect(found.map((p) => [p.a, p.b])).toEqual([["a", "b"]]);
     expect(found[0].depth).toBeCloseTo(0.1, 3);
+    expect(found[0].push.axis).toBe("x");
+    expect(found[0].push.by).toBeCloseTo(0.1, 6);
+  });
+
+  it("says the move that clears two thin things, not only how deep they are", () => {
+    // two 45 cm chair-like slabs, 4 cm thick, 17.5 cm into each other side by side: 2 cm deep, 17.5 cm to clear
+    const { v, scene } = studio({ a: box([0.45, 0.04, 0.45], [0, 0.45, 0]), b: box([0.45, 0.04, 0.45], [0.275, 0.45, 0]) });
+    const [p] = Shapes.of(v, scene).overlapping();
+    expect(p.depth).toBeCloseTo(0.02, 3);
+    expect(p.push.axis).not.toBe("x"); // 4 cm thick: lifting one clears it soonest
+    expect(p.push).toEqual({ axis: "y", by: expect.closeTo(0.04, 6) });
   });
 
   it("finds a rod through a box, though no corner of either is inside the other", () => {
@@ -101,5 +112,57 @@ describe("shapes", () => {
     expect(found.overlapping.found.map((p) => [p.a, p.b])).toEqual([["a", "b"]]);
     expect(found.floating.found.map((f) => f.id)).toEqual(["up"]);
     expect(found.shapeless).toEqual([]);
+  });
+
+  it("gap: the narrowest space on the floor between two sets, and between things in one", () => {
+    const { v, scene } = studio({
+      l1: box(0.5, [-1.05, 0.25, 0]),
+      l2: box(0.5, [-1.6, 0.25, 0]),
+      r1: box(0.5, [0.85, 0.25, 0]),
+      r2: box(0.5, [1.4, 0.25, 0]),
+    });
+    const found = runChecks(v, scene, {
+      declared: [
+        { name: "aisle", kind: "gap", a: ["l1", "l2"], b: ["r1", "r2"], min: 1 },
+        { name: "spacing", kind: "gap", a: ["l1", "l2"], b: ["l1", "l2"], min: 0.1 },
+      ],
+    }).declared;
+    expect(found.aisle).toMatchObject({ a: "l1", b: "r1" });
+    expect((found.aisle as { narrowest: number }).narrowest).toBeCloseTo(1.4, 6);
+    expect((found.spacing as { narrowest: number }).narrowest).toBeCloseTo(0.05, 6);
+  });
+
+  it("faces: how far each front points from the target, on the floor", () => {
+    const { v, scene } = studio({
+      stage: box([4, 0.6, 2], [0, 0.3, -6]),
+      toward: box(0.5, [0, 0.25, 0], { rotate: [0, 180, 0] }), // +Z turned to -Z: at the stage
+      sideways: box(0.5, [2, 0.25, 0], { rotate: [0, 90, 0] }),
+      own: box(0.5, [-2, 0.25, 0], { rotate: [0, -90, 0] }), // its front is -x, as its meta says: turned -90°, -x points at -z
+    });
+    const found = runChecks(v, scene, {
+      declared: [{ name: "face stage", kind: "faces", ids: ["toward", "sideways", "own"], toward: ["stage"], within: 15, fronts: { own: "-x" } }],
+    }).declared["face stage"] as { found: { id: string; off: number }[] };
+    const off = Object.fromEntries(found.found.map((f) => [f.id, f.off]));
+    expect(off.toward).toBeCloseTo(0, 4);
+    // turned 90° at x 2: +Z is now +x, the stage is ahead-left at -z: 90° + atan(2/6)
+    expect(off.sideways).toBeCloseTo(90 + THREE.MathUtils.radToDeg(Math.atan2(2, 6)), 3);
+    expect(off.own).toBeCloseTo(THREE.MathUtils.radToDeg(Math.atan2(2, 6)), 3);
+  });
+
+  it("sees: how much of the target each seat sees from eye height, and what's in the way", () => {
+    const { v, scene } = studio({
+      screen: box([2, 1, 0.05], [0, 2, -6]),
+      open: box(0.45, [3, 0.225, 0]),
+      behind: box(0.45, [0, 0.225, 0]),
+      pillar: { build: { primitive: "cylinder", radius: 0.6, height: 4 }, at: [0, 2, -3] },
+    });
+    const found = runChecks(v, scene, {
+      declared: [{ name: "see screen", kind: "sees", target: ["screen"], from: ["open", "behind"], eye: 1.2, min: 0.5 }],
+    }).declared["see screen"] as { found: { id: string; seen: number; blockedBy: string[] }[] };
+    const by = Object.fromEntries(found.found.map((f) => [f.id, f]));
+    expect(by.open.seen).toBeGreaterThan(0.45); // the front of it; its back is behind itself
+    expect(by.open.blockedBy).toEqual([]);
+    expect(by.behind.seen).toBeLessThan(by.open.seen);
+    expect(by.behind.blockedBy).toEqual(["pillar"]);
   });
 });
