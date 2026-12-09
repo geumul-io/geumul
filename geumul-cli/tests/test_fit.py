@@ -383,7 +383,7 @@ def test_a_model_fitted_in_its_file_keeps_its_bottom_where_it_was(models: Path, 
     fit = doc["nodes"][1]
     assert fit["translation"] == [0, -0.25, 0]  # -0.25 + 0.5 × -0.5 = -0.5
     scale_doc(doc, [2, 2, 2], hold=-0.5)  # and back: no move left over
-    assert "translation" not in fit and fit["scale"] == [1, 1, 1]
+    assert "translation" not in fit and "scale" not in fit  # back as it was
     # a model standing on its origin doesn't move
     glb = models / "models/chair.glb"
     floor = read_gltf(glb)["min"][1]

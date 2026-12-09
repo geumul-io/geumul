@@ -16,6 +16,7 @@ import glob
 import os
 import re
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -34,6 +35,7 @@ from geumul.home import listed_project, named_project, worktree_of
 from geumul.js import js_round, to_fixed
 from geumul.linked import read_link
 from geumul.output import OK, err, note, out, out_json, timing, warn
+from geumul.scene.normalize import FRONTS
 from geumul.server.base import encode_uri_component
 from geumul.server.client import call, choose_server, port_from, write_locally
 
@@ -169,7 +171,7 @@ def _write_once(
 
 
 def _done() -> NoReturn:
-    for n in _NOTES:
+    for n in dict.fromkeys(_NOTES):  # once each: add --normalize writes twice
         note(n)
     _NOTES.clear()
     raise typer.Exit(OK)
@@ -289,18 +291,32 @@ def add(
         False, "--all", help="From folders and globs, every file, not only asset files."
     ),
     meta: list[str] | None = META_OPTION,
+    normalize: bool = typer.Option(
+        False,
+        "--normalize",
+        help="Models (.glb, .gltf): then put them in meters, on their bottom center, facing +Z,"
+        " as a new version.",
+    ),
+    front: str | None = typer.Option(
+        None, "--front", help="With --normalize: where the model's front faces now: +x, -x or -z."
+    ),
     thread: str | None = THREAD_OPTION,
     port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
     """Add files as assets, or as new versions. A new version starts with its parent's metadata.
 
-    Prints one line per file.
+    Prints one line per file. With --normalize, a model is added as it is, then as it
+    should be: in meters, standing on its bottom center, facing +Z.
     """
     started = time.perf_counter()
     change, made_in = _meta(meta), thread_arg(thread)
     if not files:
         raise UsageError("add needs files, folders or globs, such as `geumul add models/`")
+    if front is not None and not normalize:
+        raise UsageError("--front goes with --normalize")
+    if front is not None and front.lower() not in FRONTS:
+        raise UsageError(f"--front {front} isn't a side; give +x, -x, +z or -z")
     found, skipped = expand_files(files, Path.cwd(), all_files=all_files)
     if skipped:
         err(f"[geumul] skipped {count(len(skipped), 'non-asset file')}; --all to include")
@@ -310,25 +326,29 @@ def add(
             if skipped
             else f"no files in {' '.join(files)}"
         )
-    if remote.ACTIVE:
-        c = remote.client()
-        here = project or Path.cwd()
-        assets = [
-            a
-            for f in found
-            for a in c.upload(f, remote.upload_path(f, here), note, tag or [], change, made_in)[
-                "assets"
+
+    def record(paths: list[str], words: str | None) -> list[dict[str, Any]]:
+        if remote.ACTIVE:
+            c = remote.client()
+            here = project or Path.cwd()
+            return [
+                a
+                for f in paths
+                for a in c.upload(
+                    f, remote.upload_path(f, here), words, tag or [], change, made_in
+                )["assets"]
             ]
-        ]
-    else:
         assert project is not None
-        body: dict[str, Any] = {"files": found, "note": note, "tags": tag or []}
+        body: dict[str, Any] = {"files": paths, "note": words, "tags": tag or []}
         if change:
             body["meta"] = change
         if made_in:
             body["thread"] = made_in
-        result = _write("add", body, project, port=port)
-        assets = result["assets"]
+        return _write("add", body, project, port=port)["assets"]
+
+    assets = record(found, note)
+    if normalize:
+        assets += _normalized(found, (front or "+z").lower(), note, record)
     if ctx.obj.get("json"):
         out_json({"assets": assets})
     else:
@@ -351,6 +371,40 @@ def add(
     ]
     timing("add", started, ", ".join(p for p in parts if p))
     _done()
+
+
+def _normalized(
+    found: list[str],
+    front: str,
+    note: str | None,
+    record: Callable[[list[str], str | None], list[dict[str, Any]]],
+) -> list[dict[str, Any]]:
+    """add --normalize: each model, once added as it was, normalized in its file and added
+    again, its note saying what changed (scene/normalize.py)."""
+    from geumul.scene.gltf import GltfError
+    from geumul.scene.normalize import normalize as normalize_model
+
+    made: list[dict[str, Any]] = []
+    for f in found:
+        rel = os.path.relpath(f)
+        if not f.lower().endswith((".glb", ".gltf")):
+            warn(
+                f"{rel} isn't normalized: --normalize works on .glb and .gltf;"
+                f" run `geumul toolkit convert {rel}` first"
+            )
+            continue
+        try:
+            said = normalize_model(Path(f), front)
+        except (GltfError, OSError, ValueError) as e:
+            raise UsageError(f"{rel} couldn't be normalized: {e}") from None
+        if not said:
+            _NOTES.append(f"{rel} was already normalized")
+            continue
+        for line in said:
+            _NOTES.append(f"{rel}: {line}")
+        words = "normalized: " + "; ".join(said)
+        made += record([f], f"{note}; {words}" if note else words)
+    return made
 
 
 def _asset_line(r: dict[str, Any]) -> str:

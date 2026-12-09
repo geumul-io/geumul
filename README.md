@@ -405,6 +405,7 @@ in plain files, with no database required:
 
 ```bash
 geumul add models/ 'textures/*.png' --tag chair --note "first pass"   # asset files only; --all for every file
+geumul add models/stool.glb --normalize    # a model brought in: meters, bottom center, facing +Z; v1 is as it was
 geumul assets chair --format glb           # id, version, path, size, clips, tags, "changed on disk"
 geumul assets walk --animated              # models with animation clips; query matches clip names too
 geumul versions models/chair.glb           # v1, v2, … who, when, the note, the thread it was made in
