@@ -32,6 +32,7 @@ geumul render shelf                           # a PNG from the scene's camera; p
 geumul render shelf --sheet                   # front, right, top, iso, light and dark, one scale
 geumul render models/chair.glb --view iso     # a model on its own
 geumul inspect shelf                          # the scene as text: warnings, objects, sizes, materials
+geumul test shelf                             # checks: real-world sizes, nothing floating, nothing overlapping; exits 1 on a failure
 geumul changes shelf --since 10m              # who changed what (you, or the person in the studio)
 geumul open models/kitchen.usda               # make a scene of an external USD file without modifying it
 geumul export shelf --format glb              # export a whole scene as glb, usdz, or usd (--usdz is a short form)
@@ -48,6 +49,15 @@ tools draw and still reads back as a torus even if another tool strips Geumul's
 attributes; `export` and the viewer tessellate primitive shapes (`Cube`,
 `Sphere`, `Cylinder`, `Cone`, `Capsule`, `Plane`) at studio segments so external
 prims match smoothness and `inspect` triangle counts.
+
+**Check your scene before you hand it over (`geumul test`).** It exits 0 when every
+check passes and 1 when one fails, so run it after each change and fix what it lists:
+`sizes` (each thing against the usual size of things like it: a 3 m chair fails, and a
+model made in centimeters is said with the scale that fixes it), `floating` (off the
+floor and touching nothing) and `overlapping` (two things passing into each other). What
+a thing is comes from its `meta.category`, else a word in its id or its model's file
+name; set `meta.category` when the guess is wrong. A ceiling lamp or a screen may hang.
+`--json` gives every check's `name`, `ok`, `says`, `objects` and `at` (the scene's units).
 
 **An object's own data (`meta`).** `geumul set shelf 'objects.net.meta={"sku": "T-100"}'`
 gives an object data Geumul carries and never changes: ids from another system,

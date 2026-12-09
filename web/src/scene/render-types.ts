@@ -4,6 +4,7 @@
 // is geumul-cli's render/engine.py.
 
 import type { ExportResult } from "@/render/export-glb.ts";
+import type { ChecksFound } from "@/checks/run.ts";
 import type { FeedFrame } from "./feed.ts";
 import type { Scene } from "./types.ts";
 
@@ -147,4 +148,12 @@ export interface RenderPage {
   studioEnvironment(width: number): Promise<string>;
   /** The scene as one GLB, from the studio's own scene (web/src/render/export-glb.ts). */
   exportGlb(job: ViewJob): Promise<ExportResult>;
+  /** `geumul test`'s checks that need shapes, on the studio's own scene (web/src/checks/run.ts). */
+  runChecks(job: ChecksJob): Promise<ChecksFound>;
+}
+
+/** A scene to check: loaded as a view job is, plus what the server knows from the size table. */
+export interface ChecksJob extends ViewJob {
+  /** Objects that hang on purpose (their category's): not floating. */
+  hangs: string[];
 }

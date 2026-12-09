@@ -15,13 +15,14 @@ import { GIFEncoder, applyPalette, quantize } from "gifenc";
 import { BufferTarget, canEncodeVideo, Mp4OutputFormat, Output, QUALITY_HIGH, VideoSample, VideoSampleSource } from "mediabunny";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import type { ComposeJob, Framed, GifJob, RenderPage, StripJob, StripResult, StudioCamera, VideoJob, VideoResult, ViewJob, ViewResult } from "@/scene/render-types.ts";
+import type { ChecksJob, ComposeJob, Framed, GifJob, RenderPage, StripJob, StripResult, StudioCamera, VideoJob, VideoResult, ViewJob, ViewResult } from "@/scene/render-types.ts";
 import { fitPoints, placeCamera, viewDirection, worldPoints } from "@/studio/framing";
 import { FloorGrid } from "@/studio/grid";
 import { SceneView } from "@/studio/scene-view";
 import { poseAt, tracks } from "@/scene/feed.ts";
 import { readViewportColors, type Rgba } from "@/studio/viewport-colors";
 import { exportScene, type ExportResult } from "./export-glb.ts";
+import { runChecks as checkScene, type ChecksFound } from "@/checks/run.ts";
 
 const SANS = '"IBM Plex Sans Variable", sans-serif';
 const MONO = '"Geist Mono", monospace';
@@ -550,6 +551,12 @@ async function exportGlb(job: ViewJob): Promise<ExportResult> {
   return { ...done, leftOut: [...done.leftOut, ...notes] };
 }
 
-const page: RenderPage = { frame, render, compose, gif, strip, videoStart, videoEnd, studioEnvironment, exportGlb };
+/** `geumul test`'s shape checks, on the studio's own scene: what they found, in meters; the server words it. */
+async function runChecks(job: ChecksJob): Promise<ChecksFound> {
+  const v = await load(job);
+  return checkScene(v, job.data, { hangs: job.hangs });
+}
+
+const page: RenderPage = { frame, render, compose, gif, strip, videoStart, videoEnd, studioEnvironment, exportGlb, runChecks };
 (window as unknown as { geumul: RenderPage }).geumul = page;
 document.body.dataset.ready = "true";

@@ -1,0 +1,1878 @@
+// A hall for geumul test, layout, find/fit and renders that explain themselves (#215): ten rows of
+// twelve chairs with an aisle down the middle, a stage with a lectern, a screen, two pillars and
+// hanging lamps. It passes every always-on check as it is; tests break it on purpose.
+{
+ "geumul": 1,
+ "units": "cm",
+ "objects": {
+  "floor": {
+   "build": {
+    "primitive": "box",
+    "size": [
+     1800,
+     2,
+     1800
+    ]
+   },
+   "at": [
+    0,
+    -1,
+    -200
+   ],
+   "material": "floor"
+  },
+  "stage": {
+   "build": {
+    "primitive": "box",
+    "size": [
+     900,
+     60,
+     400
+    ]
+   },
+   "at": [
+    0,
+    30,
+    -850
+   ],
+   "material": "stage"
+  },
+  "lectern": {
+   "build": {
+    "primitive": "box",
+    "size": [
+     60,
+     115,
+     50
+    ]
+   },
+   "at": [
+    250,
+    117.5,
+    -800
+   ],
+   "material": "wood"
+  },
+  "projector-screen": {
+   "build": {
+    "primitive": "box",
+    "size": [
+     480,
+     270,
+     2
+    ]
+   },
+   "at": [
+    0,
+    330,
+    -1040
+   ],
+   "material": "screen"
+  },
+  "pillar-1": {
+   "build": {
+    "primitive": "cylinder",
+    "radius": 25,
+    "height": 450
+   },
+   "at": [
+    -560,
+    225,
+    -250
+   ],
+   "material": "plaster"
+  },
+  "pillar-2": {
+   "build": {
+    "primitive": "cylinder",
+    "radius": 25,
+    "height": 450
+   },
+   "at": [
+    560,
+    225,
+    -250
+   ],
+   "material": "plaster"
+  },
+  "pendant-1": {
+   "build": {
+    "primitive": "sphere",
+    "radius": 20
+   },
+   "at": [
+    -300,
+    380,
+    -150
+   ],
+   "material": "lamp"
+  },
+  "pendant-2": {
+   "build": {
+    "primitive": "sphere",
+    "radius": 20
+   },
+   "at": [
+    -100,
+    380,
+    -150
+   ],
+   "material": "lamp"
+  },
+  "pendant-3": {
+   "build": {
+    "primitive": "sphere",
+    "radius": 20
+   },
+   "at": [
+    100,
+    380,
+    -150
+   ],
+   "material": "lamp"
+  },
+  "pendant-4": {
+   "build": {
+    "primitive": "sphere",
+    "radius": 20
+   },
+   "at": [
+    300,
+    380,
+    -150
+   ],
+   "material": "lamp"
+  },
+  "chair-A01": {
+   "source": "../models/chair.glb",
+   "at": [
+    -362.5,
+    0,
+    -450
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-A02": {
+   "source": "../models/chair.glb",
+   "at": [
+    -307.5,
+    0,
+    -450
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-A03": {
+   "source": "../models/chair.glb",
+   "at": [
+    -252.5,
+    0,
+    -450
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-A04": {
+   "source": "../models/chair.glb",
+   "at": [
+    -197.5,
+    0,
+    -450
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-A05": {
+   "source": "../models/chair.glb",
+   "at": [
+    -142.5,
+    0,
+    -450
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-A06": {
+   "source": "../models/chair.glb",
+   "at": [
+    -87.5,
+    0,
+    -450
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-A07": {
+   "source": "../models/chair.glb",
+   "at": [
+    87.5,
+    0,
+    -450
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-A08": {
+   "source": "../models/chair.glb",
+   "at": [
+    142.5,
+    0,
+    -450
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-A09": {
+   "source": "../models/chair.glb",
+   "at": [
+    197.5,
+    0,
+    -450
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-A10": {
+   "source": "../models/chair.glb",
+   "at": [
+    252.5,
+    0,
+    -450
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-A11": {
+   "source": "../models/chair.glb",
+   "at": [
+    307.5,
+    0,
+    -450
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-A12": {
+   "source": "../models/chair.glb",
+   "at": [
+    362.5,
+    0,
+    -450
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-B01": {
+   "source": "../models/chair.glb",
+   "at": [
+    -362.5,
+    0,
+    -355
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-B02": {
+   "source": "../models/chair.glb",
+   "at": [
+    -307.5,
+    0,
+    -355
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-B03": {
+   "source": "../models/chair.glb",
+   "at": [
+    -252.5,
+    0,
+    -355
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-B04": {
+   "source": "../models/chair.glb",
+   "at": [
+    -197.5,
+    0,
+    -355
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-B05": {
+   "source": "../models/chair.glb",
+   "at": [
+    -142.5,
+    0,
+    -355
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-B06": {
+   "source": "../models/chair.glb",
+   "at": [
+    -87.5,
+    0,
+    -355
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-B07": {
+   "source": "../models/chair.glb",
+   "at": [
+    87.5,
+    0,
+    -355
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-B08": {
+   "source": "../models/chair.glb",
+   "at": [
+    142.5,
+    0,
+    -355
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-B09": {
+   "source": "../models/chair.glb",
+   "at": [
+    197.5,
+    0,
+    -355
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-B10": {
+   "source": "../models/chair.glb",
+   "at": [
+    252.5,
+    0,
+    -355
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-B11": {
+   "source": "../models/chair.glb",
+   "at": [
+    307.5,
+    0,
+    -355
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-B12": {
+   "source": "../models/chair.glb",
+   "at": [
+    362.5,
+    0,
+    -355
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-C01": {
+   "source": "../models/chair.glb",
+   "at": [
+    -362.5,
+    0,
+    -260
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-C02": {
+   "source": "../models/chair.glb",
+   "at": [
+    -307.5,
+    0,
+    -260
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-C03": {
+   "source": "../models/chair.glb",
+   "at": [
+    -252.5,
+    0,
+    -260
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-C04": {
+   "source": "../models/chair.glb",
+   "at": [
+    -197.5,
+    0,
+    -260
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-C05": {
+   "source": "../models/chair.glb",
+   "at": [
+    -142.5,
+    0,
+    -260
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-C06": {
+   "source": "../models/chair.glb",
+   "at": [
+    -87.5,
+    0,
+    -260
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-C07": {
+   "source": "../models/chair.glb",
+   "at": [
+    87.5,
+    0,
+    -260
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-C08": {
+   "source": "../models/chair.glb",
+   "at": [
+    142.5,
+    0,
+    -260
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-C09": {
+   "source": "../models/chair.glb",
+   "at": [
+    197.5,
+    0,
+    -260
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-C10": {
+   "source": "../models/chair.glb",
+   "at": [
+    252.5,
+    0,
+    -260
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-C11": {
+   "source": "../models/chair.glb",
+   "at": [
+    307.5,
+    0,
+    -260
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-C12": {
+   "source": "../models/chair.glb",
+   "at": [
+    362.5,
+    0,
+    -260
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-D01": {
+   "source": "../models/chair.glb",
+   "at": [
+    -362.5,
+    0,
+    -165
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-D02": {
+   "source": "../models/chair.glb",
+   "at": [
+    -307.5,
+    0,
+    -165
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-D03": {
+   "source": "../models/chair.glb",
+   "at": [
+    -252.5,
+    0,
+    -165
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-D04": {
+   "source": "../models/chair.glb",
+   "at": [
+    -197.5,
+    0,
+    -165
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-D05": {
+   "source": "../models/chair.glb",
+   "at": [
+    -142.5,
+    0,
+    -165
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-D06": {
+   "source": "../models/chair.glb",
+   "at": [
+    -87.5,
+    0,
+    -165
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-D07": {
+   "source": "../models/chair.glb",
+   "at": [
+    87.5,
+    0,
+    -165
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-D08": {
+   "source": "../models/chair.glb",
+   "at": [
+    142.5,
+    0,
+    -165
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-D09": {
+   "source": "../models/chair.glb",
+   "at": [
+    197.5,
+    0,
+    -165
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-D10": {
+   "source": "../models/chair.glb",
+   "at": [
+    252.5,
+    0,
+    -165
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-D11": {
+   "source": "../models/chair.glb",
+   "at": [
+    307.5,
+    0,
+    -165
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-D12": {
+   "source": "../models/chair.glb",
+   "at": [
+    362.5,
+    0,
+    -165
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-E01": {
+   "source": "../models/chair.glb",
+   "at": [
+    -362.5,
+    0,
+    -70
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-E02": {
+   "source": "../models/chair.glb",
+   "at": [
+    -307.5,
+    0,
+    -70
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-E03": {
+   "source": "../models/chair.glb",
+   "at": [
+    -252.5,
+    0,
+    -70
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-E04": {
+   "source": "../models/chair.glb",
+   "at": [
+    -197.5,
+    0,
+    -70
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-E05": {
+   "source": "../models/chair.glb",
+   "at": [
+    -142.5,
+    0,
+    -70
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-E06": {
+   "source": "../models/chair.glb",
+   "at": [
+    -87.5,
+    0,
+    -70
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-E07": {
+   "source": "../models/chair.glb",
+   "at": [
+    87.5,
+    0,
+    -70
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-E08": {
+   "source": "../models/chair.glb",
+   "at": [
+    142.5,
+    0,
+    -70
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-E09": {
+   "source": "../models/chair.glb",
+   "at": [
+    197.5,
+    0,
+    -70
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-E10": {
+   "source": "../models/chair.glb",
+   "at": [
+    252.5,
+    0,
+    -70
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-E11": {
+   "source": "../models/chair.glb",
+   "at": [
+    307.5,
+    0,
+    -70
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-E12": {
+   "source": "../models/chair.glb",
+   "at": [
+    362.5,
+    0,
+    -70
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-F01": {
+   "source": "../models/chair.glb",
+   "at": [
+    -362.5,
+    0,
+    25
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-F02": {
+   "source": "../models/chair.glb",
+   "at": [
+    -307.5,
+    0,
+    25
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-F03": {
+   "source": "../models/chair.glb",
+   "at": [
+    -252.5,
+    0,
+    25
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-F04": {
+   "source": "../models/chair.glb",
+   "at": [
+    -197.5,
+    0,
+    25
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-F05": {
+   "source": "../models/chair.glb",
+   "at": [
+    -142.5,
+    0,
+    25
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-F06": {
+   "source": "../models/chair.glb",
+   "at": [
+    -87.5,
+    0,
+    25
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-F07": {
+   "source": "../models/chair.glb",
+   "at": [
+    87.5,
+    0,
+    25
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-F08": {
+   "source": "../models/chair.glb",
+   "at": [
+    142.5,
+    0,
+    25
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-F09": {
+   "source": "../models/chair.glb",
+   "at": [
+    197.5,
+    0,
+    25
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-F10": {
+   "source": "../models/chair.glb",
+   "at": [
+    252.5,
+    0,
+    25
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-F11": {
+   "source": "../models/chair.glb",
+   "at": [
+    307.5,
+    0,
+    25
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-F12": {
+   "source": "../models/chair.glb",
+   "at": [
+    362.5,
+    0,
+    25
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-G01": {
+   "source": "../models/chair.glb",
+   "at": [
+    -362.5,
+    0,
+    120
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-G02": {
+   "source": "../models/chair.glb",
+   "at": [
+    -307.5,
+    0,
+    120
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-G03": {
+   "source": "../models/chair.glb",
+   "at": [
+    -252.5,
+    0,
+    120
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-G04": {
+   "source": "../models/chair.glb",
+   "at": [
+    -197.5,
+    0,
+    120
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-G05": {
+   "source": "../models/chair.glb",
+   "at": [
+    -142.5,
+    0,
+    120
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-G06": {
+   "source": "../models/chair.glb",
+   "at": [
+    -87.5,
+    0,
+    120
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-G07": {
+   "source": "../models/chair.glb",
+   "at": [
+    87.5,
+    0,
+    120
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-G08": {
+   "source": "../models/chair.glb",
+   "at": [
+    142.5,
+    0,
+    120
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-G09": {
+   "source": "../models/chair.glb",
+   "at": [
+    197.5,
+    0,
+    120
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-G10": {
+   "source": "../models/chair.glb",
+   "at": [
+    252.5,
+    0,
+    120
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-G11": {
+   "source": "../models/chair.glb",
+   "at": [
+    307.5,
+    0,
+    120
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-G12": {
+   "source": "../models/chair.glb",
+   "at": [
+    362.5,
+    0,
+    120
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-H01": {
+   "source": "../models/chair.glb",
+   "at": [
+    -362.5,
+    0,
+    215
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-H02": {
+   "source": "../models/chair.glb",
+   "at": [
+    -307.5,
+    0,
+    215
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-H03": {
+   "source": "../models/chair.glb",
+   "at": [
+    -252.5,
+    0,
+    215
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-H04": {
+   "source": "../models/chair.glb",
+   "at": [
+    -197.5,
+    0,
+    215
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-H05": {
+   "source": "../models/chair.glb",
+   "at": [
+    -142.5,
+    0,
+    215
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-H06": {
+   "source": "../models/chair.glb",
+   "at": [
+    -87.5,
+    0,
+    215
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-H07": {
+   "source": "../models/chair.glb",
+   "at": [
+    87.5,
+    0,
+    215
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-H08": {
+   "source": "../models/chair.glb",
+   "at": [
+    142.5,
+    0,
+    215
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-H09": {
+   "source": "../models/chair.glb",
+   "at": [
+    197.5,
+    0,
+    215
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-H10": {
+   "source": "../models/chair.glb",
+   "at": [
+    252.5,
+    0,
+    215
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-H11": {
+   "source": "../models/chair.glb",
+   "at": [
+    307.5,
+    0,
+    215
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-H12": {
+   "source": "../models/chair.glb",
+   "at": [
+    362.5,
+    0,
+    215
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-I01": {
+   "source": "../models/chair.glb",
+   "at": [
+    -362.5,
+    0,
+    310
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-I02": {
+   "source": "../models/chair.glb",
+   "at": [
+    -307.5,
+    0,
+    310
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-I03": {
+   "source": "../models/chair.glb",
+   "at": [
+    -252.5,
+    0,
+    310
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-I04": {
+   "source": "../models/chair.glb",
+   "at": [
+    -197.5,
+    0,
+    310
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-I05": {
+   "source": "../models/chair.glb",
+   "at": [
+    -142.5,
+    0,
+    310
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-I06": {
+   "source": "../models/chair.glb",
+   "at": [
+    -87.5,
+    0,
+    310
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-I07": {
+   "source": "../models/chair.glb",
+   "at": [
+    87.5,
+    0,
+    310
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-I08": {
+   "source": "../models/chair.glb",
+   "at": [
+    142.5,
+    0,
+    310
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-I09": {
+   "source": "../models/chair.glb",
+   "at": [
+    197.5,
+    0,
+    310
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-I10": {
+   "source": "../models/chair.glb",
+   "at": [
+    252.5,
+    0,
+    310
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-I11": {
+   "source": "../models/chair.glb",
+   "at": [
+    307.5,
+    0,
+    310
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-I12": {
+   "source": "../models/chair.glb",
+   "at": [
+    362.5,
+    0,
+    310
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-J01": {
+   "source": "../models/chair.glb",
+   "at": [
+    -362.5,
+    0,
+    405
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-J02": {
+   "source": "../models/chair.glb",
+   "at": [
+    -307.5,
+    0,
+    405
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-J03": {
+   "source": "../models/chair.glb",
+   "at": [
+    -252.5,
+    0,
+    405
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-J04": {
+   "source": "../models/chair.glb",
+   "at": [
+    -197.5,
+    0,
+    405
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-J05": {
+   "source": "../models/chair.glb",
+   "at": [
+    -142.5,
+    0,
+    405
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-J06": {
+   "source": "../models/chair.glb",
+   "at": [
+    -87.5,
+    0,
+    405
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Left"
+  },
+  "chair-J07": {
+   "source": "../models/chair.glb",
+   "at": [
+    87.5,
+    0,
+    405
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-J08": {
+   "source": "../models/chair.glb",
+   "at": [
+    142.5,
+    0,
+    405
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-J09": {
+   "source": "../models/chair.glb",
+   "at": [
+    197.5,
+    0,
+    405
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-J10": {
+   "source": "../models/chair.glb",
+   "at": [
+    252.5,
+    0,
+    405
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-J11": {
+   "source": "../models/chair.glb",
+   "at": [
+    307.5,
+    0,
+    405
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  },
+  "chair-J12": {
+   "source": "../models/chair.glb",
+   "at": [
+    362.5,
+    0,
+    405
+   ],
+   "rotate": [
+    0,
+    180,
+    0
+   ],
+   "group": "Seating / Right"
+  }
+ },
+ "materials": {
+  "floor": {
+   "baseColor": "#8a8f98",
+   "roughness": 0.9
+  },
+  "stage": {
+   "baseColor": "#5b4636",
+   "roughness": 0.6
+  },
+  "wood": {
+   "baseColor": "#a07850",
+   "roughness": 0.5
+  },
+  "screen": {
+   "baseColor": "#f2f2f2",
+   "roughness": 0.9
+  },
+  "plaster": {
+   "baseColor": "#d8d4cc",
+   "roughness": 0.9
+  },
+  "lamp": {
+   "baseColor": "#fff6e0",
+   "emissive": "#fff2cc",
+   "emissiveStrength": 2
+  }
+ },
+ "lights": {
+  "key": {
+   "type": "directional",
+   "direction": [
+    -0.4,
+    -1,
+    -0.6
+   ],
+   "intensity": 2.5
+  }
+ },
+ "environment": {
+  "hdri": "studio",
+  "intensity": 0.6
+ },
+ "camera": {
+  "view": "iso",
+  "fit": 0.9,
+  "fov": 35,
+  "size": [
+   1600,
+   900
+  ]
+ }
+}
