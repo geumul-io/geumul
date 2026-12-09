@@ -127,6 +127,25 @@ def test_the_command_has_no_absolute_paths(tmp_path: Path) -> None:
     assert command_text(["render", "hall", "--note", "two words"], cwd, root) == (
         "geumul render hall --note 'two words'"
     )
+    # a --flag=value's value, in one word with its flag
+    assert command_text(["render", "hall", f"--out={home}"], cwd, root) == (
+        "geumul render hall '--out=~/elsewhere/x.png'"
+    )
+    assert command_text(["render", "hall", f"--out={root}/renders/a.png"], cwd, root) == (
+        "geumul render hall --out=renders/a.png"
+    )
+    # outside both the project and the home folder: only its name
+    elsewhere = tmp_path / "Volumes" / "Work" / "other-user" / "x.png"
+    assert not str(elsewhere).startswith(str(Path.home()))
+    assert command_text(["render", "hall", "--out", str(elsewhere)], cwd, root) == (
+        "geumul render hall --out '…/x.png'"
+    )
+    assert command_text(["render", "hall", f"--out={elsewhere}"], cwd, root) == (
+        "geumul render hall '--out=…/x.png'"
+    )
+    assert command_text(["render", "/tmp/hall.scene.usda"], cwd, root) == (
+        "geumul render '…/hall.scene.usda'"
+    )
 
 
 def test_a_person_reads_it_a_fact_a_line() -> None:

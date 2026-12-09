@@ -57,24 +57,34 @@ def git_state(root: Path, files: list[Path]) -> dict[str, Any] | None:
 
 
 def command_text(argv: list[str], cwd: Path, root: Path) -> str:
-    """The command as typed, as one line: a path under the project's folder is written
-    from it, one under the home folder from ``~``. ``argv`` is without the program."""
+    """The command as typed, as one line, with no absolute path in it: a path under the
+    project's folder is written from it, one under the home folder from ``~``, and any
+    other as ``…/`` and its name. A ``--flag=value``'s value is a word like any other.
+    ``argv`` is without the program."""
     home = str(Path.home())
 
-    def word(a: str) -> str:
+    def path(a: str) -> str:
         p = a if os.path.isabs(a) else None
-        if p is None and (os.sep in a or a.startswith(".")) and (cwd / a).exists():
+        if p is None and (os.sep in a or "/" in a or a.startswith(".")) and (cwd / a).exists():
             p = str(cwd / a)
-        if p is not None:
-            try:
-                rel = os.path.relpath(os.path.abspath(p), root)
-                if not rel.startswith(".."):
-                    return rel.replace(os.sep, "/")
-            except ValueError:  # another drive
-                pass
-            if p.startswith(home + os.sep):
-                return "~" + p[len(home) :]
-        return a
+        if p is None:
+            return a
+        full = os.path.abspath(p)
+        try:
+            rel = os.path.relpath(full, root)
+            if not rel.startswith(".."):
+                return rel.replace(os.sep, "/")
+        except ValueError:  # another drive
+            pass
+        if full.startswith(home + os.sep):
+            return "~" + full[len(home) :].replace(os.sep, "/")
+        return "…/" + os.path.basename(full.rstrip(os.sep))
+
+    def word(a: str) -> str:
+        if a.startswith("-") and "=" in a:
+            flag, value = a.split("=", 1)
+            return f"{flag}={path(value)}"
+        return path(a)
 
     return shlex.join(["geumul", *(word(a) for a in argv)])
 
