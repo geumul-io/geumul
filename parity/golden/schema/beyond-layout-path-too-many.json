@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "beyond-layout-path-too-many.scene.json",
+    "errors": [
+      "beyond-layout-path-too-many.scene.json layouts.lamps: places 20001 objects; at most 10000"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · beyond-layout-path-too-many.scene.json",
+    "[geumul] error: beyond-layout-path-too-many.scene.json layouts.lamps: places 20001 objects; at most 10000"
+  ]
+}

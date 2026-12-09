@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-layout-path.scene.json",
+    "errors": [
+      "invalid-layout-path.scene.json layouts.lamps.path: must be a list of two or more points, such as [[0, 0, 0], [10, 0, 0]]"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-layout-path.scene.json",
+    "[geumul] error: invalid-layout-path.scene.json layouts.lamps.path: must be a list of two or more points, such as [[0, 0, 0], [10, 0, 0]]"
+  ]
+}

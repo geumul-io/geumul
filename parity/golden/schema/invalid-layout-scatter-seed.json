@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-layout-scatter-seed.scene.json",
+    "errors": [
+      "invalid-layout-scatter-seed.scene.json layouts.plants.seed: must be a whole number, 0 or more"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-layout-scatter-seed.scene.json",
+    "[geumul] error: invalid-layout-scatter-seed.scene.json layouts.plants.seed: must be a whole number, 0 or more"
+  ]
+}

@@ -195,7 +195,7 @@ between); `true`/`false` and names hold until the next key. Rotations are
 plain degrees: 350 to 10 turns the long way round, and 0 to 360 is a full turn.
 Times are seconds, the same as `render --at`. docs/shots.md has the format.
 
-## Layouts: rows, an arc or a grid of one thing
+## Layouts: rows, an arc, a grid, a path or a scatter of one thing
 
 Don't place many copies by hand. A layout is a rule under the scene's
 `layouts`; `geumul layout` places every copy from it, as one scene change.
@@ -210,12 +210,12 @@ geumul layout hall                     # each layout: placed, not placed yet, or
 - **kind:** `rows` (row A's middle at `at`, the rows going back from what they
   face), `arc` (rows curved round a point toward `facing`; `radius` from row A's
   middle, by default as far as `facing`), or `grid` (`columns` and `columnPitch`,
-  round `at`; `facing` optional).
+  round `at`; `facing` optional), `along-path` or `scatter` (below).
 - **of:** an object in the scene, copied (a hidden one places copies that show),
   or a model file.
 - **facing:** an object or a point. Rows and a grid all face it the same way, as
-  straight rows do; an arc's copies each face the middle of its curve. A copy's
-  front is +z.
+  straight rows do; an arc's copies each face the middle of its curve; along a
+  path or scattered, each turns toward it on its own. A copy's front is +z.
 - **aisles:** the seat numbers an aisle comes after; `aisleWidth` is added there.
 - **names:** `{of}`, `{row}` (A, B, …), `{seat}` (`{column}` in a grid) and
   `{n}`. Each copy's `meta` says its `layout`, `row` and `seat`: that is how
@@ -234,6 +234,22 @@ seating: 216 of 220 placed
 Copies of the same layout are spaced by its rule, not by `gap`. A copy whose
 model doesn't load is placed untried, with a warning. On a remote, copies are
 placed without trying them.
+
+Lamps down a walkway, or plants over a bed:
+
+```bash
+geumul set yard 'layouts.lamps={"kind":"along-path","of":"models/lamp.glb","path":[[0,0,0],["12m",0,0],["12m",0,"8m"]],"pitch":"3m"}'
+geumul set yard 'layouts.plants={"kind":"scatter","of":"models/fern.glb","at":[0,0,"4m"],"area":["8m","3m"],"copies":25,"spacing":"70cm","seed":1}'
+```
+
+- **along-path:** one every `pitch`, measured along `path` from its first point,
+  round its corners; heights follow the path.
+- **scatter:** `copies` over `area` (width in x, depth in z) round `at`, none
+  closer than `spacing`. The same `seed` places the same; try another seed for
+  another arrangement. If the area fills up first, fewer are placed, and it
+  says how many had no room.
+- Their names take `{of}` and `{n}` (by default `{of}-{n}`), and each copy's
+  `meta` says its `layout` and `n`.
 
 Placing again writes only what differs: it puts back a copy moved by hand and
 removes the ones the rule no longer places. To move a seat for good, change the

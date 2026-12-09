@@ -39,6 +39,16 @@ export const LAYOUT_FIELDS: Record<Layout["kind"], string[]> = {
   rows: ["kind", "of", "at", "facing", "rows", "seats", "rowPitch", "seatPitch", "aisles", "aisleWidth", "gap", "count", "names", "group"],
   arc: ["kind", "of", "at", "facing", "radius", "rows", "seats", "rowPitch", "seatPitch", "aisles", "aisleWidth", "gap", "count", "names", "group"],
   grid: ["kind", "of", "at", "facing", "rows", "columns", "rowPitch", "columnPitch", "aisles", "aisleWidth", "gap", "count", "names", "group"],
+  "along-path": ["kind", "of", "path", "pitch", "facing", "gap", "count", "names", "group"],
+  scatter: ["kind", "of", "at", "area", "copies", "spacing", "seed", "facing", "gap", "count", "names", "group"],
+};
+/** What each kind of layout needs. */
+const LAYOUT_NEEDS: Record<Layout["kind"], string[]> = {
+  rows: ["of", "at", "rows", "seats", "rowPitch", "seatPitch", "facing"],
+  arc: ["of", "at", "rows", "seats", "rowPitch", "seatPitch", "facing"],
+  grid: ["of", "at", "rows", "columns", "rowPitch", "columnPitch"],
+  "along-path": ["of", "path", "pitch"],
+  scatter: ["of", "at", "area", "copies", "spacing"],
 };
 /** The most one layout places. */
 export const MAX_PLACED = 10000;
@@ -423,14 +433,16 @@ class Checker {
   private layout(v: unknown, path: Path, objects: Record<string, SceneObject>): Layout | undefined {
     if (!isObj(v)) return void this.error(path, "must be an object");
     const kind = v.kind;
-    if (typeof kind !== "string" || !Object.hasOwn(LAYOUT_FIELDS, kind)) return void this.error([...path, "kind"], 'must be "rows", "grid" or "arc"');
+    if (typeof kind !== "string" || !Object.hasOwn(LAYOUT_FIELDS, kind)) return void this.error([...path, "kind"], 'must be "rows", "grid", "arc", "along-path" or "scatter"');
     const k = kind as Layout["kind"];
     this.fields(v, path, LAYOUT_FIELDS[k]);
     const across = k === "grid" ? "columns" : "seats";
     const one = across.slice(0, -1);
     const pitch = k === "grid" ? "columnPitch" : "seatPitch";
-    for (const key of ["of", "at", "rows", across, "rowPitch", pitch, ...(k === "grid" ? [] : ["facing"])]) {
-      if (v[key] === undefined) this.error([...path, key], `missing; a ${k} layout needs it`);
+    const seated = k === "rows" || k === "arc" || k === "grid";
+    const an = "aeiou".includes(k[0]) ? "an" : "a";
+    for (const key of LAYOUT_NEEDS[k]) {
+      if (v[key] === undefined) this.error([...path, key], `missing; ${an} ${k} layout needs it`);
     }
     const out: Record<string, unknown> = { kind: k };
     const put = (key: string, value: unknown) => {
@@ -441,21 +453,22 @@ class Checker {
       else if (typeof v.of === "string" && !SOURCE_KINDS.some((x) => (v.of as string).toLowerCase().endsWith(x))) this.error([...path, "of"], `no object named "${v.of}", and not a model file`);
       else put("of", this.file(v.of, [...path, "of"], SOURCE_KINDS));
     }
-    if (v.at !== undefined) put("at", this.vec3(v.at, [...path, "at"], (x, p) => this.length(x, p)));
+    if (k !== "along-path" && v.at !== undefined) put("at", this.vec3(v.at, [...path, "at"], (x, p) => this.length(x, p)));
     if (v.facing !== undefined) {
       if (typeof v.facing === "string") {
         if (objects[v.facing]) out.facing = v.facing;
         else this.error([...path, "facing"], `no object named "${v.facing}"`);
       } else put("facing", this.vec3(v.facing, [...path, "facing"], (x, p) => this.length(x, p)));
     }
-    for (const key of ["rows", across]) if (v[key] !== undefined) put(key, this.count(v[key], [...path, key]));
+    if (!seated) this.loose(v, path, k, out);
+    for (const key of seated ? ["rows", across] : []) if (v[key] !== undefined) put(key, this.count(v[key], [...path, key]));
     const rows = out.rows as number | undefined;
     const last = out[across] as number | undefined;
     if (rows !== undefined && last !== undefined && rows * last > MAX_PLACED) this.error(path, `places ${rows * last} objects; at most ${MAX_PLACED}`);
-    for (const key of ["rowPitch", pitch, "aisleWidth", ...(k === "arc" ? ["radius"] : [])]) {
+    for (const key of seated ? ["rowPitch", pitch, "aisleWidth", ...(k === "arc" ? ["radius"] : [])] : []) {
       if (v[key] !== undefined) put(key, this.length(v[key], [...path, key], { positive: true }));
     }
-    const aisles = v.aisles;
+    const aisles = seated ? v.aisles : undefined;
     if (aisles !== undefined) {
       if (!Array.isArray(aisles) || !aisles.every((x) => Number.isInteger(x))) this.error([...path, "aisles"], `must be a list of ${one} numbers, such as [10]`);
       else {
@@ -473,17 +486,68 @@ class Checker {
       }
     }
     if (v.count !== undefined) put("count", this.count(v.count, [...path, "count"]));
-    const names = v.names !== undefined ? v.names : `{of}-{row}{${one}}`;
+    const names = v.names !== undefined ? v.names : seated ? `{of}-{row}{${one}}` : "{of}-{n}";
     const words = typeof names === "string" ? [...names.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1]) : [];
-    const stray = words.find((w) => !["of", "row", one, "n"].includes(w));
-    if (typeof names !== "string" || !names) this.error([...path, "names"], `must be a name with {row}, {${one}} or {n} in it`);
-    else if (stray !== undefined) this.error([...path, "names"], `has {${stray}}; a ${k} layout's names take {of}, {row}, {${one}} and {n}`);
+    const stray = words.find((w) => !(seated ? ["of", "row", one, "n"] : ["of", "n"]).includes(w));
+    if (!seated) {
+      if (typeof names !== "string" || !names.includes("{n}")) this.error([...path, "names"], "must be a name with {n} in it");
+      else if (stray !== undefined) this.error([...path, "names"], `has {${stray}}; ${an} ${k} layout's names take {of} and {n}`);
+      else out.names = names;
+    } else if (typeof names !== "string" || !names) this.error([...path, "names"], `must be a name with {row}, {${one}} or {n} in it`);
+    else if (stray !== undefined) this.error([...path, "names"], `has {${stray}}; ${an} ${k} layout's names take {of}, {row}, {${one}} and {n}`);
     else if (!names.includes("{n}") && !(names.includes("{row}") && names.includes(`{${one}}`))) this.error([...path, "names"], `must name each one apart: use {n}, or both {row} and {${one}}`);
     else out.names = names;
     const group = v.group !== undefined ? v.group : path[path.length - 1];
     if (typeof group === "string" && group.split("/").every((p) => p.trim())) out.group = group;
     else this.error([...path, "group"], 'must be a path like "Floor 2/Kitchen", with no empty part');
     return out as unknown as Layout;
+  }
+
+  /** An along-path or scatter layout's own fields, into `out`. */
+  private loose(v: Record<string, unknown>, path: Path, k: Layout["kind"], out: Record<string, unknown>): void {
+    const put = (key: string, value: unknown) => {
+      if (value !== undefined) out[key] = value;
+    };
+    if (k === "along-path") {
+      const points = v.path;
+      if (points !== undefined) {
+        if (!Array.isArray(points) || points.length < 2) this.error([...path, "path"], "must be a list of two or more points, such as [[0, 0, 0], [10, 0, 0]]");
+        else {
+          const got = points.map((p, i) => this.vec3(p, [...path, "path", i], (x, q) => this.length(x, q)));
+          if (got.every((g) => g !== undefined)) out.path = got;
+        }
+      }
+      if (v.pitch !== undefined) put("pitch", this.length(v.pitch, [...path, "pitch"], { positive: true }));
+      const pts = out.path as Vec3[] | undefined;
+      const step = out.pitch as number | undefined;
+      if (pts && step !== undefined) {
+        let total = 0;
+        for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], pts[i][2] - pts[i - 1][2]);
+        const n = Math.floor(total / step + 1e-9) + 1;
+        if (n > MAX_PLACED) this.error(path, `places ${n} objects; at most ${MAX_PLACED}`);
+      }
+      return;
+    }
+    const area = v.area;
+    if (area !== undefined) {
+      if (!Array.isArray(area) || area.length !== 2) this.error([...path, "area"], 'must be a width and a depth, such as ["8m", "5m"]');
+      else {
+        const got = area.map((x, i) => this.length(x, [...path, "area", i], { positive: true }));
+        if (got.every((g) => g !== undefined)) out.area = got;
+      }
+    }
+    if (v.copies !== undefined) {
+      put("copies", this.count(v.copies, [...path, "copies"]));
+      if (((out.copies as number | undefined) ?? 0) > MAX_PLACED) {
+        this.error([...path, "copies"], `at most ${MAX_PLACED}`);
+        delete out.copies;
+      }
+    }
+    if (v.spacing !== undefined) put("spacing", this.length(v.spacing, [...path, "spacing"], { positive: true }));
+    const seed = v.seed;
+    if (seed === undefined) out.seed = 0;
+    else if (Number.isInteger(seed) && (seed as number) >= 0) out.seed = seed;
+    else this.error([...path, "seed"], "must be a whole number, 0 or more");
   }
 
   private count(v: unknown, path: Path): number | undefined {

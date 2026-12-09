@@ -315,13 +315,16 @@ def test_copies_that_would_hit_something_are_left_out_and_said(
     # a pillar goes up where B2 stands, and a wall comes close to A4
     server["skip"] = {
         "chair-B2": [{"id": "pillar", "depth": 0.18, "at": [0, 0, 0]}],
-        "chair-A4": [{"id": "wall", "depth": 0, "gap": 0.15, "at": [0, 0, 0]}],
+        "chair-A4": [
+            {"id": "wall", "depth": 0, "gap": 0.15, "at": [0, 0, 0]},
+            {"id": "post", "depth": 0, "gap": 0, "at": [0, 0, 0]},
+        ],
     }
     code, out, err = geumul("layout", "hall", "seating")
     assert code == 0, err
     lines = out.splitlines()
     assert lines[1] == "seating: 6 of 8 placed"
-    assert "  skipped 2 that would hit something: chair-A4 (wall, 15 cm away), chair-B2 (pillar)" in lines  # fmt: skip
+    assert "  skipped 2 that would hit something: chair-A4 (wall, 15 cm away, post, touching), chair-B2 (pillar)" in lines  # fmt: skip
     assert "  removed 2 it no longer places: chair-A4, chair-B2" in lines
     assert "chair-B2" not in objects(project) and "chair-B1" in objects(project)
     assert server["asked"][-1] == {"path": "/api/layout", "root": str(project), "target": "hall", "cwd": str(project), "layout": "seating"}  # fmt: skip
@@ -340,3 +343,65 @@ def test_too_few_fit_for_its_count_fails_and_says_why(
     assert code == 1
     assert "seating places 7 of 8; it needs 8; skipped 1 that would hit something: chair-A1 (pillar). Nothing was written" in err  # fmt: skip
     assert "chair-B1" not in json.loads(file.read_text())["objects"]
+
+
+# ── along a path, and scattered ──────────────────────────────────────────────
+
+LAMPS = {"kind": "along-path", "of": "chair", "path": [[0, 0, 0], ["4m", 0, 0], ["4m", 0, "3m"]], "pitch": "1.5m", "names": "lamp-{n}"}  # fmt: skip
+PLANTS = {"kind": "scatter", "of": "chair", "at": [0, 0, 500], "area": ["8m", "4m"], "copies": 20, "spacing": 90, "seed": 7}  # fmt: skip
+
+
+def test_along_a_path_one_every_pitch_measured_along_it_round_its_corners() -> None:
+    lamps = placed("lamps", hall(lamps=LAMPS))
+    # 7 m long: at 0, 1.5, 3, then 0.5 m past the corner at 4 m, 2 and 3.5 m past it
+    assert {k: v["at"] for k, v in lamps.items()} == {
+        "lamp-1": [0, 0, 0],
+        "lamp-2": [150, 0, 0],
+        "lamp-3": [300, 0, 0],
+        "lamp-4": [400, 0, 50],
+        "lamp-5": [400, 0, 200],
+    }
+    assert lamps["lamp-1"]["meta"] == {"layout": "lamps", "n": 1}
+    assert "rotate" not in lamps["lamp-1"]  # facing nothing: as the chair faces
+    faced = placed("lamps", hall(lamps={**LAMPS, "facing": "stage"}))
+    # each on its own: lamp-1 straight back at the stage, lamp-3 turned in toward it
+    assert faced["lamp-1"]["rotate"][1] == 180
+    assert faced["lamp-3"]["rotate"][1] == pytest.approx(-149.036)
+
+
+def test_scattered_none_closer_than_its_spacing_and_the_same_seed_places_the_same() -> None:
+    import math
+
+    plants = placed("plants", hall(plants=PLANTS))
+    assert len(plants) == 20 and list(plants)[0] == "chair-1"
+    pts = [v["at"] for v in plants.values()]
+    assert all(-400 <= x <= 400 and 300 <= z <= 700 and y == 0 for x, y, z in pts)
+    assert min(math.dist(a, b) for i, a in enumerate(pts) for b in pts[i + 1 :]) >= 90
+    assert placed("plants", hall(plants=PLANTS)) == plants
+    other = placed("plants", hall(plants={**PLANTS, "seed": 8}))
+    assert [v["at"] for v in other.values()] != pts
+
+
+def test_a_scatter_with_no_room_for_all_says_how_many_fit(project: Path, geumul) -> None:
+    crowded = {**PLANTS, "area": ["2m", "2m"], "copies": 30, "spacing": "1m"}
+    scene_file(project, hall(plants={**crowded, "count": 30}))
+    code, _, err = geumul("layout", "hall", "plants")
+    assert code == 1 and "plants places " in err and "Nothing was written" in err
+    n = int(err.split("plants places ")[1].split(" of ")[0])
+    assert 4 <= n < 30
+    assert f"plants places {n} of 30; it needs 30; no room for {30 - n} more at that spacing." in err  # fmt: skip
+    scene_file(project, hall(plants=crowded))
+    code, out, err = geumul("layout", "hall", "plants")
+    assert code == 0, err
+    lines = out.splitlines()
+    assert lines[1:4] == [
+        f"plants: {n} of 30 placed",
+        "  30 scattered over 200 cm × 200 cm, of chair",
+        "  at least 100 cm apart, seed 7",
+    ]
+    assert f"  no room for {30 - n} more at that spacing" in lines
+
+
+def test_a_path_reads_back_from_usd_as_written(project: Path) -> None:
+    file = usd_scene(project, hall(lamps=LAMPS, plants=PLANTS))
+    assert usd.read(file)["layouts"] == {"lamps": LAMPS, "plants": PLANTS}
