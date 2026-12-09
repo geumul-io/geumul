@@ -14,6 +14,7 @@ import fnmatch
 import os
 import re
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -29,12 +30,22 @@ from geumul.output import OK, out, out_json, timing
 from geumul.output import note as note_
 from geumul.scene.edit import Edit
 from geumul.scene.files import load_scene, problem_line
-from geumul.scene.fit import SIDES, new_scale, parse_size, side_length, tidy
+from geumul.scene.fit import SIDES, like_factor, new_scale, parse_size, side_length, tidy
 from geumul.scene.gltf import GltfError, read_gltf
 from geumul.scene.gltf_scale import scale_model
 from geumul.scene.inspect import length, size_of
 from geumul.scene.measure import own_size
 from geumul.scene.versions import said_of
+
+#: A thing's new scale from its size in meters and its scale, or why it can't have one.
+Scaler = Callable[[list[float], list[float]], "list[float] | str"]
+
+
+def _times(scale: list[float], factor: list[float] | str) -> list[float] | str:
+    if isinstance(factor, str):
+        return factor
+    return [s * f for s, f in zip(scale, factor, strict=True)]
+
 
 #: What `fit` scales in its own file; other model formats are converted first.
 MODEL_FILE = re.compile(r"\.(glb|gltf|stl|obj|fbx|ply|dae|usd|usda|usdc|usdz|abc)$", re.I)
@@ -45,8 +56,7 @@ def _fit_model(
     ctx: typer.Context,
     project: Path,
     given: str,
-    want: dict[int, float],
-    stretch: bool,
+    scale_of: Scaler,
     dry_run: bool,
     force: bool,
     note: str | None,
@@ -69,7 +79,7 @@ def _fit_model(
         before = size_of(read_gltf(file))
     except (GltfError, OSError, ValueError) as e:
         raise UsageError(f"{given}: can't measure it: {e}") from None
-    factor = new_scale(before, [1.0, 1.0, 1.0], want, stretch)
+    factor = scale_of(before, [1.0, 1.0, 1.0])
     if isinstance(factor, str):
         raise UsageError(f"{given}: {factor}")
     after = [b * f for b, f in zip(before, factor, strict=True)]
@@ -127,6 +137,11 @@ def fit(
     size: str | None = typer.Option(
         None, "--size", help="Width x height x depth, such as 50x90x50cm: it fits inside."
     ),
+    like: str | None = typer.Option(
+        None,
+        "--like",
+        help="The usual size of a kind of thing, such as chair or table: `geumul test`'s sizes.",
+    ),
     stretch: bool = typer.Option(
         False, "--stretch", help="Set each given side on its own, changing its proportions."
     ),
@@ -163,11 +178,22 @@ def fit(
         )
     if size is not None and any(v is not None for v in (height, width, depth)):
         raise UsageError("give --size, or --height, --width and --depth, not both")
-    if size is None and all(v is None for v in (height, width, depth)):
+    sized = size is not None or any(v is not None for v in (height, width, depth))
+    if like is not None and sized:
+        raise UsageError("give --like, or a size, not both")
+    if like is None and not sized:
         raise UsageError(
-            "fit needs a size: --height, --width, --depth or --size, such as --height 90cm"
+            "fit needs a size: --height, --width, --depth or --size, such as --height 90cm,"
+            " or --like chair"
         )
     assert project is not None
+
+    def scaler(units: str) -> Scaler:
+        """How to scale a thing measured in meters, by the sizes asked for or --like."""
+        if like is not None:
+            return lambda before, scale: _times(scale, like_factor(before, like, stretch))
+        want = wanted(units)
+        return lambda before, scale: new_scale(before, scale, want, stretch)
 
     def wanted(units: str) -> dict[int, float]:
         want: dict[int, float] = {}
@@ -191,8 +217,7 @@ def fit(
             ctx,
             project,
             args[0],
-            wanted("m"),
-            stretch,
+            scaler("m"),
             dry_run,
             force,
             note,
@@ -210,7 +235,7 @@ def fit(
     scene = loaded.scene
     units = scene["units"]
 
-    want = wanted(units)
+    scale_of = scaler(units)
 
     names: list[str] = []
     for pattern in patterns:
@@ -231,7 +256,7 @@ def fit(
         if before is None:
             what = obj.get("source") or "it"
             raise UsageError(f"objects.{n}: can't measure it: {what} didn't read")
-        scale = new_scale(before, obj["scale"], want, stretch)
+        scale = scale_of(before, obj["scale"])
         if isinstance(scale, str):
             raise UsageError(f"objects.{n}: {scale}")
         written = ((loaded.raw or {}).get("objects") or {}).get(n, {}).get("scale")

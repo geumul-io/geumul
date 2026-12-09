@@ -87,7 +87,9 @@ depth, as `inspect` prints sizes; it fits inside). `--stretch` sets each given
 side on its own. Objects are ids or patterns (`'chair-*'`); a bare number is in
 the scene's units. It's one version, like `set`, and says each object's size
 before and after. When `test` says a thing is the wrong size, fit it rather than
-working out a scale by hand.
+working out a scale by hand: `--like chair` (or table, lectern…) gives it the usual
+size of that kind of thing from the table `test` judges by, and leaves one that
+already is as it was.
 `geumul fit models/chair.glb --height 90cm` fits the model itself, in its file, so
 every scene that uses it changes; a bare number is meters there. It works on
 .glb and .gltf (`geumul toolkit convert` others first), keeps the meshes,
@@ -209,13 +211,27 @@ geumul layout hall                     # each layout: placed, not placed yet, or
   round `at`; `facing` optional).
 - **of:** an object in the scene, copied (a hidden one places copies that show),
   or a model file.
-- **facing:** an object or a point. Each copy's front (+z) is turned toward it on
-  its own, so the end seats look at the stage too.
+- **facing:** an object or a point. Rows and a grid all face it the same way, as
+  straight rows do; an arc's copies each face the middle of its curve. A copy's
+  front is +z.
 - **aisles:** the seat numbers an aisle comes after; `aisleWidth` is added there.
 - **names:** `{of}`, `{row}` (A, B, …), `{seat}` (`{column}` in a grid) and
   `{n}`. Each copy's `meta` says its `layout`, `row` and `seat`: that is how
   placing again finds its own.
+- **gap:** the least space between a copy and anything else in the scene.
 - **count:** how many must be placed. Fewer exits 1 and writes nothing.
+
+A copy that would pass into something, or stand closer to it than `gap`, is
+skipped, and the output names what it would hit:
+
+```
+seating: 216 of 220 placed
+  skipped 4 that would hit something: chair-C2 (pillar-1), chair-C3 (pillar-1), …
+```
+
+Copies of the same layout are spaced by its rule, not by `gap`. A copy whose
+model doesn't load is placed untried, with a warning. On a remote, copies are
+placed without trying them.
 
 Placing again writes only what differs: it puts back a copy moved by hand and
 removes the ones the rule no longer places. To move a seat for good, change the
@@ -512,6 +528,7 @@ geumul update                                 # a newer release, verified; --rol
 geumul project ls                             # the projects the studio shows; add, rm <name>, rm --gone
 geumul find kitchen                           # which project a scene or asset is in, and its file
 geumul find wooden chair                      # models by what they are, tags, metadata: size, scenes using each
+geumul find wooden chair --online             # and Poly Haven's (CC0): size, license, who made it, its page
 ```
 
 Commands work in any project folder without putting it on the studio's
