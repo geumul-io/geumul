@@ -21,6 +21,7 @@ import base64
 import math
 import os
 import re
+import struct
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -33,6 +34,7 @@ from geumul.assets.lighting import lighting_scene_blocks
 from geumul.exceptions import UsageError
 from geumul.js import to_fixed
 from geumul.render.engine import PageCalls, RenderEngine
+from geumul.render.receipt import embed, git_state
 from geumul.scene.feeds import frames_at, list_runs, read_run
 from geumul.scene.files import (
     SceneError,
@@ -127,6 +129,19 @@ class Loaded:
     files: dict[str, dict[str, Any]]
     key: str
     warnings: list[str]
+    #: From the project's folder: the scene, or the model, as its receipt names it.
+    rel: str = ""
+    #: Every file it loads, on disk: what a receipt's "uncommitted" looks at.
+    disk: tuple[Path, ...] = ()
+
+
+def _disk(main: Path, files: list[dict[str, Any]]) -> tuple[Path, ...]:
+    out = [main]
+    for f in files:
+        out.append(Path(f["file"]))
+        out.extend(Path(u) for u in f.get("uses") or [])
+        out.extend(Path(m) for m in (f.get("meshes") or {}).values())
+    return tuple(dict.fromkeys(out))
 
 
 def _mtime(file: Path) -> float:
@@ -178,24 +193,25 @@ def _load(target: Target) -> Loaded:
             files=_file_map(target.root, target.slug, loaded.files),
             key=f"{target.slug}/{target.ref.rel}",
             warnings=[problem_line(target.ref, p) for p in loaded.problems if p["level"] == "warn"],
+            rel=target.ref.rel,
+            disk=_disk(target.ref.file, loaded.files),
         )
     assert target.file is not None
     shown = target.shown or target.file
     rel = "/".join(Path(os.path.relpath(shown, target.root)).parts)
     raw, data = model_scene(rel, target.lighting)
+    entry = file_entry(target.root, rel, shown)
     return Loaded(
         # chair.glb's pictures are chair.*.png; chair.stl's are chair.stl.*.png, so the two don't overwrite each other
         name=re.sub(r"\.(glb|gltf)$", "", target.file.name, flags=re.I),
         file=target.file.name,
         data=data,
         raw=raw,
-        files=_file_map(
-            target.root,
-            target.slug,
-            [file_entry(target.root, rel, shown)],
-        ),
+        files=_file_map(target.root, target.slug, [entry]),
         key=f"{target.slug}/{rel}",
         warnings=[],
+        rel="/".join(Path(os.path.relpath(target.file, target.root)).parts),
+        disk=_disk(target.file, [entry]),
     )
 
 
@@ -437,6 +453,67 @@ def _drop_none(d: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in d.items() if v is not None}
 
 
+def _tenth_mm(v: list[Any]) -> list[Any]:
+    """Metres to a tenth of a millimetre: as exact as a picture needs, and short."""
+    return [round(x, 4) if isinstance(x, float) else x for x in v]
+
+
+def receipt_base(
+    target: Target, base: Loaded, opts: dict[str, Any]
+) -> Callable[[dict[str, Any] | None, str, list[int]], dict[str, Any]]:
+    """What every picture of this render shares in its receipt (#215), and a function
+    that adds one picture's own: where it was taken from and what it measured."""
+    from geumul import __version__
+    from geumul.context_line import context_line, token
+    from geumul.home import named_project
+
+    # the name links use: its name on the list, else its folder's (not a render's own name for it)
+    named = named_project(target.root)
+    project = named["slug"] if named else target.slug
+
+    common: dict[str, Any] = _drop_none(
+        {
+            "geumul": __version__,
+            "project": project,
+            "kind": target.kind,
+            "file": base.rel or base.file,
+            "variant": opts.get("variant"),
+            "shot": opts.get("shot"),
+            "at": opts.get("at"),
+            "git": git_state(target.root, list(base.disk)),
+            "theme": opts.get("theme", "dark"),
+            "background": opts.get("background", "theme"),
+            "lighting": opts.get("lighting"),
+            "quality": "preview",
+            "command": opts.get("command"),
+        }
+    )
+
+    def one(shot_from: dict[str, Any] | None, file: str, size: list[int]) -> dict[str, Any]:
+        r: dict[str, Any] = {**common, "image": Path(file).name, "size": size}
+        cam = (shot_from or {}).get("camera")
+        if cam:
+            r["camera"] = {
+                "position": _tenth_mm(cam["position"]),
+                "target": _tenth_mm(cam["target"]),
+                "fov": cam["fov"],
+            }
+            if target.kind == "scene" and target.ref is not None:
+                # the line `geumul render "<line>"` reads: this scene from this camera
+                r["link"] = context_line(
+                    {"token": token(project, scene=target.ref.name), "camera": r["camera"]}
+                )
+        if shot_from and "triangles" in shot_from:
+            r["facts"] = {
+                "size": _tenth_mm(shot_from.get("size") or []),
+                "units": "m",  # the page measures in metres, whatever the scene's units
+                "triangles": shot_from["triangles"],
+            }
+        return r
+
+    return one
+
+
 async def render(
     engine: RenderEngine,
     target: Target,
@@ -472,10 +549,20 @@ async def render(
     def out(name: str) -> str:
         return str(out_dir / f"{name}{stamp}")
 
-    def write(file: str, b64: str) -> str:
+    stamped = receipt_base(target, base, opts)
+    receipts: dict[str, dict[str, Any]] = {}
+
+    def write(file: str, b64: str, shot_from: dict[str, Any] | None = None) -> str:
+        """``shot_from``: the page's answer for a picture of one view, for its receipt's
+        camera and facts. Every PNG gets a receipt; a GIF or a video doesn't yet."""
+        data = base64.b64decode(b64)
+        if file.endswith(".png"):
+            # the picture's own size, from its header: a sheet's isn't any one view's
+            receipts[file] = stamped(shot_from, file, list(struct.unpack(">II", data[16:24])))
+            data = embed(data, receipts[file])
         # Written whole and renamed into place, so a reader never sees half a PNG.
         tmp = f"{file}.{os.getpid()}.tmp"
-        Path(tmp).write_bytes(base64.b64decode(b64))
+        Path(tmp).write_bytes(data)
         os.replace(tmp, file)
         return file
 
@@ -598,7 +685,9 @@ async def render(
                             )
                         )
                         note(one)
-                        singles.append(write(f"{out(f'{base.name}.{names[i]}')}.png", one["png"]))
+                        singles.append(
+                            write(f"{out(f'{base.name}.{names[i]}')}.png", one["png"], one)
+                        )
             composed = await page.compose(
                 {"tiles": tiles, "cols": len(loaded), "gap": 2, "gapColor": "#808080"}
             )
@@ -645,7 +734,7 @@ async def render(
             r = await page.render(job(scene, placed, opts.get("theme", "dark")))
             note(r)
             label = ("view" if look else "studio") if v == "studio" else v if v == "camera" else file_label(v)  # fmt: skip
-            paths.append(write(f"{out(f'{name}.{label}')}.png", r["png"]))
+            paths.append(write(f"{out(f'{name}.{label}')}.png", r["png"], r))
         said = {"studio": cam_words, "camera": "the scene's camera"}
         return paths, ", ".join(
             said[v] if isinstance(v, str) and v in said else view_label(v) for v in shown
@@ -665,6 +754,8 @@ async def render(
         "size": size,
         "what": f"{what} · {at_words}" if at_words else what,
         "warnings": [*scene.warnings, *at_warnings, *(f"the render page {n}" for n in notes)],
+        # each picture's receipt, as its PNG carries it (null for a GIF or a video)
+        "receipts": [receipts.get(p) for p in paths],
     }
     if movie_file is not None:
         assert shot is not None and target.ref is not None
@@ -895,7 +986,7 @@ async def _shot(
         r = await page.render(job(posed, placed, theme, caption=caption, viewName=seen))
         note(r)
         side = f".{file_label(views[0])}" if views and not look else ""
-        return [write(f"{stem}{side}.{t:g}s.png", r["png"])], f"{words} at {t:g} s"
+        return [write(f"{stem}{side}.{t:g}s.png", r["png"], r)], f"{words} at {t:g} s"
 
     times = key_times(s) or [0.0]
     frames = [(t, *at(t)) for t in times]

@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import time
 from pathlib import Path
+from typing import NoReturn
 
 import typer
 
@@ -26,13 +27,30 @@ from geumul.scene.inspect import inspect_model, inspect_robot, inspect_scene
 from geumul.scene.robot import RobotError
 
 
+def _inspect_picture(ctx: typer.Context, target: str, started: float) -> NoReturn:
+    """A rendered picture: the receipt it carries (#215), how it was made."""
+    from geumul.render.receipt import read_file, receipt_text
+
+    file = Path(target)
+    if not file.is_file():
+        raise UsageError(f"no such file {target}")
+    receipt = read_file(file)
+    if receipt is None:
+        raise UsageError(
+            f"{target} carries no receipt: Geumul didn't render it, or rendered it before pictures carried one"
+        )
+    out_json(receipt) if ctx.obj.get("json") else out(receipt_text(receipt))
+    timing("inspect", started, file.name)
+    raise typer.Exit(OK)
+
+
 @in_project(folder=True)
 @emits_json()
 def inspect(
     ctx: typer.Context,
     args: list[str] | None = typer.Argument(
         None,
-        help="A scene (its name or file) or a model (.glb, .gltf, .stl, .obj, .fbx, .usd, .usdz).",
+        help="A scene (its name or file), a model (.glb, .gltf, .stl, .obj, .fbx, .usd, .usdz), or a picture geumul render made (.png).",
     ),
     project: Path | None = None,
 ) -> None:
@@ -44,12 +62,14 @@ def inspect(
     args = args or []
     if not args:
         raise UsageError(
-            "inspect needs a scene (its name or file) or a model (.glb, .stl, .obj, .fbx, .usdz…) or a robot (.urdf)"
+            "inspect needs a scene (its name or file), a model (.glb, .stl, .obj, .fbx, .usdz…), a robot (.urdf) or a rendered picture (.png)"
         )
     if len(args) > 1:
         raise UsageError(f'inspect takes one scene or model, got "{args[1]}" as well')
     target = args[0]
     cwd = os.getcwd()
+    if target.lower().endswith(".png"):
+        _inspect_picture(ctx, target, started)
     if ROBOT.search(target):
         file = os.path.abspath(os.path.join(cwd, target))
         if not os.path.exists(file):
