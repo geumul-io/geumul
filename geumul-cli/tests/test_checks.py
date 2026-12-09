@@ -536,3 +536,52 @@ def test_the_page_checks_worded() -> None:
     assert w["found"][0]["at"] == [-197.5, 120, -450]
     # not run: skipped, not passed
     assert checks.word_declared(sees, {}, {"sees": "x"}, "cm")["ok"] is None
+
+
+# ── in USD ────────────────────────────────────────────────────────────────────
+
+
+def test_each_check_is_a_prim_whose_data_is_its_fields(hall: Path) -> None:
+    pytest.importorskip("pxr")
+    from pxr import Usd
+
+    from geumul.scene import usd
+    from geumul.scene.edit import Edit
+    from geumul.scene.files import find_scenes, write_scene
+
+    raw = _loaded(hall).scene
+    file = hall / "scenes" / f"hall{usd.SUFFIX}"
+    usd.convert(raw, file)
+
+    stages: list[Any] = []  # a prim lasts as long as its stage
+
+    def prim(name: str) -> Any:
+        stages.append(Usd.Stage.Open(str(usd.base_path(file))))
+        stages[-1].Reload()
+        return stages[-1].GetPrimAtPath(f"/World/Checks/{usd.prim_name(name)}")
+
+    seats = prim("seats")
+    assert seats.GetTypeName() == "Scope"
+    assert {k: seats.GetCustomDataByKey(k) for k in ("count", "equals")} == {
+        "count": "chair-*",
+        "equals": 120,
+    }
+    assert prim("face stage").GetCustomDataByKey("toward") == "stage"
+    assert usd.read(file)["checks"] == raw["checks"]
+
+    # changed in another tool: read as that tool left it
+    stage = Usd.Stage.Open(str(usd.base_path(file)))
+    stage.GetPrimAtPath("/World/Checks/seats").SetCustomDataByKey("equals", 119)
+    stage.GetRootLayer().Save()
+    assert usd.read(file)["checks"]["seats"] == {"count": "chair-*", "equals": 119}
+
+    # removed with geumul set: its prim goes too
+    ref = next(r for r in find_scenes(hall) if r.file == file)
+    write_scene(hall, ref, [Edit(["checks", "aisle"], None, remove=True)], "tester")
+    assert list(usd.read(file)["checks"]) == ["seats", "face stage", "see screen"]
+    assert not prim("aisle")
+
+    # a check written wrong is still the scene's: it reads back as written, for geumul test to report
+    write_scene(hall, ref, [Edit(["checks", "odd"], "count the chairs")], "tester")
+    assert usd.read(file)["checks"]["odd"] == "count the chairs"
+    assert prim("odd").GetTypeName() == "Scope"
