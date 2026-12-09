@@ -1,0 +1,10 @@
+{
+  "exit": 0,
+  "stdout": {
+    "path": "<project>/scenes/swatch.scene.usda",
+    "name": "swatch"
+  },
+  "stderr": [
+    "[geumul] new · <n>ms · scenes/swatch.scene.usda"
+  ]
+}
