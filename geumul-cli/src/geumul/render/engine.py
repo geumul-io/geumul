@@ -66,6 +66,9 @@ class PageCalls:
     async def export_glb(self, job: dict[str, Any]) -> dict[str, Any]:
         return await self._call("exportGlb", job)
 
+    async def run_checks(self, job: dict[str, Any]) -> dict[str, Any]:
+        return await self._call("runChecks", job)
+
 
 class RenderEngine:
     def __init__(self, base_url: str) -> None:

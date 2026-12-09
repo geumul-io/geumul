@@ -1,0 +1,894 @@
+{
+ "version": 1,
+ "about": "The usual size of common things, for geumul test's sizes check and fit --like. Meters. height is up; long and short are the longer and the shorter of its width and depth. Each is [usual least, usual most]. words are what an id or a model's file name may call it. hangs: it may be in the air on purpose (a ceiling lamp), so floating doesn't flag it. Change a range with a reason in the commit; raise version with any change.",
+ "categories": {
+  "chair": {
+   "height": [
+    0.75,
+    1.1
+   ],
+   "long": [
+    0.4,
+    0.7
+   ],
+   "short": [
+    0.38,
+    0.65
+   ],
+   "words": [
+    "chair",
+    "seat",
+    "dining chair",
+    "side chair",
+    "folding chair",
+    "conference chair"
+   ]
+  },
+  "armchair": {
+   "height": [
+    0.7,
+    1.15
+   ],
+   "long": [
+    0.65,
+    1.05
+   ],
+   "short": [
+    0.6,
+    1.0
+   ],
+   "words": [
+    "armchair",
+    "lounge chair",
+    "club chair",
+    "easy chair",
+    "recliner"
+   ]
+  },
+  "office chair": {
+   "height": [
+    0.85,
+    1.35
+   ],
+   "long": [
+    0.55,
+    0.8
+   ],
+   "short": [
+    0.55,
+    0.8
+   ],
+   "words": [
+    "office chair",
+    "desk chair",
+    "task chair",
+    "swivel chair"
+   ]
+  },
+  "stool": {
+   "height": [
+    0.4,
+    0.9
+   ],
+   "long": [
+    0.28,
+    0.55
+   ],
+   "short": [
+    0.28,
+    0.55
+   ],
+   "words": [
+    "stool",
+    "bar stool",
+    "barstool"
+   ]
+  },
+  "bench": {
+   "height": [
+    0.38,
+    0.95
+   ],
+   "long": [
+    0.9,
+    2.6
+   ],
+   "short": [
+    0.28,
+    0.75
+   ],
+   "words": [
+    "bench",
+    "pew"
+   ]
+  },
+  "sofa": {
+   "height": [
+    0.65,
+    1.05
+   ],
+   "long": [
+    1.4,
+    3.4
+   ],
+   "short": [
+    0.75,
+    1.15
+   ],
+   "words": [
+    "sofa",
+    "couch",
+    "settee",
+    "loveseat"
+   ]
+  },
+  "table": {
+   "height": [
+    0.68,
+    0.8
+   ],
+   "long": [
+    0.55,
+    3.2
+   ],
+   "short": [
+    0.55,
+    1.3
+   ],
+   "words": [
+    "table",
+    "dining table",
+    "kitchen table",
+    "conference table",
+    "meeting table"
+   ]
+  },
+  "coffee table": {
+   "height": [
+    0.3,
+    0.55
+   ],
+   "long": [
+    0.5,
+    1.5
+   ],
+   "short": [
+    0.4,
+    0.9
+   ],
+   "words": [
+    "coffee table",
+    "side table",
+    "end table"
+   ]
+  },
+  "desk": {
+   "height": [
+    0.68,
+    0.8
+   ],
+   "long": [
+    0.9,
+    2.2
+   ],
+   "short": [
+    0.45,
+    0.95
+   ],
+   "words": [
+    "desk",
+    "writing desk"
+   ]
+  },
+  "standing desk": {
+   "height": [
+    0.95,
+    1.25
+   ],
+   "long": [
+    0.9,
+    2.0
+   ],
+   "short": [
+    0.5,
+    0.9
+   ],
+   "words": [
+    "standing desk"
+   ]
+  },
+  "counter": {
+   "height": [
+    0.85,
+    1.1
+   ],
+   "long": [
+    0.6,
+    5.0
+   ],
+   "short": [
+    0.5,
+    0.75
+   ],
+   "words": [
+    "counter",
+    "kitchen counter",
+    "bar counter",
+    "reception desk"
+   ]
+  },
+  "bed": {
+   "height": [
+    0.35,
+    1.4
+   ],
+   "long": [
+    1.9,
+    2.3
+   ],
+   "short": [
+    0.85,
+    2.1
+   ],
+   "words": [
+    "bed",
+    "double bed",
+    "single bed",
+    "bunk bed"
+   ]
+  },
+  "wardrobe": {
+   "height": [
+    1.7,
+    2.5
+   ],
+   "long": [
+    0.8,
+    2.8
+   ],
+   "short": [
+    0.5,
+    0.7
+   ],
+   "words": [
+    "wardrobe",
+    "closet",
+    "armoire"
+   ]
+  },
+  "bookshelf": {
+   "height": [
+    0.8,
+    2.5
+   ],
+   "long": [
+    0.6,
+    2.2
+   ],
+   "short": [
+    0.22,
+    0.45
+   ],
+   "words": [
+    "bookshelf",
+    "bookcase",
+    "shelf",
+    "shelving",
+    "shelves"
+   ]
+  },
+  "cabinet": {
+   "height": [
+    0.5,
+    2.3
+   ],
+   "long": [
+    0.35,
+    2.4
+   ],
+   "short": [
+    0.3,
+    0.7
+   ],
+   "words": [
+    "cabinet",
+    "cupboard",
+    "dresser",
+    "sideboard",
+    "drawers",
+    "chest of drawers"
+   ]
+  },
+  "door": {
+   "height": [
+    1.95,
+    2.5
+   ],
+   "long": [
+    0.7,
+    1.3
+   ],
+   "short": [
+    0.02,
+    0.25
+   ],
+   "words": [
+    "door",
+    "doorway"
+   ]
+  },
+  "lectern": {
+   "height": [
+    0.95,
+    1.35
+   ],
+   "long": [
+    0.4,
+    0.85
+   ],
+   "short": [
+    0.35,
+    0.7
+   ],
+   "words": [
+    "lectern",
+    "podium",
+    "pulpit"
+   ]
+  },
+  "stage": {
+   "height": [
+    0.2,
+    1.2
+   ],
+   "long": [
+    2.5,
+    25.0
+   ],
+   "short": [
+    1.8,
+    15.0
+   ],
+   "words": [
+    "stage",
+    "platform",
+    "riser"
+   ]
+  },
+  "step": {
+   "height": [
+    0.12,
+    0.22
+   ],
+   "long": [
+    0.6,
+    3.5
+   ],
+   "short": [
+    0.22,
+    0.45
+   ],
+   "words": [
+    "step"
+   ]
+  },
+  "person": {
+   "height": [
+    1.45,
+    1.98
+   ],
+   "long": [
+    0.35,
+    0.65
+   ],
+   "short": [
+    0.18,
+    0.45
+   ],
+   "words": [
+    "person",
+    "human",
+    "man",
+    "woman",
+    "figure",
+    "mannequin",
+    "people"
+   ]
+  },
+  "car": {
+   "height": [
+    1.25,
+    2.0
+   ],
+   "long": [
+    3.4,
+    5.4
+   ],
+   "short": [
+    1.55,
+    2.1
+   ],
+   "words": [
+    "car",
+    "sedan",
+    "hatchback",
+    "suv"
+   ]
+  },
+  "bicycle": {
+   "height": [
+    0.85,
+    1.25
+   ],
+   "long": [
+    1.4,
+    1.95
+   ],
+   "short": [
+    0.4,
+    0.75
+   ],
+   "words": [
+    "bicycle",
+    "bike"
+   ]
+  },
+  "tree": {
+   "height": [
+    2.0,
+    40.0
+   ],
+   "long": [
+    0.8,
+    20.0
+   ],
+   "short": [
+    0.8,
+    20.0
+   ],
+   "words": [
+    "tree",
+    "pine",
+    "oak tree",
+    "palm"
+   ]
+  },
+  "plant": {
+   "height": [
+    0.15,
+    2.2
+   ],
+   "long": [
+    0.1,
+    1.4
+   ],
+   "short": [
+    0.1,
+    1.4
+   ],
+   "words": [
+    "plant",
+    "houseplant",
+    "potted plant",
+    "pot plant",
+    "fern",
+    "cactus"
+   ]
+  },
+  "floor lamp": {
+   "height": [
+    1.3,
+    2.0
+   ],
+   "long": [
+    0.2,
+    0.7
+   ],
+   "short": [
+    0.2,
+    0.7
+   ],
+   "words": [
+    "floor lamp",
+    "standing lamp"
+   ]
+  },
+  "table lamp": {
+   "height": [
+    0.25,
+    0.8
+   ],
+   "long": [
+    0.12,
+    0.55
+   ],
+   "short": [
+    0.12,
+    0.55
+   ],
+   "words": [
+    "table lamp",
+    "desk lamp",
+    "bedside lamp"
+   ]
+  },
+  "pendant lamp": {
+   "height": [
+    0.08,
+    1.5
+   ],
+   "long": [
+    0.12,
+    1.5
+   ],
+   "short": [
+    0.12,
+    1.5
+   ],
+   "words": [
+    "pendant lamp",
+    "pendant",
+    "ceiling lamp",
+    "ceiling light",
+    "chandelier"
+   ],
+   "hangs": true
+  },
+  "television": {
+   "height": [
+    0.35,
+    1.4
+   ],
+   "long": [
+    0.55,
+    2.3
+   ],
+   "short": [
+    0.02,
+    0.35
+   ],
+   "words": [
+    "television",
+    "tv",
+    "screen"
+   ]
+  },
+  "projector screen": {
+   "height": [
+    1.0,
+    5.0
+   ],
+   "long": [
+    1.2,
+    8.0
+   ],
+   "short": [
+    0.005,
+    0.25
+   ],
+   "words": [
+    "projector screen",
+    "projection screen"
+   ],
+   "hangs": true
+  },
+  "monitor": {
+   "height": [
+    0.28,
+    0.65
+   ],
+   "long": [
+    0.4,
+    1.0
+   ],
+   "short": [
+    0.12,
+    0.3
+   ],
+   "words": [
+    "monitor",
+    "computer monitor"
+   ]
+  },
+  "laptop": {
+   "height": [
+    0.01,
+    0.35
+   ],
+   "long": [
+    0.27,
+    0.42
+   ],
+   "short": [
+    0.18,
+    0.31
+   ],
+   "words": [
+    "laptop",
+    "notebook computer"
+   ]
+  },
+  "mug": {
+   "height": [
+    0.07,
+    0.14
+   ],
+   "long": [
+    0.07,
+    0.14
+   ],
+   "short": [
+    0.06,
+    0.11
+   ],
+   "words": [
+    "mug",
+    "cup",
+    "teacup"
+   ]
+  },
+  "bottle": {
+   "height": [
+    0.12,
+    0.42
+   ],
+   "long": [
+    0.04,
+    0.13
+   ],
+   "short": [
+    0.04,
+    0.13
+   ],
+   "words": [
+    "bottle",
+    "wine bottle",
+    "water bottle"
+   ]
+  },
+  "plate": {
+   "height": [
+    0.01,
+    0.05
+   ],
+   "long": [
+    0.14,
+    0.34
+   ],
+   "short": [
+    0.14,
+    0.34
+   ],
+   "words": [
+    "plate",
+    "dish"
+   ]
+  },
+  "refrigerator": {
+   "height": [
+    1.3,
+    2.1
+   ],
+   "long": [
+    0.5,
+    1.0
+   ],
+   "short": [
+    0.5,
+    0.85
+   ],
+   "words": [
+    "refrigerator",
+    "fridge",
+    "freezer"
+   ]
+  },
+  "stove": {
+   "height": [
+    0.8,
+    0.98
+   ],
+   "long": [
+    0.45,
+    1.0
+   ],
+   "short": [
+    0.5,
+    0.75
+   ],
+   "words": [
+    "stove",
+    "oven",
+    "cooker"
+   ]
+  },
+  "toilet": {
+   "height": [
+    0.65,
+    0.9
+   ],
+   "long": [
+    0.55,
+    0.8
+   ],
+   "short": [
+    0.33,
+    0.48
+   ],
+   "words": [
+    "toilet",
+    "wc"
+   ]
+  },
+  "bathtub": {
+   "height": [
+    0.4,
+    0.7
+   ],
+   "long": [
+    1.4,
+    1.9
+   ],
+   "short": [
+    0.65,
+    0.95
+   ],
+   "words": [
+    "bathtub",
+    "bath",
+    "tub"
+   ]
+  },
+  "pillar": {
+   "height": [
+    2.1,
+    15.0
+   ],
+   "long": [
+    0.15,
+    2.0
+   ],
+   "short": [
+    0.15,
+    2.0
+   ],
+   "words": [
+    "pillar",
+    "column"
+   ]
+  },
+  "wall": {
+   "height": [
+    2.1,
+    12.0
+   ],
+   "long": [
+    0.4,
+    60.0
+   ],
+   "short": [
+    0.05,
+    0.6
+   ],
+   "words": [
+    "wall",
+    "partition"
+   ]
+  },
+  "trash can": {
+   "height": [
+    0.28,
+    1.15
+   ],
+   "long": [
+    0.22,
+    0.75
+   ],
+   "short": [
+    0.22,
+    0.65
+   ],
+   "words": [
+    "trash can",
+    "bin",
+    "garbage can",
+    "wastebasket",
+    "dustbin"
+   ]
+  },
+  "whiteboard": {
+   "height": [
+    0.45,
+    1.3
+   ],
+   "long": [
+    0.6,
+    2.6
+   ],
+   "short": [
+    0.01,
+    0.12
+   ],
+   "words": [
+    "whiteboard",
+    "chalkboard",
+    "blackboard"
+   ],
+   "hangs": true
+  },
+  "rug": {
+   "height": [
+    0.002,
+    0.04
+   ],
+   "long": [
+    0.6,
+    6.0
+   ],
+   "short": [
+    0.4,
+    5.0
+   ],
+   "words": [
+    "rug",
+    "carpet",
+    "mat"
+   ]
+  },
+  "piano": {
+   "height": [
+    0.95,
+    1.6
+   ],
+   "long": [
+    1.4,
+    2.8
+   ],
+   "short": [
+    0.55,
+    1.6
+   ],
+   "words": [
+    "piano",
+    "grand piano",
+    "upright piano"
+   ]
+  },
+  "speaker": {
+   "height": [
+    0.1,
+    1.4
+   ],
+   "long": [
+    0.08,
+    0.7
+   ],
+   "short": [
+    0.08,
+    0.6
+   ],
+   "words": [
+    "speaker",
+    "loudspeaker"
+   ]
+  },
+  "microphone stand": {
+   "height": [
+    1.0,
+    1.9
+   ],
+   "long": [
+    0.25,
+    0.9
+   ],
+   "short": [
+    0.25,
+    0.9
+   ],
+   "words": [
+    "microphone stand",
+    "mic stand"
+   ]
+  }
+ }
+}

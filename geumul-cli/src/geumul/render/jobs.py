@@ -353,6 +353,48 @@ async def export_scene_glb(
     }
 
 
+async def test_scene(
+    engine: RenderEngine, target: Target, *, only: str | None = None, fresh: bool = False
+) -> dict[str, Any]:
+    """``geumul test``: the scene's checks, as one result (scene/checks.py). The ones that need
+    shapes run in the render page, on the studio's own scene; a result is saved and read back
+    while the scene and its files are unchanged."""
+    from geumul.scene.checks import run_checks
+
+    assert target.ref is not None
+    loaded = load_scene(target.root, target.ref)
+    if not loaded.scene:
+        raise SceneError(target.ref, [p for p in loaded.problems if p["level"] == "error"])
+    scene = loaded.scene
+    cam = scene["camera"]
+    cold = False
+
+    async def page(hangs: list[str]) -> dict[str, Any]:
+        nonlocal cold
+        value, cold, _ms = await engine.run(
+            lambda p: p.run_checks({
+                "key": f"test/{target.slug}/{target.ref.rel if target.ref else ''}",
+                "data": scene,
+                "files": _file_map(target.root, target.slug, loaded.files),
+                "theme": "dark",
+                "size": cam["size"],
+                "view": _own_camera(cam) or angles(cam["view"]),
+                "fit": cam["fit"],
+                "fov": cam["fov"],
+                "clean": True,
+                "background": "transparent",
+                "viewName": "test",
+                "units": scene["units"],
+                "hangs": hangs,
+            })
+        )  # fmt: skip
+        return value
+
+    result = await run_checks(target.root, scene, loaded.files, page, only=only, fresh=fresh)
+    warnings = [problem_line(target.ref, p) for p in loaded.problems if p["level"] == "warn"]
+    return {**result, "warnings": warnings, "cold": cold}
+
+
 async def render_strip(
     engine: RenderEngine,
     *,
