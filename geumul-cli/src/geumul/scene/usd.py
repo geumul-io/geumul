@@ -46,6 +46,9 @@ TCPS = 24.0
 SECTIONS = {"objects": "Objects", "materials": "Looks", "lights": "Lights"}
 #: Sections that are variant sets in the scene file, not values in the base.
 LAYERED = ("variants", "shots")
+#: Sections of plain data, by their prim under /World: each entry is a Scope whose customData
+#: holds its fields as written, which any USD tool shows and edits as the prim's data.
+DATA = {"layouts": "Layouts"}
 
 PRIMITIVE_TYPES = {"box": "Cube", "sphere": "Sphere", "cylinder": "Cylinder", "cone": "Cone", "plane": "Plane", "torus": "Mesh"}  # fmt: skip
 
@@ -310,7 +313,7 @@ class Writer:
         if section == "objects":
             obj = get_at(self.ctx, ["objects", name])
             return self.object_path(name, obj if isinstance(obj, dict) else None)
-        return f"/World/{SECTIONS[section]}/{prim_name(name)}"
+        return f"/World/{({**SECTIONS, **DATA})[section]}/{prim_name(name)}"
 
     # the small things
 
@@ -440,6 +443,19 @@ class Writer:
                 if k != "geumul":
                     prim.SetCustomDataByKey(k, _vt(v))
         self._written(prim, "written", _dump(obj if written is None else written))
+        self._written(prim, "name", name)
+
+    def data(self, section: str, name: str, part: dict[str, Any]) -> None:
+        """An entry of a plain-data section (DATA): its fields as the prim's customData."""
+        top = f"/World/{DATA[section]}"
+        there = self.stage.GetPrimAtPath(top)
+        if not there or not there.GetTypeName():
+            self.stage.DefinePrim(top, "Scope")
+        prim = self.stage.DefinePrim(self.part_path(section, name), "Scope")
+        for k, v in part.items():
+            if k != "geumul":
+                prim.SetCustomDataByKey(k, _data_vt(v))
+        self._written(prim, "written", _dump(part))
         self._written(prim, "name", name)
 
     def ctx_object(self, name: str) -> dict[str, Any] | None:
@@ -641,9 +657,16 @@ def write_base(stage: Any, raw: dict[str, Any], project: Path | None = None) -> 
     """Writes the scene, without variants and shots, into the stage's edit target."""
     w = Writer(stage, raw, project=project)
     world = {
-        k: v for k, v in raw.items() if k not in (*SECTIONS, *LAYERED, "environment", "camera")
+        k: v
+        for k, v in raw.items()
+        if k not in (*SECTIONS, *LAYERED, *DATA, "environment", "camera")
     }
     w.world(world)
+    for section in DATA:
+        parts = raw.get(section)
+        for name, part in parts.items() if isinstance(parts, dict) else ():
+            if isinstance(part, dict):
+                w.data(section, name, part)
     for section in SECTIONS:
         parts = raw.get(section)
         if not isinstance(parts, dict):
@@ -1038,10 +1061,22 @@ def read_stage(stage: Any) -> dict[str, Any]:
             if prim.GetTypeName() in ("DistantLight", "SphereLight"):
                 name, light = probe.light(prim)
                 lights[name] = light
+    data: dict[str, dict[str, Any]] = {}
+    for section, prim_of in DATA.items():
+        data[section] = {}
+        top = stage.GetPrimAtPath(f"/World/{prim_of}")
+        for prim in top.GetChildren() if top else ():
+            name, part = _data_part(prim)
+            data[section][name] = part
     keys = _data(world).get("keys") if world else None
     keys = json.loads(keys) if isinstance(keys, str) else []
     out = dict(raw)
-    for key, found in (("objects", objects), ("materials", materials), ("lights", lights)):
+    for key, found in (
+        ("objects", objects),
+        ("materials", materials),
+        ("lights", lights),
+        *data.items(),
+    ):
         if found or key in keys:
             out[key] = found
     env = stage.GetPrimAtPath("/World/Environment")
@@ -1051,6 +1086,34 @@ def read_stage(stage: Any) -> dict[str, Any]:
     if cam:
         out["camera"] = probe.camera(cam)
     return _in_order(out, keys)
+
+
+def _data_part(prim: Any) -> tuple[str, dict[str, Any]]:
+    """An entry of a plain-data section: as written, unless its customData was changed
+    elsewhere, when it's read from that."""
+    d = _data(prim)
+    seen = _meta_of(prim)
+    written = json.loads(d["written"]) if isinstance(d.get("written"), str) else None
+    name = d["name"] if isinstance(d.get("name"), str) else prim.GetName()
+    if isinstance(written, dict) and _same_meta(_plain(_data_vt(written)), seen):
+        return name, written
+    return name, seen
+
+
+def _data_vt(v: Any) -> Any:
+    """A plain-data field as customData holds it, as _vt; a list of strings and numbers
+    (a position, one length with units) as strings, since an array has one type."""
+    if isinstance(v, dict):
+        return {k: _data_vt(x) for k, x in v.items()}
+    if isinstance(v, list) and any(isinstance(x, str) for x in v) and not all(isinstance(x, str) for x in v):  # fmt: skip
+        return _vt([x if isinstance(x, str) else json.dumps(x) for x in v])
+    if isinstance(v, list) and not all(is_number(x) or isinstance(x, str) for x in v):
+        return _dump(v)  # anything else a list holds, as JSON text
+    if isinstance(v, list) and v and all(isinstance(x, int) and not isinstance(x, bool) for x in v):
+        import pxr.Vt
+
+        return pxr.Vt.IntArray(v)  # ty: ignore[missing-attribute]  # seat numbers, as whole numbers
+    return _vt(v)
 
 
 def _is_object(prim: Any) -> bool:
@@ -1487,7 +1550,7 @@ def part_of(path: KeyPath) -> KeyPath:
     variant or a shot, or the environment, the camera, or the rest of the scene."""
     if not path:
         return []
-    if path[0] in (*SECTIONS, *LAYERED) and len(path) >= 2:
+    if path[0] in (*SECTIONS, *LAYERED, *DATA) and len(path) >= 2:
         return path[:2]
     if path[0] in ("environment", "camera"):
         return path[:1]
@@ -1526,7 +1589,9 @@ def write_scene_raw(
         elif part[0] in SECTIONS and isinstance(value, dict):
             write = {"objects": w.object, "materials": w.material, "lights": w.light}[str(part[0])]
             write(str(part[1]), value, True)
-    for section in {str(p[0]) for p in parts if p and p[0] in SECTIONS}:
+        elif part[0] in DATA and isinstance(value, dict):
+            w.data(str(part[0]), str(part[1]), value)
+    for section in {str(p[0]) for p in parts if p and p[0] in (*SECTIONS, *DATA)}:
         _keep_order(stage, after, section)
     base.Save()
     # a variant written over the base depends on the base, so it's written again with it
@@ -1545,7 +1610,7 @@ def _keep_order(stage: Any, raw: dict[str, Any], section: str) -> None:
     if not isinstance(names, dict):
         return
     w = Writer(stage, raw)
-    top = f"/World/{SECTIONS[section]}"
+    top = f"/World/{({**SECTIONS, **DATA})[section]}"
     order: dict[str, list[str]] = {}
     for name in names:
         path = w.part_path(section, str(name))  # type: ignore[arg-type]
@@ -1577,7 +1642,11 @@ def _keep_order(stage: Any, raw: dict[str, Any], section: str) -> None:
 
 def write_base_world(w: Writer, raw: dict[str, Any]) -> None:
     w.world(
-        {k: v for k, v in raw.items() if k not in (*SECTIONS, *LAYERED, "environment", "camera")}
+        {
+            k: v
+            for k, v in raw.items()
+            if k not in (*SECTIONS, *LAYERED, *DATA, "environment", "camera")
+        }
     )
 
 
@@ -1594,6 +1663,15 @@ def _clear(stage: Any, before: dict[str, Any], after: dict[str, Any], part: KeyP
         old = new = "/World/Environment"
     elif part[0] == "camera":
         old = new = "/World/Camera"
+    elif part[0] in DATA:
+        if get_at(before, part) is MISSING:
+            return
+        old = Writer(stage, before).part_path(str(part[0]), str(part[1]))
+        if get_at(after, part) is MISSING:
+            stage.RemovePrim(old)
+        elif spec := stage.GetRootLayer().GetPrimAtPath(old):
+            spec.ClearInfo("customData")  # every key is a field, written again
+        return
     elif part[0] in SECTIONS:
         if get_at(before, part) is MISSING:
             return

@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-layout-kind.scene.json",
+    "errors": [
+      "invalid-layout-kind.scene.json layouts.seating.kind: must be \"rows\", \"grid\" or \"arc\""
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-layout-kind.scene.json",
+    "[geumul] error: invalid-layout-kind.scene.json layouts.seating.kind: must be \"rows\", \"grid\" or \"arc\""
+  ]
+}

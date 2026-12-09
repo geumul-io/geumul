@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-layout-grid-columns.scene.json",
+    "errors": [
+      "invalid-layout-grid-columns.scene.json layouts.tables.columns: missing; a grid layout needs it"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-layout-grid-columns.scene.json",
+    "[geumul] error: invalid-layout-grid-columns.scene.json layouts.tables.columns: missing; a grid layout needs it"
+  ]
+}

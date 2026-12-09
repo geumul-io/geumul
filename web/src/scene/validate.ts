@@ -4,7 +4,7 @@
 
 import { parse, printParseErrorCode, type ParseError } from "jsonc-parser";
 import { formatPath, parsePath, setAt, type Path } from "./paths.ts";
-import type { Camera, Key, Light, Material, Primitive, Problem, Scene, SceneObject, Shot, Vec3, View } from "./types.ts";
+import type { Camera, Key, Layout, Light, Material, Primitive, Problem, Scene, SceneObject, Shot, Vec3, View } from "./types.ts";
 import { isLengthUnit, toMetres, type LengthUnit } from "./units.ts";
 
 /** The environments built in: the studio's room light, three HDRIs shipped with the app (web/public/hdri/, Poly Haven, CC0; see NOTICE) and none. */
@@ -33,7 +33,15 @@ export const ROBOT_KINDS = [".urdf", ".xml"];
 /** A USD file: the studio shows it through the USDZ the server flattens it into (`?as=usdz`), or Blender's GLB when three.js can't read that. */
 export const USD_KINDS = [".usd", ".usda", ".usdc", ".usdz"];
 const SOURCE_KINDS = [".glb", ".gltf", ...USD_KINDS, ...ROBOT_KINDS];
-const TOP_LEVEL = new Set(["geumul", "units", "up", "objects", "materials", "lights", "environment", "look", "camera", "shots", "variants", "checks", "$schema"]);
+const TOP_LEVEL = new Set(["geumul", "units", "up", "objects", "materials", "lights", "environment", "look", "camera", "shots", "variants", "checks", "layouts", "$schema"]);
+/** A layout's fields, by its kind (`layouts` in a scene). */
+export const LAYOUT_FIELDS: Record<Layout["kind"], string[]> = {
+  rows: ["kind", "of", "at", "facing", "rows", "seats", "rowPitch", "seatPitch", "aisles", "aisleWidth", "gap", "count", "names", "group"],
+  arc: ["kind", "of", "at", "facing", "radius", "rows", "seats", "rowPitch", "seatPitch", "aisles", "aisleWidth", "gap", "count", "names", "group"],
+  grid: ["kind", "of", "at", "facing", "rows", "columns", "rowPitch", "columnPitch", "aisles", "aisleWidth", "gap", "count", "names", "group"],
+};
+/** The most one layout places. */
+export const MAX_PLACED = 10000;
 
 /** What a shot's track can key: the whole field, by its owner. Not what changes what's loaded (a source, a build) or the frame's size. */
 export const KEYABLE = {
@@ -163,6 +171,7 @@ class Checker {
       if (typeof l.target === "string" && !objects[l.target]) this.error(["lights", name, "target"], `no object named "${l.target}"`);
     }
     if (!Object.keys(lights).length && raw.environment === undefined) this.warn(["lights"], "the scene has no lights and no environment, so it will render dark");
+    const layouts = this.record(raw, "layouts", (v, p) => this.layout(v, p, objects));
 
     const scene: Scene = {
       geumul: 1,
@@ -177,6 +186,7 @@ class Checker {
       shots: {},
       variants: {},
       checks: isObj(raw.checks) ? raw.checks : {},
+      layouts,
     };
     if (raw.checks !== undefined && !isObj(raw.checks)) this.error(["checks"], "must be an object");
     scene.shots = this.shots(raw, scene);
@@ -407,6 +417,78 @@ class Checker {
       else this.error([...path, "shadow"], "must be true or false");
     }
     return l;
+  }
+
+  /** A rule that places copies of one thing: in rows, a grid or an arc. */
+  private layout(v: unknown, path: Path, objects: Record<string, SceneObject>): Layout | undefined {
+    if (!isObj(v)) return void this.error(path, "must be an object");
+    const kind = v.kind;
+    if (typeof kind !== "string" || !Object.hasOwn(LAYOUT_FIELDS, kind)) return void this.error([...path, "kind"], 'must be "rows", "grid" or "arc"');
+    const k = kind as Layout["kind"];
+    this.fields(v, path, LAYOUT_FIELDS[k]);
+    const across = k === "grid" ? "columns" : "seats";
+    const one = across.slice(0, -1);
+    const pitch = k === "grid" ? "columnPitch" : "seatPitch";
+    for (const key of ["of", "at", "rows", across, "rowPitch", pitch, ...(k === "grid" ? [] : ["facing"])]) {
+      if (v[key] === undefined) this.error([...path, key], `missing; a ${k} layout needs it`);
+    }
+    const out: Record<string, unknown> = { kind: k };
+    const put = (key: string, value: unknown) => {
+      if (value !== undefined) out[key] = value;
+    };
+    if (v.of !== undefined) {
+      if (typeof v.of === "string" && objects[v.of]) out.of = v.of;
+      else if (typeof v.of === "string" && !SOURCE_KINDS.some((x) => (v.of as string).toLowerCase().endsWith(x))) this.error([...path, "of"], `no object named "${v.of}", and not a model file`);
+      else put("of", this.file(v.of, [...path, "of"], SOURCE_KINDS));
+    }
+    if (v.at !== undefined) put("at", this.vec3(v.at, [...path, "at"], (x, p) => this.length(x, p)));
+    if (v.facing !== undefined) {
+      if (typeof v.facing === "string") {
+        if (objects[v.facing]) out.facing = v.facing;
+        else this.error([...path, "facing"], `no object named "${v.facing}"`);
+      } else put("facing", this.vec3(v.facing, [...path, "facing"], (x, p) => this.length(x, p)));
+    }
+    for (const key of ["rows", across]) if (v[key] !== undefined) put(key, this.count(v[key], [...path, key]));
+    const rows = out.rows as number | undefined;
+    const last = out[across] as number | undefined;
+    if (rows !== undefined && last !== undefined && rows * last > MAX_PLACED) this.error(path, `places ${rows * last} objects; at most ${MAX_PLACED}`);
+    for (const key of ["rowPitch", pitch, "aisleWidth", ...(k === "arc" ? ["radius"] : [])]) {
+      if (v[key] !== undefined) put(key, this.length(v[key], [...path, key], { positive: true }));
+    }
+    const aisles = v.aisles;
+    if (aisles !== undefined) {
+      if (!Array.isArray(aisles) || !aisles.every((x) => Number.isInteger(x))) this.error([...path, "aisles"], `must be a list of ${one} numbers, such as [10]`);
+      else {
+        const bad = aisles.findIndex((x: number, i) => x < 1 || (last !== undefined && x >= last) || (i > 0 && x <= aisles[i - 1]));
+        if (bad >= 0) this.error([...path, "aisles", bad], `must be from 1 to ${last ? last - 1 : "the last but one"}, each more than the one before`);
+        else out.aisles = aisles;
+        if (aisles.length && v.aisleWidth === undefined) this.error([...path, "aisleWidth"], "missing; aisles need a width");
+      }
+    }
+    if (v.gap !== undefined) {
+      put("gap", this.length(v.gap, [...path, "gap"]));
+      if (((out.gap as number | undefined) ?? 0) < 0) {
+        this.error([...path, "gap"], "can't be less than 0");
+        delete out.gap;
+      }
+    }
+    if (v.count !== undefined) put("count", this.count(v.count, [...path, "count"]));
+    const names = v.names !== undefined ? v.names : `{of}-{row}{${one}}`;
+    const words = typeof names === "string" ? [...names.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1]) : [];
+    const stray = words.find((w) => !["of", "row", one, "n"].includes(w));
+    if (typeof names !== "string" || !names) this.error([...path, "names"], `must be a name with {row}, {${one}} or {n} in it`);
+    else if (stray !== undefined) this.error([...path, "names"], `has {${stray}}; a ${k} layout's names take {of}, {row}, {${one}} and {n}`);
+    else if (!names.includes("{n}") && !(names.includes("{row}") && names.includes(`{${one}}`))) this.error([...path, "names"], `must name each one apart: use {n}, or both {row} and {${one}}`);
+    else out.names = names;
+    const group = v.group !== undefined ? v.group : path[path.length - 1];
+    if (typeof group === "string" && group.split("/").every((p) => p.trim())) out.group = group;
+    else this.error([...path, "group"], 'must be a path like "Floor 2/Kitchen", with no empty part');
+    return out as unknown as Layout;
+  }
+
+  private count(v: unknown, path: Path): number | undefined {
+    if (!Number.isInteger(v) || (v as number) < 1) return void this.error(path, "must be a whole number, at least 1");
+    return v as number;
   }
 
   private environment(v: unknown, path: Path): Scene["environment"] {
