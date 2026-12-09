@@ -30,7 +30,8 @@ _FROM = {"id": "by its id", "model": "by its model's file name", "meta": "by its
 _COUNTED = {
     "sizes": ("thing isn't its usual size", "things aren't their usual size"),
     "floating": ("thing floats", "things float"),
-    "overlapping": ("pair passes into each other", "pairs pass into each other"),
+    "overlapping": ("pair overlaps", "pairs overlap"),
+    "faces": ("thing faces too far off", "things face too far off"),
 }
 
 
@@ -48,7 +49,8 @@ def _lines(result: dict[str, Any]) -> list[str]:
             one, many = _COUNTED[c["kind"]]
             says = f"{len(found)} {one if len(found) == 1 else many}"
         lines.append(f"{_mark(c['ok'])} {c['name'].ljust(width)}{says}")
-        if c["ok"] is not False:
+        # one find, not counted: its line said it
+        if c["ok"] is not False or (len(found) == 1 and c["kind"] not in _COUNTED):
             continue
         for f in found[:SHOWN]:
             how = f" · a {f['category']} {_FROM[f['from']]}" if f.get("from") in _FROM else ""
@@ -64,7 +66,9 @@ def test(
     ctx: typer.Context,
     scene: str = typer.Argument(..., help="The scene: its name or file."),
     check: str | None = typer.Option(
-        None, "--check", help="Run only this check, by its name: sizes, floating or overlapping."
+        None,
+        "--check",
+        help="Show only this check, by its name: sizes, floating, overlapping, or one the scene declares.",
     ),
     fresh: bool = typer.Option(
         False,
@@ -85,8 +89,6 @@ def test(
     from geumul.server.client import call, choose_server, port_from
 
     assert project is not None
-    if check is not None and check not in ("sizes", "floating", "overlapping"):
-        raise UsageError(f"--check is sizes, floating or overlapping, not {check}")
     ref = resolve_scene(project, scene, Path.cwd())
     if ref is None:
         raise UsageError(f'no scene "{scene}" in this project')
@@ -115,9 +117,13 @@ def test(
         if status >= 500:
             raise GeumulError("\n".join(lines))
         raise UsageError("\n".join(lines))
+    if check is not None and body["total"] == 0:
+        raise UsageError(
+            f'no check "{check}" in {ref.rel}; its checks: {", ".join(body.get("names") or [])}'
+        )
     passed = body["failed"] == 0 and body["skipped"] == 0
     if ctx.obj.get("json"):
-        out_json({k: v for k, v in body.items() if k not in ("browser", "key")})
+        out_json({k: v for k, v in body.items() if k not in ("browser", "key", "names")})
     else:
         out("\n".join(_lines(body)))
     for line in body.get("warnings") or []:

@@ -4,7 +4,7 @@
 // is geumul-cli's render/engine.py.
 
 import type { ExportResult } from "@/render/export-glb.ts";
-import type { ChecksFound } from "@/checks/run.ts";
+import type { ChecksFound, DeclaredJob } from "@/checks/run.ts";
 import type { FeedFrame } from "./feed.ts";
 import type { Scene } from "./types.ts";
 
@@ -154,6 +154,8 @@ export interface RenderPage {
 
 /** A scene to check: loaded as a view job is, plus what the server knows from the size table. */
 export interface ChecksJob extends ViewJob {
-  /** Objects that hang on purpose (their category's): not floating. */
+  /** Objects that hang on purpose (their category's, or allowed): not floating. */
   hangs: string[];
+  /** The scene's own checks that need shapes: ids picked, lengths in meters. */
+  declared: DeclaredJob[];
 }

@@ -1,6 +1,7 @@
 // A hall for geumul test, layout, find/fit and renders that explain themselves (#215): ten rows of
 // twelve chairs with an aisle down the middle, a stage with a lectern, a screen, two pillars and
-// hanging lamps. It passes every always-on check as it is; tests break it on purpose.
+// hanging lamps. It passes every check as it is (the always-on ones and its own: 120 seats, a 1 m
+// aisle, every seat within 45° of the stage, every seat seeing half the screen); tests break it on purpose.
 {
  "geumul": 1,
  "units": "cm",
@@ -1874,5 +1875,26 @@
    1600,
    900
   ]
+ },
+ "checks": {
+  "seats": {
+   "count": "chair-*",
+   "equals": 120
+  },
+  "aisle": {
+   "gap": "Seating / Left",
+   "to": "Seating / Right",
+   "min": "1m"
+  },
+  "face stage": {
+   "faces": "chair-*",
+   "toward": "stage",
+   "within": 45
+  },
+  "see screen": {
+   "sees": "projector-screen",
+   "from": "chair-*",
+   "min": "50%"
+  }
  }
 }
