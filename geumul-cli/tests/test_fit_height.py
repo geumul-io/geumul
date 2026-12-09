@@ -97,9 +97,11 @@ def test_fit_seat_scales_each_so_its_seat_is_at_the_height(room: Path, geumul) -
     assert got["sofa"]["scale"] == pytest.approx(0.4 / 0.45, rel=1e-5)
     assert got["sofa"]["seat"] == pytest.approx({"before": 0.45, "after": 0.4})
     assert got["crate"]["changed"] is False  # its top is already at 40 cm
-    code, out, err = geumul("fit", "room", "sofa", "--seat", "45cm", "--stretch")
+    code, out, err = geumul("--json", "fit", "room", "sofa", "--seat", "45cm", "--stretch")
     assert code == 0, err
-    assert "(scale [0.888889, 1, 0.888889], its seat 40 → 45 cm)" in err
+    sofa = json.loads(out)["fitted"][0]
+    assert sofa["scale"] == pytest.approx([0.888889, 1, 0.888889])  # only its height changed
+    assert sofa["seat"] == pytest.approx({"before": 0.4, "after": 0.45})
 
 
 def test_fit_tabletop_on_a_model_file(room: Path, geumul) -> None:
