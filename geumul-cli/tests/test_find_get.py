@@ -73,9 +73,17 @@ def poly(monkeypatch: pytest.MonkeyPatch) -> dict[str, bytes]:
 def test_get_brings_a_model_in_as_one_glb_with_its_source(project: Path, geumul, poly) -> None:
     code, out, err = geumul("find", "--get", f"polyhaven:{ID}")
     assert code == 0, err
-    lines = out.splitlines()
-    assert lines[0].endswith(f"v1  models/{ID}.glb  added")
-    assert lines[1].endswith(f"v2  models/{ID}.glb  new version")
+    got = json.loads(out)
+    assert got["got"] == {
+        "source": "polyhaven",
+        "id": ID,
+        "path": f"models/{ID}.glb",
+        "file": str(project / f"models/{ID}.glb"),
+    }
+    assert [(a["v"], a["path"], a["result"]) for a in got["assets"]] == [
+        (1, f"models/{ID}.glb", "added"),
+        (2, f"models/{ID}.glb", "version"),
+    ]
     assert "its origin moved to its bottom center (+0, +100, +0 mm)" in err
     glb = project / f"models/{ID}.glb"
     doc, bin_ = read_doc(glb)
