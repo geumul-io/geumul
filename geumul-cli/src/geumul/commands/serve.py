@@ -20,7 +20,7 @@ import typer
 from geumul import __version__
 from geumul.cli_options import emits_json
 from geumul.exceptions import UsageError
-from geumul.output import OK, out, out_json, timing, warn
+from geumul.output import OK, out, out_json, print_answer, timing, warn
 from geumul.server.base import HOST, find_running_server, source_stamp
 from geumul.server.client import port_from, stop_background
 
@@ -63,6 +63,7 @@ def app(
         else:
             out(url)
         timing("app", t0, *(["already running"] if reused else []), url)
+        print_answer()  # now, not when it stops: it runs on
 
     # One server per user: if geumul is already up on this port, use it.
     if p != 0:

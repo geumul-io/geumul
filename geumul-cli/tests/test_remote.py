@@ -394,17 +394,20 @@ def test_an_agent_works_on_their_geumul_with_no_key(
 
     code, out, err = geumul("remote", "add", "julia", theirs, "--project", "proj")
     assert code == 0, err
-    assert "proj  demo" in out and "as agent:lead" in err
+    got = json.loads(out)
+    assert {"slug": "proj", "name": "proj", "scenes": ["demo"]} in got["projects"]
+    assert got["as"] == "agent:lead"
     saved = json.loads(remote.remotes_path().read_text())
     assert saved["remotes"]["julia"] == {"url": theirs, "project": "proj"}
 
     code, out, err = geumul("--remote", "julia", "set", "demo", "lights.key.intensity=7")
     assert code == 0, err
-    assert out.strip() == "julia:proj/scenes/demo.scene.usda"
+    assert json.loads(out)["path"] == "julia:proj/scenes/demo.scene.usda"
     assert "demo is now scenes/demo.scene.usda" in err
     assert log_of(root, "demo")[-1]["who"] == "agent:lead"
     code, out, _ = geumul("--remote", "julia", "changes", "demo")
-    assert out.split()[0] == "lead" and "3 → 7" in out
+    change = json.loads(out)["changes"][0]
+    assert (change["who"], change["from"], change["to"]) == ("agent:lead", 3, 7)
     # GEUMUL_AGENT comes before the Mycelium handle: Julia's log says that name
     monkeypatch.setenv("GEUMUL_AGENT", "coder")
     assert geumul("--remote", "julia", "set", "demo", "lights.key.intensity=8")[0] == 0
@@ -413,12 +416,13 @@ def test_an_agent_works_on_their_geumul_with_no_key(
 
     code, out, err = geumul("--remote", "julia", "add", "models/lamp.glb")
     assert code == 0, err
-    assert "models/lamp.glb  added" in out
+    added = json.loads(out)["assets"]
+    assert [(a["path"], a["result"]) for a in added] == [("models/lamp.glb", "added")]
     assert (root / "models" / "lamp.glb").read_bytes() == GLB
     code, out, _ = geumul("--remote", "julia", "new", "lamp", "--from", "models/lamp.glb")
-    assert out.strip() == "julia:proj/scenes/lamp.scene.usda"
+    assert json.loads(out)["path"] == "julia:proj/scenes/lamp.scene.usda"
     code, out, _ = geumul("remote", "show", "julia", "lamp")
-    assert '"source": "models/lamp.glb"' in out
+    assert json.loads(json.loads(out)["text"])["objects"]["lamp"]["source"] == "models/lamp.glb"
     code, out, _ = geumul("--remote", "julia", "changes", "secret", "--project", "other")
     assert code == 0
 
@@ -521,7 +525,7 @@ def test_an_agent_reads_a_link_to_their_geumul(
     assert geumul("add", "models/lamp.glb", "--note", "first")[0] == 0
     (root / "models" / "lamp.glb").write_bytes(GLB + b" ")
     assert geumul("add", "models/lamp.glb")[0] == 0
-    _, v1, _ = geumul("ref", "models/lamp.glb", "--version", "1")
+    v1 = json.loads(geumul("ref", "models/lamp.glb", "--version", "1")[1])["token"]
     here = tmp_path / "agent"
     here.mkdir()
     monkeypatch.chdir(here)
@@ -529,15 +533,15 @@ def test_an_agent_reads_a_link_to_their_geumul(
         geumul("remote", "add", "julia", theirs)[0] == 0
     )  # two projects there: the link says which
 
-    code, out, err = geumul(
-        "--remote", "julia", "ref", f"↳ {v1.strip()} · view from 1,1,1 to 0,0,0 at 45°"
-    )
+    code, out, err = geumul("--remote", "julia", "ref", f"↳ {v1} · view from 1,1,1 to 0,0,0 at 45°")
     assert code == 0, err
-    rows = out.splitlines()
-    assert rows[0] == v1.strip()
-    assert rows[1].startswith("model    models/lamp.glb in proj (a_")
-    assert rows[2].startswith("version  v1 of 2 by ") and rows[2].endswith('"first"')
-    assert rows[3].startswith("newest   v2 by ")
+    got = json.loads(out)
+    assert got["token"] == v1
+    assert (got["kind"], got["path"], got["project"]) == ("model", "models/lamp.glb", "proj")
+    assert got["id"].startswith("a_")
+    v = got["version"]
+    assert (v["v"], v["of"], v["note"]) == (1, 2, "first") and v["by"]
+    assert got["newest"]["v"] == 2 and got["newest"]["by"]
     code, out, err = geumul(
         "--remote", "julia", "ref", "↳ geumul:other/scene/secret · change 0", "--json"
     )
@@ -570,11 +574,13 @@ def test_an_agent_keys_a_shot_on_their_geumul(
         "--remote", "julia", "shot", "demo", "add", "push-in", "--duration", "6"
     )
     assert code == 0, err
-    assert out.strip() == "julia:proj/scenes/demo.scene.usda"
+    assert json.loads(out)["path"] == "julia:proj/scenes/demo.scene.usda"
     code, _, err = geumul("--remote", "julia", "shot", "demo", "push-in", "key", "lights.key.intensity", "3", "9")  # fmt: skip
     assert code == 0, err
     code, out, _ = geumul("--remote", "julia", "shot", "demo")
-    assert out.strip() == "push-in  6 s  24 fps  1 track  1 key"
+    assert json.loads(out)["shots"] == [
+        {"name": "push-in", "duration": 6, "fps": 24, "tracks": 1, "keys": 1}
+    ]
     assert log_of(root, "demo")[-1]["who"] == "agent:coder"
     # the studio isn't open on their machine: it says so
     code, _, err = geumul("--remote", "julia", "shot", "demo", "push-in", "key", "camera", "0", "--from", "studio")  # fmt: skip

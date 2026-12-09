@@ -15,6 +15,7 @@ from typing import Any
 import aiohttp
 import pytest
 
+from conftest import LAST
 from geumul.home import register_project
 from geumul.server.app import start_app_server
 
@@ -55,8 +56,10 @@ def written(f: Path) -> str:
 def test_adds_keys_lists_and_removes_each_as_a_scene_change(geumul: Any, demo: Path) -> None:
     code, out, err = geumul("shot", "demo", "add", "push-in", "--duration", "8")
     assert code == 0, err
-    assert out.strip() == str(demo)
-    assert "added push-in, 8 s" in err
+    added = json.loads(out)
+    assert added["path"] == str(demo)
+    assert added["changes"] == [{"path": "shots", "to": {"push-in": {"duration": 8, "tracks": {}}}}]
+    assert LAST["command"] == "shot"
     assert shots(demo) == {"push-in": {"duration": 8, "tracks": {}}}
 
     assert (
@@ -74,7 +77,9 @@ def test_adds_keys_lists_and_removes_each_as_a_scene_change(geumul: Any, demo: P
     assert track["lights.key.color"] == [{"t": 1, "value": "#ffcc88"}]
 
     code, out, _ = geumul("shot", "demo")
-    assert out.splitlines() == ["push-in  8 s  24 fps  2 tracks  3 keys"]
+    assert json.loads(out)["shots"] == [
+        {"name": "push-in", "duration": 8, "fps": 24, "tracks": 2, "keys": 3}
+    ]
     code, out, _ = geumul("--json", "shot", "demo", "push-in")
     assert json.loads(out)["tracks"]["lights.key.color"] == [{"t": 1, "value": "#ffcc88"}]
 
@@ -110,9 +115,13 @@ def test_a_key_without_a_value_is_the_scenes_own_in_its_units(geumul: Any, demo:
 def test_keys_a_messages_view_in_the_files_units(geumul: Any, demo: Path) -> None:
     geumul("shot", "demo", "add", "move")
     line = "↳ geumul:proj/scene/demo · change 3 · view from 0.5,1,3 to 0,0.4,0 at 40°"
-    code, _, err = geumul("shot", "demo", "move", "key", "camera", "2.5", "--from", line)
+    code, out, err = geumul("shot", "demo", "move", "key", "camera", "2.5", "--from", line)
     assert code == 0, err
-    assert "from the message's view" in err
+    assert [c["path"] for c in json.loads(out)["changes"]] == [
+        'shots.move.tracks["camera.at"]',
+        'shots.move.tracks["camera.target"]',
+        'shots.move.tracks["camera.fov"]',
+    ]
     tracks = shots(demo)["move"]["tracks"]
     assert tracks["camera.at"] == [{"t": 2.5, "value": [50, 100, 300]}]
     assert tracks["camera.target"] == [{"t": 2.5, "value": [0, 40, 0]}]
@@ -209,7 +218,9 @@ def test_keys_the_studios_camera(geumul: Any, demo: Path, studio: Any, monkeypat
 
     status, body = look({"position": [1.5, 1.2, 3], "target": [0, 0.5, 0], "fov": 30})
     assert (status, body) == (200, {"camera": {"position": [1.5, 1.2, 3], "target": [0, 0.5, 0], "fov": 30}})  # fmt: skip
-    code, _, err = geumul("shot", "demo", "move", "key", "camera.at", "4", "--from", "studio")
+    code, out, err = geumul("shot", "demo", "move", "key", "camera.at", "4", "--from", "studio")
     assert code == 0, err
-    assert "from the studio's camera" in err
+    assert json.loads(out)["changes"] == [
+        {"path": 'shots.move.tracks["camera.at"]', "to": [{"t": 4, "value": [150, 120, 300]}]}
+    ]
     assert shots(demo)["move"]["tracks"] == {"camera.at": [{"t": 4, "value": [150, 120, 300]}]}

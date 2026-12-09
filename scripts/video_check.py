@@ -83,7 +83,7 @@ def main() -> int:
         sys.stderr.write(r.stderr)
         if r.returncode:
             return r.returncode
-        out = Path(r.stdout.strip().splitlines()[-1])
+        out = Path(json.loads(r.stdout)["result"]["paths"][0])
         codec, frames = read_mp4(out.read_bytes())
         out.unlink()
     print(f"encoded as {codec}, {frames} frames")
@@ -110,7 +110,7 @@ def shot_check() -> int:
         sys.stderr.write(r.stderr)
         if r.returncode:
             return r.returncode
-        body = json.loads(r.stdout)
+        body = json.loads(r.stdout)["result"]
         codec, frames = read_mp4(Path(body["paths"][0]).read_bytes())
         added = body.get("added") or {}
     print(f"shot lift: {codec}, {frames} frames, v{added.get('v')} of {added.get('path')}: {added.get('note')!r}")

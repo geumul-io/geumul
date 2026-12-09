@@ -1,18 +1,23 @@
 {
   "exit": 0,
   "stdout": {
-    "id": "a_<3>",
-    "path": "models/chair.glb",
-    "tags": [
-      "hero",
-      "wip"
-    ],
-    "changed": [
-      "hero",
-      "wip"
-    ]
+    "ok": true,
+    "command": "tag",
+    "result": {
+      "id": "a_<3>",
+      "path": "models/chair.glb",
+      "tags": [
+        "hero",
+        "wip"
+      ],
+      "changed": [
+        "hero",
+        "wip"
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] tag · <n>ms · models/chair.glb · +hero +wip"
-  ]
+  "stderr": []
 }

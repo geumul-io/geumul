@@ -1,14 +1,25 @@
 {
   "exit": 2,
   "stdout": {
-    "kind": "scene",
-    "file": "invalid-scale-zero.scene.json",
-    "errors": [
-      "invalid-scale-zero.scene.json objects.a.scale: must be at least 5e-324"
-    ]
+    "ok": false,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "invalid-scale-zero.scene.json",
+      "errors": [
+        "invalid-scale-zero.scene.json objects.a.scale: must be at least 5e-324"
+      ]
+    },
+    "error": {
+      "says": "invalid-scale-zero.scene.json objects.a.scale: must be at least 5e-324",
+      "fix": null,
+      "problems": [
+        "invalid-scale-zero.scene.json objects.a.scale: must be at least 5e-324"
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · invalid-scale-zero.scene.json",
-    "[geumul] error: invalid-scale-zero.scene.json objects.a.scale: must be at least 5e-324"
-  ]
+  "stderr": []
 }

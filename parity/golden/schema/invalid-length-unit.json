@@ -1,14 +1,25 @@
 {
   "exit": 2,
   "stdout": {
-    "kind": "scene",
-    "file": "invalid-length-unit.scene.json",
-    "errors": [
-      "invalid-length-unit.scene.json objects.a.at.0: \"5 parsecs\" isn't a length; write a number, or one with a unit such as \"44cm\""
-    ]
+    "ok": false,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "invalid-length-unit.scene.json",
+      "errors": [
+        "invalid-length-unit.scene.json objects.a.at.0: \"5 parsecs\" isn't a length; write a number, or one with a unit such as \"44cm\""
+      ]
+    },
+    "error": {
+      "says": "invalid-length-unit.scene.json objects.a.at.0: \"5 parsecs\" isn't a length; write a number, or one with a unit such as \"44cm\"",
+      "fix": null,
+      "problems": [
+        "invalid-length-unit.scene.json objects.a.at.0: \"5 parsecs\" isn't a length; write a number, or one with a unit such as \"44cm\""
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · invalid-length-unit.scene.json",
-    "[geumul] error: invalid-length-unit.scene.json objects.a.at.0: \"5 parsecs\" isn't a length; write a number, or one with a unit such as \"44cm\""
-  ]
+  "stderr": []
 }

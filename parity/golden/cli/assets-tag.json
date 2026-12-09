@@ -1,34 +1,39 @@
 {
   "exit": 0,
   "stdout": {
-    "assets": [
-      {
-        "id": "a_<5>",
-        "path": "textures/swatch.png",
-        "head": {
-          "v": 1,
-          "hash": "d8889cdcafef2a824e4f2bfdb77a4623f9d0bd84a9bafbd220d76b8b2d6efaf5",
-          "size": 132,
-          "at": "<time>",
-          "by": "agent:tester"
-        },
-        "versions": 1,
-        "tags": [
-          "texture"
-        ],
-        "removed": false,
-        "createdAt": "<time>",
-        "updatedAt": "<time>",
-        "updatedBy": "agent:tester",
-        "meta": {},
-        "name": "swatch.png",
-        "format": "png",
-        "disk": "ok",
-        "stats": null
-      }
-    ]
+    "ok": true,
+    "command": "assets",
+    "result": {
+      "assets": [
+        {
+          "id": "a_<5>",
+          "path": "textures/swatch.png",
+          "head": {
+            "v": 1,
+            "hash": "d8889cdcafef2a824e4f2bfdb77a4623f9d0bd84a9bafbd220d76b8b2d6efaf5",
+            "size": 132,
+            "at": "<time>",
+            "by": "agent:tester"
+          },
+          "versions": 1,
+          "tags": [
+            "texture"
+          ],
+          "removed": false,
+          "createdAt": "<time>",
+          "updatedAt": "<time>",
+          "updatedBy": "agent:tester",
+          "meta": {},
+          "name": "swatch.png",
+          "format": "png",
+          "disk": "ok",
+          "stats": null
+        }
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] assets · <n>ms · 1 asset"
-  ]
+  "stderr": []
 }

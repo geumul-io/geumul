@@ -315,7 +315,7 @@ def test_the_cli_writes_through_a_running_server(
         monkeypatch.setenv("MYCELIUM_ROOM_ID", "embodied-general")
         code, out, err = geumul("set", "demo", "lights.key.intensity=6", "--thread", "work/x")
         assert code == 0, err
-        assert "intensity 3 → 6" in err
+        assert json.loads(out)["changes"] == [{"path": "lights.key.intensity", "from": 3, "to": 6}]
         # the server's writer records the thread the change was made in
         log = (served["root"] / ".geumul/studio/demo.log.jsonl").read_text().splitlines()
         assert json.loads(log[-1])["thread"] == {"room": "embodied-general", "task": "work/x"}

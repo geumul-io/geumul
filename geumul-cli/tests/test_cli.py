@@ -1,19 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Julia Valenti
 
-"""The output contract: results on stdout, one timing line then notes then the
-error last on stderr, and exit codes 0 ok, 1 a check failed, 2 usage, 3 engine."""
+"""The output contract: one answer on stdout (the command, its result or error, the
+notes), and exit codes 0 ok, 1 a check failed, 2 usage, 3 engine."""
 
 from __future__ import annotations
 
 import json
 
-from conftest import Run
+from conftest import LAST, Run
 from geumul import __version__
 
 
 def test_version_is_the_bare_version(geumul: Run) -> None:
-    assert geumul("--version") == (0, f"{__version__}\n", "")
+    code, out, err = geumul("--version")
+    # bare text, not an answer: install.sh and an older geumul's update compare it
+    assert (code, out, err) == (0, f"{__version__}\n", "")
     assert geumul("-V")[1] == f"{__version__}\n"
 
 
@@ -37,7 +39,7 @@ def test_json_goes_after_the_command_or_before_it(geumul: Run, project) -> None:
         code, out, err = geumul(*argv)
         assert code == 0
         assert json.loads(out)["value"] == "stable"
-        assert err.startswith("[geumul] config get · ") and err.count("\n") == 1
+        assert LAST["command"] == "config get" and err == ""
 
 
 def test_update_refuses_what_it_did_not_install(geumul: Run) -> None:

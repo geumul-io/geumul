@@ -1,63 +1,68 @@
 {
   "exit": 0,
   "stdout": {
-    "paths": [
-      "<project>/.geumul/renders/logo.az20el12.png"
-    ],
-    "cold": "<volatile>",
-    "startMs": "<volatile>",
-    "size": [
-      400,
-      300
-    ],
-    "what": "20,12",
-    "warnings": [],
-    "receipts": [
-      {
-        "geumul": "<version>",
-        "project": "parity-project",
-        "kind": "scene",
-        "file": "scenes/logo.scene.json",
-        "theme": "dark",
-        "background": "transparent",
-        "clean": true,
-        "quality": "preview",
-        "command": "geumul render logo --size 400x300 --clean --background transparent --json",
-        "image": "logo.az20el12.png",
-        "size": [
-          400,
-          300
-        ],
-        "camera": {
-          "position": [
-            0.139,
-            0.1641,
-            0.3478
-          ],
-          "target": [
-            0.009,
-            0.0833,
-            -0.0094
-          ],
-          "fov": 30
-        },
-        "link": "↳ geumul:parity-project/scene/logo · view from 0.139,0.164,0.348 to 0.009,0.083,-0.009 at 30°",
-        "facts": {
+    "ok": true,
+    "command": "render",
+    "result": {
+      "paths": [
+        "<project>/.geumul/renders/logo.az20el12.png"
+      ],
+      "cold": "<volatile>",
+      "startMs": "<volatile>",
+      "size": [
+        400,
+        300
+      ],
+      "what": "20,12",
+      "warnings": [],
+      "receipts": [
+        {
+          "geumul": "<version>",
+          "project": "parity-project",
+          "kind": "scene",
+          "file": "scenes/logo.scene.json",
+          "theme": "dark",
+          "background": "transparent",
+          "clean": true,
+          "quality": "preview",
+          "command": "geumul render logo --size 400x300 --clean --background transparent --json",
+          "image": "logo.az20el12.png",
           "size": [
-            0.2237,
-            0.161,
-            0.0194
+            400,
+            300
           ],
-          "units": "m",
-          "triangles": 19196
+          "camera": {
+            "position": [
+              0.139,
+              0.1641,
+              0.3478
+            ],
+            "target": [
+              0.009,
+              0.0833,
+              -0.0094
+            ],
+            "fov": 30
+          },
+          "link": "↳ geumul:parity-project/scene/logo · view from 0.139,0.164,0.348 to 0.009,0.083,-0.009 at 30°",
+          "facts": {
+            "size": [
+              0.2237,
+              0.161,
+              0.0194
+            ],
+            "units": "m",
+            "triangles": 19196
+          }
         }
-      }
-    ],
-    "ms": "<volatile>",
-    "browser": "<volatile>",
-    "serverStarted": "<volatile>"
+      ],
+      "ms": "<volatile>",
+      "browser": "<volatile>",
+      "serverStarted": "<volatile>"
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] render · <n>ms · warm · preview · 400x300 · 20,12 · logo"
-  ]
+  "stderr": []
 }

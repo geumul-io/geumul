@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import re
+from typing import Any
 
 import typer
 
@@ -20,7 +21,18 @@ import typer
 from typer._click import exceptions as click_exc
 
 from geumul.exceptions import GeumulError
-from geumul.output import ENGINE, USAGE, err
+from geumul.output import ENGINE, USAGE, err, fail, failed
+
+
+def error_object(error: Exception, verbose: bool = False) -> dict[str, Any]:
+    """The answer's ``error``: what went wrong, what to do, and a scene's problems."""
+    if isinstance(error, GeumulError):
+        return failed(error.message, error.suggestion, list(getattr(error, "lines", None) or []))
+    text = format_error(error, verbose).removeprefix("[geumul] error: ")
+    says, _, fix = (
+        text.partition("; ") if isinstance(error, click_exc.UsageError) else (text, "", "")
+    )
+    return failed(says, fix or None)
 
 
 def format_error(error: Exception, verbose: bool = False) -> str:
@@ -50,13 +62,13 @@ def exit_code(error: Exception) -> int:
 
 
 def print_error(error: Exception | str, verbose: bool = False, code: int | None = None) -> None:
-    """Print the error line to stderr and end the command."""
+    """End the command with this error as its answer's."""
     if isinstance(error, Exception):
         if verbose or os.environ.get("GEUMUL_DEBUG"):
             import traceback
 
             err("".join(traceback.format_exception(error)).rstrip())
-        err(format_error(error, verbose))
+        fail(error_object(error, verbose))
         raise typer.Exit(code if code is not None else exit_code(error))
-    err(f"[geumul] error: {error}")
+    fail(failed(error))
     raise typer.Exit(code if code is not None else ENGINE)

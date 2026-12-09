@@ -1,11 +1,16 @@
 {
   "exit": 0,
   "stdout": {
-    "removed": [],
-    "bytes": 0,
-    "parts": 0
+    "ok": true,
+    "command": "gc",
+    "result": {
+      "removed": [],
+      "bytes": 0,
+      "parts": 0
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] gc · <n>ms · removed 0 objects (0 B)"
-  ]
+  "stderr": []
 }

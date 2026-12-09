@@ -1,7 +1,16 @@
 {
   "exit": 2,
-  "stdout": null,
-  "stderr": [
-    "[geumul] error: --sheet and --turntable make different pictures; ask for one at a time"
-  ]
+  "stdout": {
+    "ok": false,
+    "command": "render",
+    "error": {
+      "says": "--sheet and --turntable make different pictures; ask for one at a time",
+      "fix": null,
+      "problems": []
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
+  },
+  "stderr": []
 }

@@ -1,23 +1,29 @@
 {
   "exit": 0,
   "stdout": {
-    "path": "<project>/scenes/example.scene.usda",
-    "changes": [
-      {
-        "path": "materials.brass.roughness",
-        "from": 0.3,
-        "to": 0.25
-      },
-      {
-        "path": "lights.key.intensity",
-        "from": 3,
-        "to": 4
-      }
+    "ok": true,
+    "command": "set",
+    "result": {
+      "path": "<project>/scenes/example.scene.usda",
+      "changes": [
+        {
+          "path": "materials.brass.roughness",
+          "from": 0.3,
+          "to": 0.25
+        },
+        {
+          "path": "lights.key.intensity",
+          "from": 3,
+          "to": 4
+        }
+      ],
+      "warnings": []
+    },
+    "warnings": [],
+    "notes": [
+      "example is now scenes/example.scene.usda; its JSON moved to .geumul/studio/example.scene.json"
     ],
-    "warnings": []
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] set · <n>ms · 2 changes · scenes/example.scene.usda",
-    "[geumul] note: example is now scenes/example.scene.usda; its JSON moved to .geumul/studio/example.scene.json"
-  ]
+  "stderr": []
 }

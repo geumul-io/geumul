@@ -1,27 +1,32 @@
 {
   "exit": 0,
   "stdout": {
-    "path": "<project>/scenes/swatch.scene.usda",
-    "changes": [
-      {
-        "path": "objects.board",
-        "to": {
-          "build": {
-            "primitive": "box"
-          },
-          "material": "checker"
+    "ok": true,
+    "command": "set",
+    "result": {
+      "path": "<project>/scenes/swatch.scene.usda",
+      "changes": [
+        {
+          "path": "objects.board",
+          "to": {
+            "build": {
+              "primitive": "box"
+            },
+            "material": "checker"
+          }
+        },
+        {
+          "path": "materials.checker",
+          "to": {
+            "baseColorTexture": "textures/checker.png"
+          }
         }
-      },
-      {
-        "path": "materials.checker",
-        "to": {
-          "baseColorTexture": "textures/checker.png"
-        }
-      }
-    ],
-    "warnings": []
+      ],
+      "warnings": []
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] set · <n>ms · 2 changes · scenes/swatch.scene.usda"
-  ]
+  "stderr": []
 }

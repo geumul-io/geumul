@@ -208,7 +208,10 @@ def test_inspect_a_usd_scene_gives_the_robots_pose(project: Path, arm: Path, geu
     robot_scene(project, {"source": URDF, "at": [10, 0, 0], "joints": {"shoulder": 90, "elbow": 90}})  # fmt: skip
     code, out, _ = geumul("inspect", "arm")
     assert code == 0, out
-    assert "    tcp            at (10, 50, -39) cm   rotate (-180, 0, 90)°" in out.splitlines()
+    (robot,) = json.loads(out)["objects"]
+    tcp = next(t for t in robot["ends"] if t["link"] == "tcp")
+    assert tcp["at"] == pytest.approx([0.1, 0.5, -0.39], abs=5e-5)
+    assert tcp["rotate"] == pytest.approx([-180, 0, 90], abs=0.05)
 
 
 def test_set_on_a_usd_scene_refuses_a_joint_past_its_limit(
@@ -276,7 +279,7 @@ def test_a_scene_is_named_without_either_ending() -> None:
 def test_new_starts_a_usd_scene(project: Path, geumul) -> None:
     code, out, err = geumul("new", "desk")
     assert code == 0, err
-    assert out.strip().endswith("scenes/desk.scene.usda")
+    assert json.loads(out)["path"] == str(project / "scenes/desk.scene.usda")
     assert (project / "scenes/desk/base.usda").exists()
     assert not (project / "scenes/desk.scene.json").exists()
     raw = usd.read(project / "scenes/desk.scene.usda")

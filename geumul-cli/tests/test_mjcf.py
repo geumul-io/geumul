@@ -223,7 +223,10 @@ def test_a_scene_sets_an_mjcf_robots_joints(project: Path, arm: Path, geumul: Ru
     )
     code, out, err = geumul("inspect", "cell")
     assert code == 0, err
-    assert "    tcp   at (0, 50, -39) cm   rotate (-180, 0, 90)°" in out.splitlines()
+    (arm_object,) = json.loads(out)["objects"]
+    tcp = next(t for t in arm_object["ends"] if t["link"] == "tcp")
+    assert tcp["at"] == pytest.approx([0, 0.5, -0.39], abs=5e-5)
+    assert tcp["rotate"] == pytest.approx([-180, 0, 90], abs=0.05)
     code, _, err = geumul("set", "cell", "objects.arm.joints.shoulder=100", "--port", "1")
     assert (
         code != 0

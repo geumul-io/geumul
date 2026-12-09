@@ -37,7 +37,7 @@ def desk(project: Path) -> Path:
 def test_new_starts_a_usd_scene(project: Path, geumul: Run) -> None:
     code, out, err = geumul("new", "hall")
     assert code == 0, err
-    assert out.strip().endswith("scenes/hall.scene.usda")
+    assert json.loads(out)["path"] == str(project / "scenes/hall.scene.usda")
     assert (project / "scenes/hall/base.usda").exists()
     assert not (project / "scenes/hall.scene.json").exists()
 
@@ -55,7 +55,7 @@ def test_the_first_change_makes_it_usd_and_says_where_the_json_went(
     code, out, err = geumul("set", "desk", "lights.key.intensity=40")
     assert code == 0, err
     usda = project / "scenes/desk.scene.usda"
-    assert out.strip() == str(usda)
+    assert json.loads(out)["path"] == str(usda)
     assert (
         "desk is now scenes/desk.scene.usda; its JSON moved to .geumul/studio/desk.scene.json"
         in err

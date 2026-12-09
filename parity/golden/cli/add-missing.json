@@ -1,7 +1,16 @@
 {
   "exit": 2,
-  "stdout": null,
-  "stderr": [
-    "[geumul] error: no such file models/missing.glb"
-  ]
+  "stdout": {
+    "ok": false,
+    "command": "add",
+    "error": {
+      "says": "no such file models/missing.glb",
+      "fix": null,
+      "problems": []
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
+  },
+  "stderr": []
 }

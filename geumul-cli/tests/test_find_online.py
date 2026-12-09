@@ -59,6 +59,7 @@ def test_poly_havens_models_are_found_by_what_they_are(online: list[str]) -> Non
     assert ids("seating") == ["wooden_stool_01", "GreenChair_01"]  # a category
     assert ids("spaceship") == []
     green = polyhaven.search(["green"], everything)[0]
+    # Poly Haven's dimensions are millimeters, Z up: width, depth, height
     # Poly Haven's dimensions are millimeters, in no one order: its box, largest first
     assert green["box"] == pytest.approx([1.05851, 0.67309, 0.66439])
     assert "size" not in green
@@ -90,13 +91,30 @@ def test_the_list_is_read_once_a_day(online: list[str], monkeypatch: pytest.Monk
 def test_find_online_lists_them_after_the_projects(project, geumul, online: list[str]) -> None:
     code, out, err = geumul("find", "seat", "--online")
     assert code == 0, err
-    assert out.splitlines() == [
-        "polyhaven  model  GreenChair_01  https://polyhaven.com/a/GreenChair_01"
-        "  · chair · in a 1.06 × 0.673 × 0.664 m box · CC0, Kirill Sannikov",
-        "polyhaven  model  Rockingchair_01  https://polyhaven.com/a/Rockingchair_01"
-        "  · chair · in a 0.995 × 0.833 × 0.708 m box · CC0, Jorge Camacho",
+    got = json.loads(out)
+    assert got["matches"] == []
+    assert [
+        (o["source"], o["id"], o["page"], o["category"], o["license"], o["authors"])
+        for o in got["online"]
+    ] == [
+        (
+            "polyhaven",
+            "GreenChair_01",
+            "https://polyhaven.com/a/GreenChair_01",
+            "chair",
+            "CC0",
+            ["Kirill Sannikov"],
+        ),
+        (
+            "polyhaven",
+            "Rockingchair_01",
+            "https://polyhaven.com/a/Rockingchair_01",
+            "chair",
+            "CC0",
+            ["Jorge Camacho"],
+        ),
     ]
-    assert "0 found, 2 on Poly Haven" in err
+    assert got["online"][0]["box"] == pytest.approx([1.0585, 0.673, 0.6644], abs=1e-3)
     code, out, _ = geumul("--json", "find", "stool", "--online")
     got = json.loads(out)
     assert got["matches"] == [] and [o["id"] for o in got["online"]] == ["wooden_stool_01"]

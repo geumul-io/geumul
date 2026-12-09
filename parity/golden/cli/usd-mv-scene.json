@@ -1,26 +1,32 @@
 {
   "exit": 0,
   "stdout": {
-    "moved": [
-      {
-        "from": "scenes/lineup.scene.usda",
-        "path": "scenes/row.scene.usda"
-      },
-      {
-        "from": "scenes/lineup",
-        "path": "scenes/row"
-      },
-      {
-        "from": "scenes/lineup.scene.json",
-        "path": "scenes/row.scene.json"
-      }
+    "ok": true,
+    "command": "mv",
+    "result": {
+      "moved": [
+        {
+          "from": "scenes/lineup.scene.usda",
+          "path": "scenes/row.scene.usda"
+        },
+        {
+          "from": "scenes/lineup",
+          "path": "scenes/row"
+        },
+        {
+          "from": "scenes/lineup.scene.json",
+          "path": "scenes/row.scene.json"
+        }
+      ],
+      "assets": [],
+      "scenes": [],
+      "move": "m_<4>"
+    },
+    "warnings": [],
+    "notes": [
+      "records written to <project>, the project parity-project"
     ],
-    "assets": [],
-    "scenes": [],
-    "move": "m_<4>"
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] mv · <n>ms · scenes/lineup.scene.usda → scenes/row.scene.usda and 2 more",
-    "[geumul] note: records written to <project>, the project parity-project"
-  ]
+  "stderr": []
 }

@@ -5,9 +5,11 @@
 
 from __future__ import annotations
 
+import json
 import socket
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -55,6 +57,42 @@ def geumul(capsys: pytest.CaptureFixture[str]) -> Run:
         capsys.readouterr()
         code = invoke(list(argv))
         got = capsys.readouterr()
-        return code, got.out, got.err
+        return (code, *unpacked(got.out, got.err))
 
     return run
+
+
+#: The last answer the geumul fixture read, whole, for tests of the answer itself.
+LAST: dict[str, Any] = {}
+
+
+def unpacked(out: str, err: str) -> tuple[str, str]:
+    """An answer as (stdout, stderr) for tests that read the result and the sentences:
+    the result as JSON (its text, for a command that gives text), and the error, warnings
+    and notes as lines. Help, which isn't an answer, is as printed."""
+    from geumul.js import stringify
+
+    try:
+        answer = json.loads(out)
+    except ValueError:
+        return out, err
+    if not isinstance(answer, dict) or "ok" not in answer or "ms" not in answer:
+        return out, err
+    LAST.clear()
+    LAST.update(answer)
+    result = answer.get("result")
+    text = (
+        ""
+        if result is None
+        else result["text"] + "\n"
+        if isinstance(result, dict) and set(result) == {"text"}
+        else stringify(result) + "\n"
+    )
+    lines = [f"[geumul] warn: {w}" for w in answer["warnings"]] + [
+        f"[geumul] note: {n}" for n in answer["notes"]
+    ]
+    if e := answer.get("error"):
+        lines += [f"[geumul] error: {p}" for p in e["problems"]] or [
+            f"[geumul] error: {e['says']}" + (f"; {e['fix']}" if e["fix"] else "")
+        ]
+    return text, err + "".join(f"{x}\n" for x in lines)
