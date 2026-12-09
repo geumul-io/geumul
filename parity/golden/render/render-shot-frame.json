@@ -22,6 +22,7 @@
         "at": 1,
         "theme": "dark",
         "background": "theme",
+        "clean": true,
         "quality": "preview",
         "command": "geumul render example --shot lift --at 1 --size 320x240 --clean --json",
         "image": "example.lift.1s.png",

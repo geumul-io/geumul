@@ -374,6 +374,12 @@ CASES = [
         images=True,
     ),
     cli(
+        # #215: the picture again from its receipt, and the old one beside it
+        "render-again",
+        ["render", ".geumul/renders/example.iso.png", "--json"],
+        images=True,
+    ),
+    cli(
         "render-views",
         [
             "render",

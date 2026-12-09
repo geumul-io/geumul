@@ -21,6 +21,7 @@
         "variant": "red",
         "theme": "dark",
         "background": "theme",
+        "clean": true,
         "quality": "preview",
         "command": "geumul render lineup --variant red --size 400x225 --clean --json",
         "image": "lineup.red.az32el18.png",
