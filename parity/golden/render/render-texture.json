@@ -23,6 +23,7 @@
           "file": "scenes/swatch.scene.usda",
           "theme": "dark",
           "background": "theme",
+          "clean": true,
           "quality": "preview",
           "command": "geumul render swatch --view front --size 300 --clean --json",
           "image": "swatch.front.png",

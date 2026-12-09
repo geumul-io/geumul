@@ -23,6 +23,7 @@
           "file": "scenes/dolly.scene.usda",
           "theme": "dark",
           "background": "theme",
+          "clean": true,
           "quality": "preview",
           "command": "geumul render dolly --size 300 --clean --json",
           "image": "dolly.camera.png",

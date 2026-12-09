@@ -24,7 +24,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { refOf } from "@/lib/context-line";
 import { useProvideScreenContext, type ScreenContext } from "@/lib/room-context";
-import { useParams, useSearchParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
+import { fromParam, parseFrom, readReceipt, sceneName, studioPathOf } from "@/lib/receipt";
 import { History, ListTree, ScrollText, SlidersHorizontal, X } from "lucide-react";
 import { useDefaultLayout } from "react-resizable-panels";
 import { DockToggle } from "@/components/app-shell";
@@ -93,6 +94,11 @@ function typesText(el: Element | null): boolean {
   return el instanceof HTMLInputElement && ["text", "number", "search", "email", "url", "tel", "password", ""].includes(el.type);
 }
 
+/** A PNG among what's being dragged: the studio takes it (a render's picture opens from its camera). */
+function pngIn(t: DataTransfer): boolean {
+  return [...t.items].some((i) => i.kind === "file" && i.type === "image/png");
+}
+
 export function StudioPage() {
   const { project = "", scene = "" } = useParams();
   return <Studio project={project} scene={scene} />;
@@ -132,7 +138,7 @@ function Studio({ project, scene }: { project: string; scene: string }) {
   const openV = Number.isInteger(askedV) && askedV >= 1 && (newest === undefined || askedV < newest) ? askedV : undefined;
   const old = useSceneAt(project, scene, openV);
   const setParam = useCallback(
-    (key: "shot" | "v", value: string | undefined) =>
+    (key: "shot" | "v" | "from", value: string | undefined) =>
       setSearch((s) => {
         const next = new URLSearchParams(s);
         if (value === undefined) next.delete(key);
@@ -188,6 +194,25 @@ function Studio({ project, scene }: { project: string; scene: string }) {
   // The scene as the shot has it at the playhead: what the viewport draws.
   const shown = useMemo(() => (live.data ? shownAt(live.data, shotName, clock.t) : undefined), [live.data, shotName, clock.t]);
   const driven = shown && shotName ? shotCamera(shown) : null;
+  // A dropped picture's camera (?from=…, by its receipt) holds the view until the camera is moved by hand.
+  const fromRaw = search.get("from");
+  const fromView = useMemo(() => parseFrom(fromRaw), [fromRaw]);
+  const navigate = useNavigate();
+  const [dropNote, setDropNote] = useState<string>();
+  const onDrop = useCallback(
+    async (file: File) => {
+      const r = readReceipt(await file.arrayBuffer());
+      if (!r) return setDropNote(`${file.name} carries no receipt: Geumul didn't render it, or rendered it before pictures carried one`);
+      const to = studioPathOf(r);
+      if (!to) return setDropNote(`${file.name} is a picture of a model, not of a scene; open the model from the library`);
+      setDropNote(undefined);
+      if (r.project === project && sceneName(r.file) === scene) {
+        openShot(undefined);
+        if (r.camera) setParam("from", fromParam(r.camera));
+      } else navigate(to);
+    },
+    [project, scene, navigate, setParam, openShot],
+  );
   // Orbiting by hand leaves the shot's camera, until Back to shot camera or Key this view.
   const [freeIn, setFreeIn] = useState<string>();
   const free = !!shotName && freeIn === shotName;
@@ -352,7 +377,7 @@ function Studio({ project, scene }: { project: string; scene: string }) {
   ) : undefined;
   const centre = (
     <Centre log={docks.log} readonly={readonly} live={live} shown={shown} write={write} feed={feed} cameraRef={camera} selected={shownSelection} onSelect={setSelected} lookHidden={lookHidden}
-      onRobots={(r) => setRobotsIn({ scene, robots: r })} dock={dock} cameraBar={cameraBar} drive={free ? null : driven} onLeaveDrive={() => setFreeIn(shotName)} clock={shotName ? clock : undefined} />
+      onRobots={(r) => setRobotsIn({ scene, robots: r })} dock={dock} cameraBar={cameraBar} drive={free ? null : (driven ?? (shotName ? null : fromView))} onLeaveDrive={() => (shotName ? setFreeIn(shotName) : setParam("from", undefined))} clock={shotName ? clock : undefined} />
   );
 
   return (
@@ -386,7 +411,27 @@ function Studio({ project, scene }: { project: string; scene: string }) {
         </span>
       </ShellSlot>
 
-      <div ref={box} className="flex min-h-0 flex-1">
+      <div
+        ref={box}
+        className="relative flex min-h-0 flex-1"
+        onDragOver={(e) => {
+          if (pngIn(e.dataTransfer)) e.preventDefault();
+        }}
+        onDrop={(e) => {
+          const file = [...e.dataTransfer.files].find((f) => f.type === "image/png" || f.name.toLowerCase().endsWith(".png"));
+          if (!file) return;
+          e.preventDefault();
+          void onDrop(file);
+        }}
+      >
+        {dropNote && (
+          <p role="status" className="absolute top-3 left-1/2 z-10 flex max-w-md -translate-x-1/2 items-start gap-2 rounded-md border border-border bg-background px-2 py-1 text-micro text-muted-foreground shadow-sm">
+            <span className="min-w-0 flex-1 break-words">{dropNote}</span>
+            <button type="button" aria-label="Hide" onClick={() => setDropNote(undefined)} className="flex size-4 flex-shrink-0 items-center justify-center rounded text-faint hover:bg-hairline hover:text-text">
+              <X className="size-3" />
+            </button>
+          </p>
+        )}
         {!docks.outliner || narrow ? (
           <RailStrip side="left" label="Outliner" items={[{ id: "outliner", label: "Outliner", icon: ListTree, open: docks.outliner, onClick: () => toggle("outliner") }]} onShowAll={() => setDocks((d) => ({ ...d, outliner: true }))} />
         ) : null}
