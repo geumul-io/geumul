@@ -35,6 +35,7 @@ geumul inspect shelf                          # the scene as text: warnings, obj
 geumul inspect .geumul/renders/shelf.iso.png  # how a picture was made: its commit, camera and command
 geumul render .geumul/renders/shelf.iso.png   # that picture again, as the scene is now, beside the old one
 geumul test shelf                             # checks: real-world sizes, nothing floating, nothing overlapping; exits 1 on a failure
+geumul fit shelf 'chair-*' --height 90cm      # give things a size (their scale); --dry-run says what would change
 geumul changes shelf --since 10m              # who changed what (you, or the person in the studio)
 geumul open models/kitchen.usda               # make a scene of an external USD file without modifying it
 geumul export shelf --format glb              # export a whole scene as glb, usdz, or usd (--usdz is a short form)
@@ -77,6 +78,20 @@ A word picks objects by id, by ids with `*`, by a group (with the groups inside 
 category (`chair`). A check that can't run (nothing matches, a bad field) says why and counts
 as failing. Overlaps give the move that clears them ("moving 17.5 cm apart along x"), so move
 by that number. `--check <name>` shows one check.
+
+**Giving things a size (`fit`).** `geumul fit <scene> <objects…>` sets each object's
+`scale` so it has the size you ask for, measured on its own box (turning it
+doesn't change its width, as `test` measures it), and keeps its proportions:
+`--height 90cm`, `--width`, `--depth`, or `--size 50x90x50cm` (width × height ×
+depth, as `inspect` prints sizes; it fits inside). `--stretch` sets each given
+side on its own. Objects are ids or patterns (`'chair-*'`); a bare number is in
+the scene's units. It's one version, like `set`, and says each object's size
+before and after. When `test` says a thing is the wrong size, fit it rather than
+working out a scale by hand.
+`geumul fit models/chair.glb --height 90cm` fits the model itself, in its file, so
+every scene that uses it changes; a bare number is meters there. It works on
+.glb and .gltf (`geumul toolkit convert` others first), keeps the meshes,
+skins and clips as they are, and an asset gets a new version saying what changed.
 
 **An object's own data (`meta`).** `geumul set shelf 'objects.net.meta={"sku": "T-100"}'`
 gives an object data Geumul carries and never changes: ids from another system,
@@ -206,17 +221,22 @@ Placing again writes only what differs: it puts back a copy moved by hand and
 removes the ones the rule no longer places. To move a seat for good, change the
 rule.
 
-Two more for objects already in a scene, each one scene change:
+Four more for objects already in a scene, each one scene change:
 
 ```bash
 geumul face hall 'lamp-*' --toward stage          # +z turned toward it, each on its own
 geumul face hall lectern --toward 0,1.2,-3m       # or a point; lengths take units
 geumul snap hall 'crate-*'                        # each onto what's under its middle, or the floor
 geumul snap hall vase --onto table --grid 10cm    # onto that, and x and z to a 10 cm grid
+geumul align hall 'table-*' --z back              # their backs in one line, on the furthest back
+geumul align hall lectern --x middle --to stage   # or on another object
+geumul distribute hall 'table-*' --along x        # the same space between each; the ends stay put
+geumul distribute hall 'table-*' --along x --gap 1m
 ```
 
-`snap` measures each object's box, so nothing floats or sinks in; it runs in the
-project, not on a remote. Names take patterns such as `'chair-*'`.
+`snap`, `align` and `distribute` measure each object's box, so nothing floats or
+sinks in, and things of different sizes line up and space evenly by their edges;
+they run in the project, not on a remote. Names take patterns such as `'chair-*'`.
 
 ## Moving a scene from a running program
 
@@ -491,6 +511,7 @@ geumul config --sources                       # settings, and where each came fr
 geumul update                                 # a newer release, verified; --rollback undoes it
 geumul project ls                             # the projects the studio shows; add, rm <name>, rm --gone
 geumul find kitchen                           # which project a scene or asset is in, and its file
+geumul find wooden chair                      # models by what they are, tags, metadata: size, scenes using each
 ```
 
 Commands work in any project folder without putting it on the studio's
