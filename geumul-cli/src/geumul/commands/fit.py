@@ -22,7 +22,7 @@ from geumul.cli_options import emits_json, in_project
 from geumul.commands.assets import THREAD_OPTION, thread_arg
 from geumul.commands.scenes import ScenesProblems, _scene_arg, write_edits
 from geumul.exceptions import UsageError
-from geumul.output import OK, out, out_json, timing
+from geumul.output import OK, out_json, timing
 from geumul.scene.edit import Edit
 from geumul.scene.files import load_scene, problem_line
 from geumul.scene.fit import SIDES, new_scale, parse_size, side_length, tidy
@@ -145,11 +145,7 @@ def fit(
 
     said = lines[0] if len(lines) == 1 else f"{len(edits)} of {len(lines)} objects"
     if dry_run or not edits:
-        if ctx.obj.get("json"):
-            out_json({"path": str(ref.file), "fitted": fitted, "dryRun": dry_run})
-        else:
-            for line in lines:
-                out(line)
+        out_json({"path": str(ref.file), "units": "m", "fitted": fitted, "dryRun": dry_run})
         timing(
             "fit", started, ("would change " if dry_run else "nothing to change: ") + said, ref.rel
         )
@@ -157,5 +153,5 @@ def fit(
     write_edits(
         ctx, project, name, edits, port, made_in, started, "fit",
         said=said, version=said_of({"note": note}),
-        report=(lines if len(lines) > 1 else [], {"fitted": fitted}),
+        report={"units": "m", "fitted": fitted},
     )  # fmt: skip

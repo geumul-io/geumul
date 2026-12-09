@@ -17,7 +17,7 @@ import typer
 from geumul.cli_options import emits_json
 from geumul.exceptions import UsageError
 from geumul.home import project_root, read_registry
-from geumul.output import OK, note, out, out_json, timing
+from geumul.output import OK, note, out_json, timing
 
 
 def _matches(root: Path, slug: str, listed: bool, q: str) -> list[dict[str, Any]]:
@@ -78,12 +78,7 @@ def find(
 
         named = named_project(here)
         matches += _matches(here, named["slug"] if named else here.name, False, q)
-    if (ctx.obj or {}).get("json"):
-        out_json({"matches": matches})
-    else:
-        for m in matches:
-            mark = "" if m["listed"] else "  (this folder, not on the list)"
-            out(f"{m['project']}  {m['kind']}  {m['path']}  {m['file']}{mark}")
+    out_json({"matches": matches})
     if not matches:
         note(f'nothing found named like "{args[0].strip()}"')
     timing("find", started, f"{len(matches)} found")

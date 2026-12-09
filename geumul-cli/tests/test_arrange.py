@@ -51,7 +51,7 @@ def test_face_turns_each_toward_the_stage_on_its_own(room: Path, geumul) -> None
     code, out, err = geumul("face", "room", "chair-*", "--toward", "stage")
     assert code == 0, err
     got = json.loads(out)
-    assert got["facing"] == "stage"
+    assert (got["facing"], got["of"]) == ("stage", 2)
     assert got["objects"] == [
         {"name": "chair-1", "from": 0, "to": 165.964},
         {"name": "chair-2", "from": 45, "to": -165.964},
@@ -71,6 +71,7 @@ def test_face_takes_a_point_with_units(room: Path, geumul) -> None:
 def test_snap_sets_each_on_what_is_under_it_or_the_floor(room: Path, geumul) -> None:
     code, out, err = geumul("snap", "room", "vase", "chair-*")
     assert code == 0, err
+    assert json.loads(out)["of"] == 3
     # vase down 10 cm on the table; chair-1 down 12 cm, chair-2 up 5 cm, on the floor
     assert [(m["name"], m["onto"], m["over"], m["to"][1] - m["from"][1]) for m in json.loads(out)["objects"]] == [
         ("vase", "table", True, -10),

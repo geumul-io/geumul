@@ -33,16 +33,12 @@ from geumul.commands.assets import THREAD_OPTION, thread_arg
 from geumul.commands.scenes import _scene_arg, write_edits
 from geumul.commands.shots import _read
 from geumul.exceptions import UsageError
-from geumul.output import OK, out, out_json, timing
+from geumul.output import OK, out_json, timing
 from geumul.scene.edit import Edit
-from geumul.scene.inspect import length, measure_object
+from geumul.scene.inspect import measure_object
 from geumul.scene.units import LENGTH_UNITS, to_metres
 
 PORT = typer.Option(None, "--port", hidden=True, help="The Geumul server's port.")
-
-
-def _len(metres: float, units: str) -> str:
-    return f"{length(metres, units)} {units}"
 
 
 def _clean(x: float) -> float | int:
@@ -139,12 +135,8 @@ def face(
             continue
         edits.append(Edit(["objects", n, "rotate"], [rx, _clean(yaw), rz]))
         turned.append({"name": n, "from": ry, "to": _clean(yaw)})
-    lines = [f"{len(turned)} of {len(names)} turned to face {said_target}"]
-    lines += [f"  {t['name']}: {t['from']}° → {t['to']}°" for t in turned[:12]]
-    if len(turned) > 12:
-        lines.append(f"  and {len(turned) - 12} more")
-    report = {"facing": said_target, "objects": turned}
-    _write(ctx, project, scene_name, shown, edits, port, thread, started, "face", f"{len(turned)} turned", lines, report)  # fmt: skip
+    report = {"facing": said_target, "of": len(names), "objects": turned}
+    _write(ctx, project, scene_name, shown, edits, port, thread, started, "face", f"{len(turned)} turned", report)  # fmt: skip
 
 
 @in_project(folder=True)
@@ -228,19 +220,8 @@ def snap(
         written = [_clean(x / unit) for x in new]
         edits.append(Edit(["objects", n, "at"], written))
         moved.append({"name": n, "onto": on, "over": over, "from": [_clean(x / unit) for x in at], "to": written})  # fmt: skip
-    lines = [f"{len(moved)} of {len(names)} set down"]
-    for mv in moved[:12]:
-        dy = (mv["to"][1] - mv["from"][1]) * unit
-        how = (
-            ""
-            if abs(dy) < 1e-7
-            else f"{'up' if dy > 0 else 'down'} {_len(abs(dy), scene['units'])}, "
-        )
-        lines.append(f"  {mv['name']}: {how}on {mv['onto']}{'' if mv['over'] else ', at its height: it is not over it'}")  # fmt: skip
-    if len(moved) > 12:
-        lines.append(f"  and {len(moved) - 12} more")
-    report = {"objects": moved}
-    _write(ctx, project, scene_name, shown, edits, port, thread, started, "snap", f"{len(moved)} set down", lines, report)  # fmt: skip
+    report = {"of": len(names), "objects": moved}
+    _write(ctx, project, scene_name, shown, edits, port, thread, started, "snap", f"{len(moved)} set down", report)  # fmt: skip
 
 
 def _write(
@@ -254,16 +235,10 @@ def _write(
     started: float,
     command: str,
     said: str,
-    lines: list[str],
     report: dict[str, Any],
 ) -> None:
     if not edits:
-        if ctx.obj.get("json"):
-            out_json({"path": shown, **report, "changes": [], "warnings": []})
-        else:
-            out(shown)
-            for line in lines:
-                out(line)
+        out_json({"path": shown, **report, "changes": [], "warnings": []})
         timing(command, started, "no change", scene_name)
         raise typer.Exit(OK)
-    write_edits(ctx, project, scene_name, edits, port, thread_arg(thread), started, command, said, report=(lines, report))  # fmt: skip
+    write_edits(ctx, project, scene_name, edits, port, thread_arg(thread), started, command, said, report=report)  # fmt: skip

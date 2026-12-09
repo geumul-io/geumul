@@ -230,6 +230,7 @@ def test_placing_writes_one_version_and_placing_again_changes_nothing(
     assert code == 0, err
     got = json.loads(out)
     assert (got["layout"], got["kind"], got["placed"], got["written"]) == ("seating", "rows", 8, True)  # fmt: skip
+    assert got["rule"] == SMALL  # as the scene writes it
     # rows A–B, 4 seats each, of chair
     assert [(o["row"], o["seat"]) for o in got["objects"]] == [(r, s) for r in "AB" for s in (1, 2, 3, 4)]  # fmt: skip
     assert all(c["to"]["build"] == hall()["objects"]["chair"]["build"] for c in got["changes"])

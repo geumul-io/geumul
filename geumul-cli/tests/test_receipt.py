@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from conftest import Run
-from geumul.render.receipt import command_text, embed, git_state, read, receipt_text
+from geumul.render.receipt import command_text, embed, git_state, read
 
 
 def _png() -> bytes:
@@ -146,21 +146,6 @@ def test_the_command_has_no_absolute_paths(tmp_path: Path) -> None:
     assert command_text(["render", "/tmp/hall.scene.usda"], cwd, root) == (
         "geumul render '…/hall.scene.usda'"
     )
-
-
-def test_a_person_reads_it_a_fact_a_line() -> None:
-    assert receipt_text(RECEIPT).splitlines() == [
-        "scene     scenes/hall.scene.usda in conference",
-        "commit    a1b2c3d on seating, with uncommitted changes",
-        "camera    from (12, 4.5, -9) to (0, 1, 0) m, 30° field of view",
-        "picture   1280 × 720, preview, dark theme",
-        "measured  24 × 3.1 × 18.2 m, 182,340 triangles",
-        "command   geumul render hall --view iso",
-        "link      ↳ geumul:conference/scene/hall · view from 12,4.5,-9 to 0,1,0 at 30°",
-        "made by   geumul 0.1.6",
-    ]
-    bare = {k: v for k, v in RECEIPT.items() if k not in ("git", "camera", "facts", "link")}
-    assert "commit   none: not in a git repository" in receipt_text(bare).splitlines()
 
 
 def test_inspect_reads_a_pictures_receipt(project: Path, geumul: Run) -> None:

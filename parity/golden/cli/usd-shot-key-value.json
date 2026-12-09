@@ -5,6 +5,12 @@
     "command": "shot",
     "result": {
       "path": "<project>/scenes/lineup.scene.usda",
+      "shot": "orbit",
+      "t": 4,
+      "keyed": [
+        "camera.at"
+      ],
+      "from": null,
       "changes": [
         {
           "path": "shots.orbit.tracks[\"camera.at\"]",

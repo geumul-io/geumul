@@ -31,7 +31,7 @@ from geumul.commands.scenes import ScenesProblems
 from geumul.context_line import token
 from geumul.exceptions import GeumulError, UsageError
 from geumul.linked import read_link
-from geumul.output import OK, note, out, out_json, timing, warn
+from geumul.output import OK, note, out_json, timing, warn
 from geumul.render.jobs import parse_view
 from geumul.scene.feeds import RUN_ID
 from geumul.scene.files import is_scene_file
@@ -332,12 +332,8 @@ def _render_remote(
         target = remote.upload_path(os.path.abspath(target), Path.cwd())
     body = c.render(target, options)
     here = [str(c.download(p, Path.cwd() / os.path.basename(p))) for p in body["paths"]]
-    if ctx.obj.get("json"):
-        ms = round((time.perf_counter() - started) * 1000)
-        out_json({**body, "paths": here, "remote": [c.where(p) for p in body["paths"]], "ms": ms})
-    else:
-        for p in here:
-            out(p)
+    ms = round((time.perf_counter() - started) * 1000)
+    out_json({**body, "paths": here, "remote": [c.where(p) for p in body["paths"]], "ms": ms})
     w, h = body["size"]
     timing("render", started, remote.ACTIVE.name, f"{w}x{h}", body["what"], _shown(target))
     for line in body.get("warnings") or []:
@@ -502,12 +498,8 @@ def render(
             raise GeumulError("\n".join(lines))
         raise ScenesProblems(lines)
     cold = server.started or bool(body.get("cold"))
-    if ctx.obj.get("json"):
-        ms = round((time.perf_counter() - started) * 1000)
-        out_json({**body, "cold": cold, "serverStarted": server.started, "ms": ms})
-    else:
-        for p in body["paths"]:
-            out(p)
+    ms = round((time.perf_counter() - started) * 1000)
+    out_json({**body, "cold": cold, "serverStarted": server.started, "ms": ms})
     w, h = body["size"]
     timing(
         "render",
@@ -518,10 +510,6 @@ def render(
         body["what"],
         _shown(target),
     )
-    if added := body.get("added"):
-        words = {"same": "the same as", "version": "a new version of", "added": "added as"}
-        said = words.get(added["result"], added["result"])
-        sys.stderr.write(f"  {said} {added['path']} (v{added['v']})\n")
     if server.note:
         note(server.note)
     for line in body.get("warnings") or []:

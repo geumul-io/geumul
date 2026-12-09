@@ -24,9 +24,8 @@ from geumul.commands.assets import THREAD_OPTION, thread_arg
 from geumul.commands.scenes import write_edits
 from geumul.commands.shots import _read
 from geumul.exceptions import CheckFailed, UsageError
-from geumul.output import OK, out, out_json, timing
+from geumul.output import OK, out_json, timing
 from geumul.scene.edit import Edit
-from geumul.scene.inspect import length
 from geumul.scene.layout import LayoutError, Plan, plan
 
 USAGE = """geumul layout <scene>                   its layouts, and how each stands
@@ -36,53 +35,6 @@ geumul layout <scene> <name> --dry-run  what it would change, written nowhere"""
 
 def _n(n: int, word: str) -> str:
     return f"{n} {word}{'' if n == 1 else 's'}"
-
-
-def _some(names: list[str], most: int = 6) -> str:
-    shown = ", ".join(names[:most])
-    return f"{shown} and {len(names) - most} more" if len(names) > most else shown
-
-
-def _len(metres: float, units: str) -> str:
-    return f"{length(metres, units)} {units}"
-
-
-def _rule(layout: dict[str, Any], units: str) -> list[str]:
-    """The layout's rule in words: its rows, spacing and aisles, and what it faces."""
-    grid = layout["kind"] == "grid"
-    one = "column" if grid else "seat"
-    rows, across = layout["rows"], layout["columns" if grid else "seats"]
-    curved = "curved " if layout["kind"] == "arc" else ""
-    first = f"{curved}rows A–{_letter(rows)}, {_n(across, one)} each, of {layout['of']}"
-    spacing = f"rows {_len(layout['rowPitch'], units)} apart, {one}s {_len(layout['columnPitch' if grid else 'seatPitch'], units)} apart"  # fmt: skip
-    aisles = layout.get("aisles") or []
-    if aisles:
-        after = ", ".join(str(a) for a in aisles)
-        spacing += f", {'an aisle' if len(aisles) == 1 else 'aisles'} {_len(layout['aisleWidth'], units)} wide after {one} {after}"  # fmt: skip
-    if layout["kind"] == "arc" and layout.get("radius"):
-        spacing += f", row A {_len(layout['radius'], units)} from the middle of the curve"
-    f = layout.get("facing")
-    facing = f"each faces {f}" if isinstance(f, str) else "each faces the point given" if f else ""
-    return [first, spacing, *([facing] if facing else [])]
-
-
-def _letter(rows: int) -> str:
-    from geumul.scene.layout import row_letter
-
-    return row_letter(rows - 1)
-
-
-def _said(p: Plan) -> list[str]:
-    out_: list[str] = []
-    if p.added:
-        out_.append(f"added {len(p.added)}")
-    if p.changed:
-        out_.append(f"put back {len(p.changed)} moved or changed since it last ran: {_some(p.changed)}")  # fmt: skip
-    if p.removed:
-        out_.append(f"removed {len(p.removed)} it no longer places: {_some(p.removed)}")
-    if not out_:
-        out_.append("every one already where it says")
-    return out_
 
 
 def _report(name: str, layout: dict[str, Any], p: Plan, units: str) -> dict[str, Any]:
@@ -154,20 +106,7 @@ def layout(
                 differ = len(p.added) + len(p.changed) + len(p.removed)
                 row |= {"places": len(p.spots), "placed": len(p.spots) - len(p.added), "differ": differ}  # fmt: skip
             rows.append(row)
-        if ctx.obj.get("json"):
-            out_json({"path": shown, "layouts": rows})
-        else:
-            width = max((len(r["name"]) for r in rows), default=0)
-            for r in rows:
-                if r["places"] is None:
-                    state = f"can't be placed: {r['problem']}"
-                elif r["placed"] == 0:
-                    state = f"{r['places']} to place; not placed yet"
-                elif r["differ"]:
-                    state = f"{r['places']} to place; {r['differ']} differ from it"
-                else:
-                    state = f"{r['places']} placed"
-                out(f"{r['name'].ljust(width)}  {r['kind'].ljust(4)}  {state}")
+        out_json({"path": shown, "layouts": rows})
         timing("layout", started, _n(len(rows), "layout"), scene_name)
         raise typer.Exit(OK)
 
@@ -184,18 +123,12 @@ def layout(
     count = lay.get("count")
     if count is not None and len(p.spots) < count:
         raise CheckFailed(f"{which} places {len(p.spots)}; it needs {count}. Nothing was written")
-    lines = [f"{which}: {len(p.spots)} placed", *(f"  {x}" for x in _rule(lay, units) + _said(p))]
-    report = _report(which, lay, p, units)
+    report = {**_report(which, lay, p, units), "rule": (raw.get("layouts") or {}).get(which)}
     edits = [Edit(["objects", k], p.objects[k]) for k in p.added + p.changed]
     edits += [Edit(["objects", k], None, remove=True) for k in p.removed]
     said = f"{which}: {len(p.spots)} placed"
     if dry_run or not edits:
-        if ctx.obj.get("json"):
-            out_json({"path": shown, **report, "written": False, "changes": [], "warnings": []})
-        else:
-            out(shown)
-            for line in lines:
-                out(line)
+        out_json({"path": shown, **report, "written": False, "changes": [], "warnings": []})
         timing("layout", started, f"{said}, nothing written" if dry_run and edits else said if edits else f"{which}: no change", scene_name)  # fmt: skip
         raise typer.Exit(OK)
     write_edits(
@@ -208,5 +141,5 @@ def layout(
         started,
         "layout",
         said,
-        report=(lines, {**report, "written": True}),
+        report={**report, "written": True},
     )
