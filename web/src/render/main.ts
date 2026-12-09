@@ -554,7 +554,7 @@ async function exportGlb(job: ViewJob): Promise<ExportResult> {
 /** `geumul test`'s shape checks, on the studio's own scene: what they found, in meters; the server words it. */
 async function runChecks(job: ChecksJob): Promise<ChecksFound> {
   const v = await load(job);
-  return checkScene(v, job.data, { hangs: job.hangs });
+  return checkScene(v, job.data, { hangs: job.hangs, declared: job.declared });
 }
 
 const page: RenderPage = { frame, render, compose, gif, strip, videoStart, videoEnd, studioEnvironment, exportGlb, runChecks };
