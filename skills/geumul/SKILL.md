@@ -526,6 +526,7 @@ geumul update                                 # a newer release, verified; --rol
 geumul project ls                             # the projects the studio shows; add, rm <name>, rm --gone
 geumul find kitchen                           # which project a scene or asset is in, and its file
 geumul find wooden chair                      # models by what they are, tags, metadata: size, scenes using each
+geumul find wooden chair --online             # and Poly Haven's (CC0): size, license, who made it, its page
 ```
 
 Commands work in any project folder without putting it on the studio's
