@@ -340,25 +340,51 @@
       "properties": { "variants": { "type": "object", "maxProperties": 0 }, "shots": false }
     },
     "layout": {
-      "description": "A rule that places copies of one thing, in rows, an arc or a grid. Lengths are in the file's units unless they say otherwise. An aisle comes after a seat (or column) number less than seats (or columns), and a layout places at most 10,000: geumul checks these, and that of and facing name objects the scene has.",
+      "description": "A rule that places copies of one thing: in rows, an arc or a grid, along a path, or scattered over an area. Lengths are in the file's units unless they say otherwise. An aisle comes after a seat (or column) number less than seats (or columns), and a layout places at most 10,000: geumul checks these, and that of and facing name objects the scene has.",
       "type": "object",
       "properties": {
-        "kind": { "enum": ["rows", "arc", "grid"] },
+        "kind": { "enum": ["rows", "arc", "grid", "along-path", "scatter"] },
         "of": { "type": "string", "minLength": 1, "description": "What to place: an object in the scene, copied, or a model file, as an object's source." },
-        "at": { "$ref": "#/$defs/vec3Length", "description": "The middle of the front row (rows, arc) or of the grid." },
-        "facing": { "description": "What every one faces, its front (+Z) turned toward it: an object's name, or a point.", "oneOf": [{ "type": "string" }, { "$ref": "#/$defs/vec3Length" }] },
+        "at": { "$ref": "#/$defs/vec3Length", "description": "The middle of the front row (rows, arc), of the grid, or of a scatter's area." },
+        "facing": { "description": "What every one faces, its front (+Z) turned toward it: an object's name, or a point. Along a path or scattered, each is turned toward it on its own.", "oneOf": [{ "type": "string" }, { "$ref": "#/$defs/vec3Length" }] },
         "rows": { "type": "integer", "minimum": 1, "description": "How many rows, lettered A, B, … from the front." },
         "rowPitch": { "$ref": "#/$defs/positiveLength", "description": "From one row to the next." },
         "aisles": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "description": "The seat (or column) numbers an aisle comes after, in order: [10] puts one between seats 10 and 11." },
         "aisleWidth": { "$ref": "#/$defs/positiveLength", "description": "Each aisle's width, added between the two either side of it." },
         "gap": { "$ref": "#/$defs/nonNegativeLength", "description": "The least space, on the floor, between each one placed and anything else." },
         "count": { "type": "integer", "minimum": 1, "description": "How many must be placed: fewer fails." },
-        "names": { "type": "string", "minLength": 1, "description": "Each one's object name, from {of} (what's placed), {row} (A, B, …), {seat} or, in a grid, {column} (1, 2, …), and {n} (1, 2, … in all). It names each apart: {n}, or {row} with {seat} or {column}. By default \"{of}-{row}{seat}\", or \"{of}-{row}{column}\" in a grid." },
+        "names": { "type": "string", "minLength": 1, "description": "Each one's object name, from {of} (what's placed), {row} (A, B, …), {seat} or, in a grid, {column} (1, 2, …), and {n} (1, 2, … in all). It names each apart: {n}, or {row} with {seat} or {column}. By default \"{of}-{row}{seat}\", or \"{of}-{row}{column}\" in a grid. Along a path or scattered, only {of} and {n}, by default \"{of}-{n}\"." },
         "group": { "type": "string", "pattern": "^[^/]*[^/\\s][^/]*(?:/[^/]*[^/\\s][^/]*)*$", "description": "The group they're placed in, as an object's group; by default the layout's name." }
       },
-      "required": ["kind", "of", "at", "rows", "rowPitch"],
+      "required": ["kind", "of"],
       "allOf": [
         { "if": { "properties": { "aisles": { "minItems": 1 } }, "required": ["aisles"] }, "then": { "required": ["aisleWidth"] } },
+        {
+          "if": { "properties": { "kind": { "enum": ["rows", "arc", "grid"] } } },
+          "then": { "required": ["at", "rows", "rowPitch"] }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "along-path" } } },
+          "then": {
+            "properties": {
+              "path": { "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/vec3Length" }, "description": "The points it runs through, in order." },
+              "pitch": { "$ref": "#/$defs/positiveLength", "description": "How far apart, measured along the path, from its first point." }
+            },
+            "required": ["path", "pitch"]
+          }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "scatter" } } },
+          "then": {
+            "properties": {
+              "area": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/positiveLength" }, "description": "Its width (X) and depth (Z), round at." },
+              "copies": { "type": "integer", "minimum": 1, "maximum": 10000, "description": "How many to place. Fewer are placed when the area fills up first." },
+              "spacing": { "$ref": "#/$defs/positiveLength", "description": "The least distance between two of them, on the floor." },
+              "seed": { "type": "integer", "minimum": 0, "description": "Where each lands comes from it: the same seed places the same. 0 by default." }
+            },
+            "required": ["at", "area", "copies", "spacing"]
+          }
+        },
         {
           "if": { "properties": { "kind": { "const": "grid" } } },
           "then": {
@@ -369,12 +395,15 @@
             "required": ["columns", "columnPitch"]
           },
           "else": {
-            "properties": {
-              "seats": { "type": "integer", "minimum": 1, "description": "How many in each row, numbered from 1." },
-              "seatPitch": { "$ref": "#/$defs/positiveLength", "description": "From one seat to the next: along the row, or along the arc." },
-              "radius": { "$ref": "#/$defs/positiveLength", "description": "arc only: how far the front row is from the middle of the curve, which lies toward facing. By default, the distance to facing." }
-            },
-            "required": ["facing", "seats", "seatPitch"]
+            "if": { "properties": { "kind": { "enum": ["rows", "arc"] } } },
+            "then": {
+              "properties": {
+                "seats": { "type": "integer", "minimum": 1, "description": "How many in each row, numbered from 1." },
+                "seatPitch": { "$ref": "#/$defs/positiveLength", "description": "From one seat to the next: along the row, or along the arc." },
+                "radius": { "$ref": "#/$defs/positiveLength", "description": "arc only: how far the front row is from the middle of the curve, which lies toward facing. By default, the distance to facing." }
+              },
+              "required": ["facing", "seats", "seatPitch"]
+            }
           }
         }
       ]

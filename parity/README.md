@@ -16,7 +16,7 @@ uv run parity/run.py --record                  # record the goldens afresh, from
 
 | Part | Cases | What |
 |---|---|---|
-| `schema` | 124 | every fixture scene against `schema/scene.schema.json`, and 120 scenes in `schema-cases/` where the schema and `geumul inspect` must agree (see `schema/README.md`) |
+| `schema` | 128 | every fixture scene against `schema/scene.schema.json`, and 124 scenes in `schema-cases/` where the schema and `geumul inspect` must agree (see `schema/README.md`) |
 | `cli` | 105 | `--version`, `doctor`, `config`, `add`, `assets`, `versions`, `ref`, `restore`, `tag`, `untag`, `mv`, `rm`, `gc`, `new`, `set`, `changes`, `inspect`, `shot`, and their errors: the exit code, stdout under `--json`, and stderr. Near the end, 20 run `convert`, `inspect`, `set`, `changes`, `shot`, `new` and `mv` on a scene converted to USD (the earlier ones on JSON scenes, whose first `set` makes them USD); the moves come last, since they rename the lineup |
 | `render` | 17 | `render`: the scene's camera.at, one view, several, `--sheet`, `--variants`, `--variant`, a model, the logo, a caption; the PNGs, within a tolerance |
 | `api` | 105 | every route on the fixture project: status, the headers that matter, the body; files with byte ranges; thumbnails and a clip strip; the 30 request-check refusals (the three write routes × 6 Origin/Sec-Fetch cases and 4 content types), and the requests that pass |
