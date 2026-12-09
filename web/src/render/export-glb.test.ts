@@ -3,7 +3,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { describe, expect, it } from "vitest";
 import { checkScene } from "@/scene/validate.ts";
 import { SceneView } from "@/studio/scene-view";
-import { exportScene } from "./export-glb.ts";
+import { dropUnloaded, exportScene, shareImages } from "./export-glb.ts";
 
 /** The studio's scene, as the render page builds it (no WebGL here: the renderer and environment stood in for). */
 function studio(raw: unknown) {
@@ -112,5 +112,62 @@ describe("a scene as one GLB", () => {
     });
     // an object with no meta: only ours
     expect(Object.keys(nodes.find((n) => n.name === "leg")!.extras as object)).toEqual(["geumul"]);
+  });
+
+  it("writes like geometry once: many boxes of one size are one mesh in the file (#214)", async () => {
+    const objects: Record<string, unknown> = {};
+    for (let i = 0; i < 60; i++) objects[`seat-${i}`] = { build: { primitive: "box", size: [45, 45, 45] }, at: [i * 50, 0, 0], group: "Rows" };
+    objects.stage = { build: { primitive: "box", size: [600, 40, 300] } };
+    const { v, scene } = studio({ geumul: 1, units: "cm", objects, lights: RAW.lights, environment: { hdri: "none" } });
+    const r = await exportScene(v, scene, null);
+    const file = json(r.glb) as unknown as { meshes: unknown[]; accessors: unknown[]; nodes: unknown[] };
+    expect(r.objects).toBe(61);
+    expect(file.meshes).toHaveLength(2);
+    // and every seat is still its own node, where the studio put it
+    const back = await read(r.glb);
+    const seat = back.scene.getObjectByName(named("seat-59"))!;
+    expect(seat.getWorldPosition(new THREE.Vector3()).x).toBeCloseTo(59 * 50 * 0.01, 5);
+  });
+
+  it("leaves a model's animation clips out of extras, and says so once", async () => {
+    const objects: Record<string, unknown> = {};
+    for (let i = 0; i < 5; i++) objects[`person-${i}`] = { build: { primitive: "box" }, at: [i, 0, 0] };
+    const { v, scene } = studio({ geumul: 1, objects, lights: RAW.lights, environment: { hdri: "none" } });
+    const track = new THREE.NumberKeyframeTrack(".morphTargetInfluences[0]", [0, 1], [0, 1]);
+    for (let i = 0; i < 5; i++) v.objectFor(`objects.person-${i}`)!.children[0].userData.animations = [new THREE.AnimationClip("Take 001", 1, [track])];
+    const r = await exportScene(v, scene, null);
+    const text = new TextDecoder().decode(Uint8Array.from(atob(r.glb), (c) => c.charCodeAt(0)));
+    expect(text).not.toContain("Take 001");
+    expect(text).not.toContain("animations");
+    expect(r.leftOut.filter((l) => l.includes("animation"))).toHaveLength(5); // once a model: here each build is its own
+  });
+
+  it("shares one image among textures with the same pixels", () => {
+    const pixels = () => new Uint8Array([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 9, 9, 9, 255]);
+    const tex = (data: Uint8Array) => new THREE.DataTexture(data, 2, 2);
+    const a = tex(pixels());
+    const b = tex(pixels());
+    const other = pixels();
+    other[0] = 1;
+    const c = tex(other);
+    const root = new THREE.Group();
+    for (const t of [a, b, c]) root.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ map: t })));
+    expect(shareImages(root)).toBe(1);
+    expect(b.image).toBe(a.image);
+    expect(c.image).not.toBe(a.image);
+  });
+
+  it("leaves a texture that didn't load out of the file, on a copy of the material, instead of failing", () => {
+    const studioMaterial = new THREE.MeshStandardMaterial({ name: "poster", map: new THREE.Texture() }); // no image: it didn't load
+    const root = new THREE.Group();
+    const a = new THREE.Mesh(new THREE.BoxGeometry(), studioMaterial);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(), studioMaterial);
+    root.add(a, b);
+    const leftOut: string[] = [];
+    dropUnloaded(root, leftOut);
+    expect((a.material as THREE.MeshStandardMaterial).map).toBeNull();
+    expect(b.material).toBe(a.material); // one copy for both
+    expect(studioMaterial.map).not.toBeNull(); // the studio's own is as it was
+    expect(leftOut).toEqual(["material poster: its map, which didn't load"]);
   });
 });

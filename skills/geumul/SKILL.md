@@ -350,8 +350,11 @@ geumul toolkit decimate models/chair.glb --ratio 0.3     # or --triangles 5000
   models, or URDF/MJCF robots. Includes `KHR_lights_punctual` lights and the
   scene's camera; `--variant` works, `--shot` is refused (a GLB is a still).
   **Left out** (each printed as `not in it: …`): hidden objects
-  (`visible: false`), the environment image (HDRI), and any object whose file
-  failed to load; editor helpers stay out.
+  (`visible: false`), the environment image (HDRI), any object whose file
+  failed to load, a texture that didn't load, and a model's animation clips
+  (said once a model); editor helpers stay out. Copies of one model, primitives
+  of one size and images with the same pixels are written once, so a busy
+  scene stays small.
 - **`--format usdz` (or `--usdz`, Blender, Apple, USD tools):** packages one
   self-contained `.usdz` with camera framing, materials, lighting, bundled EXR
   environments, GLB models converted via Blender (cached by model version;
