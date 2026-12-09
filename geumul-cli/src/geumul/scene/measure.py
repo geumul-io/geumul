@@ -29,7 +29,15 @@ def own_size(
 ) -> list[float] | None:
     """An object's size in meters, [w, h, d]: its own box at its scale, not turned. None when
     there's nothing to measure (a model that didn't read)."""
-    m = compose([0, 0, 0], euler_xyz([0, 0, 0]), obj["scale"])
+    box = own_box(root, files, obj, unit, compose([0, 0, 0], euler_xyz([0, 0, 0]), obj["scale"]))
+    return None if box is None else size_of(box)
+
+
+def own_box(
+    root: Path, files: list[dict[str, Any]], obj: dict[str, Any], unit: str, m: Any
+) -> dict[str, list[float]] | None:
+    """An object's box in meters through the matrix ``m`` (``fit`` gives its turn and scale,
+    without its place, for how far its bottom is below its origin). None as ``own_size``."""
     box = empty_box()
     if obj.get("build"):
         b = primitive_box(obj["build"])
@@ -57,4 +65,4 @@ def own_size(
         return None
     if not math.isfinite(box["min"][0]):
         return None
-    return size_of(box)
+    return box
