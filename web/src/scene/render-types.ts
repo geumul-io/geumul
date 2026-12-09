@@ -72,6 +72,8 @@ export interface ViewResult extends Framed {
   size: [number, number, number];
   /** Files the page couldn't load. */
   notes: string[];
+  /** Where the picture was taken from, for its receipt: metres, and the vertical field of view in degrees. */
+  camera: { position: [number, number, number]; target: [number, number, number]; fov: number };
 }
 
 export interface ComposeJob {

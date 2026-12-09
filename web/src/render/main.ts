@@ -142,12 +142,13 @@ async function renderView(job: ViewJob, pose?: (v: SceneView) => void): Promise<
       drawCaption(ctx, [job.caption, sizeText, `${triangles.toLocaleString("en")} tris`, job.viewName, "preview", job.video ? "" : `${ms}ms`].filter(Boolean).join("  ·  "), w, h, scale);
     }
   }
+  const shotFrom = { position: camera.position.toArray() as [number, number, number], target: framed.target, fov: camera.fov };
   if (job.video) {
     await addFrame(out);
-    return { png: "", ms, triangles, size, notes: [...v.notes], ...framed };
+    return { png: "", ms, triangles, size, notes: [...v.notes], camera: shotFrom, ...framed };
   }
   const encoded = job.format === "webp" ? out.toDataURL("image/webp", 0.85) : out.toDataURL("image/png");
-  return { png: encoded.split(",")[1], ms, triangles, size, notes: [...v.notes], ...framed };
+  return { png: encoded.split(",")[1], ms, triangles, size, notes: [...v.notes], camera: shotFrom, ...framed };
 }
 
 function countTriangles(root: THREE.Object3D): number {

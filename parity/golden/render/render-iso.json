@@ -12,6 +12,46 @@
     ],
     "what": "iso",
     "warnings": [],
+    "receipts": [
+      {
+        "geumul": "<version>",
+        "project": "parity-project",
+        "kind": "scene",
+        "file": "scenes/example.scene.usda",
+        "theme": "dark",
+        "background": "theme",
+        "quality": "preview",
+        "command": "geumul render example --size 400x300 --clean --json",
+        "image": "example.iso.png",
+        "size": [
+          400,
+          300
+        ],
+        "camera": {
+          "position": [
+            0.5512,
+            0.5054,
+            0.5512
+          ],
+          "target": [
+            0.0216,
+            0.073,
+            0.0216
+          ],
+          "fov": 30
+        },
+        "link": "↳ geumul:parity-project/scene/example · view from 0.551,0.505,0.551 to 0.022,0.073,0.022 at 30°",
+        "facts": {
+          "size": [
+            0.44,
+            0.252,
+            0.44
+          ],
+          "units": "m",
+          "triangles": 5484
+        }
+      }
+    ],
     "ms": "<volatile>",
     "browser": "<volatile>",
     "serverStarted": "<volatile>"
