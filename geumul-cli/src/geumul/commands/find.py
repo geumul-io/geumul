@@ -148,10 +148,11 @@ SHOWN = 10
 
 
 def _about_online(o: dict[str, Any]) -> str:
-    """An online model's line's end: what it is, its size, its license and who made it."""
+    """An online model's line's end: what it is, the box it fits in, its license and who
+    made it."""
     parts = [o["category"] or ""]
-    if o["size"]:
-        parts.append(" × ".join(f"{v:.3g}" for v in o["size"]) + " m")
+    if o["box"]:
+        parts.append("in a " + " × ".join(f"{v:.3g}" for v in o["box"]) + " m box")
     parts.append(o["license"] + (f", {', '.join(o['authors'])}" if o["authors"] else ""))
     return "  · " + " · ".join(p for p in parts if p)
 
