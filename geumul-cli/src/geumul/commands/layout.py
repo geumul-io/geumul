@@ -13,21 +13,23 @@ so the scene's versions and Undo cover it.
 
 from __future__ import annotations
 
+import os
 import time
 from pathlib import Path
 from typing import Any
 
 import typer
 
+from geumul import remote
 from geumul.cli_options import emits_json, in_project
 from geumul.commands.assets import THREAD_OPTION, thread_arg
 from geumul.commands.scenes import write_edits
 from geumul.commands.shots import _read
-from geumul.exceptions import CheckFailed, UsageError
-from geumul.output import OK, out, out_json, timing
+from geumul.exceptions import CheckFailed, GeumulError, UsageError
+from geumul.output import OK, note, out, out_json, timing, warn
 from geumul.scene.edit import Edit
 from geumul.scene.inspect import length
-from geumul.scene.layout import LayoutError, Plan, plan
+from geumul.scene.layout import LayoutError, Plan, leave_out, plan
 
 USAGE = """geumul layout <scene>                   its layouts, and how each stands
 geumul layout <scene> <name>            places that layout's objects
@@ -72,8 +74,22 @@ def _letter(rows: int) -> str:
     return row_letter(rows - 1)
 
 
-def _said(p: Plan) -> list[str]:
+def _blocked(hits: list[dict[str, Any]], units: str) -> str:
+    return ", ".join(
+        h["id"]
+        if h.get("depth", 0) > 0 or "gap" not in h
+        else f"{h['id']}, {_len(h['gap'], units)} away"  # fmt: skip
+        for h in hits
+    )
+
+
+def _said(p: Plan, units: str) -> list[str]:
     out_: list[str] = []
+    if p.skipped:
+        out_.append(
+            f"skipped {len(p.skipped)} that would hit something: "
+            + _some([f"{k} ({_blocked(v, units)})" for k, v in p.skipped.items()], 4)
+        )
     if p.added:
         out_.append(f"added {len(p.added)}")
     if p.changed:
@@ -85,12 +101,35 @@ def _said(p: Plan) -> list[str]:
     return out_
 
 
+def _fit(project: Path, scene_name: str, which: str, port: str | None) -> dict[str, Any]:
+    """Which copies fit, tried by the geumul server in its render page (POST /api/layout)."""
+    from geumul.server.client import call, choose_server, port_from
+
+    server = choose_server(port_from(port))
+    ask = {"root": str(project), "target": scene_name, "cwd": os.getcwd(), "layout": which}
+    try:
+        status, body = call(server.port, "/api/layout", ask)
+    except OSError as e:
+        if server.note:
+            note(server.note)
+        raise GeumulError(f"the geumul server on port {server.port} stopped answering: {e}") from None  # fmt: skip
+    if status != 200:
+        if server.note:
+            note(server.note)
+        if status == 404:
+            raise GeumulError(f"the geumul server on port {server.port} is older than layout's collisions; stop it and run this again")  # fmt: skip
+        lines = body.get("errors") or [body.get("error") or f"the server answered {status}"]
+        raise (GeumulError if status >= 500 else UsageError)("\n".join(lines))
+    return body
+
+
 def _report(name: str, layout: dict[str, Any], p: Plan, units: str) -> dict[str, Any]:
     place = "column" if layout["kind"] == "grid" else "seat"
     return {
         "layout": name,
         "kind": layout["kind"],
         "placed": len(p.spots),
+        "of": p.total,
         "added": p.added,
         "changed": p.changed,
         "removed": p.removed,
@@ -103,6 +142,7 @@ def _report(name: str, layout: dict[str, Any], p: Plan, units: str) -> dict[str,
             }  # fmt: skip
             for s in p.spots
         ],
+        "skipped": [{"name": k, "by": v} for k, v in p.skipped.items()],
     }
 
 
@@ -181,14 +221,25 @@ def layout(
         p = plan(which, raw, scene)
     except LayoutError as e:
         raise UsageError(f"{which}: {e}") from None
+    if remote.ACTIVE:
+        warn("on a remote, the copies are placed without trying them for collisions")
+    else:
+        assert project is not None
+        fit = _fit(project, scene_name, which, port)
+        leave_out(p, raw, {s["id"]: s["by"] for s in fit.get("skipped") or []})
+        for n in fit.get("shapeless") or []:
+            warn(f"{n}: no shape to try (its model didn't load), so it's placed untried")
+    placed = len(p.spots)
     count = lay.get("count")
-    if count is not None and len(p.spots) < count:
-        raise CheckFailed(f"{which} places {len(p.spots)}; it needs {count}. Nothing was written")
-    lines = [f"{which}: {len(p.spots)} placed", *(f"  {x}" for x in _rule(lay, units) + _said(p))]
+    if count is not None and placed < count:
+        why = f"; {_said(p, units)[0]}" if p.skipped else ""
+        raise CheckFailed(f"{which} places {placed} of {p.total}; it needs {count}{why}. Nothing was written")  # fmt: skip
+    head = f"{which}: {placed} of {p.total} placed" if p.skipped else f"{which}: {placed} placed"
+    lines = [head, *(f"  {x}" for x in _rule(lay, units) + _said(p, units))]
     report = _report(which, lay, p, units)
     edits = [Edit(["objects", k], p.objects[k]) for k in p.added + p.changed]
     edits += [Edit(["objects", k], None, remove=True) for k in p.removed]
-    said = f"{which}: {len(p.spots)} placed"
+    said = f"{which}: {placed} placed"
     if dry_run or not edits:
         if ctx.obj.get("json"):
             out_json({"path": shown, **report, "written": False, "changes": [], "warnings": []})

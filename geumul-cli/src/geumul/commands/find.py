@@ -23,7 +23,7 @@ import typer
 from geumul.cli_options import emits_json
 from geumul.exceptions import UsageError
 from geumul.home import project_root, read_registry
-from geumul.output import OK, note, out, out_json, timing
+from geumul.output import OK, note, out, out_json, timing, warn
 
 #: What scenes place, and so what find says more about.
 MODELS = (
@@ -143,6 +143,19 @@ def _matches(root: Path, slug: str, listed: bool, words: list[str]) -> list[dict
     return found
 
 
+#: How many of a source's models the text lists.
+SHOWN = 10
+
+
+def _about_online(o: dict[str, Any]) -> str:
+    """An online model's line's end: what it is, its size, its license and who made it."""
+    parts = [o["category"] or ""]
+    if o["size"]:
+        parts.append(" × ".join(f"{v:.3g}" for v in o["size"]) + " m")
+    parts.append(o["license"] + (f", {', '.join(o['authors'])}" if o["authors"] else ""))
+    return "  · " + " · ".join(p for p in parts if p)
+
+
 def _about(model: dict[str, Any]) -> str:
     """A model's line's end: what it is, its size, its use."""
     parts = [model["category"] or ""]
@@ -158,6 +171,9 @@ def find(
     ctx: typer.Context,
     args: list[str] | None = typer.Argument(
         None, help="Words: part of a name, a tag, or what it is (chair, lamp)."
+    ),
+    online: bool = typer.Option(
+        False, "--online", help="Poly Haven's models too (CC0): what's there to bring in."
     ),
 ) -> None:
     """Find a scene or asset in every project: its project and its file.
@@ -183,14 +199,33 @@ def find(
 
         named = named_project(here)
         matches += _matches(here, named["slug"] if named else here.name, False, words)
+    found_online: list[dict[str, Any]] = []
+    if online:
+        from geumul.sources import polyhaven
+
+        try:
+            everything, old = polyhaven.models()
+        except polyhaven.SourceError as e:
+            warn(str(e))
+        else:
+            if old:
+                note(old)
+            found_online = polyhaven.search(words, everything)
     if (ctx.obj or {}).get("json"):
-        out_json({"matches": matches})
+        out_json({"matches": matches, **({"online": found_online} if online else {})})
     else:
         for m in matches:
             mark = "" if m["listed"] else "  (this folder, not on the list)"
             about = _about(m["model"]) if "model" in m else ""
             out(f"{m['project']}  {m['kind']}  {m['path']}  {m['file']}{about}{mark}")
-    if not matches:
+        for o in found_online[:SHOWN]:
+            out(f"{o['source']}  model  {o['id']}  {o['page']}{_about_online(o)}")
+        if len(found_online) > SHOWN:
+            note(f"and {len(found_online) - SHOWN} more on Poly Haven (--json lists every one)")
+    if not matches and not found_online:
         note(f'nothing found named like "{" ".join(args or []).strip()}"')
-    timing("find", started, f"{len(matches)} found")
+    said = f"{len(matches)} found"
+    if online:
+        said += f", {len(found_online)} on Poly Haven"
+    timing("find", started, said)
     raise typer.Exit(OK)

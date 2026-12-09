@@ -16,8 +16,10 @@ glTF, so turning one to face a point is a turn about y.
   or +z when it faces nothing. Column 1 is on the left.
 
 An aisle after seat (or column) k adds ``aisleWidth`` between k and k + 1. With a
-``facing``, each one is turned toward it on its own, so a seat at the end of a
-long row looks at the stage too.
+``facing``, rows and a grid all face the same way, toward it from ``at``, as straight
+rows do: turned on its own, a seat at the end of a long row near the stage would
+swing into its neighbor. An arc's each face the middle of its curve, which is how
+it curves round what it faces.
 
 Positions are worked out in metres from the scene as read (validate.py), and
 written in the file's own units, each placed object carrying ``meta.layout`` and
@@ -68,6 +70,10 @@ class Plan:
     #: The layout's objects that it no longer places, by name.
     removed: list[str] = field(default_factory=list)
     unchanged: int = 0
+    #: How many the rule places, before any are left out.
+    total: int = 0
+    #: Copies left out, by name: what each would hit (web/src/checks/layout.ts's Hit).
+    skipped: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
 
 
 def row_letter(i: int) -> str:
@@ -159,7 +165,12 @@ def spots(name: str, layout: dict[str, Any], scene: dict[str, Any]) -> list[Spot
                 .replace("{column}", str(s))
                 .replace("{n}", str(n))
             )
-            yaw = _yaw(p, target) if target is not None else None
+            if target is None:
+                yaw = None
+            elif kind == "arc":
+                yaw = _yaw(p, [centre[0], 0, centre[1]])
+            else:
+                yaw = _yaw(at, target)
             out.append(Spot(label, letter, s, n, p, yaw))
     return out
 
@@ -216,7 +227,7 @@ def plan(name: str, raw: dict[str, Any], scene: dict[str, Any]) -> Plan:
     meta = scene["objects"][of].get("meta", {}) if of in scene["objects"] else {}
     mine = set(ours(raw, name))
     found = spots(name, layout, scene)
-    p = Plan(found, {})
+    p = Plan(found, {}, total=len(found))
     for s in found:
         if s.name in p.objects:
             raise LayoutError(f"names two objects {s.name}; give names a {{n}}, or {{row}} and {{seat}}")  # fmt: skip
@@ -240,3 +251,31 @@ def plan(name: str, raw: dict[str, Any], scene: dict[str, Any]) -> Plan:
             p.changed.append(s.name)
     p.removed = [k for k in objects if k in mine and k not in p.objects]
     return p
+
+
+def with_copies(raw: dict[str, Any], name: str, p: Plan) -> dict[str, Any]:
+    """The scene as written with the layout's copies as the plan places them, and its old ones
+    gone: what its collisions are tried on (web/src/checks/layout.ts)."""
+    old = set(ours(raw, name))
+    objects = {k: v for k, v in _objects(raw).items() if k not in old}
+    return {**raw, "objects": {**objects, **p.objects}}
+
+
+def leave_out(p: Plan, raw: dict[str, Any], skipped: dict[str, list[dict[str, Any]]]) -> None:
+    """Takes copies that don't fit out of the plan: one it placed before is removed."""
+    objects = _objects(raw)
+    skipped = {s.name: skipped[s.name] for s in p.spots if s.name in skipped}  # in seat order
+    for k in skipped:
+        if k not in p.objects:
+            continue
+        del p.objects[k]
+        if k in p.added:
+            p.added.remove(k)
+        elif k in p.changed:
+            p.changed.remove(k)
+            p.removed.append(k)
+        elif k in objects:
+            p.unchanged -= 1
+            p.removed.append(k)
+    p.spots = [s for s in p.spots if s.name in p.objects]
+    p.skipped = {k: v for k, v in skipped.items() if k not in p.objects}
