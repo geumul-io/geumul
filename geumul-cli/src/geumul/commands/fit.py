@@ -34,7 +34,9 @@ from geumul.scene.fit import SIDES, like_factor, new_scale, parse_size, side_len
 from geumul.scene.gltf import GltfError, read_gltf
 from geumul.scene.gltf_scale import scale_model
 from geumul.scene.inspect import length, size_of
-from geumul.scene.measure import own_size
+from geumul.scene.measure import own_box, own_size
+from geumul.scene.sizes import _guess, category_of, usual
+from geumul.scene.units import LENGTH_UNITS, is_number
 from geumul.scene.versions import said_of
 
 #: A thing's new scale from its size in meters and its scale, or why it can't have one.
@@ -76,7 +78,8 @@ def _fit_model(
     if rel.startswith("../"):
         raise UsageError(f"{given} is outside the project, {project}")
     try:
-        before = size_of(read_gltf(file))
+        info = read_gltf(file)
+        before = size_of(info)
     except (GltfError, OSError, ValueError) as e:
         raise UsageError(f"{given}: can't measure it: {e}") from None
     factor = scale_of(before, [1.0, 1.0, 1.0])
@@ -100,8 +103,11 @@ def _fit_model(
     asset = _tracked(store, Path(rel))
     if asset is not None:
         _refuse_unrecorded(store, asset, force)
+    kind = _guess(file.stem)
+    u = usual(kind) if kind else None
+    hold = info["max"][1] if u is not None and u.hangs else info["min"][1]
     try:
-        scale_model(file, factor)
+        scale_model(file, factor, hold)
     except (GltfError, OSError, ValueError) as e:
         raise UsageError(f"{given}: {e}") from None
     version = None
@@ -118,6 +124,36 @@ def _fit_model(
     if version is not None:
         note_(f"{rel} is v{version['v']} now")
     raise typer.Exit(OK)
+
+
+def _stays(
+    project: Path, loaded: Any, n: str, scale: list[float], units: str
+) -> list[float] | None:
+    """Where the object goes so its bottom stays at the height it was (its top, for a thing
+    that hangs, such as a pendant lamp): a thing scales about its origin, and a box's origin
+    is its middle, so a chair on the floor would sink into it or float above it. In the
+    scene's units, as written; None when it needn't move."""
+    obj = loaded.scene["objects"][n]
+    was = own_box(project, loaded.files, obj, units, obj["rotate"], obj["scale"])
+    now = own_box(project, loaded.files, obj, units, obj["rotate"], scale)
+    if was is None or now is None:
+        return None
+    category, _how = category_of(n, obj)
+    u = usual(category) if category else None
+    end = "max" if u is not None and u.hangs else "min"
+    shift = was[end][1] - now[end][1]
+    if abs(shift) < 1e-9:
+        return None
+    per = LENGTH_UNITS[units]
+    raw = (((loaded.raw or {}).get("objects") or {}).get(n) or {}).get("at")
+    if not (isinstance(raw, list) and len(raw) == 3 and all(is_number(v) for v in raw)):
+        raw = [v / per for v in obj["at"]]
+    return [_short(v) for v in (raw[0], raw[1] + shift / per, raw[2])]
+
+
+def _short(v: float) -> float:
+    v = float(f"{v:.6g}")
+    return int(v) if v.is_integer() else v
 
 
 def _dims(size: list[float], unit: str) -> str:
@@ -271,13 +307,17 @@ def fit(
             f"{n}: {_dims(before, units)} → {_dims(after, units)} {units}"
             + (" (already)" if same else f" (scale {value})")
         )
-        fitted.append(
-            {"name": n, "before": before, "after": after, "scale": value, "changed": not same}
-        )
+        entry = {"name": n, "before": before, "after": after, "scale": value, "changed": not same}
         if not same:
             edits.append(Edit(["objects", n, "scale"], value))
+            at = _stays(project, loaded, n, as_list, units)
+            if at is not None:
+                edits.append(Edit(["objects", n, "at"], at))
+                entry["at"] = at
+        fitted.append(entry)
 
-    said = lines[0] if len(lines) == 1 else f"{len(edits)} of {len(lines)} objects"
+    changed = sum(1 for f in fitted if f["changed"])
+    said = lines[0] if len(lines) == 1 else f"{changed} of {len(lines)} objects"
     if dry_run or not edits:
         if ctx.obj.get("json"):
             out_json({"path": str(ref.file), "fitted": fitted, "dryRun": dry_run})

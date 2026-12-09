@@ -23,7 +23,7 @@ import os
 import re
 import struct
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -374,7 +374,27 @@ async def test_scene(
 ) -> dict[str, Any]:
     """``geumul test``: the scene's checks, as one result (scene/checks.py). The ones that need
     shapes run in the render page, on the studio's own scene; a result is saved and read back
-    while the scene and its files are unchanged."""
+    while the scene and its files are unchanged, without opening the page."""
+    cold = False
+
+    async def on_page(job: dict[str, Any]) -> dict[str, Any]:
+        nonlocal cold
+        value, cold, _ms = await engine.run(lambda p: p.run_checks(job))
+        return value
+
+    result = await scene_checks(on_page, target, only=only, fresh=fresh)
+    return {**result, "cold": cold}
+
+
+async def scene_checks(
+    run_page: Callable[[dict[str, Any]], Awaitable[dict[str, Any]]],
+    target: Target,
+    *,
+    only: str | None = None,
+    fresh: bool = False,
+) -> dict[str, Any]:
+    """The scene's checks: ``geumul test``'s, and a render's strip's. ``run_page(job)`` runs the
+    page's part, only when there's no saved result: through the engine, or on a page already open."""
     from geumul.scene.checks import run_checks
 
     assert target.ref is not None
@@ -383,33 +403,28 @@ async def test_scene(
         raise SceneError(target.ref, [p for p in loaded.problems if p["level"] == "error"])
     scene = loaded.scene
     cam = scene["camera"]
-    cold = False
 
     async def page(hangs: list[str], declared: list[dict[str, Any]]) -> dict[str, Any]:
-        nonlocal cold
-        value, cold, _ms = await engine.run(
-            lambda p: p.run_checks({
-                "key": f"test/{target.slug}/{target.ref.rel if target.ref else ''}",
-                "data": scene,
-                "files": _file_map(target.root, target.slug, loaded.files),
-                "theme": "dark",
-                "size": cam["size"],
-                "view": _own_camera(cam) or angles(cam["view"]),
-                "fit": cam["fit"],
-                "fov": cam["fov"],
-                "clean": True,
-                "background": "transparent",
-                "viewName": "test",
-                "units": scene["units"],
-                "hangs": hangs,
-                "declared": declared,
-            })
-        )  # fmt: skip
-        return value
+        return await run_page({
+            "key": f"test/{target.slug}/{target.ref.rel if target.ref else ''}",
+            "data": scene,
+            "files": _file_map(target.root, target.slug, loaded.files),
+            "theme": "dark",
+            "size": cam["size"],
+            "view": _own_camera(cam) or angles(cam["view"]),
+            "fit": cam["fit"],
+            "fov": cam["fov"],
+            "clean": True,
+            "background": "transparent",
+            "viewName": "test",
+            "units": scene["units"],
+            "hangs": hangs,
+            "declared": declared,
+        })  # fmt: skip
 
     result = await run_checks(target.root, scene, loaded.files, page, only=only, fresh=fresh)
     warnings = [problem_line(target.ref, p) for p in loaded.problems if p["level"] == "warn"]
-    return {**result, "warnings": warnings, "cold": cold}
+    return {**result, "warnings": warnings}
 
 
 async def fit_layout(engine: RenderEngine, target: Target, name: str) -> dict[str, Any]:
@@ -501,8 +516,30 @@ def _tenth_mm(v: list[Any]) -> list[Any]:
     return [round(x, 4) if isinstance(x, float) else x for x in v]
 
 
+def check_mark(found: dict[str, Any]) -> str:
+    """The strip's word on the scene's checks: ✓ 7/7, or how many failed or couldn't run."""
+    total, failed, skipped = found["total"], found["failed"], found["skipped"]
+    if failed:
+        return f"✗ {failed} of {total} failed"
+    if skipped:
+        return f"{found['passed']} of {total} passed, {skipped} couldn't run"
+    return f"✓ {total}/{total}"
+
+
+def _checks_in_receipt(found: dict[str, Any]) -> dict[str, Any]:
+    """A receipt's checks: the counts, and what each that didn't pass says."""
+    return {
+        **{k: found[k] for k in ("passed", "failed", "skipped", "total")},
+        "says": [c["says"] for c in found["checks"] if c["ok"] is not True and c.get("says")],
+    }
+
+
 def receipt_base(
-    target: Target, base: Loaded, opts: dict[str, Any], git: dict[str, Any] | None
+    target: Target,
+    base: Loaded,
+    opts: dict[str, Any],
+    git: dict[str, Any] | None,
+    checks: dict[str, Any],
 ) -> Callable[[dict[str, Any] | None, str, list[int]], dict[str, Any]]:
     """What every picture of this render shares in its receipt (#215), and a function
     that adds one picture's own: where it was taken from and what it measured."""
@@ -535,6 +572,8 @@ def receipt_base(
 
     def one(shot_from: dict[str, Any] | None, file: str, size: list[int]) -> dict[str, Any]:
         r: dict[str, Any] = {**common, "image": Path(file).name, "size": size}
+        if checks:  # filled in once the page has run them, before the first picture
+            r["checks"] = checks
         cam = (shot_from or {}).get("camera")
         if cam:
             r["camera"] = {
@@ -596,7 +635,8 @@ async def render(
     def out(name: str) -> str:
         return str(out_dir / f"{name}{stamp}")
 
-    stamped = receipt_base(target, base, opts, git)
+    checked: dict[str, Any] = {}
+    stamped = receipt_base(target, base, opts, git, checked)
 
     def before(file: str) -> dict[str, Any] | None:
         """The picture this one replaces, by its receipt: the strip's "since the last render"."""
@@ -696,6 +736,17 @@ async def render(
         return studio_camera if camera == "studio" else v
 
     async def work(page: PageCalls) -> tuple[list[str], str]:
+        nonlocal ref
+        # the strip's ✓: the scene's checks, saved until its files change (scene/checks.py)
+        stripped = not (opts.get("clean") or movie or turn or sheet or variants_opt is not None)
+        if target.kind == "scene" and stripped:
+            try:
+                found = await scene_checks(page.run_checks, target)
+            except Exception as e:  # a check that can't run doesn't stop the picture
+                notes.append(f"couldn't run the scene's checks: {e}")
+            else:
+                checked.update(_checks_in_receipt(found))
+                ref = f"{ref}  ·  {check_mark(found)}"
         if shot is not None and movie:
             assert movie_file is not None
             movie_file.parent.mkdir(parents=True, exist_ok=True)
