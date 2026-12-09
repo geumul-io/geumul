@@ -11,7 +11,15 @@ import math
 from pathlib import Path
 from typing import Any
 
-from geumul.scene.gltf import compose, empty_box, euler_xyz, expand_by_corners, multiply, read_gltf
+from geumul.scene.gltf import (
+    GltfError,
+    compose,
+    empty_box,
+    euler_xyz,
+    expand_by_corners,
+    multiply,
+    read_gltf,
+)
 from geumul.scene.inspect import primitive_box, size_of
 from geumul.scene.robot import Z_UP, RobotError, is_robot, posed, robot_file, robot_values
 
@@ -43,7 +51,7 @@ def own_size(
                     _read_model(str(file), root)[0] if is_converted(str(file)) else read_gltf(file)
                 )
                 expand_by_corners(box, info["min"], info["max"], m)
-        except (RobotError, OSError, ValueError, KeyError):
+        except (GltfError, RobotError, OSError, ValueError, KeyError):
             return None
     else:
         return None

@@ -19,6 +19,7 @@ import pytest
 from conftest import Run
 from geumul.scene import checks, sizes
 from geumul.scene.files import load_scene, resolve_scene
+from geumul.scene.measure import own_size
 from geumul.server import client
 
 HALL = Path(__file__).parent / "fixtures/hall"
@@ -106,6 +107,15 @@ def test_the_hall_is_its_real_size(hall: Path) -> None:
     assert check["checked"] == 129
     assert check["says"] == "129 things look their real size"
     assert sorted(hangs) == ["pendant-1", "pendant-2", "pendant-3", "pendant-4", "projector-screen"]
+
+
+def test_a_model_that_doesnt_read_has_no_size(hall: Path) -> None:
+    (hall / "models/chair.glb").write_bytes(b"not a model")
+    loaded = _loaded(hall)
+    assert own_size(hall, loaded.files, loaded.scene["objects"]["chair-A01"], "cm") is None
+    # and the check goes on without it: the chairs aren't measured, the rest are
+    check, _ = checks.check_sizes(hall, loaded.scene, loaded.files)
+    assert check["ok"] is True and check["checked"] == 9
 
 
 def test_a_thing_the_wrong_size_says_so_in_the_scenes_units(hall: Path) -> None:
