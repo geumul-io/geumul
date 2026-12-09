@@ -150,8 +150,20 @@ def test_the_pages_finds_worded() -> None:
         },
         "overlapping": {
             "found": [
-                {"a": "stage", "b": "lectern", "depth": 0.65, "at": [2.5, 0.3, -8]},
-                {"a": "chair-B02", "b": "chair-B03", "depth": 0.0182, "at": [-2.66, 0.45, -3.55]},
+                {
+                    "a": "stage",
+                    "b": "lectern",
+                    "depth": 0.65,
+                    "at": [2.5, 0.3, -8],
+                    "push": {"axis": "y", "by": 1.15},
+                },
+                {
+                    "a": "chair-B02",
+                    "b": "chair-B03",
+                    "depth": 0.0182,
+                    "at": [-2.66, 0.45, -3.55],
+                    "push": {"axis": "x", "by": 0.175},
+                },
             ],
             "ms": 9,
         },
@@ -160,9 +172,18 @@ def test_the_pages_finds_worded() -> None:
     floating, overlapping = checks.word_page(found, "cm")
     assert floating["says"] == "chair-E07 is 40 cm up and touches nothing"
     assert floating["at"] == [[87.5, 40, -70]]
-    assert overlapping["says"] == "stage and lectern pass 65 cm into each other (and 1 more)"
+    assert (
+        overlapping["says"]
+        == "stage and lectern overlap: moving 115 cm apart along y clears them (and 1 more)"
+    )
     assert overlapping["objects"] == ["stage", "lectern", "chair-B02", "chair-B03"]
-    assert overlapping["found"][1]["says"] == "chair-B02 and chair-B03 pass 1.82 cm into each other"
+    # two chairs 17.5 cm into each other: the number is the move, not the 1.82 cm depth
+    chairs = overlapping["found"][1]
+    assert (
+        chairs["says"]
+        == "chair-B02 and chair-B03 overlap: moving 17.5 cm apart along x clears them"
+    )
+    assert (chairs["depth"], chairs["push"]) == (1.82, {"axis": "x", "by": 17.5})
     clean = checks.word_page(
         {**found, "floating": {"found": [], "ms": 0}, "overlapping": {"found": [], "ms": 0}}, "m"
     )
@@ -180,11 +201,15 @@ async def _saved_and_read_back(hall: Path) -> None:
     loaded = _loaded(hall)
     asked: list[list[str]] = []
 
-    async def page(hangs: list[str]) -> dict[str, Any]:
+    async def page(hangs: list[str], jobs: list[dict[str, Any]]) -> dict[str, Any]:
         asked.append(hangs)
+        gap = {"narrowest": 1.3, "a": "chair-A06", "b": "chair-A07", "at": [0, 0, -4.5], "ms": 1}
         return {
             "floating": {"found": [], "ms": 1},
             "overlapping": {"found": [], "ms": 1},
+            "declared": {
+                j["name"]: gap if j["kind"] == "gap" else {"found": [], "ms": 1} for j in jobs
+            },
             "shapeless": [],
         }
 
@@ -195,8 +220,15 @@ async def _saved_and_read_back(hall: Path) -> None:
         first["skipped"],
         first["total"],
         first["cached"],
-    ) == (3, 0, 0, 3, False)
-    assert [c["name"] for c in first["checks"]] == list(checks.ALWAYS_ON)
+    ) == (7, 0, 0, 7, False)
+    # the always-on ones, then the hall's own in the order it declares them
+    assert [c["name"] for c in first["checks"]] == [
+        *checks.ALWAYS_ON,
+        "seats",
+        "aisle",
+        "face stage",
+        "see screen",
+    ]
     assert len(asked) == 1 and "pendant-1" in asked[0]
     assert (hall / ".geumul/checks" / f"{first['key']}.json").is_file()
 
@@ -332,8 +364,224 @@ def test_what_test_refuses(
     hall: Path, monkeypatch: pytest.MonkeyPatch, geumul: Run, server: list[dict[str, Any]]
 ) -> None:
     monkeypatch.chdir(hall)
-    code, _, err = geumul("test", "hall", "--check", "gap")
-    assert code == 2 and "--check is sizes, floating or overlapping, not gap" in err
     code, _, err = geumul("test", "nope")
     assert code == 2 and 'no scene "nope" in this project' in err
     assert server == []
+
+
+# ── the checks a scene declares ───────────────────────────────────────────────
+
+
+def test_what_a_word_picks(hall: Path) -> None:
+    from geumul.scene.select import select
+
+    scene = _loaded(hall).scene
+    assert select("lectern", scene) == (["lectern"], None)
+    assert len(select("chair-A*", scene)[0]) == 12
+    # a group picks every group inside it
+    assert len(select("Seating / Left", scene)[0]) == 60
+    assert len(select("Seating", scene)[0]) == 120
+    # a category, singular or plural
+    assert len(select("chairs", scene)[0]) == 120
+    assert select("pillar", scene)[0] == ["pillar-1", "pillar-2"]
+    assert select("organ", scene) == ([], 'nothing matches "organ"')
+    scene["objects"]["chair-A01"]["visible"] = False
+    assert len(select("chair-*", scene)[0]) == 119
+
+
+def _plan(
+    hall: Path, declared: dict[str, Any]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, frozenset[str]]]:
+    scene = _loaded(hall).scene
+    scene["checks"] = declared
+    return checks.plan_declared(scene)
+
+
+def test_count_and_allow_are_worked_out_here(hall: Path) -> None:
+    order, jobs, allowed = _plan(
+        hall,
+        {
+            "seats": {"count": "chair-*", "equals": 120},
+            "few": {"count": "Seating / Left", "max": 50},
+            "none": {"count": "organ", "min": 1},
+            "lamps": {"allow": "floating", "for": "pillar-*"},
+            "big": {"allow": "sizes", "for": "lectern"},
+        },
+    )
+    assert jobs == []
+    assert [(c["name"], c["ok"], c["says"]) for c in order] == [
+        ("seats", True, "120"),
+        ("few", False, "60 match Seating / Left (at most 50 allowed)"),
+        ("none", False, "0 match organ (at least 1 needed)"),
+    ]
+    assert allowed["floating"] == {"pillar-1", "pillar-2"} and allowed["sizes"] == {"lectern"}
+
+
+def test_a_check_that_cant_run_says_why(hall: Path) -> None:
+    order, jobs, _ = _plan(
+        hall,
+        {
+            "a": "count chairs",
+            "b": {"equals": 3},
+            "c": {"count": "chair-*", "gap": "x"},
+            "d": {"count": "chair-*"},
+            "e": {"gap": "Seating / Left"},
+            "f": {"gap": "Seating / Left", "min": "wide"},
+            "g": {"sees": "organ", "from": "chair-*"},
+            "h": {"faces": "chair-*", "toward": "stage", "within": "a lot"},
+            "i": {"allow": "everything", "for": "chair-*"},
+            "j": {"sees": "projector-screen", "from": "chair-*", "min": "150%"},
+        },
+    )
+    assert jobs == []
+    assert all(c["ok"] is None for c in order)
+    assert [c["says"] for c in order] == [
+        'a isn\'t a check: write one such as {"count": "chair-*", "equals": 120}',
+        "b names no kind of check: give one of count, gap, faces, sees, allow",
+        "c names more than one kind: give one of count, gap, faces, sees, allow",
+        "d: count needs equals, min or max, a whole number",
+        'e: min is missing: say how much space, such as "1m"',
+        'f: min "wide" isn\'t a length; write a number, or one with a unit such as "44cm"',
+        'g: sees nothing matches "organ"',
+        'h: within is an angle, such as 15 or "15°"',
+        "i: allow is sizes, floating, overlapping, not everything",
+        'j: min is how much of it must be seen, 0–1 or "50%"',
+    ]
+
+
+def test_the_pages_jobs_in_meters(hall: Path) -> None:
+    order, jobs, _ = _plan(
+        hall,
+        {
+            "aisle": {"gap": "Seating / Left", "to": "Seating / Right", "min": "1m"},
+            "rows": {"gap": "chair-A*", "min": 5},
+            "face stage": {"faces": "chair-A0*", "toward": "stage", "within": "20°"},
+            "see": {"sees": "projector-screen", "from": "chair-A01", "eye": 110, "min": "60%"},
+        },
+    )
+    assert [c["page"] for c in order] == [True] * 4
+    aisle, rows, face, see = jobs
+    assert (len(aisle["a"]), len(aisle["b"]), aisle["min"]) == (60, 60, 1.0)
+    # one set: between things in it
+    assert rows["a"] == rows["b"] and rows["min"] == pytest.approx(0.05)
+    assert (face["within"], face["toward"], set(face["fronts"].values())) == (
+        20.0,
+        ["stage"],
+        {"+z"},
+    )
+    assert (see["target"], see["from"], see["eye"], see["min"]) == (
+        ["projector-screen"],
+        ["chair-A01"],
+        pytest.approx(1.1),
+        0.6,
+    )
+
+
+def test_the_page_checks_worded() -> None:
+    gap = {"name": "aisle", "kind": "gap", "min": 1.0}
+    narrow = {
+        "narrowest": 0.825,
+        "a": "chair-D06",
+        "b": "chair-D07",
+        "at": [-0.24, 0, -1.65],
+        "ms": 2,
+    }
+    worded = checks.word_declared(gap, narrow, {}, "cm")
+    assert (worded["ok"], worded["says"], worded["objects"]) == (
+        False,
+        "82.5 cm at its narrowest, between chair-D06 and chair-D07 (100 cm needed)",
+        ["chair-D06", "chair-D07"],
+    )
+    assert (
+        checks.word_declared(gap, {**narrow, "narrowest": 1.3}, {}, "cm")["says"]
+        == "130 cm at its narrowest (100 cm needed)"
+    )
+    assert checks.word_declared(gap, {"narrowest": None, "ms": 0}, {}, "cm")["ok"] is None
+
+    faces = {"name": "face stage", "kind": "faces", "within": 45.0}
+    off = {
+        "found": [
+            {"id": "chair-A01", "off": 42.2, "at": [-3.6, 0.4, -4.5]},
+            {"id": "chair-F03", "off": 54.4, "at": [-2, 0.4, 0]},
+        ],
+        "ms": 1,
+    }
+    w = checks.word_declared(faces, off, {"toward": "stage"}, "cm")
+    assert (w["ok"], w["says"], w["objects"]) == (
+        False,
+        "chair-F03 is 54° off (45° allowed)",
+        ["chair-F03"],
+    )
+    ok = checks.word_declared(
+        faces, {"found": off["found"][:1], "ms": 1}, {"toward": "stage"}, "cm"
+    )
+    assert ok["says"] == "all 1 face stage (within 45°)"
+
+    sees = {"name": "see screen", "kind": "sees", "min": 0.5}
+    blind = {
+        "found": [
+            {
+                "id": "chair-A04",
+                "seen": 0.458,
+                "blockedBy": ["pillar-2"],
+                "at": [-1.975, 1.2, -4.5],
+            },
+            {"id": "chair-A05", "seen": 0.9, "blockedBy": ["pillar-2"], "at": [-1.425, 1.2, -4.5]},
+        ],
+        "ms": 20,
+    }
+    w = checks.word_declared(sees, blind, {"sees": "projector-screen"}, "cm")
+    assert w["says"] == "1 of 2 can't see projector-screen: chair-A04 (pillar-2 is in the way)"
+    assert w["found"][0]["says"] == "chair-A04 sees 46% of projector-screen (pillar-2 in the way)"
+    assert w["found"][0]["at"] == [-197.5, 120, -450]
+    # not run: skipped, not passed
+    assert checks.word_declared(sees, {}, {"sees": "x"}, "cm")["ok"] is None
+
+
+# ── in USD ────────────────────────────────────────────────────────────────────
+
+
+def test_each_check_is_a_prim_whose_data_is_its_fields(hall: Path) -> None:
+    pytest.importorskip("pxr")
+    from pxr import Usd
+
+    from geumul.scene import usd
+    from geumul.scene.edit import Edit
+    from geumul.scene.files import find_scenes, write_scene
+
+    raw = _loaded(hall).scene
+    file = hall / "scenes" / f"hall{usd.SUFFIX}"
+    usd.convert(raw, file)
+
+    stages: list[Any] = []  # a prim lasts as long as its stage
+
+    def prim(name: str) -> Any:
+        stages.append(Usd.Stage.Open(str(usd.base_path(file))))
+        stages[-1].Reload()
+        return stages[-1].GetPrimAtPath(f"/World/Checks/{usd.prim_name(name)}")
+
+    seats = prim("seats")
+    assert seats.GetTypeName() == "Scope"
+    assert {k: seats.GetCustomDataByKey(k) for k in ("count", "equals")} == {
+        "count": "chair-*",
+        "equals": 120,
+    }
+    assert prim("face stage").GetCustomDataByKey("toward") == "stage"
+    assert usd.read(file)["checks"] == raw["checks"]
+
+    # changed in another tool: read as that tool left it
+    stage = Usd.Stage.Open(str(usd.base_path(file)))
+    stage.GetPrimAtPath("/World/Checks/seats").SetCustomDataByKey("equals", 119)
+    stage.GetRootLayer().Save()
+    assert usd.read(file)["checks"]["seats"] == {"count": "chair-*", "equals": 119}
+
+    # removed with geumul set: its prim goes too
+    ref = next(r for r in find_scenes(hall) if r.file == file)
+    write_scene(hall, ref, [Edit(["checks", "aisle"], None, remove=True)], "tester")
+    assert list(usd.read(file)["checks"]) == ["seats", "face stage", "see screen"]
+    assert not prim("aisle")
+
+    # a check written wrong is still the scene's: it reads back as written, for geumul test to report
+    write_scene(hall, ref, [Edit(["checks", "odd"], "count the chairs")], "tester")
+    assert usd.read(file)["checks"]["odd"] == "count the chairs"
+    assert prim("odd").GetTypeName() == "Scope"

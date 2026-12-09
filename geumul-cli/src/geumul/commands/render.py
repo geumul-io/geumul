@@ -453,6 +453,12 @@ def render(
 
         assert project is not None
         root = locate(line, project).root or project
+    if root is not None:
+        from geumul import cli_options as raw
+        from geumul.render.receipt import command_text
+
+        # for the picture's receipt: the command as typed, paths from the project's folder
+        options["command"] = command_text(raw.RAW_ARGV, Path.cwd(), root)
     movie = bool(options.get("shot") and (options.get("video") or options.get("gif")))
     if movie:
         assert root is not None
