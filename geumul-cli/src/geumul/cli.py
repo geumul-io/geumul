@@ -37,6 +37,7 @@ from geumul.commands import (
     update,
 )
 from geumul.commands import find as find_command
+from geumul.commands import fit as fit_command
 from geumul.commands import layout as layout_command
 from geumul.commands import project as project_command
 from geumul.commands import remote as remote_command
@@ -141,6 +142,7 @@ for _name in (
 app.command(name="inspect")(inspect.inspect)
 app.command(name="test")(test_command.test)
 app.command(name="find")(find_command.find)
+app.command(name="fit")(fit_command.fit)
 app.command(name="export")(export.export)
 app.command(name="app")(serve.app)
 app.command(name="render")(render.render)
