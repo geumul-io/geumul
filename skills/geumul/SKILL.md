@@ -158,6 +158,36 @@ between); `true`/`false` and names hold until the next key. Rotations are
 plain degrees: 350 to 10 turns the long way round, and 0 to 360 is a full turn.
 Times are seconds, the same as `render --at`. docs/shots.md has the format.
 
+## Layouts: rows, an arc or a grid of one thing
+
+Don't place many copies by hand. A layout is a rule under the scene's
+`layouts`; `geumul layout` places every copy from it, as one scene change.
+
+```bash
+geumul set hall 'layouts.seating={"kind":"rows","of":"models/chair.glb","at":[0,0,"2m"],"facing":"stage","rows":12,"seats":20,"rowPitch":"95cm","seatPitch":"55cm","aisles":[10],"aisleWidth":"1.2m","count":240,"names":"chair-{row}{seat}"}'
+geumul layout hall seating --dry-run   # what it would change
+geumul layout hall seating             # places chair-A1 … chair-L20 in group seating
+geumul layout hall                     # each layout: placed, not placed yet, or how many differ
+```
+
+- **kind:** `rows` (row A's middle at `at`, the rows going back from what they
+  face), `arc` (rows curved round a point toward `facing`; `radius` from row A's
+  middle, by default as far as `facing`), or `grid` (`columns` and `columnPitch`,
+  round `at`; `facing` optional).
+- **of:** an object in the scene, copied (a hidden one places copies that show),
+  or a model file.
+- **facing:** an object or a point. Each copy's front (+z) is turned toward it on
+  its own, so the end seats look at the stage too.
+- **aisles:** the seat numbers an aisle comes after; `aisleWidth` is added there.
+- **names:** `{of}`, `{row}` (A, B, …), `{seat}` (`{column}` in a grid) and
+  `{n}`. Each copy's `meta` says its `layout`, `row` and `seat`: that is how
+  placing again finds its own.
+- **count:** how many must be placed. Fewer exits 1 and writes nothing.
+
+Placing again writes only what differs: it puts back a copy moved by hand and
+removes the ones the rule no longer places. To move a seat for good, change the
+rule.
+
 ## Moving a scene from a running program
 
 A simulation can drive a scene's objects without changing its file. Pipe it
