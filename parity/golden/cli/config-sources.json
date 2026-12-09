@@ -4,6 +4,7 @@
     "ok": true,
     "command": "config",
     "result": {
+      "project": "<project>",
       "settings": {
         "user.name": {
           "value": "parity",
