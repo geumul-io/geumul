@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-layout-aisle-width.scene.json",
+    "errors": [
+      "invalid-layout-aisle-width.scene.json layouts.seating.aisleWidth: missing; aisles need a width"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-layout-aisle-width.scene.json",
+    "[geumul] error: invalid-layout-aisle-width.scene.json layouts.seating.aisleWidth: missing; aisles need a width"
+  ]
+}

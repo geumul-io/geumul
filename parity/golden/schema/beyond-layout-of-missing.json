@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "beyond-layout-of-missing.scene.json",
+    "errors": [
+      "beyond-layout-of-missing.scene.json layouts.seating.of: no object named \"sofa\", and not a model file"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · beyond-layout-of-missing.scene.json",
+    "[geumul] error: beyond-layout-of-missing.scene.json layouts.seating.of: no object named \"sofa\", and not a model file"
+  ]
+}

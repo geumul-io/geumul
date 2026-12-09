@@ -15,6 +15,8 @@
         "scenes": [
           "beyond-hdri-missing",
           "beyond-joint-limit",
+          "beyond-layout-of-missing",
+          "beyond-layout-too-many",
           "beyond-length-underflow",
           "beyond-material-missing",
           "beyond-shot-key-order",
@@ -56,6 +58,10 @@
           "invalid-intensity-negative",
           "invalid-joint-value",
           "invalid-joints-not-robot",
+          "invalid-layout-aisle-width",
+          "invalid-layout-gap",
+          "invalid-layout-grid-columns",
+          "invalid-layout-kind",
           "invalid-length-plus",
           "invalid-length-unit",
           "invalid-light-no-type",
@@ -114,6 +120,7 @@
           "valid-everything",
           "valid-group",
           "valid-jsonc",
+          "valid-layouts",
           "valid-length-strings",
           "valid-meta",
           "valid-metallic-between",
@@ -130,6 +137,8 @@
         "sceneFiles": {
           "beyond-hdri-missing": "beyond-hdri-missing.scene.json",
           "beyond-joint-limit": "beyond-joint-limit.scene.json",
+          "beyond-layout-of-missing": "beyond-layout-of-missing.scene.json",
+          "beyond-layout-too-many": "beyond-layout-too-many.scene.json",
           "beyond-length-underflow": "beyond-length-underflow.scene.json",
           "beyond-material-missing": "beyond-material-missing.scene.json",
           "beyond-shot-key-order": "beyond-shot-key-order.scene.json",
@@ -171,6 +180,10 @@
           "invalid-intensity-negative": "invalid-intensity-negative.scene.json",
           "invalid-joint-value": "invalid-joint-value.scene.json",
           "invalid-joints-not-robot": "invalid-joints-not-robot.scene.json",
+          "invalid-layout-aisle-width": "invalid-layout-aisle-width.scene.json",
+          "invalid-layout-gap": "invalid-layout-gap.scene.json",
+          "invalid-layout-grid-columns": "invalid-layout-grid-columns.scene.json",
+          "invalid-layout-kind": "invalid-layout-kind.scene.json",
           "invalid-length-plus": "invalid-length-plus.scene.json",
           "invalid-length-unit": "invalid-length-unit.scene.json",
           "invalid-light-no-type": "invalid-light-no-type.scene.json",
@@ -229,6 +242,7 @@
           "valid-everything": "valid-everything.scene.json",
           "valid-group": "valid-group.scene.json",
           "valid-jsonc": "valid-jsonc.scene.json",
+          "valid-layouts": "valid-layouts.scene.json",
           "valid-length-strings": "valid-length-strings.scene.json",
           "valid-meta": "valid-meta.scene.json",
           "valid-metallic-between": "valid-metallic-between.scene.json",
@@ -303,6 +317,12 @@
             "at": "<time>"
           },
           "beyond-joint-limit": {
+            "at": "<time>"
+          },
+          "beyond-layout-of-missing": {
+            "at": "<time>"
+          },
+          "beyond-layout-too-many": {
             "at": "<time>"
           },
           "beyond-length-underflow": {
@@ -426,6 +446,18 @@
             "at": "<time>"
           },
           "invalid-joints-not-robot": {
+            "at": "<time>"
+          },
+          "invalid-layout-aisle-width": {
+            "at": "<time>"
+          },
+          "invalid-layout-gap": {
+            "at": "<time>"
+          },
+          "invalid-layout-grid-columns": {
+            "at": "<time>"
+          },
+          "invalid-layout-kind": {
             "at": "<time>"
           },
           "invalid-length-plus": {
@@ -602,6 +634,9 @@
           "valid-jsonc": {
             "at": "<time>"
           },
+          "valid-layouts": {
+            "at": "<time>"
+          },
           "valid-length-strings": {
             "at": "<time>"
           },
@@ -654,7 +689,8 @@
           "dolly",
           "example",
           "lineup",
-          "logo"
+          "logo",
+          "swatch"
         ],
         "sceneFiles": {
           "broken": "scenes/broken.scene.json",
@@ -663,7 +699,8 @@
           "dolly": "scenes/dolly.scene.usda",
           "example": "scenes/example.scene.usda",
           "lineup": "scenes/lineup.scene.json",
-          "logo": "scenes/logo.scene.json"
+          "logo": "scenes/logo.scene.json",
+          "swatch": "scenes/swatch.scene.usda"
         },
         "shots": {
           "dolly": [
@@ -704,6 +741,10 @@
           },
           "logo": {
             "at": "<time>"
+          },
+          "swatch": {
+            "at": "<time>",
+            "who": "agent:tester"
           }
         },
         "room": null

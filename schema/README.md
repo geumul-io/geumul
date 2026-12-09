@@ -14,7 +14,7 @@
 `parity/run.py --only schema` checks it in two ways:
 
 - Every fixture scene validates.
-- For each of the 106 scenes in `parity/schema-cases/`, the schema agrees with `geumul inspect`. `valid-*` must pass both, and `invalid-*` must fail both. `beyond-*` must pass the schema and fail geumul: they are the cases below.
+- For each of the 120 scenes in `parity/schema-cases/`, the schema agrees with `geumul inspect`. `valid-*` must pass both, and `invalid-*` must fail both. `beyond-*` must pass the schema and fail geumul: they are the cases below.
 
 ## What a schema can't say
 
@@ -27,3 +27,8 @@
    - The base with the variant laid over it must itself be a valid scene. A variant that gives an object a `source` when the base gave it a `build` fails: the object ends up with both.
    - The schema checks only that each variant is an object with no `variants` of its own. Here it is slightly stricter than geumul, which also accepts an empty object nested inside a variant's `variants`.
 4. **Positive lengths written as strings.** The schema refuses a minus sign and an all-zero number ("0cm", "0e5mm"). It still accepts a value too small for a double, such as "1e-400cm", which geumul reads as 0 and refuses.
+5. **A layout's own rules.**
+   - Its `of` must be an object in the scene or a model file that exists, and its `facing`, when it is a string, an object in the scene.
+   - Each aisle comes after a seat (or column) number less than `seats` (or `columns`), each more than the one before.
+   - Its `names` take only `{of}`, `{row}`, `{seat}` (`{column}` in a grid) and `{n}`, and name each apart.
+   - It places at most 10,000 objects: `rows` × `seats` (or `columns`).

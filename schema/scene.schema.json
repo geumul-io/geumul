@@ -39,7 +39,12 @@
       "description": "Keyed by variant name: each names only what differs from the base, as a partial scene. It can change what the base has, not add to it, and it can't hold variants.",
       "additionalProperties": { "$ref": "#/$defs/variant" }
     },
-    "checks": { "type": "object", "description": "Not checked yet." }
+    "checks": { "type": "object", "description": "Not checked yet." },
+    "layouts": {
+      "type": "object",
+      "description": "Rules that place copies of one thing as ordinary objects, by name.",
+      "additionalProperties": { "$ref": "#/$defs/layout" }
+    }
   },
 
   "$defs": {
@@ -55,6 +60,13 @@
       "oneOf": [
         { "type": "number", "exclusiveMinimum": 0 },
         { "type": "string", "pattern": "^\\s*(?:[0-9]*[1-9][0-9]*\\.?[0-9]*|[0-9]*\\.[0-9]*[1-9][0-9]*)(?:[eE][+-]?[0-9]+)?\\s*(?:[mM][mM]|[cC][mM]|[mM]|[kK][mM]|[iI][nN]|[fF][tT])\\s*$" }
+      ]
+    },
+    "nonNegativeLength": {
+      "description": "A length of 0 or more.",
+      "oneOf": [
+        { "type": "number", "minimum": 0 },
+        { "type": "string", "pattern": "^\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?\\s*(?:[mM][mM]|[cC][mM]|[mM]|[kK][mM]|[iI][nN]|[fF][tT])\\s*$" }
       ]
     },
     "vec3Length": {
@@ -326,6 +338,46 @@
       "type": "object",
       "description": "Overrides of the base scene. Only the shape is checked here: geumul lays them over the base and checks the result as a scene.",
       "properties": { "variants": { "type": "object", "maxProperties": 0 }, "shots": false }
+    },
+    "layout": {
+      "description": "A rule that places copies of one thing, in rows, an arc or a grid. Lengths are in the file's units unless they say otherwise. An aisle comes after a seat (or column) number less than seats (or columns), and a layout places at most 10,000: geumul checks these, and that of and facing name objects the scene has.",
+      "type": "object",
+      "properties": {
+        "kind": { "enum": ["rows", "arc", "grid"] },
+        "of": { "type": "string", "minLength": 1, "description": "What to place: an object in the scene, copied, or a model file, as an object's source." },
+        "at": { "$ref": "#/$defs/vec3Length", "description": "The middle of the front row (rows, arc) or of the grid." },
+        "facing": { "description": "What every one faces, its front (+Z) turned toward it: an object's name, or a point.", "oneOf": [{ "type": "string" }, { "$ref": "#/$defs/vec3Length" }] },
+        "rows": { "type": "integer", "minimum": 1, "description": "How many rows, lettered A, B, … from the front." },
+        "rowPitch": { "$ref": "#/$defs/positiveLength", "description": "From one row to the next." },
+        "aisles": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "description": "The seat (or column) numbers an aisle comes after, in order: [10] puts one between seats 10 and 11." },
+        "aisleWidth": { "$ref": "#/$defs/positiveLength", "description": "Each aisle's width, added between the two either side of it." },
+        "gap": { "$ref": "#/$defs/nonNegativeLength", "description": "The least space, on the floor, between each one placed and anything else." },
+        "count": { "type": "integer", "minimum": 1, "description": "How many must be placed: fewer fails." },
+        "names": { "type": "string", "minLength": 1, "description": "Each one's object name, from {of} (what's placed), {row} (A, B, …), {seat} or, in a grid, {column} (1, 2, …), and {n} (1, 2, … in all). It names each apart: {n}, or {row} with {seat} or {column}. By default \"{of}-{row}{seat}\", or \"{of}-{row}{column}\" in a grid." },
+        "group": { "type": "string", "pattern": "^[^/]*[^/\\s][^/]*(?:/[^/]*[^/\\s][^/]*)*$", "description": "The group they're placed in, as an object's group; by default the layout's name." }
+      },
+      "required": ["kind", "of", "at", "rows", "rowPitch"],
+      "allOf": [
+        { "if": { "properties": { "aisles": { "minItems": 1 } }, "required": ["aisles"] }, "then": { "required": ["aisleWidth"] } },
+        {
+          "if": { "properties": { "kind": { "const": "grid" } } },
+          "then": {
+            "properties": {
+              "columns": { "type": "integer", "minimum": 1, "description": "How many in each row, numbered from 1." },
+              "columnPitch": { "$ref": "#/$defs/positiveLength", "description": "From one column to the next." }
+            },
+            "required": ["columns", "columnPitch"]
+          },
+          "else": {
+            "properties": {
+              "seats": { "type": "integer", "minimum": 1, "description": "How many in each row, numbered from 1." },
+              "seatPitch": { "$ref": "#/$defs/positiveLength", "description": "From one seat to the next: along the row, or along the arc." },
+              "radius": { "$ref": "#/$defs/positiveLength", "description": "arc only: how far the front row is from the middle of the curve, which lies toward facing. By default, the distance to facing." }
+            },
+            "required": ["facing", "seats", "seatPitch"]
+          }
+        }
+      ]
     }
   }
 }
