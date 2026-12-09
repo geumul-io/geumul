@@ -58,6 +58,10 @@ inspect, and edit together.
   keyframe camera moves, lights, objects, and materials over time as USD time
   samples, render key sheets or MP4/GIF, or stream live transforms and robot
   joints from a simulation.
+- **Layouts** (`geumul layout`): place copies of one thing in rows, an arc, or
+  a grid, from a rule the scene holds under `layouts`: spacing and aisles in real
+  units, each copy turned toward what it faces and named by row and seat
+  (`chair-F12`). Placing again writes only what differs.
 - **Headless render and text inspect** (`geumul render`, `geumul inspect`) using
   the same Three.js scene code as the studio: single views, light+dark contact
   sheets, variant lineups, turntables, shots, message-id lookup

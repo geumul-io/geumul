@@ -394,15 +394,15 @@ def write_edits(
     command: str,
     said: str | None = None,
     version: dict[str, str] | None = None,
-    notes: list[str] | None = None,
-    extra: dict[str, Any] | None = None,
+    report: tuple[list[str], dict[str, Any]] | None = None,
 ) -> None:
     """Writes edits to a scene as ``set`` does: on the remote, through the
     geumul server here, or into the file under the lock. Prints the file (with
     --json, its changes and warnings) and the timing line; ``said`` names what
     was done, in place of the changes; ``version`` is the version's own words (its note,
-    or what it restored: scene/versions.py). ``notes`` are said after the timing line, and
-    ``extra`` joins the --json object (``fit``'s sizes)."""
+    or what it restored: scene/versions.py). ``report``: lines printed after the file,
+    and keys added to --json's object."""
+    lines, extra = report or ([], {})
     if remote.ACTIVE and name:
         c = remote.client()
         answer = c.set(name, [_wire(e) for e in edits], version)
@@ -412,9 +412,11 @@ def write_edits(
             answer.get("file") or f"scenes/{name.removesuffix(SCENE_SUFFIX)}{SCENE_SUFFIX}"
         )
         if ctx.obj.get("json"):
-            out_json({"path": shown, "changes": changes, "warnings": warnings})
+            out_json({"path": shown, **extra, "changes": changes, "warnings": warnings})
         else:
             out(shown)
+            for line in lines:
+                out(line)
         timing(command, started, said or _said(changes), remote.ACTIVE.name)
         if converted:
             note(converted)
@@ -442,12 +444,12 @@ def write_edits(
         changes, warnings, converted = result.changes, result.warnings, result.note
         ref = result.ref or ref
     if ctx.obj.get("json"):
-        out_json({"path": str(ref.file), "changes": changes, "warnings": warnings, **(extra or {})})
+        out_json({"path": str(ref.file), **extra, "changes": changes, "warnings": warnings})
     else:
         out(str(ref.file))
+        for line in lines:
+            out(line)
     timing(command, started, said or _said(changes), ref.rel)
-    for n in notes or []:
-        note(n)
     if said_note:
         note(said_note)
     if converted:

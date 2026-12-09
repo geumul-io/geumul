@@ -157,5 +157,5 @@ def fit(
     write_edits(
         ctx, project, name, edits, port, made_in, started, "fit",
         said=said, version=said_of({"note": note}),
-        notes=lines if len(lines) > 1 else None, extra={"fitted": fitted},
+        report=(lines if len(lines) > 1 else [], {"fitted": fitted}),
     )  # fmt: skip

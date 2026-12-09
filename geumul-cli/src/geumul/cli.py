@@ -37,6 +37,7 @@ from geumul.commands import (
 )
 from geumul.commands import find as find_command
 from geumul.commands import fit as fit_command
+from geumul.commands import layout as layout_command
 from geumul.commands import project as project_command
 from geumul.commands import remote as remote_command
 from geumul.commands import (
@@ -150,6 +151,7 @@ app.command(name="lighting")(lighting.lighting)
 for _name in ("new", "set", "changes"):
     app.command(name=_name)(getattr(scenes, _name))
 app.command(name="shot")(shots.shot)
+app.command(name="layout")(layout_command.layout)
 app.command(name="convert")(scenes.convert)
 app.command(name="open")(scenes.open_)
 app.add_typer(project_command.app, name="project")
