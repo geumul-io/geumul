@@ -262,3 +262,65 @@ def test_fit_refuses_a_model_it_can_not_fit(
     code, _, err = geumul(*argv)
     assert code == 2
     assert says in err
+
+
+# ── --like: the usual size of a kind of thing ────────────────────────────────
+
+from geumul.scene.fit import like_factor  # noqa: E402
+from geumul.scene.sizes import judge  # noqa: E402
+
+
+def test_like_brings_a_thing_into_its_usual_range_and_leaves_one_already_there() -> None:
+    made_in_cm = [50, 90, 45]  # a chair modeled in centimeters, read as meters
+    f = like_factor(made_in_cm, "chair", stretch=False)
+    assert isinstance(f, list) and len(set(f)) == 1
+    assert judge("chair", [s * f[0] for s in made_in_cm]).ok  # type: ignore[union-attr]
+    assert like_factor([0.5, 0.9, 0.45], "chair", stretch=False) == [1, 1, 1]
+    assert like_factor([0.5, 0.9, 0.45], "Chairs", stretch=False) == [1, 1, 1]  # its words
+    # stretched: only the side out of range moves, to the middle of its range
+    tall = like_factor([0.5, 2.0, 0.45], "chair", stretch=True)
+    assert tall == pytest.approx([1, (0.75 * 1.1) ** 0.5 / 2, 1])
+
+
+def test_like_says_what_it_does_not_know() -> None:
+    said = like_factor([1, 1, 1], "spaceship", stretch=False)
+    assert isinstance(said, str) and '"spaceship" isn\'t in the size table' in said
+    assert "chair" in said
+    assert "flat" in like_factor([1, 0, 1], "rug", stretch=False)  # type: ignore[operator]
+
+
+def test_fit_like_makes_scene_objects_the_usual_size(hall: Path, geumul) -> None:
+    # chair-A1 is 50.5 cm tall, short for a chair; chair-A2 at scale 2 is 96 cm wide, too wide
+    code, out, err = geumul("--json", "fit", "hall", "chair-*", "--like", "chair")
+    assert code == 0, err
+    got = json.loads(out)["fitted"]
+    assert all(f["changed"] for f in got)
+    assert all(judge("chair", f["after"]).ok for f in got)  # type: ignore[union-attr]
+    # again: nothing to change, nothing written
+    code, out, err = geumul("fit", "hall", "chair-*", "--like", "chair")
+    assert code == 0 and "nothing to change" in err
+
+
+def test_fit_like_makes_a_model_file_the_usual_size(models: Path, geumul) -> None:
+    code, out, err = geumul("--json", "fit", "models/chair.glb", "--like", "chair")
+    assert code == 0, err
+    assert judge("chair", size_of(read_gltf(models / "models/chair.glb"))).ok  # type: ignore[union-attr]
+
+
+@pytest.mark.parametrize(
+    ("argv", "says"),
+    [
+        (
+            ["fit", "hall", "chair-A1", "--like", "chair", "--height", "1m"],
+            "--like, or a size, not both",
+        ),
+        (
+            ["fit", "hall", "chair-A1", "--like", "spaceship"],
+            '"spaceship" isn\'t in the size table',
+        ),
+    ],
+)
+def test_fit_like_refuses(hall: Path, geumul, argv: list[str], says: str) -> None:
+    code, _, err = geumul(*argv)
+    assert code == 2
+    assert says in err

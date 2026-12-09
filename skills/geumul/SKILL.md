@@ -87,7 +87,9 @@ depth, as `inspect` prints sizes; it fits inside). `--stretch` sets each given
 side on its own. Objects are ids or patterns (`'chair-*'`); a bare number is in
 the scene's units. It's one version, like `set`, and says each object's size
 before and after. When `test` says a thing is the wrong size, fit it rather than
-working out a scale by hand.
+working out a scale by hand: `--like chair` (or table, lectern…) gives it the usual
+size of that kind of thing from the table `test` judges by, and leaves one that
+already is as it was.
 `geumul fit models/chair.glb --height 90cm` fits the model itself, in its file, so
 every scene that uses it changes; a bare number is meters there. It works on
 .glb and .gltf (`geumul toolkit convert` others first), keeps the meshes,
@@ -542,6 +544,7 @@ geumul update                                 # a newer release, verified; --rol
 geumul project ls                             # the projects the studio shows; add, rm <name>, rm --gone
 geumul find kitchen                           # which project a scene or asset is in, and its file
 geumul find wooden chair                      # models by what they are, tags, metadata: size, scenes using each
+geumul find wooden chair --online             # and Poly Haven's (CC0): size, license, who made it, its page
 ```
 
 Commands work in any project folder without putting it on the studio's
