@@ -11,7 +11,10 @@ scene/measure.py measures it) is the one asked for, keeping its proportions unle
 from __future__ import annotations
 
 import fnmatch
+import os
+import re
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -19,16 +22,132 @@ import typer
 
 from geumul import remote
 from geumul.cli_options import emits_json, in_project
-from geumul.commands.assets import THREAD_OPTION, thread_arg
+from geumul.commands.assets import THREAD_OPTION, _store, _write, thread_arg
 from geumul.commands.scenes import ScenesProblems, _scene_arg, write_edits
+from geumul.commands.toolkit import _refuse_unrecorded, _tracked
 from geumul.exceptions import UsageError
 from geumul.output import OK, out_json, timing
+from geumul.output import note as note_
 from geumul.scene.edit import Edit
 from geumul.scene.files import load_scene, problem_line
-from geumul.scene.fit import SIDES, new_scale, parse_size, side_length, tidy
-from geumul.scene.inspect import length
-from geumul.scene.measure import own_size
+from geumul.scene.fit import SIDES, like_factor, new_scale, parse_size, side_length, tidy
+from geumul.scene.gltf import GltfError, read_gltf
+from geumul.scene.gltf_scale import scale_model
+from geumul.scene.inspect import length, size_of
+from geumul.scene.measure import own_box, own_size
+from geumul.scene.sizes import _guess, category_of, usual
+from geumul.scene.units import LENGTH_UNITS, is_number
 from geumul.scene.versions import said_of
+
+#: A thing's new scale from its size in meters and its scale, or why it can't have one.
+Scaler = Callable[[list[float], list[float]], "list[float] | str"]
+
+
+def _times(scale: list[float], factor: list[float] | str) -> list[float] | str:
+    if isinstance(factor, str):
+        return factor
+    return [s * f for s, f in zip(scale, factor, strict=True)]
+
+
+#: What `fit` scales in its own file; other model formats are converted first.
+MODEL_FILE = re.compile(r"\.(glb|gltf|stl|obj|fbx|ply|dae|usd|usda|usdc|usdz|abc)$", re.I)
+SCALED_IN_FILE = (".glb", ".gltf")
+
+
+def _fit_model(
+    ctx: typer.Context,
+    project: Path,
+    given: str,
+    scale_of: Scaler,
+    dry_run: bool,
+    force: bool,
+    note: str | None,
+    made_in: dict[str, str] | None,
+    port: str | None,
+    started: float,
+) -> None:
+    """A model's own file, scaled so the model has the size wanted."""
+    file = Path(given) if Path(given).is_absolute() else Path.cwd() / given
+    rel = os.path.relpath(file, project).replace(os.sep, "/")
+    if not given.lower().endswith(SCALED_IN_FILE):
+        raise UsageError(
+            f"fit scales .glb and .gltf files; run `geumul toolkit convert {given}` first"
+        )
+    if not file.is_file():
+        raise UsageError(f"no file {given}")
+    if rel.startswith("../"):
+        raise UsageError(f"{given} is outside the project, {project}")
+    try:
+        info = read_gltf(file)
+        before = size_of(info)
+    except (GltfError, OSError, ValueError) as e:
+        raise UsageError(f"{given}: can't measure it: {e}") from None
+    factor = scale_of(before, [1.0, 1.0, 1.0])
+    if isinstance(factor, str):
+        raise UsageError(f"{given}: {factor}")
+    after = [b * f for b, f in zip(before, factor, strict=True)]
+    same = all(abs(f - 1) < 1e-6 for f in factor)  # what's left of fitting it before
+    shown = tidy(factor, None)
+    line = f"{rel}: {_dims(before, 'm')} → {_dims(after, 'm')} m" + (
+        " (already)" if same else f" (scale {shown})"
+    )
+    fitted = {"path": rel, "before": before, "after": after, "scale": shown, "changed": not same}
+    if dry_run or same:
+        out_json({"path": str(file), "fitted": [fitted], "dryRun": dry_run})
+        timing("fit", started, ("would change " if dry_run else "nothing to change: ") + line)
+        raise typer.Exit(OK)
+    store = _store(project)
+    asset = _tracked(store, Path(rel))
+    if asset is not None:
+        _refuse_unrecorded(store, asset, force)
+    kind = _guess(file.stem)
+    u = usual(kind) if kind else None
+    hold = info["max"][1] if u is not None and u.hangs else info["min"][1]
+    try:
+        scale_model(file, factor, hold)
+    except (GltfError, OSError, ValueError) as e:
+        raise UsageError(f"{given}: {e}") from None
+    version = None
+    if asset is not None:
+        body: dict[str, Any] = {"files": [str(file)], "note": note or f"fit: {line}", "tags": []}
+        if made_in:
+            body["thread"] = made_in
+        version = _write("add", body, project, port=port)["assets"][0]
+    out_json({"path": str(file), "fitted": [fitted], "asset": version})
+    timing("fit", started, line)
+    if version is not None:
+        note_(f"{rel} is v{version['v']} now")
+    raise typer.Exit(OK)
+
+
+def _stays(
+    project: Path, loaded: Any, n: str, scale: list[float], units: str
+) -> list[float] | None:
+    """Where the object goes so its bottom stays at the height it was (its top, for a thing
+    that hangs, such as a pendant lamp): a thing scales about its origin, and a box's origin
+    is its middle, so a chair on the floor would sink into it or float above it. In the
+    scene's units, as written; None when it needn't move."""
+    obj = loaded.scene["objects"][n]
+    was = own_box(project, loaded.files, obj, units, obj["rotate"], obj["scale"])
+    now = own_box(project, loaded.files, obj, units, obj["rotate"], scale)
+    if was is None or now is None:
+        return None
+    category, _how = category_of(n, obj)
+    u = usual(category) if category else None
+    end = "max" if u is not None and u.hangs else "min"
+    shift = was[end][1] - now[end][1]
+    if abs(shift) < 1e-9:
+        return None
+    per = LENGTH_UNITS[units]
+    raw = (((loaded.raw or {}).get("objects") or {}).get(n) or {}).get("at")
+    if not (isinstance(raw, list) and len(raw) == 3 and all(is_number(v) for v in raw)):
+        raw = [v / per for v in obj["at"]]
+    return [_short(v) for v in (raw[0], raw[1] + shift / per, raw[2])]
+
+
+def _short(v: float) -> float:
+    v = float(f"{v:.6g}")
+    return int(v) if v.is_integer() else v
 
 
 def _dims(size: list[float], unit: str) -> str:
@@ -48,19 +167,31 @@ def fit(
     size: str | None = typer.Option(
         None, "--size", help="Width x height x depth, such as 50x90x50cm: it fits inside."
     ),
+    like: str | None = typer.Option(
+        None,
+        "--like",
+        help="The usual size of a kind of thing, such as chair or table: `geumul test`'s sizes.",
+    ),
     stretch: bool = typer.Option(
         False, "--stretch", help="Set each given side on its own, changing its proportions."
     ),
     dry_run: bool = typer.Option(False, "--dry-run", help="Say what would change; change nothing."),
+    force: bool = typer.Option(
+        False,
+        "--force",
+        help="A model file: write over it even if it changed since its newest version.",
+    ),
     note: str | None = typer.Option(None, "--note", help="A note for the version this makes."),
     thread: str | None = THREAD_OPTION,
     port: str | None = typer.Option(None, "--port", hidden=True, help="The Geumul server's port."),
     project: Path | None = None,
 ) -> None:
-    """Give objects in a scene a size, keeping their proportions.
+    """Give objects in a scene, or a model file, a size, keeping their proportions.
 
-    Measures each object's own size (turning it doesn't change it) and sets its scale.
-    A bare number is in the scene's units. One version of the scene, as `set` makes.
+    In a scene: measures each object's own size (turning it doesn't change it) and sets
+    its scale; a bare number is in the scene's units; one version, as `set` makes. A
+    .glb or .gltf: scales the model in its file, so every scene using it changes; a
+    bare number is in meters; a new version when the file is an asset.
     """
     started = time.perf_counter()
     made_in = thread_arg(thread)
@@ -69,17 +200,61 @@ def fit(
         raise UsageError(
             "fit measures the scene's model files, so it runs where they are: on that machine"
         )
-    if len(args) < 2:
+    is_model = bool(args) and MODEL_FILE.search(args[0]) is not None
+    if not is_model and len(args) < 2:
         raise UsageError(
-            "fit needs a scene and its objects: `geumul fit hall chair-B07 --height 90cm`"
+            "fit needs a scene and its objects (`geumul fit hall chair-B07 --height 90cm`),"
+            " or a model file (`geumul fit models/chair.glb --height 90cm`)"
         )
     if size is not None and any(v is not None for v in (height, width, depth)):
         raise UsageError("give --size, or --height, --width and --depth, not both")
-    if size is None and all(v is None for v in (height, width, depth)):
+    sized = size is not None or any(v is not None for v in (height, width, depth))
+    if like is not None and sized:
+        raise UsageError("give --like, or a size, not both")
+    if like is None and not sized:
         raise UsageError(
-            "fit needs a size: --height, --width, --depth or --size, such as --height 90cm"
+            "fit needs a size: --height, --width, --depth or --size, such as --height 90cm,"
+            " or --like chair"
         )
     assert project is not None
+
+    def scaler(units: str) -> Scaler:
+        """How to scale a thing measured in meters, by the sizes asked for or --like."""
+        if like is not None:
+            return lambda before, scale: _times(scale, like_factor(before, like, stretch))
+        want = wanted(units)
+        return lambda before, scale: new_scale(before, scale, want, stretch)
+
+    def wanted(units: str) -> dict[int, float]:
+        want: dict[int, float] = {}
+        if size is not None:
+            parsed = parse_size(size, units)
+            if isinstance(parsed, str):
+                raise UsageError(f"--size {parsed}")
+            want = dict(enumerate(parsed))
+        for axis, given in enumerate((width, height, depth)):
+            if given is not None:
+                v = side_length(given, units)
+                if isinstance(v, str):
+                    raise UsageError(f"--{SIDES[axis]} {v}")
+                want[axis] = v
+        return want
+
+    if is_model:
+        if len(args) > 1:
+            raise UsageError(f"a model file is fitted as a whole; {args[1]} isn't needed")
+        _fit_model(
+            ctx,
+            project,
+            args[0],
+            scaler("m"),
+            dry_run,
+            force,
+            note,
+            made_in,
+            port,
+            started,
+        )
     name, patterns = args[0], args[1:]
     ref = _scene_arg(project, name, "fit")
     loaded = load_scene(project, ref)
@@ -90,18 +265,7 @@ def fit(
     scene = loaded.scene
     units = scene["units"]
 
-    want: dict[int, float] = {}
-    if size is not None:
-        parsed = parse_size(size, units)
-        if isinstance(parsed, str):
-            raise UsageError(f"--size {parsed}")
-        want = dict(enumerate(parsed))
-    for axis, given in enumerate((width, height, depth)):
-        if given is not None:
-            v = side_length(given, units)
-            if isinstance(v, str):
-                raise UsageError(f"--{SIDES[axis]} {v}")
-            want[axis] = v
+    scale_of = scaler(units)
 
     names: list[str] = []
     for pattern in patterns:
@@ -122,7 +286,7 @@ def fit(
         if before is None:
             what = obj.get("source") or "it"
             raise UsageError(f"objects.{n}: can't measure it: {what} didn't read")
-        scale = new_scale(before, obj["scale"], want, stretch)
+        scale = scale_of(before, obj["scale"])
         if isinstance(scale, str):
             raise UsageError(f"objects.{n}: {scale}")
         written = ((loaded.raw or {}).get("objects") or {}).get(n, {}).get("scale")
@@ -137,13 +301,17 @@ def fit(
             f"{n}: {_dims(before, units)} → {_dims(after, units)} {units}"
             + (" (already)" if same else f" (scale {value})")
         )
-        fitted.append(
-            {"name": n, "before": before, "after": after, "scale": value, "changed": not same}
-        )
+        entry = {"name": n, "before": before, "after": after, "scale": value, "changed": not same}
         if not same:
             edits.append(Edit(["objects", n, "scale"], value))
+            at = _stays(project, loaded, n, as_list, units)
+            if at is not None:
+                edits.append(Edit(["objects", n, "at"], at))
+                entry["at"] = at
+        fitted.append(entry)
 
-    said = lines[0] if len(lines) == 1 else f"{len(edits)} of {len(lines)} objects"
+    changed = sum(1 for f in fitted if f["changed"])
+    said = lines[0] if len(lines) == 1 else f"{changed} of {len(lines)} objects"
     if dry_run or not edits:
         out_json({"path": str(ref.file), "units": "m", "fitted": fitted, "dryRun": dry_run})
         timing(

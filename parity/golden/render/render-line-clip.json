@@ -23,6 +23,7 @@
           "file": "models/robot-arm.glb",
           "theme": "dark",
           "background": "theme",
+          "clean": true,
           "quality": "preview",
           "command": "geumul render '↳ geumul:<4> · clip Wave at 0.5 s · view from 0.6,0.7,1.2 to 0,0.35,0 at 45°' --size 300 --clean --json",
           "image": "robot-arm.view.png",

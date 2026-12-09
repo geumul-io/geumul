@@ -107,19 +107,31 @@ export interface Scene {
 
 /** A rule that places copies of one thing, as validated: lengths in metres. See LAYOUT_FIELDS. */
 export interface Layout {
-  kind: "rows" | "grid" | "arc";
+  kind: "rows" | "grid" | "arc" | "along-path" | "scatter";
   /** An object in the scene to copy, or a model file. */
   of: string;
-  /** The middle of the front row (rows, arc) or of the grid. */
-  at: Vec3;
+  /** The middle of the front row (rows, arc), of the grid, or of a scatter's area; not along a path. */
+  at?: Vec3;
+  /** along-path: the points it runs through, in order. */
+  path?: Vec3[];
+  /** along-path: how far apart along it. */
+  pitch?: number;
+  /** scatter: its width (x) and depth (z). */
+  area?: [number, number];
+  /** scatter: how many to place. */
+  copies?: number;
+  /** scatter: the least distance between two. */
+  spacing?: number;
+  /** scatter: the same seed places the same. */
+  seed?: number;
   /** What every one faces: an object, or a point. */
   facing?: string | Vec3;
   /** arc: how far the front row is from what it curves round; by default, from `facing`. */
   radius?: number;
-  rows: number;
+  rows?: number;
   seats?: number;
   columns?: number;
-  rowPitch: number;
+  rowPitch?: number;
   seatPitch?: number;
   columnPitch?: number;
   /** The seat (or column) numbers an aisle comes after. */

@@ -7,14 +7,14 @@
       "kind": "scene",
       "file": "invalid-layout-kind.scene.json",
       "errors": [
-        "invalid-layout-kind.scene.json layouts.seating.kind: must be \"rows\", \"grid\" or \"arc\""
+        "invalid-layout-kind.scene.json layouts.seating.kind: must be \"rows\", \"grid\", \"arc\", \"along-path\" or \"scatter\""
       ]
     },
     "error": {
-      "says": "invalid-layout-kind.scene.json layouts.seating.kind: must be \"rows\", \"grid\" or \"arc\"",
+      "says": "invalid-layout-kind.scene.json layouts.seating.kind: must be \"rows\", \"grid\", \"arc\", \"along-path\" or \"scatter\"",
       "fix": null,
       "problems": [
-        "invalid-layout-kind.scene.json layouts.seating.kind: must be \"rows\", \"grid\" or \"arc\""
+        "invalid-layout-kind.scene.json layouts.seating.kind: must be \"rows\", \"grid\", \"arc\", \"along-path\" or \"scatter\""
       ]
     },
     "warnings": [],

@@ -100,3 +100,79 @@ def test_snap_and_face_say_what_they_cannot_use(room: Path, geumul) -> None:
     assert "--grid takes a length more than 0" in geumul("snap", "room", "vase", "--grid", "-1")[2]
     code, _, err = geumul("face", "room", "vase", "--toward", "1,,2")
     assert code == 2 and "--toward takes an object's name, or a point" in err
+
+
+TABLES = {
+    "geumul": 1,
+    "units": "cm",
+    "objects": {
+        "stage": {"build": {"primitive": "box", "size": [400, 40, 200]}, "at": [0, 20, -400]},
+        "table-1": {"build": {"primitive": "box", "size": [100, 75, 60]}, "at": [-300, 37.5, 10]},
+        "table-2": {"build": {"primitive": "box", "size": [100, 75, 80]}, "at": [-80, 37.5, -20]},
+        "table-3": {"build": {"primitive": "box", "size": [200, 75, 60]}, "at": [150, 37.5, 0]},
+        "table-4": {"build": {"primitive": "box", "size": [100, 75, 60]}, "at": [400, 37.5, 30]},
+    },
+}
+
+
+@pytest.fixture
+def tables(project: Path) -> Path:
+    file = project / "scenes" / "room.scene.json"
+    file.parent.mkdir()
+    file.write_text(json.dumps(TABLES))
+    return project
+
+
+def test_align_lines_up_their_backs_on_the_furthest_back(tables: Path, geumul) -> None:
+    code, out, err = geumul("align", "room", "table-*", "--z", "back")
+    assert code == 0, err
+    # table-2's back is at -60 cm, the furthest back; each other moves back to it
+    got = json.loads(out)
+    assert (got["sides"], got["to"], got["of"]) == ({"z": "back"}, None, 4)
+    moved = {m["name"]: m["to"][2] - m["from"][2] for m in got["objects"]}
+    assert moved == {"table-1": -40, "table-3": -30, "table-4": -60}
+    o = objects(tables)
+    assert [o[f"table-{i}"]["at"][2] for i in range(1, 5)] == [-30, -20, -30, -30]
+    code, out, err = geumul("align", "room", "table-*", "--z", "back")
+    got = json.loads(out)
+    assert (got["objects"], got["changes"]) == ([], [])
+
+
+def test_align_on_another_object_and_on_two_axes(tables: Path, geumul) -> None:
+    code, out, err = geumul("--json", "align", "room", "table-2", "--x", "middle", "--z", "front", "--to", "stage")  # fmt: skip
+    assert code == 0, err
+    got = json.loads(out)
+    assert (got["sides"], got["to"], got["of"]) == ({"x": "middle", "z": "front"}, "stage", 1)
+    # the stage's middle in x is 0 and its front is -300; table-2 is 80 deep
+    assert got["objects"] == [{"name": "table-2", "from": [-80, 37.5, -20], "to": [0, 37.5, -340]}]  # fmt: skip
+
+
+def test_distribute_evens_the_space_between_the_first_and_last(tables: Path, geumul) -> None:
+    code, out, err = geumul("distribute", "room", "table-*", "--along", "x")
+    assert code == 0, err
+    # from table-1's left (-350) to table-4's right (450) is 800; the tables fill 500: 100 between each
+    got = json.loads(out)
+    assert (got["along"], got["gap"], got["of"]) == ("x", 100, 4)
+    assert [(m["name"], m["to"][0] - m["from"][0]) for m in got["objects"]] == [("table-2", -20)]
+    o = objects(tables)
+    assert [o[f"table-{i}"]["at"][0] for i in range(1, 5)] == [-300, -100, 150, 400]
+    assert o["table-2"]["at"][2] == -20  # only along x
+
+
+def test_distribute_at_a_gap_from_the_first(tables: Path, geumul) -> None:
+    code, out, err = geumul("--json", "distribute", "room", "table-3", "table-1", "--along", "x", "--gap", "1m")  # fmt: skip
+    assert code == 0, err
+    got = json.loads(out)
+    assert (got["gap"], got["objects"]) == (100, [{"name": "table-3", "from": [150, 37.5, 0], "to": [-50, 37.5, 0]}])  # fmt: skip
+
+
+def test_what_align_and_distribute_refuse(tables: Path, geumul) -> None:
+    assert geumul("align", "room", "table-*")[0] == 2
+    code, _, err = geumul("align", "room", "table-*", "--x", "front")
+    assert code == 2 and "--x takes left, middle, right; not front" in err
+    assert geumul("align", "room", "table-*", "--x", "left", "--to", "nothing")[0] == 2
+    code, _, err = geumul("distribute", "room", "table-1", "table-2", "--along", "x")
+    assert code == 2 and "needs three (the first and last stay put) or more" in err
+    code, _, err = geumul("distribute", "room", "table-*", "--along", "x", "--gap", "-1m")
+    assert code == 2 and "--gap takes a length of 0 or more" in err
+    assert geumul("distribute", "room", "table-*", "--along", "w")[0] == 2

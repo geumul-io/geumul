@@ -23,6 +23,7 @@
           "file": "scenes/example.scene.usda",
           "theme": "dark",
           "background": "theme",
+          "clean": true,
           "quality": "preview",
           "command": "geumul render example --size 400x300 --clean --json",
           "image": "example.iso.png",
