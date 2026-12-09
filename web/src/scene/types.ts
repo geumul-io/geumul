@@ -101,6 +101,38 @@ export interface Scene {
   /** Overrides of the base scene, kept as written. */
   variants: Record<string, unknown>;
   checks: Record<string, unknown>;
+  /** Rules that place copies of one thing, by name. */
+  layouts: Record<string, Layout>;
+}
+
+/** A rule that places copies of one thing, as validated: lengths in metres. See LAYOUT_FIELDS. */
+export interface Layout {
+  kind: "rows" | "grid" | "arc";
+  /** An object in the scene to copy, or a model file. */
+  of: string;
+  /** The middle of the front row (rows, arc) or of the grid. */
+  at: Vec3;
+  /** What every one faces: an object, or a point. */
+  facing?: string | Vec3;
+  /** arc: how far the front row is from what it curves round; by default, from `facing`. */
+  radius?: number;
+  rows: number;
+  seats?: number;
+  columns?: number;
+  rowPitch: number;
+  seatPitch?: number;
+  columnPitch?: number;
+  /** The seat (or column) numbers an aisle comes after. */
+  aisles?: number[];
+  aisleWidth?: number;
+  /** The least space to anything else, on the floor. */
+  gap?: number;
+  /** How many must be placed. */
+  count?: number;
+  /** Each one's name: {of}, {row} (A, B, …), {seat} or {column} (1, 2, …) and {n}. */
+  names: string;
+  /** The group they're placed in; the layout's name by default. */
+  group: string;
 }
 
 export interface Problem {

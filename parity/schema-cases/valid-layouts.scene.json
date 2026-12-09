@@ -1,0 +1,87 @@
+{
+  "geumul": 1,
+  "units": "cm",
+  "objects": {
+    "stage": {
+      "build": {
+        "primitive": "box",
+        "size": [
+          600,
+          60,
+          300
+        ]
+      },
+      "at": [
+        0,
+        30,
+        -500
+      ]
+    },
+    "chair": {
+      "source": "models/chair.glb",
+      "visible": false
+    }
+  },
+  "lights": {
+    "key": {
+      "type": "directional"
+    }
+  },
+  "layouts": {
+    "seating": {
+      "kind": "rows",
+      "of": "chair",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "facing": "stage",
+      "rows": 3,
+      "seats": 8,
+      "rowPitch": "95cm",
+      "seatPitch": 55,
+      "aisles": [
+        4
+      ],
+      "aisleWidth": "1.2m",
+      "gap": "30cm",
+      "count": 24,
+      "names": "chair-{row}{seat}"
+    },
+    "balcony": {
+      "kind": "arc",
+      "of": "models/chair.glb",
+      "at": [
+        0,
+        300,
+        400
+      ],
+      "facing": [
+        0,
+        0,
+        -500
+      ],
+      "radius": "9m",
+      "rows": 2,
+      "seats": 10,
+      "rowPitch": 100,
+      "seatPitch": 60,
+      "group": "Balcony / Front"
+    },
+    "tables": {
+      "kind": "grid",
+      "of": "chair",
+      "at": [
+        "1m",
+        0,
+        "-2m"
+      ],
+      "rows": 2,
+      "columns": 3,
+      "rowPitch": "2m",
+      "columnPitch": "2m",
+      "names": "table-{n}"
+    }
+  }
+}

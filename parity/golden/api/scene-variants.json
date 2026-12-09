@@ -211,7 +211,8 @@
           }
         }
       },
-      "checks": {}
+      "checks": {},
+      "layouts": {}
     },
     "raw": {
       "geumul": 1,

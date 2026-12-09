@@ -58,9 +58,18 @@ ROBOT_KINDS = (".urdf", ".xml")
 #: A USD file: shown in the studio as the USDZ usd-core flattens it into (assets/display.py).
 USD_KINDS = (".usd", ".usda", ".usdc", ".usdz")
 SOURCE_KINDS = (".glb", ".gltf", *USD_KINDS, *ROBOT_KINDS)
+#: A layout's fields, by its kind (``layouts`` in a scene).
+LAYOUT_FIELDS = {
+    "rows": ["kind", "of", "at", "facing", "rows", "seats", "rowPitch", "seatPitch", "aisles", "aisleWidth", "gap", "count", "names", "group"],
+    "arc": ["kind", "of", "at", "facing", "radius", "rows", "seats", "rowPitch", "seatPitch", "aisles", "aisleWidth", "gap", "count", "names", "group"],
+    "grid": ["kind", "of", "at", "facing", "rows", "columns", "rowPitch", "columnPitch", "aisles", "aisleWidth", "gap", "count", "names", "group"],
+}  # fmt: skip
+#: The most one layout places.
+MAX_PLACED = 10000
+_PLACEHOLDER = re.compile(r"\{([^{}]*)\}")
 #: A file a scene's object can take as its source (SOURCE_KINDS).
 SOURCE_FILE = re.compile(r"\.(glb|gltf|usd|usda|usdc|usdz|urdf|xml)$", re.I)
-TOP_LEVEL = frozenset({"geumul", "units", "up", "objects", "materials", "lights", "environment", "look", "camera", "shots", "variants", "checks", "$schema"})  # fmt: skip
+TOP_LEVEL = frozenset({"geumul", "units", "up", "objects", "materials", "lights", "environment", "look", "camera", "shots", "variants", "checks", "layouts", "$schema"})  # fmt: skip
 
 #: What a shot's track can key: the whole field, by its owner. Not what changes
 #: what's loaded (a source, a build) or the frame's size.
@@ -233,6 +242,7 @@ class _Checker:
         if not lights and environment is MISSING:
             self.warn(["lights"], "the scene has no lights and no environment, so it will render dark")  # fmt: skip
 
+        layouts = self._record(raw, "layouts", lambda v, p: self._layout(v, p, objects))
         checks = _get(raw, "checks")
         scene: Scene = {
             "geumul": 1,
@@ -247,6 +257,7 @@ class _Checker:
             "shots": {},
             "variants": {},
             "checks": checks if _is_obj(checks) else {},
+            "layouts": layouts,
         }
         if checks is not MISSING and not _is_obj(checks):
             self.error(["checks"], "must be an object")
@@ -581,6 +592,95 @@ class _Checker:
             else:
                 self.error([*path, "shadow"], "must be true or false")
         return light
+
+    def _layout(self, v: Any, path: Path, objects: dict[str, Any]) -> dict[str, Any] | None:
+        """A rule that places copies of one thing: in rows, a grid or an arc."""
+        if not _is_obj(v):
+            self.error(path, "must be an object")
+            return None
+        kind = _get(v, "kind")
+        if not isinstance(kind, str) or kind not in LAYOUT_FIELDS:
+            self.error([*path, "kind"], 'must be "rows", "grid" or "arc"')
+            return None
+        known = LAYOUT_FIELDS[kind]
+        self._fields(v, path, known)
+        across = "columns" if kind == "grid" else "seats"
+        pitch = "columnPitch" if kind == "grid" else "seatPitch"
+        for key in ("of", "at", "rows", across, "rowPitch", pitch, *(() if kind == "grid" else ("facing",))):  # fmt: skip
+            if _get(v, key) is MISSING:
+                self.error([*path, key], f"missing; a {kind} layout needs it")
+        out: dict[str, Any] = {"kind": kind}
+        if (of := _get(v, "of")) is not MISSING:
+            if isinstance(of, str) and _has(objects, of):
+                out["of"] = of
+            elif isinstance(of, str) and not any(of.lower().endswith(k) for k in SOURCE_KINDS):
+                self.error([*path, "of"], f'no object named "{of}", and not a model file')
+            else:
+                _put(out, "of", self._file(of, [*path, "of"], SOURCE_KINDS))
+        if (at := _get(v, "at")) is not MISSING:
+            _put(out, "at", self._vec3(at, [*path, "at"], self._length))
+        if (facing := _get(v, "facing")) is not MISSING:
+            if isinstance(facing, str):
+                if _has(objects, facing):
+                    out["facing"] = facing
+                else:
+                    self.error([*path, "facing"], f'no object named "{facing}"')
+            else:
+                _put(out, "facing", self._vec3(facing, [*path, "facing"], self._length))
+        for key in ("rows", across):
+            if (n := _get(v, key)) is not MISSING:
+                _put(out, key, self._count(n, [*path, key]))
+        if "rows" in out and across in out and out["rows"] * out[across] > MAX_PLACED:
+            self.error(path, f"places {js_str(out['rows'] * out[across])} objects; at most {js_str(MAX_PLACED)}")  # fmt: skip
+        for key in ("rowPitch", pitch, "aisleWidth", *(("radius",) if kind == "arc" else ())):
+            if (n := _get(v, key)) is not MISSING:
+                _put(out, key, self._positive_length(n, [*path, key]))
+        aisles = _get(v, "aisles")
+        if aisles is not MISSING:
+            if not isinstance(aisles, list) or not all(_is_integer(x) for x in aisles):
+                self.error(
+                    [*path, "aisles"], f"must be a list of {across[:-1]} numbers, such as [10]"
+                )
+            else:
+                last = out.get(across)
+                for i, x in enumerate(aisles):
+                    if x < 1 or (last is not None and x >= last) or (i and x <= aisles[i - 1]):
+                        self.error([*path, "aisles", i], f"must be from 1 to {js_str(last - 1) if last else 'the last but one'}, each more than the one before")  # fmt: skip
+                        break
+                else:
+                    out["aisles"] = [int(x) for x in aisles]
+                if aisles and _get(v, "aisleWidth") is MISSING:
+                    self.error([*path, "aisleWidth"], "missing; aisles need a width")
+        if (gap := _get(v, "gap")) is not MISSING:
+            _put(out, "gap", self._length(gap, [*path, "gap"]))
+            if out.get("gap", 0) < 0:
+                self.error([*path, "gap"], "can't be less than 0")
+                del out["gap"]
+        if (count := _get(v, "count")) is not MISSING:
+            _put(out, "count", self._count(count, [*path, "count"]))
+        names = v.get("names", f"{{of}}-{{row}}{{{across[:-1]}}}")
+        if not isinstance(names, str) or not names:
+            self.error([*path, "names"], "must be a name with {row}, {" + across[:-1] + "} or {n} in it")  # fmt: skip
+        elif bad := [w for w in _PLACEHOLDER.findall(names) if w not in ("of", "row", across[:-1], "n")]:  # fmt: skip
+            self.error([*path, "names"], f"has {{{bad[0]}}}; a {kind} layout's names take {{of}}, {{row}}, {{{across[:-1]}}} and {{n}}")  # fmt: skip
+        elif "{n}" not in names and not ("{row}" in names and f"{{{across[:-1]}}}" in names):
+            self.error([*path, "names"], f"must name each one apart: use {{n}}, or both {{row}} and {{{across[:-1]}}}")  # fmt: skip
+        else:
+            out["names"] = names
+        group = v.get("group", path[-1])
+        if isinstance(group, str) and all(p.strip() for p in group.split("/")):
+            out["group"] = group
+        else:
+            self.error(
+                [*path, "group"], 'must be a path like "Floor 2/Kitchen", with no empty part'
+            )
+        return out
+
+    def _count(self, v: Any, path: Path) -> int | None:
+        if not _is_integer(v) or v < 1:
+            self.error(path, "must be a whole number, at least 1")
+            return None
+        return int(v)
 
     def _environment(self, v: Any, path: Path) -> dict[str, Any]:
         env: dict[str, Any] = {"hdri": "studio", "intensity": 1, "rotate": 0}
