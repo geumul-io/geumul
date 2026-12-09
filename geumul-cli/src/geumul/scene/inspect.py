@@ -208,6 +208,13 @@ def _read_model(file: str, root: Path | None) -> tuple[dict[str, Any], str]:
     return g, f"glTF {g['version']}"
 
 
+def _how_read(read_as: str) -> dict[str, str]:
+    """How a model was read, as _read_model says it: what read it (geumul itself, usd-core or
+    Blender), which way is up in the file (geumul shows every model y-up), and its units."""
+    by = "usd-core" if "usd-core" in read_as else "blender" if "Blender" in read_as else "geumul"
+    return {"by": by, "up": "z" if "z-up" in read_as else "y", "units": "m"}
+
+
 def inspect_model(file: str, cwd: str, root: Path | None = None) -> InspectReport:
     g, read_as = _read_model(file, root)
     gltf = read_as.startswith("glTF ")
@@ -239,7 +246,7 @@ def inspect_model(file: str, cwd: str, root: Path | None = None) -> InspectRepor
         lines += ["materials", *material_rows(g)]
     if g["extensionsUsed"]:
         lines.append(f"extensions  {', '.join(g['extensionsUsed'])}")
-    data = {"kind": "model", **g, "size": size_of(box)}
+    data = {"kind": "model", **g, "size": size_of(box), "read": _how_read(read_as)}
     if not gltf:
         data["format"] = os.path.splitext(file)[1].lstrip(".").lower()
     return InspectReport("\n".join(lines), data)
@@ -349,6 +356,7 @@ def inspect_robot(file: str, cwd: str, root: Path) -> InspectReport:
     lines += ["end links at rest", *table(_pose_rows(rf, p.links, unit, ""))]
     data = {
         "kind": "robot",
+        "format": rf.robot.kind,
         "file": os.path.relpath(file, cwd),
         "name": rf.robot.name,
         "size": size,

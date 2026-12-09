@@ -26,7 +26,7 @@ from geumul.commands.assets import THREAD_OPTION, _store, _write, thread_arg
 from geumul.commands.scenes import ScenesProblems, _scene_arg, write_edits
 from geumul.commands.toolkit import _refuse_unrecorded, _tracked
 from geumul.exceptions import UsageError
-from geumul.output import OK, out, out_json, timing
+from geumul.output import OK, out_json, timing
 from geumul.output import note as note_
 from geumul.scene.edit import Edit
 from geumul.scene.files import load_scene, problem_line
@@ -135,10 +135,7 @@ def _fit_model(
     )
     fitted = {"path": rel, "before": before, "after": after, "scale": shown, "changed": not same}
     if dry_run or same:
-        if ctx.obj.get("json"):
-            out_json({"path": str(file), "fitted": [fitted], "dryRun": dry_run})
-        else:
-            out(line)
+        out_json({"path": str(file), "fitted": [fitted], "dryRun": dry_run})
         timing("fit", started, ("would change " if dry_run else "nothing to change: ") + line)
         raise typer.Exit(OK)
     store = _store(project)
@@ -158,10 +155,7 @@ def _fit_model(
         if made_in:
             body["thread"] = made_in
         version = _write("add", body, project, port=port)["assets"][0]
-    if ctx.obj.get("json"):
-        out_json({"path": str(file), "fitted": [fitted], "asset": version})
-    else:
-        out(str(file))
+    out_json({"path": str(file), "fitted": [fitted], "asset": version})
     timing("fit", started, line)
     if version is not None:
         note_(f"{rel} is v{version['v']} now")
@@ -390,11 +384,7 @@ def fit(
     changed = sum(1 for f in fitted if f["changed"])
     said = lines[0] if len(lines) == 1 else f"{changed} of {len(lines)} objects"
     if dry_run or not edits:
-        if ctx.obj.get("json"):
-            out_json({"path": str(ref.file), "fitted": fitted, "dryRun": dry_run})
-        else:
-            for line in lines:
-                out(line)
+        out_json({"path": str(ref.file), "units": "m", "fitted": fitted, "dryRun": dry_run})
         timing(
             "fit", started, ("would change " if dry_run else "nothing to change: ") + said, ref.rel
         )
@@ -402,5 +392,5 @@ def fit(
     write_edits(
         ctx, project, name, edits, port, made_in, started, "fit",
         said=said, version=said_of({"note": note}),
-        report=(lines if len(lines) > 1 else [], {"fitted": fitted}),
+        report={"units": "m", "fitted": fitted},
     )  # fmt: skip

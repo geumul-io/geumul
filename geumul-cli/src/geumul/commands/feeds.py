@@ -23,7 +23,7 @@ from geumul.cli_options import emits_json, in_project
 from geumul.commands.scenes import _scene_arg
 from geumul.exceptions import GeumulError, UsageError
 from geumul.home import read_registry
-from geumul.output import OK, note, out, out_json, timing
+from geumul.output import OK, note, out_json, timing
 from geumul.scene.feeds import list_runs, remove_runs
 from geumul.scene.files import scene_name_of
 from geumul.server.base import encode_uri_component, find_running_server
@@ -170,27 +170,12 @@ def feed(
     if run is None:
         raise UsageError("feed got no frames on stdin")
     t = got.get("t")
-    if ctx.obj.get("json"):
-        out_json({"run": run, "scene": name, "frames": got["frames"], "t": t})
-    else:
-        out(run)
+    out_json({"run": run, "scene": name, "frames": got["frames"], "t": t})
     span = f"{t[0]:g} to {t[1]:g} s" if t else "no frames"
     timing("feed", started, f"{got['frames']} frames", span, name)
     if to.note:
         note(to.note)
     raise typer.Exit(OK)
-
-
-def _run_line(r: dict[str, Any]) -> str:
-    t = r.get("t")
-    parts = [
-        r["run"],
-        f"{r.get('frames', 0)} {'frame' if r.get('frames') == 1 else 'frames'}",
-        f"{t[0]:g} to {t[1]:g} s" if t else "",
-        r.get("by") or "",
-        "recording" if r.get("recording") else "",
-    ]
-    return "  ".join(p for p in parts if p)
 
 
 @in_project(folder=True)
@@ -232,18 +217,10 @@ def runs(
         else:
             listed, removed = list_runs(project, name), None
     if removed is not None:
-        if ctx.obj.get("json"):
-            out_json({"removed": removed})
-        else:
-            for r in removed:
-                out(r)
+        out_json({"removed": removed})
         timing("runs", started, f"removed {len(removed)}", name)
         raise typer.Exit(OK)
-    if ctx.obj.get("json"):
-        out_json({"runs": listed})
-    else:
-        for r in listed:
-            out(_run_line(r))
+    out_json({"runs": listed})
     if not listed:
         note(
             f"No runs of {name} yet; record one with `<your program> | geumul feed {name} --stdin`"

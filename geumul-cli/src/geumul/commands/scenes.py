@@ -29,9 +29,9 @@ from geumul.commands.assets import THREAD_OPTION, thread_arg
 from geumul.exceptions import GeumulError, UsageError
 from geumul.home import agent_name, listed_project
 from geumul.lock import LockedError
-from geumul.output import OK, note, out, out_json, timing, warn
+from geumul.output import OK, note, out_json, timing, warn
 from geumul.scene import jsonc, usd
-from geumul.scene.changes import describe_change, who_name
+from geumul.scene.changes import describe_change
 from geumul.scene.edit import Edit, parse_assignment
 from geumul.scene.files import (
     SCENE_SUFFIX,
@@ -51,20 +51,6 @@ from geumul.server.base import encode_uri_component
 from geumul.server.client import call, choose_server, port_from, write_locally
 
 NAME = re.compile(r"[a-z0-9][a-z0-9_-]*", re.I)
-MONTHS = [
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "May",
-    "Jun",
-    "Jul",
-    "Aug",
-    "Sept",
-    "Oct",
-    "Nov",
-    "Dec",
-]  # en-GB, as ICU writes them
 
 
 class ScenesProblems(UsageError):
@@ -231,10 +217,7 @@ def new(
             else remote.upload_path(os.path.abspath(from_), project or Path.cwd()),
             thread_arg(thread),
         )
-        if ctx.obj.get("json"):
-            out_json({"path": c.where(made["path"]), "name": name})
-        else:
-            out(c.where(made["path"]))
+        out_json({"path": c.where(made["path"]), "name": name})
         timing("new", started, made["path"], remote.ACTIVE.name)
         raise typer.Exit(OK)
     assert project is not None
@@ -245,10 +228,7 @@ def new(
         from_,
         thread=thread_arg(thread),
     )
-    if ctx.obj.get("json"):
-        out_json({"path": str(file), "name": name})
-    else:
-        out(str(file))
+    out_json({"path": str(file), "name": name})
     timing("new", started, os.path.relpath(file, project).replace(os.sep, "/"))
     raise typer.Exit(OK)
 
@@ -293,11 +273,7 @@ def convert(
     if usd.read(target) != loaded.raw:
         warn("the USD scene reads back differently from the JSON one; `geumul inspect` it")
     paths = [str(p) for p in written]
-    if ctx.obj.get("json"):
-        out_json({"paths": paths})
-    else:
-        for p in paths:
-            out(p)
+    out_json({"paths": paths})
     timing("convert", started, os.path.relpath(target, project).replace(os.sep, "/"))
     raise typer.Exit(OK)
 
@@ -338,10 +314,7 @@ def open_(
         raise UsageError(str(e)) from None
     for n in notes:
         note(n)
-    if ctx.obj.get("json"):
-        out_json({"path": str(target), "name": name, "notes": notes})
-    else:
-        out(str(target))
+    out_json({"path": str(target), "name": name, "notes": notes})
     timing("open", started, os.path.relpath(target, project).replace(os.sep, "/"))
     raise typer.Exit(OK)
 
@@ -394,15 +367,14 @@ def write_edits(
     command: str,
     said: str | None = None,
     version: dict[str, str] | None = None,
-    report: tuple[list[str], dict[str, Any]] | None = None,
+    report: dict[str, Any] | None = None,
 ) -> None:
     """Writes edits to a scene as ``set`` does: on the remote, through the
-    geumul server here, or into the file under the lock. Prints the file (with
-    --json, its changes and warnings) and the timing line; ``said`` names what
-    was done, in place of the changes; ``version`` is the version's own words (its note,
-    or what it restored: scene/versions.py). ``report``: lines printed after the file,
-    and keys added to --json's object."""
-    lines, extra = report or ([], {})
+    geumul server here, or into the file under the lock. Its result is the file, its
+    changes and warnings; ``said`` names what was done, in place of the changes;
+    ``version`` is the version's own words (its note, or what it restored:
+    scene/versions.py). ``report``: what the command adds to the result."""
+    extra = report or {}
     if remote.ACTIVE and name:
         c = remote.client()
         answer = c.set(name, [_wire(e) for e in edits], version)
@@ -411,12 +383,7 @@ def write_edits(
         shown = c.where(
             answer.get("file") or f"scenes/{name.removesuffix(SCENE_SUFFIX)}{SCENE_SUFFIX}"
         )
-        if ctx.obj.get("json"):
-            out_json({"path": shown, **extra, "changes": changes, "warnings": warnings})
-        else:
-            out(shown)
-            for line in lines:
-                out(line)
+        out_json({"path": shown, **extra, "changes": changes, "warnings": warnings})
         timing(command, started, said or _said(changes), remote.ACTIVE.name)
         if converted:
             note(converted)
@@ -443,12 +410,7 @@ def write_edits(
             raise UsageError(f"{ref.rel}: {e}") from None
         changes, warnings, converted = result.changes, result.warnings, result.note
         ref = result.ref or ref
-    if ctx.obj.get("json"):
-        out_json({"path": str(ref.file), **extra, "changes": changes, "warnings": warnings})
-    else:
-        out(str(ref.file))
-        for line in lines:
-            out(line)
+    out_json({"path": str(ref.file), **extra, "changes": changes, "warnings": warnings})
     timing(command, started, said or _said(changes), ref.rel)
     if said_note:
         note(said_note)
@@ -535,15 +497,6 @@ def since_time(value: str, log: list[dict[str, Any]], now_ms: float) -> float:
     return t
 
 
-def change_line(e: dict[str, Any], now: datetime) -> str:
-    """``Julia  14:03  lights.key.intensity 3 → 5``, with the date when it isn't today (local time)."""
-    at = datetime.fromtimestamp(parse_time_ms(e.get("at")) / 1000).astimezone()
-    here = now.astimezone()
-    hm = at.strftime("%H:%M")
-    when = hm if at.date() == here.date() else f"{at.day} {MONTHS[at.month - 1]} {hm}"
-    return f"{who_name(e.get('who', '')).ljust(5)}  {when}  {describe_change(e)}"
-
-
 @in_project(folder=True)
 @emits_json()
 def changes(
@@ -587,10 +540,6 @@ def changes(
     if since is not None:
         cut = since_time(since, log, now.timestamp() * 1000)
         log = [e for e in log if parse_time_ms(e.get("at")) > cut]
-    if ctx.obj.get("json"):
-        out_json({"path": shown, "changes": log})
-    else:
-        for e in log:
-            out(change_line(e, now))
+    out_json({"path": shown, "changes": log})
     timing("changes", started, f"{len(log)} {'change' if len(log) == 1 else 'changes'}", rel)
     raise typer.Exit(OK)
