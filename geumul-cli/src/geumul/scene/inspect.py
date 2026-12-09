@@ -496,9 +496,11 @@ class Measured:
     robot: tuple[Any, dict[str, float], Any] | None = None
 
 
-def measure_object(root: Path, loaded: Any, name: str, o: dict[str, Any]) -> Measured:
-    """One object of a loaded scene (files.load_scene), as placed: at, rotate and scale."""
-    unit = loaded.scene["units"]
+def measure_object(
+    root: Path, files: list[dict[str, Any]], name: str, o: dict[str, Any], unit: str
+) -> Measured:
+    """One object of a scene as read, as placed: at, rotate and scale. ``files``: the scene's
+    files (files.load_scene's), each ``ref`` as written and its ``file``; ``unit``: the scene's."""
     m = compose(o["at"], euler_xyz(o["rotate"]), o["scale"])
     box = empty_box()
     tris: float = 0
@@ -518,7 +520,7 @@ def measure_object(root: Path, loaded: Any, name: str, o: dict[str, Any]) -> Mea
         )
     elif is_robot(o["source"]):
         what = o["source"]
-        file = next((f["file"] for f in loaded.files if f["ref"] == o["source"]), None)
+        file = next((f["file"] for f in files if f["ref"] == o["source"]), None)
         try:
             if file is None:
                 raise RobotError("it's outside the project")
@@ -532,7 +534,7 @@ def measure_object(root: Path, loaded: Any, name: str, o: dict[str, Any]) -> Mea
             warns.append(f"objects.{name}: couldn't read {o['source']}: {e}")
     else:
         what = o["source"]
-        file = next((f["file"] for f in loaded.files if f["ref"] == o["source"]), None)
+        file = next((f["file"] for f in files if f["ref"] == o["source"]), None)
         try:
             if file is None:
                 # what readFileSync(undefined) says
@@ -575,7 +577,7 @@ def inspect_scene(root: Path, ref: SceneRef) -> InspectReport:
     object_data: list[dict[str, Any]] = []
 
     for name, o in s["objects"].items():
-        me = measure_object(root, loaded, name, o)
+        me = measure_object(root, loaded.files, name, o, unit)
         box, tris, what, mat = me.box, me.triangles, me.what, me.material
         warns += me.warnings
         if me.model is not None:

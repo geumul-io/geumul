@@ -194,7 +194,7 @@ def snap(
 
     loaded = load_scene(project, _scene_arg(project, scene_name, "snap"))
     boxes = {
-        n: measure_object(project, loaded, n, o).box
+        n: measure_object(project, loaded.files, n, o, scene["units"]).box
         for n, o in scene["objects"].items()
         if o["visible"] or n in names
     }
