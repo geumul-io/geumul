@@ -28,13 +28,11 @@
           300
         ],
         "checks": {
-          "passed": 2,
-          "failed": 1,
+          "passed": 3,
+          "failed": 0,
           "skipped": 0,
           "total": 3,
-          "says": [
-            "ball and ring pass 2.08 cm into each other"
-          ]
+          "says": []
         },
         "camera": {
           "position": [
