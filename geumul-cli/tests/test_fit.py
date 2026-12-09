@@ -168,3 +168,97 @@ def test_fit_refuses_what_it_can_not_do(hall: Path, geumul, argv: list[str], say
     code, _, err = geumul(*argv)
     assert code == 2
     assert says in err
+
+
+# ── a model file ─────────────────────────────────────────────────────────────
+
+from geumul.scene.gltf import read_gltf  # noqa: E402
+from geumul.scene.gltf_scale import scale_doc  # noqa: E402
+from geumul.scene.inspect import size_of  # noqa: E402
+
+
+def test_a_model_is_scaled_under_a_node_of_its_own_and_again_on_that_node() -> None:
+    doc = {
+        "scenes": [{"nodes": [0, 1]}],
+        "nodes": [{"name": "a"}, {"name": "b", "scale": [2, 2, 2]}],
+    }
+    scale_doc(doc, [0.5, 0.5, 0.5])
+    assert doc["scenes"][0]["nodes"] == [2]
+    assert doc["nodes"][2] == {
+        "name": "fit",
+        "scale": [0.5, 0.5, 0.5],
+        "children": [0, 1],
+        "extras": {"geumul": {"fit": True}},
+    }
+    assert doc["nodes"][1]["scale"] == [2, 2, 2]  # the model's own nodes are as they were
+    scale_doc(doc, [2, 4, 2])
+    assert len(doc["nodes"]) == 3 and doc["nodes"][2]["scale"] == [1, 2, 1]
+
+
+@pytest.fixture
+def models(project: Path) -> Path:
+    (project / "models").mkdir()
+    for m in ("chair.glb", "robot-arm.glb"):
+        shutil.copy(REPO / "parity/project/models" / m, project / "models")
+    return project
+
+
+def test_fit_scales_a_model_in_its_file(models: Path, geumul) -> None:
+    glb = models / "models/chair.glb"
+    bin_before = glb.read_bytes()[-1000:]
+    code, out, err = geumul("fit", "models/chair.glb", "--height", "90cm")
+    assert code == 0, err
+    assert out.strip() == str(glb)
+    assert "models/chair.glb: 0.48 × 0.505 × 0.48 → 0.855 × 0.9 × 0.855 m (scale 1.78218)" in err
+    assert size_of(read_gltf(glb)) == pytest.approx(
+        [0.48 * 0.9 / 0.505, 0.9, 0.48 * 0.9 / 0.505], rel=1e-6
+    )
+    assert glb.read_bytes()[-1000:] == bin_before  # the meshes' data is as it was
+    # fitted again to the same size: nothing to do, nothing written
+    written = glb.read_bytes()
+    code, out, err = geumul("fit", "models/chair.glb", "--height", "0.9")  # a bare number is meters
+    assert code == 0 and "(already)" in out and "nothing to change" in err
+    assert glb.read_bytes() == written
+
+
+def test_fitting_an_asset_makes_a_new_version(models: Path, geumul) -> None:
+    assert geumul("add", "models/robot-arm.glb")[0] == 0
+    code, out, err = geumul(
+        "--json", "fit", "models/robot-arm.glb", "--size", "1x2x1m", "--stretch"
+    )
+    assert code == 0, err
+    got = json.loads(out)
+    assert got["asset"]["v"] == 2 and got["fitted"][0]["after"] == pytest.approx([1, 2, 1])
+    info = read_gltf(models / "models/robot-arm.glb")
+    assert size_of(info) == pytest.approx([1, 2, 1], rel=1e-6)
+    assert len(info["clips"]) == 3  # its clips are still there
+    code, out, _ = geumul("--json", "versions", "models/robot-arm.glb")
+    assert "fit: models/robot-arm.glb" in json.dumps(json.loads(out))
+
+
+def test_a_dry_run_leaves_the_model_file_as_it_was(models: Path, geumul) -> None:
+    before = (models / "models/chair.glb").read_bytes()
+    code, out, err = geumul("fit", "models/chair.glb", "--width", "96cm", "--dry-run")
+    assert code == 0, err
+    assert out.startswith("models/chair.glb: 0.48 × 0.505 × 0.48 → 0.96 × 1.01 × 0.96 m (scale 2)")
+    assert (models / "models/chair.glb").read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    ("argv", "says"),
+    [
+        (
+            ["fit", "models/chair.stl", "--height", "1m"],
+            "run `geumul toolkit convert models/chair.stl` first",
+        ),
+        (["fit", "models/gone.glb", "--height", "1m"], "no file models/gone.glb"),
+        (["fit", "models/chair.glb", "seat", "--height", "1m"], "seat isn't needed"),
+        (["fit", "models/chair.glb"], "fit needs a size"),
+    ],
+)
+def test_fit_refuses_a_model_it_can_not_fit(
+    models: Path, geumul, argv: list[str], says: str
+) -> None:
+    code, _, err = geumul(*argv)
+    assert code == 2
+    assert says in err
