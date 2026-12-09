@@ -12,6 +12,47 @@
     ],
     "what": "32,18",
     "warnings": [],
+    "receipts": [
+      {
+        "geumul": "<version>",
+        "project": "parity-project",
+        "kind": "scene",
+        "file": "scenes/lineup.scene.json",
+        "variant": "red",
+        "theme": "dark",
+        "background": "theme",
+        "quality": "preview",
+        "command": "geumul render lineup --variant red --size 400x225 --clean --json",
+        "image": "lineup.red.az32el18.png",
+        "size": [
+          400,
+          225
+        ],
+        "camera": {
+          "position": [
+            1.2359,
+            0.9604,
+            1.9625
+          ],
+          "target": [
+            -0.009,
+            0.1971,
+            -0.0296
+          ],
+          "fov": 30
+        },
+        "link": "↳ geumul:parity-project/scene/lineup · view from 1.236,0.96,1.962 to -0.009,0.197,-0.03 at 30°",
+        "facts": {
+          "size": [
+            1.4,
+            0.68,
+            0.98
+          ],
+          "units": "m",
+          "triangles": 1874
+        }
+      }
+    ],
     "ms": "<volatile>",
     "browser": "<volatile>",
     "serverStarted": "<volatile>"

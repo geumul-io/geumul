@@ -32,7 +32,9 @@ geumul render shelf                           # a PNG from the scene's camera; p
 geumul render shelf --sheet                   # front, right, top, iso, light and dark, one scale
 geumul render models/chair.glb --view iso     # a model on its own
 geumul inspect shelf                          # the scene as text: warnings, objects, sizes, materials
+geumul inspect .geumul/renders/shelf.iso.png  # how a picture was made: its commit, camera and command
 geumul test shelf                             # checks: real-world sizes, nothing floating, nothing overlapping; exits 1 on a failure
+geumul fit shelf 'chair-*' --height 90cm      # give things a size (their scale); --dry-run says what would change
 geumul changes shelf --since 10m              # who changed what (you, or the person in the studio)
 geumul open models/kitchen.usda               # make a scene of an external USD file without modifying it
 geumul export shelf --format glb              # export a whole scene as glb, usdz, or usd (--usdz is a short form)
@@ -58,6 +60,33 @@ floor and touching nothing) and `overlapping` (two things passing into each othe
 a thing is comes from its `meta.category`, else a word in its id or its model's file
 name; set `meta.category` when the guess is wrong. A ceiling lamp or a screen may hang.
 `--json` gives every check's `name`, `ok`, `says`, `objects` and `at` (the scene's units).
+
+A scene declares its own checks under `checks`, each by name; they run after those three:
+
+```jsonc
+"checks": {
+  "seats":      { "count": "chair-*", "equals": 120 },                       // or min, max
+  "aisle":      { "gap": "Seating / Left", "to": "Seating / Right", "min": "1m" },  // on the floor; no "to": between things in one set
+  "face stage": { "faces": "chair-*", "toward": "stage", "within": 15 },      // degrees; a model's front is +Z unless its meta.front says ("-x")
+  "see screen": { "sees": "screen", "from": "chair-*", "eye": "120cm", "min": "50%" },
+  "lamps hang": { "allow": "floating", "for": "pendant-*" }                   // or sizes, overlapping
+}
+```
+
+A word picks objects by id, by ids with `*`, by a group (with the groups inside it) or by a
+category (`chair`). A check that can't run (nothing matches, a bad field) says why and counts
+as failing. Overlaps give the move that clears them ("moving 17.5 cm apart along x"), so move
+by that number. `--check <name>` shows one check.
+
+**Giving things a size (`fit`).** `geumul fit <scene> <objects…>` sets each object's
+`scale` so it has the size you ask for, measured on its own box (turning it
+doesn't change its width, as `test` measures it), and keeps its proportions:
+`--height 90cm`, `--width`, `--depth`, or `--size 50x90x50cm` (width × height ×
+depth, as `inspect` prints sizes; it fits inside). `--stretch` sets each given
+side on its own. Objects are ids or patterns (`'chair-*'`); a bare number is in
+the scene's units. It's one version, like `set`, and says each object's size
+before and after. When `test` says a thing is the wrong size, fit it rather than
+working out a scale by hand.
 
 **An object's own data (`meta`).** `geumul set shelf 'objects.net.meta={"sku": "T-100"}'`
 gives an object data Geumul carries and never changes: ids from another system,
@@ -200,6 +229,18 @@ placed without trying them.
 Placing again writes only what differs: it puts back a copy moved by hand and
 removes the ones the rule no longer places. To move a seat for good, change the
 rule.
+
+Two more for objects already in a scene, each one scene change:
+
+```bash
+geumul face hall 'lamp-*' --toward stage          # +z turned toward it, each on its own
+geumul face hall lectern --toward 0,1.2,-3m       # or a point; lengths take units
+geumul snap hall 'crate-*'                        # each onto what's under its middle, or the floor
+geumul snap hall vase --onto table --grid 10cm    # onto that, and x and z to a 10 cm grid
+```
+
+`snap` measures each object's box, so nothing floats or sinks in; it runs in the
+project, not on a remote. Names take patterns such as `'chair-*'`.
 
 ## Moving a scene from a running program
 

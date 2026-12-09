@@ -480,6 +480,79 @@ def primitive_triangles(p: dict[str, Any]) -> int:
     }[p["primitive"]]
 
 
+@dataclass
+class Measured:
+    """An object of a scene, measured: its box in the scene's space, in metres."""
+
+    box: Box
+    triangles: float
+    #: What it is: a primitive, or its source file.
+    what: str
+    material: str
+    warnings: list[str]
+    #: A model's file as read (read_gltf), for its materials.
+    model: dict[str, Any] | None = None
+    #: A robot's (file, joint values, pose).
+    robot: tuple[Any, dict[str, float], Any] | None = None
+
+
+def measure_object(
+    root: Path, files: list[dict[str, Any]], name: str, o: dict[str, Any], unit: str
+) -> Measured:
+    """One object of a scene as read, as placed: at, rotate and scale. ``files``: the scene's
+    files (files.load_scene's), each ``ref`` as written and its ``file``; ``unit``: the scene's."""
+    m = compose(o["at"], euler_xyz(o["rotate"]), o["scale"])
+    box = empty_box()
+    tris: float = 0
+    mat = o.get("material") or ""
+    warns: list[str] = []
+    model: dict[str, Any] | None = None
+    robot: tuple[Any, dict[str, float], Any] | None = None
+    if o.get("build"):
+        b = primitive_box(o["build"])
+        expand_by_corners(box, b["min"], b["max"], m)
+        tris = primitive_triangles(o["build"])
+        what = o["build"]["primitive"]
+        mat = mat or "default clay"
+    elif not o.get("source"):
+        what = (
+            "script, left out"  # a build made by a script, which v0 leaves out (the check warned)
+        )
+    elif is_robot(o["source"]):
+        what = o["source"]
+        file = next((f["file"] for f in files if f["ref"] == o["source"]), None)
+        try:
+            if file is None:
+                raise RobotError("it's outside the project")
+            rf = robot_file(root, file)
+            values = robot_values(rf, o.get("joints") or {}, unit)
+            p = posed(rf, values, multiply(m, Z_UP))
+            expand_by_box(box, p.box)
+            tris = p.triangles
+            robot = (rf, values, p)
+        except (RobotError, OSError) as e:
+            warns.append(f"objects.{name}: couldn't read {o['source']}: {e}")
+    else:
+        what = o["source"]
+        file = next((f["file"] for f in files if f["ref"] == o["source"]), None)
+        try:
+            if file is None:
+                # what readFileSync(undefined) says
+                raise ValueError(
+                    'The "path" argument must be of type string or an instance of Buffer or URL. Received undefined'
+                )
+            # a USD source is read as the GLB the studio shows of it (made in Blender)
+            info = _read_model(str(file), root)[0] if is_converted(str(file)) else read_gltf(file)
+            model = info
+            expand_by_corners(box, info["min"], info["max"], m)
+            tris = info["triangles"]
+            mat = mat or (f"{len(info['materials'])} in the model" if info["materials"] else "")
+            warns += [f"objects.{name} ({o['source']}): {w}" for w in info["warnings"]]
+        except Exception as e:  # noqa: BLE001 - said as a warning, as the TypeScript does
+            warns.append(f"objects.{name}: couldn't read {o['source']}: {e}")
+    return Measured(box, tris, what, mat, warns, model, robot)
+
+
 def inspect_scene(root: Path, ref: SceneRef) -> InspectReport:
     loaded = load_scene(root, ref)
     errors = [problem_line(ref, p) for p in loaded.problems if p["level"] == "error"]
@@ -504,52 +577,13 @@ def inspect_scene(root: Path, ref: SceneRef) -> InspectReport:
     object_data: list[dict[str, Any]] = []
 
     for name, o in s["objects"].items():
-        m = compose(o["at"], euler_xyz(o["rotate"]), o["scale"])
-        box = empty_box()
-        tris: float = 0
-        mat = o.get("material") or ""
-        if o.get("build"):
-            b = primitive_box(o["build"])
-            expand_by_corners(box, b["min"], b["max"], m)
-            tris = primitive_triangles(o["build"])
-            what = o["build"]["primitive"]
-            mat = mat or "default clay"
-        elif not o.get("source"):
-            what = "script, left out"  # a build made by a script, which v0 leaves out (the check warned)
-        elif is_robot(o["source"]):
-            what = o["source"]
-            file = next((f["file"] for f in loaded.files if f["ref"] == o["source"]), None)
-            try:
-                if file is None:
-                    raise RobotError("it's outside the project")
-                rf = robot_file(root, file)
-                values = robot_values(rf, o.get("joints") or {}, unit)
-                p = posed(rf, values, multiply(m, Z_UP))
-                expand_by_box(box, p.box)
-                tris = p.triangles
-                robots.append((name, rf, values, p))
-            except (RobotError, OSError) as e:
-                warns.append(f"objects.{name}: couldn't read {o['source']}: {e}")
-        else:
-            what = o["source"]
-            file = next((f["file"] for f in loaded.files if f["ref"] == o["source"]), None)
-            try:
-                if file is None:
-                    # what readFileSync(undefined) says
-                    raise ValueError(
-                        'The "path" argument must be of type string or an instance of Buffer or URL. Received undefined'
-                    )
-                # a USD source is read as the GLB the studio shows of it (made in Blender)
-                info = (
-                    _read_model(str(file), root)[0] if is_converted(str(file)) else read_gltf(file)
-                )
-                models.append((name, info))
-                expand_by_corners(box, info["min"], info["max"], m)
-                tris = info["triangles"]
-                mat = mat or (f"{len(info['materials'])} in the model" if info["materials"] else "")
-                warns += [f"objects.{name} ({o['source']}): {w}" for w in info["warnings"]]
-            except Exception as e:  # noqa: BLE001 - said as a warning, as the TypeScript does
-                warns.append(f"objects.{name}: couldn't read {o['source']}: {e}")
+        me = measure_object(root, loaded.files, name, o, unit)
+        box, tris, what, mat = me.box, me.triangles, me.what, me.material
+        warns += me.warnings
+        if me.model is not None:
+            models.append((name, me.model))
+        if me.robot is not None:
+            robots.append((name, *me.robot))
         if o["visible"]:
             expand_by_box(total, box)
             triangles += tris

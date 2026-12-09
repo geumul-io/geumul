@@ -21,6 +21,7 @@ from typer._click import exceptions as click_exc
 
 from geumul import __version__
 from geumul.commands import (
+    arrange,
     assets,
     config,
     doctor,
@@ -36,6 +37,7 @@ from geumul.commands import (
     update,
 )
 from geumul.commands import find as find_command
+from geumul.commands import fit as fit_command
 from geumul.commands import layout as layout_command
 from geumul.commands import project as project_command
 from geumul.commands import remote as remote_command
@@ -140,6 +142,7 @@ for _name in (
 app.command(name="inspect")(inspect.inspect)
 app.command(name="test")(test_command.test)
 app.command(name="find")(find_command.find)
+app.command(name="fit")(fit_command.fit)
 app.command(name="export")(export.export)
 app.command(name="app")(serve.app)
 app.command(name="render")(render.render)
@@ -150,6 +153,8 @@ for _name in ("new", "set", "changes"):
     app.command(name=_name)(getattr(scenes, _name))
 app.command(name="shot")(shots.shot)
 app.command(name="layout")(layout_command.layout)
+app.command(name="face")(arrange.face)
+app.command(name="snap")(arrange.snap)
 app.command(name="convert")(scenes.convert)
 app.command(name="open")(scenes.open_)
 app.add_typer(project_command.app, name="project")

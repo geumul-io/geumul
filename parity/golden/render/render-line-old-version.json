@@ -12,6 +12,45 @@
     ],
     "what": "the message's view",
     "warnings": [],
+    "receipts": [
+      {
+        "geumul": "<version>",
+        "project": "parity-project",
+        "kind": "model",
+        "file": "models/furniture/chair.glb",
+        "theme": "dark",
+        "background": "theme",
+        "quality": "preview",
+        "command": "geumul render '↳ geumul:<3>@v1 · view from 0.7,0.6,0.9 to 0,0.25,0 at 40°' --size 300 --clean --json",
+        "image": "chair.view.png",
+        "size": [
+          300,
+          300
+        ],
+        "camera": {
+          "position": [
+            0.7,
+            0.6,
+            0.9
+          ],
+          "target": [
+            0,
+            0.25,
+            0
+          ],
+          "fov": 40
+        },
+        "facts": {
+          "size": [
+            0.48,
+            0.505,
+            0.48
+          ],
+          "units": "m",
+          "triangles": 188
+        }
+      }
+    ],
     "ms": "<volatile>",
     "browser": "<volatile>",
     "serverStarted": "<volatile>"
