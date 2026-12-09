@@ -45,6 +45,13 @@ RECEIPT = {
     "size": [1280, 720],
     "camera": {"position": [12.0, 4.5, -9.0], "target": [0.0, 1.0, 0.0], "fov": 30},
     "facts": {"size": [24.0, 3.1, 18.2], "units": "m", "triangles": 182340},
+    "checks": {
+        "passed": 2,
+        "failed": 1,
+        "skipped": 0,
+        "total": 3,
+        "says": ["chair_3 passes 4 cm into table_1"],
+    },
     "link": "↳ geumul:conference/scene/hall · view from 12,4.5,-9 to 0,1,0 at 30°",
 }
 
@@ -155,11 +162,15 @@ def test_a_person_reads_it_a_fact_a_line() -> None:
         "camera    from (12, 4.5, -9) to (0, 1, 0) m, 30° field of view",
         "picture   1280 × 720, preview, dark theme",
         "measured  24 × 3.1 × 18.2 m, 182,340 triangles",
+        "checks    2 of 3 passed, 1 failed",
+        "          chair_3 passes 4 cm into table_1",
         "command   geumul render hall --view iso",
         "link      ↳ geumul:conference/scene/hall · view from 12,4.5,-9 to 0,1,0 at 30°",
         "made by   geumul 0.1.6",
     ]
-    bare = {k: v for k, v in RECEIPT.items() if k not in ("git", "camera", "facts", "link")}
+    bare = {
+        k: v for k, v in RECEIPT.items() if k not in ("git", "camera", "facts", "link", "checks")
+    }
     assert "commit   none: not in a git repository" in receipt_text(bare).splitlines()
 
 
@@ -176,3 +187,38 @@ def test_inspect_reads_a_pictures_receipt(project: Path, geumul: Run) -> None:
     assert code == 2 and "plain.png carries no receipt" in err
     code, _, err = geumul("inspect", "nothing.png")
     assert code == 2 and "no such file nothing.png" in err
+
+
+def test_the_strips_word_on_the_checks() -> None:
+    from geumul.render.jobs import check_mark
+
+    def found(passed: int, failed: int, skipped: int) -> dict[str, int]:
+        return {
+            "passed": passed,
+            "failed": failed,
+            "skipped": skipped,
+            "total": passed + failed + skipped,
+        }
+
+    assert check_mark(found(3, 0, 0)) == "✓ 3/3"
+    assert check_mark(found(2, 1, 0)) == "✗ 1 of 3 failed"
+    assert check_mark(found(2, 1, 1)) == "✗ 1 of 4 failed"
+    assert check_mark(found(2, 0, 1)) == "2 of 3 passed, 1 couldn't run"
+
+
+def test_render_a_picture_again_needs_what_it_was_made_from(project: Path, geumul: Run) -> None:
+    (project / "plain.png").write_bytes(_png())
+    code, _, err = geumul("render", "plain.png")
+    assert (
+        code == 2
+        and "plain.png carries no receipt, so there's nothing to render it again from" in err
+    )
+    sheet = {k: v for k, v in RECEIPT.items() if k not in ("camera", "link")}
+    (project / "sheet.png").write_bytes(embed(_png(), sheet))
+    code, _, err = geumul("render", "sheet.png")
+    assert code == 2 and "has no one camera to render again from; run its command again" in err
+    (project / "hall.iso.png").write_bytes(embed(_png(), RECEIPT))
+    code, _, err = geumul("render", "hall.iso.png", "--view", "top")
+    assert code == 2 and "the picture says where the camera was, and so does --view" in err
+    code, _, err = geumul("render", "hall.iso.png")
+    assert code == 2 and "was made from scenes/hall.scene.usda, which isn't in" in err

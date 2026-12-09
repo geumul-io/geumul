@@ -112,7 +112,11 @@ def test_fit_says_what_it_changed_as_one_version(hall: Path, geumul) -> None:
     assert lectern["after"] == pytest.approx([0.232, 1.2, 0.155], abs=5e-4)
     code, out, _ = geumul("--json", "changes", "hall")
     changes = json.loads(out)["changes"]
-    assert [(c["path"], c["v"]) for c in changes] == [("objects.lectern.scale", 2)]
+    # its base stays where it was (155 cm below its middle), so it moves up by what it lost below
+    assert sorted((c["path"], c["v"]) for c in changes) == [
+        ("objects.lectern.at", 2),
+        ("objects.lectern.scale", 2),
+    ]
     assert sizes(geumul)["lectern"][1] == pytest.approx(1.2, rel=1e-5)
 
 
@@ -181,3 +185,228 @@ def test_fit_refuses_what_it_can_not_do(hall: Path, geumul, argv: list[str], say
     code, _, err = geumul(*argv)
     assert code == 2
     assert says in err
+
+
+# ── a model file ─────────────────────────────────────────────────────────────
+
+from geumul.scene.gltf import read_gltf  # noqa: E402
+from geumul.scene.gltf_scale import scale_doc  # noqa: E402
+from geumul.scene.inspect import size_of  # noqa: E402
+
+
+def test_a_model_is_scaled_under_a_node_of_its_own_and_again_on_that_node() -> None:
+    doc = {
+        "scenes": [{"nodes": [0, 1]}],
+        "nodes": [{"name": "a"}, {"name": "b", "scale": [2, 2, 2]}],
+    }
+    scale_doc(doc, [0.5, 0.5, 0.5])
+    assert doc["scenes"][0]["nodes"] == [2]
+    assert doc["nodes"][2] == {
+        "name": "fit",
+        "scale": [0.5, 0.5, 0.5],
+        "children": [0, 1],
+        "extras": {"geumul": {"fit": True}},
+    }
+    assert doc["nodes"][1]["scale"] == [2, 2, 2]  # the model's own nodes are as they were
+    scale_doc(doc, [2, 4, 2])
+    assert len(doc["nodes"]) == 3 and doc["nodes"][2]["scale"] == [1, 2, 1]
+
+
+@pytest.fixture
+def models(project: Path) -> Path:
+    (project / "models").mkdir()
+    for m in ("chair.glb", "robot-arm.glb"):
+        shutil.copy(REPO / "parity/project/models" / m, project / "models")
+    return project
+
+
+def test_fit_scales_a_model_in_its_file(models: Path, geumul) -> None:
+    glb = models / "models/chair.glb"
+    bin_before = glb.read_bytes()[-1000:]
+    code, out, err = geumul("fit", "models/chair.glb", "--height", "90cm")
+    assert code == 0, err
+    got = json.loads(out)
+    assert got["path"] == str(glb)
+    (f,) = got["fitted"]
+    assert f["path"] == "models/chair.glb" and f["changed"]
+    assert f["before"] == pytest.approx([0.48, 0.505, 0.48], abs=1e-4)
+    assert f["after"] == pytest.approx([0.855, 0.9, 0.855], abs=1e-3)
+    assert f["scale"] == pytest.approx(1.78218, abs=1e-5)
+    assert size_of(read_gltf(glb)) == pytest.approx(
+        [0.48 * 0.9 / 0.505, 0.9, 0.48 * 0.9 / 0.505], rel=1e-6
+    )
+    assert glb.read_bytes()[-1000:] == bin_before  # the meshes' data is as it was
+    # fitted again to the same size: nothing to do, nothing written
+    written = glb.read_bytes()
+    code, out, err = geumul("fit", "models/chair.glb", "--height", "0.9")  # a bare number is meters
+    assert code == 0 and [f["changed"] for f in json.loads(out)["fitted"]] == [False]
+    assert glb.read_bytes() == written
+
+
+def test_fitting_an_asset_makes_a_new_version(models: Path, geumul) -> None:
+    assert geumul("add", "models/robot-arm.glb")[0] == 0
+    code, out, err = geumul(
+        "--json", "fit", "models/robot-arm.glb", "--size", "1x2x1m", "--stretch"
+    )
+    assert code == 0, err
+    got = json.loads(out)
+    assert got["asset"]["v"] == 2 and got["fitted"][0]["after"] == pytest.approx([1, 2, 1])
+    info = read_gltf(models / "models/robot-arm.glb")
+    assert size_of(info) == pytest.approx([1, 2, 1], rel=1e-6)
+    assert len(info["clips"]) == 3  # its clips are still there
+    code, out, _ = geumul("--json", "versions", "models/robot-arm.glb")
+    assert "fit: models/robot-arm.glb" in json.dumps(json.loads(out))
+
+
+def test_a_dry_run_leaves_the_model_file_as_it_was(models: Path, geumul) -> None:
+    before = (models / "models/chair.glb").read_bytes()
+    code, out, err = geumul("fit", "models/chair.glb", "--width", "96cm", "--dry-run")
+    assert code == 0, err
+    (f,) = json.loads(out)["fitted"]
+    assert f["after"] == pytest.approx([0.96, 1.01, 0.96], abs=1e-4) and f[
+        "scale"
+    ] == pytest.approx(2)
+    assert (models / "models/chair.glb").read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    ("argv", "says"),
+    [
+        (
+            ["fit", "models/chair.stl", "--height", "1m"],
+            "run `geumul toolkit convert models/chair.stl` first",
+        ),
+        (["fit", "models/gone.glb", "--height", "1m"], "no file models/gone.glb"),
+        (["fit", "models/chair.glb", "seat", "--height", "1m"], "seat isn't needed"),
+        (["fit", "models/chair.glb"], "fit needs a size"),
+    ],
+)
+def test_fit_refuses_a_model_it_can_not_fit(
+    models: Path, geumul, argv: list[str], says: str
+) -> None:
+    code, _, err = geumul(*argv)
+    assert code == 2
+    assert says in err
+
+
+# ── --like: the usual size of a kind of thing ────────────────────────────────
+
+from geumul.scene.fit import like_factor  # noqa: E402
+from geumul.scene.sizes import judge  # noqa: E402
+
+
+def test_like_brings_a_thing_into_its_usual_range_and_leaves_one_already_there() -> None:
+    made_in_cm = [50, 90, 45]  # a chair modeled in centimeters, read as meters
+    f = like_factor(made_in_cm, "chair", stretch=False)
+    assert isinstance(f, list) and len(set(f)) == 1
+    assert judge("chair", [s * f[0] for s in made_in_cm]).ok  # type: ignore[union-attr]
+    assert like_factor([0.5, 0.9, 0.45], "chair", stretch=False) == [1, 1, 1]
+    assert like_factor([0.5, 0.9, 0.45], "Chairs", stretch=False) == [1, 1, 1]  # its words
+    # stretched: only the side out of range moves, to the middle of its range
+    tall = like_factor([0.5, 2.0, 0.45], "chair", stretch=True)
+    assert tall == pytest.approx([1, (0.75 * 1.1) ** 0.5 / 2, 1])
+
+
+def test_like_says_what_it_does_not_know() -> None:
+    said = like_factor([1, 1, 1], "spaceship", stretch=False)
+    assert isinstance(said, str) and '"spaceship" isn\'t in the size table' in said
+    assert "chair" in said
+    assert "flat" in like_factor([1, 0, 1], "rug", stretch=False)  # type: ignore[operator]
+
+
+def test_fit_like_makes_scene_objects_the_usual_size(hall: Path, geumul) -> None:
+    # chair-A1 is 50.5 cm tall, short for a chair; chair-A2 at scale 2 is 96 cm wide, too wide
+    code, out, err = geumul("--json", "fit", "hall", "chair-*", "--like", "chair")
+    assert code == 0, err
+    got = json.loads(out)["fitted"]
+    assert all(f["changed"] for f in got)
+    assert all(judge("chair", f["after"]).ok for f in got)  # type: ignore[union-attr]
+    # again: nothing to change, nothing written
+    code, out, err = geumul("fit", "hall", "chair-*", "--like", "chair")
+    assert code == 0 and not any(f["changed"] for f in json.loads(out)["fitted"])
+
+
+def test_fit_like_makes_a_model_file_the_usual_size(models: Path, geumul) -> None:
+    code, out, err = geumul("--json", "fit", "models/chair.glb", "--like", "chair")
+    assert code == 0, err
+    assert judge("chair", size_of(read_gltf(models / "models/chair.glb"))).ok  # type: ignore[union-attr]
+
+
+@pytest.mark.parametrize(
+    ("argv", "says"),
+    [
+        (
+            ["fit", "hall", "chair-A1", "--like", "chair", "--height", "1m"],
+            "--like, or a size, not both",
+        ),
+        (
+            ["fit", "hall", "chair-A1", "--like", "spaceship"],
+            '"spaceship" isn\'t in the size table',
+        ),
+    ],
+)
+def test_fit_like_refuses(hall: Path, geumul, argv: list[str], says: str) -> None:
+    code, _, err = geumul(*argv)
+    assert code == 2
+    assert says in err
+
+
+# ── where it stands ──────────────────────────────────────────────────────────
+
+
+def placed(geumul, scene: str = "hall") -> dict[str, dict]:
+    code, out, err = geumul("--json", "inspect", scene)
+    assert code == 0, err
+    return {o["name"]: o for o in json.loads(out)["objects"]}
+
+
+def test_a_fitted_thing_stays_standing_where_it_stood(hall: Path, geumul) -> None:
+    scene = json.loads((hall / "scenes/hall.scene.json").read_text())
+    scene["objects"]["crate"] = {
+        "build": {"primitive": "box", "size": [50, 50, 50]},
+        "at": [0, 25, 0],
+    }
+    scene["objects"]["pendant-1"] = {
+        "build": {"primitive": "cylinder", "radius": 20, "height": 60},
+        "at": [0, 270, 0],  # hangs from a ceiling at 300
+    }
+    (hall / "scenes/hall.scene.json").write_text(json.dumps(scene))
+    before = placed(geumul)
+    code, out, err = geumul(
+        "--json", "fit", "hall", "crate", "pendant-1", "chair-*", "--height", "40cm"
+    )
+    assert code == 0, err
+    after = placed(geumul)
+
+    # primitives are built around their middle
+    def bottom(o: dict) -> float:
+        return o["at"][1] - o["size"][1] / 2
+
+    def top(o: dict) -> float:
+        return o["at"][1] + o["size"][1] / 2
+
+    # the crate, a box with its origin in its middle, is still on the floor
+    assert bottom(after["crate"]) == pytest.approx(0, abs=1e-6)
+    assert after["crate"]["size"][1] == pytest.approx(0.4, rel=1e-5)
+    # a pendant lamp hangs, so its top stays at the ceiling
+    assert top(after["pendant-1"]) == pytest.approx(top(before["pendant-1"]), abs=1e-6)
+    assert top(after["pendant-1"]) == pytest.approx(3.0, abs=1e-6)
+    # the chairs' origin is at their feet, turned or not: they don't move
+    fitted = {f["name"]: f for f in json.loads(out)["fitted"]}
+    assert "at" not in fitted["chair-A1"] and "at" not in fitted["chair-A2"]
+    assert fitted["crate"]["at"] == [0, 20, 0]
+
+
+def test_a_model_fitted_in_its_file_keeps_its_bottom_where_it_was(models: Path, geumul) -> None:
+    # a model built around its middle: its bottom 0.5 below its origin
+    doc = {"scenes": [{"nodes": [0]}], "nodes": [{"name": "crate"}]}
+    scale_doc(doc, [0.5, 0.5, 0.5], hold=-0.5)
+    fit = doc["nodes"][1]
+    assert fit["translation"] == [0, -0.25, 0]  # -0.25 + 0.5 × -0.5 = -0.5
+    scale_doc(doc, [2, 2, 2], hold=-0.5)  # and back: no move left over
+    assert "translation" not in fit and "scale" not in fit  # back as it was
+    # a model standing on its origin doesn't move
+    glb = models / "models/chair.glb"
+    floor = read_gltf(glb)["min"][1]
+    assert geumul("fit", "models/chair.glb", "--height", "90cm")[0] == 0
+    assert read_gltf(glb)["min"][1] == pytest.approx(floor, abs=1e-9)

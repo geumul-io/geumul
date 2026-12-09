@@ -1,0 +1,25 @@
+{
+  "exit": 2,
+  "stdout": {
+    "ok": false,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "beyond-layout-path-too-many.scene.json",
+      "errors": [
+        "beyond-layout-path-too-many.scene.json layouts.lamps: places 20001 objects; at most 10000"
+      ]
+    },
+    "error": {
+      "says": "beyond-layout-path-too-many.scene.json layouts.lamps: places 20001 objects; at most 10000",
+      "fix": null,
+      "problems": [
+        "beyond-layout-path-too-many.scene.json layouts.lamps: places 20001 objects; at most 10000"
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
+  },
+  "stderr": []
+}

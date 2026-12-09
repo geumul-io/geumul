@@ -23,6 +23,7 @@
           "file": "models/robot-arm.glb",
           "theme": "dark",
           "background": "theme",
+          "clean": true,
           "quality": "preview",
           "command": "geumul render models/robot-arm.glb --size 300 --clean --json",
           "image": "robot-arm.iso.png",

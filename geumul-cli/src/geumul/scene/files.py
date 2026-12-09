@@ -792,6 +792,22 @@ def load_scene(root: Path, ref: SceneRef) -> LoadedScene:
     else:
         text = ref.file.read_bytes().decode("utf-8", "replace")
         result = read_scene(text, exists=exists, robots=robots_in(root, ref.file))
+    return _loaded(root, ref, text, result)
+
+
+def load_raw(root: Path, ref: SceneRef, raw: dict[str, Any]) -> LoadedScene:
+    """A scene that isn't written anywhere, as if it were ``ref``'s: checked, and its files
+    found from ``ref``'s folder (``geumul layout``'s scene with its copies in it)."""
+    from geumul.scene.robot import robots_in
+    from geumul.scene.validate import check_scene
+
+    root = Path(root)
+    exists = lambda f: exists_file(resolve_ref(root, ref.file, f))  # noqa: E731
+    result = check_scene(raw, exists, robots_in(root, ref.file))
+    return _loaded(root, ref, json.dumps(raw, ensure_ascii=False, indent=2), result)
+
+
+def _loaded(root: Path, ref: SceneRef, text: str, result: Any) -> LoadedScene:
     files = []
     for r in scene_files(result.raw):
         file = resolve_ref(root, ref.file, r)

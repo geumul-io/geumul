@@ -1,0 +1,25 @@
+{
+  "exit": 2,
+  "stdout": {
+    "ok": false,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "invalid-layout-path.scene.json",
+      "errors": [
+        "invalid-layout-path.scene.json layouts.lamps.path: must be a list of two or more points, such as [[0, 0, 0], [10, 0, 0]]"
+      ]
+    },
+    "error": {
+      "says": "invalid-layout-path.scene.json layouts.lamps.path: must be a list of two or more points, such as [[0, 0, 0], [10, 0, 0]]",
+      "fix": null,
+      "problems": [
+        "invalid-layout-path.scene.json layouts.lamps.path: must be a list of two or more points, such as [[0, 0, 0], [10, 0, 0]]"
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
+  },
+  "stderr": []
+}

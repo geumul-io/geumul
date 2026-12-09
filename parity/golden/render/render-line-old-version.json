@@ -23,6 +23,7 @@
           "file": "models/furniture/chair.glb",
           "theme": "dark",
           "background": "theme",
+          "clean": true,
           "quality": "preview",
           "command": "geumul render '↳ geumul:<3>@v1 · view from 0.7,0.6,0.9 to 0,0.25,0 at 40°' --size 300 --clean --json",
           "image": "chair.view.png",

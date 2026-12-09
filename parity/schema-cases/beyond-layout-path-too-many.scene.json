@@ -1,0 +1,49 @@
+{
+  "geumul": 1,
+  "units": "cm",
+  "objects": {
+    "stage": {
+      "build": {
+        "primitive": "box",
+        "size": [
+          600,
+          60,
+          300
+        ]
+      },
+      "at": [
+        0,
+        30,
+        -500
+      ]
+    },
+    "chair": {
+      "source": "models/chair.glb",
+      "visible": false
+    }
+  },
+  "lights": {
+    "key": {
+      "type": "directional"
+    }
+  },
+  "layouts": {
+    "lamps": {
+      "kind": "along-path",
+      "of": "chair",
+      "path": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          "200m",
+          0,
+          0
+        ]
+      ],
+      "pitch": "1cm"
+    }
+  }
+}

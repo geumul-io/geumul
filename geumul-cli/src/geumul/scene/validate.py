@@ -63,6 +63,16 @@ LAYOUT_FIELDS = {
     "rows": ["kind", "of", "at", "facing", "rows", "seats", "rowPitch", "seatPitch", "aisles", "aisleWidth", "gap", "count", "names", "group"],
     "arc": ["kind", "of", "at", "facing", "radius", "rows", "seats", "rowPitch", "seatPitch", "aisles", "aisleWidth", "gap", "count", "names", "group"],
     "grid": ["kind", "of", "at", "facing", "rows", "columns", "rowPitch", "columnPitch", "aisles", "aisleWidth", "gap", "count", "names", "group"],
+    "along-path": ["kind", "of", "path", "pitch", "facing", "gap", "count", "names", "group"],
+    "scatter": ["kind", "of", "at", "area", "copies", "spacing", "seed", "facing", "gap", "count", "names", "group"],
+}  # fmt: skip
+#: What each kind of layout needs.
+LAYOUT_NEEDS = {
+    "rows": ["of", "at", "rows", "seats", "rowPitch", "seatPitch", "facing"],
+    "arc": ["of", "at", "rows", "seats", "rowPitch", "seatPitch", "facing"],
+    "grid": ["of", "at", "rows", "columns", "rowPitch", "columnPitch"],
+    "along-path": ["of", "path", "pitch"],
+    "scatter": ["of", "at", "area", "copies", "spacing"],
 }  # fmt: skip
 #: The most one layout places.
 MAX_PLACED = 10000
@@ -594,21 +604,24 @@ class _Checker:
         return light
 
     def _layout(self, v: Any, path: Path, objects: dict[str, Any]) -> dict[str, Any] | None:
-        """A rule that places copies of one thing: in rows, a grid or an arc."""
+        """A rule that places copies of one thing: in rows, a grid or an arc, along a path,
+        or scattered over an area."""
         if not _is_obj(v):
             self.error(path, "must be an object")
             return None
         kind = _get(v, "kind")
         if not isinstance(kind, str) or kind not in LAYOUT_FIELDS:
-            self.error([*path, "kind"], 'must be "rows", "grid" or "arc"')
+            self.error([*path, "kind"], 'must be "rows", "grid", "arc", "along-path" or "scatter"')
             return None
         known = LAYOUT_FIELDS[kind]
         self._fields(v, path, known)
+        seated = kind in ("rows", "arc", "grid")
+        an = "an" if kind[0] in "aeiou" else "a"
         across = "columns" if kind == "grid" else "seats"
         pitch = "columnPitch" if kind == "grid" else "seatPitch"
-        for key in ("of", "at", "rows", across, "rowPitch", pitch, *(() if kind == "grid" else ("facing",))):  # fmt: skip
+        for key in LAYOUT_NEEDS[kind]:
             if _get(v, key) is MISSING:
-                self.error([*path, key], f"missing; a {kind} layout needs it")
+                self.error([*path, key], f"missing; {an} {kind} layout needs it")
         out: dict[str, Any] = {"kind": kind}
         if (of := _get(v, "of")) is not MISSING:
             if isinstance(of, str) and _has(objects, of):
@@ -617,7 +630,7 @@ class _Checker:
                 self.error([*path, "of"], f'no object named "{of}", and not a model file')
             else:
                 _put(out, "of", self._file(of, [*path, "of"], SOURCE_KINDS))
-        if (at := _get(v, "at")) is not MISSING:
+        if kind != "along-path" and (at := _get(v, "at")) is not MISSING:
             _put(out, "at", self._vec3(at, [*path, "at"], self._length))
         if (facing := _get(v, "facing")) is not MISSING:
             if isinstance(facing, str):
@@ -627,15 +640,18 @@ class _Checker:
                     self.error([*path, "facing"], f'no object named "{facing}"')
             else:
                 _put(out, "facing", self._vec3(facing, [*path, "facing"], self._length))
-        for key in ("rows", across):
+        if not seated:
+            self._loose(v, path, kind, out)
+        for key in ("rows", across) if seated else ():
             if (n := _get(v, key)) is not MISSING:
                 _put(out, key, self._count(n, [*path, key]))
         if "rows" in out and across in out and out["rows"] * out[across] > MAX_PLACED:
             self.error(path, f"places {js_str(out['rows'] * out[across])} objects; at most {js_str(MAX_PLACED)}")  # fmt: skip
-        for key in ("rowPitch", pitch, "aisleWidth", *(("radius",) if kind == "arc" else ())):
+        sized = ("rowPitch", pitch, "aisleWidth", *(("radius",) if kind == "arc" else ()))
+        for key in sized if seated else ():
             if (n := _get(v, key)) is not MISSING:
                 _put(out, key, self._positive_length(n, [*path, key]))
-        aisles = _get(v, "aisles")
+        aisles = _get(v, "aisles") if seated else MISSING
         if aisles is not MISSING:
             if not isinstance(aisles, list) or not all(_is_integer(x) for x in aisles):
                 self.error(
@@ -658,11 +674,19 @@ class _Checker:
                 del out["gap"]
         if (count := _get(v, "count")) is not MISSING:
             _put(out, "count", self._count(count, [*path, "count"]))
-        names = v.get("names", f"{{of}}-{{row}}{{{across[:-1]}}}")
-        if not isinstance(names, str) or not names:
+        names = v.get("names", f"{{of}}-{{row}}{{{across[:-1]}}}" if seated else "{of}-{n}")
+        if not seated:
+            bad = [w for w in _PLACEHOLDER.findall(names) if w not in ("of", "n")] if isinstance(names, str) else []  # fmt: skip
+            if not isinstance(names, str) or "{n}" not in names:
+                self.error([*path, "names"], "must be a name with {n} in it")
+            elif bad:
+                self.error([*path, "names"], f"has {{{bad[0]}}}; {an} {kind} layout's names take {{of}} and {{n}}")  # fmt: skip
+            else:
+                out["names"] = names
+        elif not isinstance(names, str) or not names:
             self.error([*path, "names"], "must be a name with {row}, {" + across[:-1] + "} or {n} in it")  # fmt: skip
         elif bad := [w for w in _PLACEHOLDER.findall(names) if w not in ("of", "row", across[:-1], "n")]:  # fmt: skip
-            self.error([*path, "names"], f"has {{{bad[0]}}}; a {kind} layout's names take {{of}}, {{row}}, {{{across[:-1]}}} and {{n}}")  # fmt: skip
+            self.error([*path, "names"], f"has {{{bad[0]}}}; {an} {kind} layout's names take {{of}}, {{row}}, {{{across[:-1]}}} and {{n}}")  # fmt: skip
         elif "{n}" not in names and not ("{row}" in names and f"{{{across[:-1]}}}" in names):
             self.error([*path, "names"], f"must name each one apart: use {{n}}, or both {{row}} and {{{across[:-1]}}}")  # fmt: skip
         else:
@@ -675,6 +699,49 @@ class _Checker:
                 [*path, "group"], 'must be a path like "Floor 2/Kitchen", with no empty part'
             )
         return out
+
+    def _loose(self, v: Any, path: Path, kind: str, out: dict[str, Any]) -> None:
+        """An along-path or scatter layout's own fields, into ``out``."""
+        if kind == "along-path":
+            points = _get(v, "path")
+            if points is not MISSING:
+                if not isinstance(points, list) or len(points) < 2:
+                    self.error([*path, "path"], "must be a list of two or more points, such as [[0, 0, 0], [10, 0, 0]]")  # fmt: skip
+                else:
+                    got = [self._vec3(p, [*path, "path", i], self._length) for i, p in enumerate(points)]  # fmt: skip
+                    if all(g is not None for g in got):
+                        out["path"] = got
+            if (n := _get(v, "pitch")) is not MISSING:
+                _put(out, "pitch", self._positive_length(n, [*path, "pitch"]))
+            if "path" in out and "pitch" in out:
+                pts: list[Any] = out["path"]
+                total = sum(math.hypot(*(q[k] - p[k] for k in range(3))) for p, q in zip(pts, pts[1:], strict=False))  # fmt: skip
+                n = math.floor(total / out["pitch"] + 1e-9) + 1
+                if n > MAX_PLACED:
+                    self.error(path, f"places {js_str(n)} objects; at most {js_str(MAX_PLACED)}")
+            return
+        area = _get(v, "area")
+        if area is not MISSING:
+            if not isinstance(area, list) or len(area) != 2:
+                self.error([*path, "area"], 'must be a width and a depth, such as ["8m", "5m"]')
+            else:
+                got = [self._positive_length(x, [*path, "area", i]) for i, x in enumerate(area)]
+                if all(g is not None for g in got):
+                    out["area"] = got
+        if (n := _get(v, "copies")) is not MISSING:
+            _put(out, "copies", self._count(n, [*path, "copies"]))
+            if out.get("copies", 0) > MAX_PLACED:
+                self.error([*path, "copies"], f"at most {js_str(MAX_PLACED)}")
+                del out["copies"]
+        if (n := _get(v, "spacing")) is not MISSING:
+            _put(out, "spacing", self._positive_length(n, [*path, "spacing"]))
+        seed = _get(v, "seed")
+        if seed is MISSING:
+            out["seed"] = 0
+        elif _is_integer(seed) and seed >= 0:
+            out["seed"] = int(seed)
+        else:
+            self.error([*path, "seed"], "must be a whole number, 0 or more")
 
     def _count(self, v: Any, path: Path) -> int | None:
         if not _is_integer(v) or v < 1:

@@ -5,6 +5,7 @@
 
 import type { ExportResult } from "@/render/export-glb.ts";
 import type { ChecksFound, DeclaredJob } from "@/checks/run.ts";
+import type { LayoutFit } from "@/checks/layout.ts";
 import type { FeedFrame } from "./feed.ts";
 import type { Scene } from "./types.ts";
 
@@ -47,6 +48,9 @@ export interface ViewJob {
   caption?: string;
   /** The view's name for the caption. */
   viewName: string;
+  /** What the picture this one replaces measured, by its receipt: the strip's second line says
+   *  what changed since ("since the last render: +120 tris · height +2 cm"). */
+  before?: { facts: { size: [number, number, number]; triangles: number } };
   /** The scene's length unit, for sizes and the scale bar. */
   units: string;
   /** The picture's format: PNG unless asked (thumbnails are WebP). The result's `png` field holds it either way. */
@@ -74,7 +78,15 @@ export interface ViewResult extends Framed {
   /** Files the page couldn't load. */
   notes: string[];
   /** Where the picture was taken from, for its receipt: metres, and the vertical field of view in degrees. */
-  camera: { position: [number, number, number]; target: [number, number, number]; fov: number };
+  camera: ShotFrom;
+  /** What changed since `before`, if anything did: the triangles, and the size in metres. */
+  change?: { triangles: number; size: [number, number, number] } | null;
+}
+
+export interface ShotFrom {
+  position: [number, number, number];
+  target: [number, number, number];
+  fov: number;
 }
 
 export interface ComposeJob {
@@ -152,6 +164,14 @@ export interface RenderPage {
   exportGlb(job: ViewJob): Promise<ExportResult>;
   /** `geumul test`'s checks that need shapes, on the studio's own scene (web/src/checks/run.ts). */
   runChecks(job: ChecksJob): Promise<ChecksFound>;
+  fitLayout(job: LayoutJob): Promise<LayoutFit>;
+}
+
+/** A scene with every copy a layout would place in it, and which those copies are, in order. */
+export interface LayoutJob extends ViewJob {
+  copies: string[];
+  /** The least space to anything else on the floor, meters. */
+  gap: number;
 }
 
 /** A scene to check: loaded as a view job is, plus what the server knows from the size table. */
