@@ -506,6 +506,7 @@ geumul config --sources                       # settings, and where each came fr
 geumul update                                 # a newer release, verified; --rollback undoes it
 geumul project ls                             # the projects the studio shows; add, rm <name>, rm --gone
 geumul find kitchen                           # which project a scene or asset is in, and its file
+geumul find wooden chair                      # models by what they are, tags, metadata: size, scenes using each
 ```
 
 Commands work in any project folder without putting it on the studio's
