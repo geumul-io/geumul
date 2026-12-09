@@ -58,12 +58,13 @@ inspect, and edit together.
   keyframe camera moves, lights, objects, and materials over time as USD time
   samples, render key sheets or MP4/GIF, or stream live transforms and robot
   joints from a simulation.
-- **Layouts** (`geumul layout`): place copies of one thing in rows, an arc, a
-  grid, along a path, or scattered with a seed, from a rule the scene holds
-  under `layouts`: spacing and aisles in real units, each copy turned toward
-  what it faces and named by row and seat (`chair-F12`). A copy that would hit
-  something (a pillar, a wall) is skipped and named. Placing again writes only
-  what differs.
+- **Layouts** (`geumul layout`, `face`, `snap`): place copies of one thing in
+  rows, an arc, a grid, along a path, or scattered with a seed, from a rule the
+  scene holds under `layouts`: spacing and aisles in real units, each copy
+  turned toward what it faces and named by row and seat (`chair-F12`). A copy
+  that would hit something (a pillar, a wall) is skipped and named. Placing
+  again writes only what differs. `geumul face` turns objects toward something,
+  and `geumul snap` sets them down on what's under them.
 - **Headless render and text inspect** (`geumul render`, `geumul inspect`) using
   the same Three.js scene code as the studio: single views, light+dark contact
   sheets, variant lineups, turntables, shots, message-id lookup
@@ -194,6 +195,7 @@ for reference.
 ```bash
 geumul new shelf --from assets/shelf.glb      # scenes/shelf.scene.usda + scenes/shelf/base.usda
 geumul set shelf lights.key.intensity=5 'objects.net.at.1=44cm' --note "brighter key"
+geumul fit shelf 'chair-*' --height 90cm      # give things a size: sets their scale, keeps proportions
 geumul changes shelf --since 10m              # who changed what, in words
 geumul versions shelf                         # scene versions (v1, v2, …), who, when, note
 geumul render shelf@v2                        # draw the scene as it was after v2

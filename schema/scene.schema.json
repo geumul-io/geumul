@@ -39,7 +39,10 @@
       "description": "Keyed by variant name: each names only what differs from the base, as a partial scene. It can change what the base has, not add to it, and it can't hold variants.",
       "additionalProperties": { "$ref": "#/$defs/variant" }
     },
-    "checks": { "type": "object", "description": "Not checked yet." },
+    "checks": {
+      "type": "object",
+      "description": "The scene's own checks, by name, that geumul test runs: each one of count, gap, faces, sees or allow. A check written wrong doesn't stop the scene from opening; geumul test says what's wrong with it."
+    },
     "layouts": {
       "type": "object",
       "description": "Rules that place copies of one thing as ordinary objects, by name.",

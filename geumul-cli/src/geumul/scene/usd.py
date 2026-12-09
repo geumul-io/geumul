@@ -48,7 +48,7 @@ SECTIONS = {"objects": "Objects", "materials": "Looks", "lights": "Lights"}
 LAYERED = ("variants", "shots")
 #: Sections of plain data, by their prim under /World: each entry is a Scope whose customData
 #: holds its fields as written, which any USD tool shows and edits as the prim's data.
-DATA = {"layouts": "Layouts"}
+DATA = {"layouts": "Layouts", "checks": "Checks"}
 
 PRIMITIVE_TYPES = {"box": "Cube", "sphere": "Sphere", "cylinder": "Cylinder", "cone": "Cone", "plane": "Plane", "torus": "Mesh"}  # fmt: skip
 
@@ -445,14 +445,16 @@ class Writer:
         self._written(prim, "written", _dump(obj if written is None else written))
         self._written(prim, "name", name)
 
-    def data(self, section: str, name: str, part: dict[str, Any]) -> None:
-        """An entry of a plain-data section (DATA): its fields as the prim's customData."""
+    def data(self, section: str, name: str, part: Any) -> None:
+        """An entry of a plain-data section (DATA): its fields as the prim's customData. One
+        that isn't an object (a check written wrong, which geumul test reports) has no fields;
+        it reads back as written."""
         top = f"/World/{DATA[section]}"
         there = self.stage.GetPrimAtPath(top)
         if not there or not there.GetTypeName():
             self.stage.DefinePrim(top, "Scope")
         prim = self.stage.DefinePrim(self.part_path(section, name), "Scope")
-        for k, v in part.items():
+        for k, v in part.items() if isinstance(part, dict) else ():
             if k != "geumul":
                 prim.SetCustomDataByKey(k, _data_vt(v))
         self._written(prim, "written", _dump(part))
@@ -665,8 +667,7 @@ def write_base(stage: Any, raw: dict[str, Any], project: Path | None = None) -> 
     for section in DATA:
         parts = raw.get(section)
         for name, part in parts.items() if isinstance(parts, dict) else ():
-            if isinstance(part, dict):
-                w.data(section, name, part)
+            w.data(section, name, part)
     for section in SECTIONS:
         parts = raw.get(section)
         if not isinstance(parts, dict):
@@ -1061,7 +1062,7 @@ def read_stage(stage: Any) -> dict[str, Any]:
             if prim.GetTypeName() in ("DistantLight", "SphereLight"):
                 name, light = probe.light(prim)
                 lights[name] = light
-    data: dict[str, dict[str, Any]] = {}
+    data: dict[str, dict[str, Any]] = {}  # an entry is an object, or as written
     for section, prim_of in DATA.items():
         data[section] = {}
         top = stage.GetPrimAtPath(f"/World/{prim_of}")
@@ -1088,7 +1089,7 @@ def read_stage(stage: Any) -> dict[str, Any]:
     return _in_order(out, keys)
 
 
-def _data_part(prim: Any) -> tuple[str, dict[str, Any]]:
+def _data_part(prim: Any) -> tuple[str, Any]:
     """An entry of a plain-data section: as written, unless its customData was changed
     elsewhere, when it's read from that."""
     d = _data(prim)
@@ -1096,6 +1097,8 @@ def _data_part(prim: Any) -> tuple[str, dict[str, Any]]:
     written = json.loads(d["written"]) if isinstance(d.get("written"), str) else None
     name = d["name"] if isinstance(d.get("name"), str) else prim.GetName()
     if isinstance(written, dict) and _same_meta(_plain(_data_vt(written)), seen):
+        return name, written
+    if "written" in d and not isinstance(written, dict) and not seen:
         return name, written
     return name, seen
 
@@ -1589,7 +1592,7 @@ def write_scene_raw(
         elif part[0] in SECTIONS and isinstance(value, dict):
             write = {"objects": w.object, "materials": w.material, "lights": w.light}[str(part[0])]
             write(str(part[1]), value, True)
-        elif part[0] in DATA and isinstance(value, dict):
+        elif part[0] in DATA and len(part) == 2 and value is not MISSING:
             w.data(str(part[0]), str(part[1]), value)
     for section in {str(p[0]) for p in parts if p and p[0] in (*SECTIONS, *DATA)}:
         _keep_order(stage, after, section)

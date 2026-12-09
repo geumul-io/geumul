@@ -14,6 +14,46 @@
     "warnings": [
       "example as at change 0, as the message saw it; it's at 2 now"
     ],
+    "receipts": [
+      {
+        "geumul": "<version>",
+        "project": "parity-project",
+        "kind": "scene",
+        "file": "scenes/example.scene.usda",
+        "theme": "dark",
+        "background": "theme",
+        "quality": "preview",
+        "command": "geumul render '↳ geumul:parity-project/scene/example · change 0 · view from 2,1.5,2.5 to 0,0.3,0 at 40°' --size 300 --clean --json",
+        "image": "example.view.png",
+        "size": [
+          300,
+          300
+        ],
+        "camera": {
+          "position": [
+            2,
+            1.5,
+            2.5
+          ],
+          "target": [
+            0,
+            0.3,
+            0
+          ],
+          "fov": 40
+        },
+        "link": "↳ geumul:parity-project/scene/example · view from 2,1.5,2.5 to 0,0.3,0 at 40°",
+        "facts": {
+          "size": [
+            0.44,
+            0.252,
+            0.44
+          ],
+          "units": "m",
+          "triangles": 5484
+        }
+      }
+    ],
     "ms": "<volatile>",
     "browser": "<volatile>",
     "serverStarted": "<volatile>"

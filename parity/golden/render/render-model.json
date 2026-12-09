@@ -12,6 +12,45 @@
     ],
     "what": "iso",
     "warnings": [],
+    "receipts": [
+      {
+        "geumul": "<version>",
+        "project": "parity-project",
+        "kind": "model",
+        "file": "models/robot-arm.glb",
+        "theme": "dark",
+        "background": "theme",
+        "quality": "preview",
+        "command": "geumul render models/robot-arm.glb --size 300 --clean --json",
+        "image": "robot-arm.iso.png",
+        "size": [
+          300,
+          300
+        ],
+        "camera": {
+          "position": [
+            1.1587,
+            1.2445,
+            0.9661
+          ],
+          "target": [
+            0.0062,
+            0.3035,
+            -0.1864
+          ],
+          "fov": 30
+        },
+        "facts": {
+          "size": [
+            0.32,
+            0.68,
+            0.74
+          ],
+          "units": "m",
+          "triangles": 900
+        }
+      }
+    ],
     "ms": "<volatile>",
     "browser": "<volatile>",
     "serverStarted": "<volatile>"
