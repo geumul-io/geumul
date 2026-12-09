@@ -58,10 +58,13 @@ inspect, and edit together.
   keyframe camera moves, lights, objects, and materials over time as USD time
   samples, render key sheets or MP4/GIF, or stream live transforms and robot
   joints from a simulation.
-- **Layouts** (`geumul layout`): place copies of one thing in rows, an arc, or
+- **Layouts** (`geumul layout`, `face`, `snap`, `align`, `distribute`): place copies of one thing in rows, an arc, or
   a grid, from a rule the scene holds under `layouts`: spacing and aisles in real
   units, each copy turned toward what it faces and named by row and seat
-  (`chair-F12`). Placing again writes only what differs.
+  (`chair-F12`). Placing again writes only what differs. `geumul face` turns
+  objects toward something, `geumul snap` sets them down on what's under them,
+  `geumul align` lines them up by their edges or middles, and `geumul
+  distribute` spaces them evenly.
 - **Headless render and text inspect** (`geumul render`, `geumul inspect`) using
   the same Three.js scene code as the studio: single views, light+dark contact
   sheets, variant lineups, turntables, shots, message-id lookup
@@ -161,8 +164,10 @@ geumul app
   scratch copy doesn't pile up there. `geumul project add` adds one,
   `geumul project ls` lists them and `geumul project rm <name>` takes one off.
   A project whose folder is gone isn't shown; `geumul project rm --gone` clears
-  them. `geumul find <name>` says which project a scene or asset is in, and
-  where its file is.
+  them. `geumul find <words>` says which project a scene or asset is in, and
+  where its file is. A model is found by what it is as well as its name, tags
+  and metadata (`geumul find seat` finds chairs), and says its size and how many
+  scenes use it.
 - A project's page notices scenes in another checkout of its repository (an
   agent's git worktree, say) and offers to add it. In the studio, click a
   scene's name in the title bar for its full path, to copy it or show it in

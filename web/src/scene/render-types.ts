@@ -4,7 +4,7 @@
 // is geumul-cli's render/engine.py.
 
 import type { ExportResult } from "@/render/export-glb.ts";
-import type { ChecksFound } from "@/checks/run.ts";
+import type { ChecksFound, DeclaredJob } from "@/checks/run.ts";
 import type { FeedFrame } from "./feed.ts";
 import type { Scene } from "./types.ts";
 
@@ -47,6 +47,9 @@ export interface ViewJob {
   caption?: string;
   /** The view's name for the caption. */
   viewName: string;
+  /** What the picture this one replaces measured, by its receipt: the strip's second line says
+   *  what changed since ("since the last render: +120 tris · height +2 cm"). */
+  before?: { facts: { size: [number, number, number]; triangles: number } };
   /** The scene's length unit, for sizes and the scale bar. */
   units: string;
   /** The picture's format: PNG unless asked (thumbnails are WebP). The result's `png` field holds it either way. */
@@ -73,6 +76,16 @@ export interface ViewResult extends Framed {
   size: [number, number, number];
   /** Files the page couldn't load. */
   notes: string[];
+  /** Where the picture was taken from, for its receipt: metres, and the vertical field of view in degrees. */
+  camera: ShotFrom;
+  /** What changed since `before`, if anything did: the triangles, and the size in metres. */
+  change?: { triangles: number; size: [number, number, number] } | null;
+}
+
+export interface ShotFrom {
+  position: [number, number, number];
+  target: [number, number, number];
+  fov: number;
 }
 
 export interface ComposeJob {
@@ -154,6 +167,8 @@ export interface RenderPage {
 
 /** A scene to check: loaded as a view job is, plus what the server knows from the size table. */
 export interface ChecksJob extends ViewJob {
-  /** Objects that hang on purpose (their category's): not floating. */
+  /** Objects that hang on purpose (their category's, or allowed): not floating. */
   hangs: string[];
+  /** The scene's own checks that need shapes: ids picked, lengths in meters. */
+  declared: DeclaredJob[];
 }
