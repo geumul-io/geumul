@@ -461,6 +461,21 @@ CASES = [
         ],
         images=True,
     ),
+    cli(
+        # #215: a message's pins where it put them; ③ has no spot, so it's listed and not drawn
+        "render-annotate-pins",
+        [
+            "render",
+            "↳ geumul:{slug}/scene/lineup · pins: ① the block's top, ② the ball, ③ somewhere · view from 0.9,0.7,1.1 to 0,0.1,0 at 40° · pinned ① 0.26,0.14,0 ② 0,0.06,0",
+            "--size",
+            "600x450",
+            "--annotate",
+            "pins",
+            "--json",
+        ],
+        images=True,
+        tolerance="text",
+    ),
     # a scene as the message saw it: rebuilt at its change, from its log
     cli(
         "render-line-scene-then",

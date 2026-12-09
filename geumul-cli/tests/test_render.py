@@ -188,8 +188,11 @@ def test_annotate_takes_dims_and_names() -> None:
     # a group's name, spaces and all
     assert annotate_options(["dims=Seating / Left"]) == {"dims": ["Seating / Left"]}
     assert annotate_options(["checks,names"]) == {"checks": True, "names": True}
-    with pytest.raises(UsageError, match='--annotate takes dims, names or checks .* not "pins"'):
-        annotate_options(["pins"])
+    assert annotate_options(["pins"]) == {"pins": True}
+    with pytest.raises(
+        UsageError, match='--annotate takes dims, names, checks or pins .* not "arrows"'
+    ):
+        annotate_options(["arrows"])
     with pytest.raises(UsageError, match='--annotate checks takes no things, not "checks=x"'):
         annotate_options(["checks=x"])
     with pytest.raises(UsageError, match='--annotate names takes no things, not "names=x"'):
@@ -232,3 +235,20 @@ def test_annotate_checks_draws_each_thing_a_failing_check_found() -> None:
         # a failure with no place: drawn in the picture's corner
         {"check": "chairs", "says": "3 match 4 (exactly)", "of": [], "at": None},
     ]
+
+
+def test_annotate_pins_are_the_messages_own(tmp_path: Any) -> None:
+    from geumul.commands.render import _pins
+
+    line = {"pins": [{"label": "top rail", "point": [0.4, 0.8, 0]}, {"label": "leg"}]}
+    assert _pins(line, None) == [
+        {"label": "top rail", "point": [0.4, 0.8, 0]},
+        # the line didn't say where: listed, not drawn
+        {"label": "leg", "point": None},
+    ]
+    with pytest.raises(UsageError, match="the message has no pins"):
+        _pins({"pins": []}, None)
+    with pytest.raises(UsageError, match="render the message's id"):
+        _pins(None, None)
+    with pytest.raises(UsageError, match="was rendered without pins"):
+        _pins(None, str(tmp_path / "old.png"))

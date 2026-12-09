@@ -21,6 +21,8 @@ export interface AnnotateJob {
   names?: boolean;
   /** `geumul test`'s failures, one per thing found (render/jobs.py's checks_found); `at` in the scene's units. */
   checks?: CheckFound[];
+  /** A message's pins, in order (① first): `point` in metres, world space, as the line's view; null where it didn't say. */
+  pins?: { label: string; point: Vec3 | null }[];
 }
 
 export interface CheckFound {
@@ -79,7 +81,20 @@ export interface ChecksAnnotation {
   why?: "outside";
 }
 
-export type Annotation = DimsAnnotation | NamesAnnotation | ChecksAnnotation;
+/** A message's pin, where it was put. */
+export interface PinsAnnotation {
+  kind: "pins";
+  /** ①, ②… as the message's line writes it. */
+  mark: string;
+  label: string;
+  /** Metres, world space; null when the message didn't say where. */
+  at: Vec3 | null;
+  pixel: Pixel | null;
+  shown: boolean;
+  why?: "outside" | "nowhere";
+}
+
+export type Annotation = DimsAnnotation | NamesAnnotation | ChecksAnnotation | PinsAnnotation;
 
 /** Past this many visible things, names go on their groups. */
 export const NAMES_BEFORE_GROUPS = 20;
@@ -163,6 +178,7 @@ export function annotate(ask: AnnotateJob, view: SceneView, data: Scene, pic: Pi
   const under: Mark[] = [];
   const onTop: Mark[] = [];
   if (ask.checks?.length) checks(ask.checks, view, data, pic, unit, scale, measure, placed, failed, under, onTop);
+  if (ask.pins?.length) pins(ask.pins, pic, scale, measure, placed, failed, onTop);
   if (ask.names) {
     const things = thingsToName(view, data);
     // the biggest in the picture first: they keep their tags when tags would crowd
@@ -270,6 +286,54 @@ function checks(found: CheckFound[], view: SceneView, data: Scene, pic: Picture,
     under.push((ctx, c) => drawCheckPlace(ctx, all, ring, scale, c));
     over.push((ctx, c) => drawCheckSays(ctx, rect, label, scale, c));
   }
+}
+
+/** ①…⑳, then (21) and on: context_line.py's pin_mark. */
+export function pinMark(i: number): string {
+  return i < 20 ? String.fromCodePoint(0x2460 + i) : `(${i + 1})`;
+}
+
+/** --annotate pins: each pin's number in a ring at its spot, its label beside it. */
+function pins(asked: NonNullable<AnnotateJob["pins"]>, pic: Picture, scale: number, measure: (text: string) => number, placed: Rect[], out: Annotation[], marks: Mark[]) {
+  const r = 9 * scale;
+  const pad = 4 * scale;
+  const th = 16 * scale;
+  asked.forEach((pin, i) => {
+    const mark = pinMark(i);
+    const at = pin.point ? new THREE.Vector3(...pin.point) : null;
+    const p = at ? toPixel(at, pic) : null;
+    const base = { kind: "pins" as const, mark, label: pin.label, at: at ? round(at) : null, pixel: p?.px ?? null };
+    if (!at) return out.push({ ...base, shown: false, why: "nowhere" });
+    if (!p?.inside) return out.push({ ...base, shown: false, why: "outside" });
+    const label = pin.label ? fit(pin.label, pic.w * 0.4, measure) : "";
+    const tw = label ? measure(label) + pad * 2 : 0;
+    // its label to the right of its ring, else to the left, kept in the picture
+    const right = { x: p.px[0] + r + 4 * scale, y: p.px[1] - th / 2, w: tw, h: th };
+    const left = { ...right, x: p.px[0] - r - 4 * scale - tw };
+    const rect = label ? ([right, left].find((x) => x.x >= 0 && x.x + x.w <= pic.w && !placed.some((q) => overlaps(x, q))) ?? (right.x + right.w <= pic.w ? right : left)) : null;
+    placed.push({ x: p.px[0] - r, y: p.px[1] - r, w: r * 2, h: r * 2 });
+    if (rect) placed.push(rect);
+    out.push({ ...base, shown: true });
+    marks.push((ctx, c) => drawPin(ctx, p.px, mark, rect, label, scale, c));
+  });
+}
+
+function drawPin(ctx: CanvasRenderingContext2D, at: Pixel, mark: string, rect: Rect | null, label: string, scale: number, c: Colors) {
+  const r = 9 * scale;
+  ctx.fillStyle = c.fg;
+  ctx.strokeStyle = c.bg;
+  ctx.lineWidth = 2 * scale;
+  ctx.beginPath();
+  ctx.arc(at[0], at[1], r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = c.bg;
+  ctx.font = `600 ${11 * scale}px ${MONO}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  // the number alone: a circled ① drawn inside a ring is a ring in a ring
+  ctx.fillText(mark.length === 1 ? String(mark.codePointAt(0)! - 0x2460 + 1) : mark.slice(1, -1), at[0], at[1] + 0.5 * scale);
+  if (rect) pill(ctx, rect.x, rect.y, rect.w, rect.h, label, scale, c);
 }
 
 /** The text cut to a width, with … at the end. */
