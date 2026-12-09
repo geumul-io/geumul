@@ -35,6 +35,16 @@
             600,
             450
           ],
+          "checks": {
+            "passed": 1,
+            "failed": 2,
+            "skipped": 0,
+            "total": 3,
+            "says": [
+              "block is 18 cm up and touches nothing",
+              "plinth and tile overlap: moving 1 cm apart along y clears them"
+            ]
+          },
           "camera": {
             "position": [
               0.6106,
