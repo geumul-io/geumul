@@ -206,3 +206,21 @@ def test_the_strips_word_on_the_checks() -> None:
     assert check_mark(found(2, 1, 0)) == "✗ 1 of 3 failed"
     assert check_mark(found(2, 1, 1)) == "✗ 1 of 4 failed"
     assert check_mark(found(2, 0, 1)) == "2 of 3 passed, 1 couldn't run"
+
+
+def test_render_a_picture_again_needs_what_it_was_made_from(project: Path, geumul: Run) -> None:
+    (project / "plain.png").write_bytes(_png())
+    code, _, err = geumul("render", "plain.png")
+    assert (
+        code == 2
+        and "plain.png carries no receipt, so there's nothing to render it again from" in err
+    )
+    sheet = {k: v for k, v in RECEIPT.items() if k not in ("camera", "link")}
+    (project / "sheet.png").write_bytes(embed(_png(), sheet))
+    code, _, err = geumul("render", "sheet.png")
+    assert code == 2 and "has no one camera to render again from; run its command again" in err
+    (project / "hall.iso.png").write_bytes(embed(_png(), RECEIPT))
+    code, _, err = geumul("render", "hall.iso.png", "--view", "top")
+    assert code == 2 and "the picture says where the camera was, and so does --view" in err
+    code, _, err = geumul("render", "hall.iso.png")
+    assert code == 2 and "was made from scenes/hall.scene.usda, which isn't in" in err

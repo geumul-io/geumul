@@ -20,6 +20,7 @@
         "file": "scenes/logo.scene.json",
         "theme": "dark",
         "background": "transparent",
+        "clean": true,
         "quality": "preview",
         "command": "geumul render logo --size 400x300 --clean --background transparent --json",
         "image": "logo.az20el12.png",

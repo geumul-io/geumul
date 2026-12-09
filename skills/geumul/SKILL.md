@@ -33,6 +33,7 @@ geumul render shelf --sheet                   # front, right, top, iso, light an
 geumul render models/chair.glb --view iso     # a model on its own
 geumul inspect shelf                          # the scene as text: warnings, objects, sizes, materials
 geumul inspect .geumul/renders/shelf.iso.png  # how a picture was made: its commit, camera and command
+geumul render .geumul/renders/shelf.iso.png   # that picture again, as the scene is now, beside the old one
 geumul test shelf                             # checks: real-world sizes, nothing floating, nothing overlapping; exits 1 on a failure
 geumul fit shelf 'chair-*' --height 90cm      # give things a size (their scale); --dry-run says what would change
 geumul changes shelf --since 10m              # who changed what (you, or the person in the studio)
@@ -87,6 +88,10 @@ side on its own. Objects are ids or patterns (`'chair-*'`); a bare number is in
 the scene's units. It's one version, like `set`, and says each object's size
 before and after. When `test` says a thing is the wrong size, fit it rather than
 working out a scale by hand.
+`geumul fit models/chair.glb --height 90cm` fits the model itself, in its file, so
+every scene that uses it changes; a bare number is meters there. It works on
+.glb and .gltf (`geumul toolkit convert` others first), keeps the meshes,
+skins and clips as they are, and an asset gets a new version saying what changed.
 
 **An object's own data (`meta`).** `geumul set shelf 'objects.net.meta={"sku": "T-100"}'`
 gives an object data Geumul carries and never changes: ids from another system,
@@ -506,6 +511,7 @@ geumul config --sources                       # settings, and where each came fr
 geumul update                                 # a newer release, verified; --rollback undoes it
 geumul project ls                             # the projects the studio shows; add, rm <name>, rm --gone
 geumul find kitchen                           # which project a scene or asset is in, and its file
+geumul find wooden chair                      # models by what they are, tags, metadata: size, scenes using each
 ```
 
 Commands work in any project folder without putting it on the studio's
