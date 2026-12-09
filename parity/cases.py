@@ -508,6 +508,24 @@ CASES = [
     cli("shot-scene", ["new", "dolly", "--json"]),
     cli("shot-camera-at", ["set", "dolly", "camera.at=[0.6,0.5,1.2]", "camera.target=[0,0.1,0]", "--json"]),  # fmt: skip
     cli("render-camera-at", ["render", "dolly", "--size", "300", "--clean", "--json"], images=True),
+    # a material's texture, as the render page loads it (from the server's URL for the file)
+    do("texture-file", "copy", "inputs/checker.png", "textures/checker.png"),
+    cli("texture-scene", ["new", "swatch", "--json"]),
+    cli(
+        "texture-set",
+        [
+            "set",
+            "swatch",
+            'materials.checker={"baseColorTexture": "textures/checker.png"}',
+            'objects.board={"build": {"primitive": "box"}, "material": "checker"}',
+            "--json",
+        ],
+    ),
+    cli(
+        "render-texture",
+        ["render", "swatch", "--view", "front", "--size", "300", "--clean", "--json"],
+        images=True,
+    ),
     cli("shot-add", ["shot", "dolly", "add", "push-in", "--duration", "8", "--json"]),
     # no value: the scene's own camera.at now
     cli("shot-key", ["shot", "dolly", "push-in", "key", "camera.at", "0", "--json"]),
