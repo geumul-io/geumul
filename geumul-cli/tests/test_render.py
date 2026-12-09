@@ -174,3 +174,21 @@ def test_a_shots_range_and_its_versions_note(tmp_path: Any) -> None:
         movie_note(target, base, "push-in", {"seen": 14, "from": 1, "to": 3, "draft": True})
         == "Rendered at change 14 · 1 to 3 s of 8 s · draft, half size"
     )
+
+
+def test_annotate_takes_dims_and_names() -> None:
+    from geumul.commands.render import annotate_options
+
+    assert annotate_options(["dims"]) == {"dims": []}
+    assert annotate_options(["names,dims"]) == {"names": True, "dims": []}
+    assert annotate_options(["dims=table-1,chair-A01", "names"]) == {
+        "dims": ["table-1", "chair-A01"],
+        "names": True,
+    }
+    # a group's name, spaces and all
+    assert annotate_options(["dims=Seating / Left"]) == {"dims": ["Seating / Left"]}
+    with pytest.raises(UsageError, match='--annotate takes dims or names .* not "checks"'):
+        annotate_options(["checks"])
+    with pytest.raises(UsageError, match='--annotate names takes no things, not "names=x"'):
+        annotate_options(["names=x"])
+    assert opts(annotate=["dims=stage"])["annotate"] == {"dims": ["stage"]}

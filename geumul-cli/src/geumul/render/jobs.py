@@ -501,6 +501,18 @@ def _tenth_mm(v: list[Any]) -> list[Any]:
     return [round(x, 4) if isinstance(x, float) else x for x in v]
 
 
+def _check_annotate(ask: dict[str, Any] | None, base: Loaded) -> None:
+    """--annotate dims=<thing>: each an object's id or a group's name (render/annotate.ts's membersOf)."""
+    objects: dict[str, Any] = base.data.get("objects") or {}
+    groups = {o.get("group") for o in objects.values() if isinstance(o, dict)} - {None}
+    for name in (ask or {}).get("dims") or []:
+        if name in objects or any(g == name or g.startswith(f"{name} / ") for g in groups):
+            continue
+        raise RenderInputError(
+            f'--annotate dims: no object or group "{name}" in {base.file}; `geumul inspect` lists them'
+        )
+
+
 def receipt_base(
     target: Target, base: Loaded, opts: dict[str, Any], git: dict[str, Any] | None
 ) -> Callable[[dict[str, Any] | None, str, list[int]], dict[str, Any]]:
@@ -528,6 +540,8 @@ def receipt_base(
             "background": opts.get("background", "theme"),
             "lighting": opts.get("lighting"),
             "clean": True if opts.get("clean") else None,
+            # what --annotate asked for, so `render <png>` draws the same again
+            "annotate": opts.get("annotate"),
             "quality": "preview",
             "command": opts.get("command"),
         }
@@ -547,6 +561,8 @@ def receipt_base(
                 r["link"] = context_line(
                     {"token": token(project, scene=target.ref.name), "camera": r["camera"]}
                 )
+        if shot_from and shot_from.get("annotations") is not None:
+            r["annotations"] = shot_from["annotations"]
         if shot_from and "triangles" in shot_from:
             r["facts"] = {
                 "size": _tenth_mm(shot_from.get("size") or []),
@@ -584,6 +600,7 @@ async def render(
         base, then, said = _as_at_change(base, target, opts["seen"], opts.get("version"))
         at_words = at_words or then
         at_warnings = [*at_warnings, *said]
+    _check_annotate(opts.get("annotate"), base)
     out_dir = target.root / ".geumul" / "renders"
     out_dir.mkdir(parents=True, exist_ok=True)
     git = git_state(target.root, list(base.disk))
@@ -671,6 +688,7 @@ async def render(
             "units": base.data["units"],
             "pose": pose,
             "clip": opts.get("clip"),
+            "annotate": opts.get("annotate"),
             **extra,
         }
         return _drop_none(j)
@@ -836,6 +854,12 @@ async def render(
         "warnings": [*scene.warnings, *at_warnings, *(f"the render page {n}" for n in notes)],
         # each picture's receipt, as its PNG carries it (null for a GIF or a video)
         "receipts": [receipts.get(p) for p in paths],
+        # --annotate: what each picture had drawn on it, or left out and why (null without)
+        **(
+            {"annotations": [(receipts.get(p) or {}).get("annotations") for p in paths]}
+            if opts.get("annotate")
+            else {}
+        ),
     }
     if movie_file is not None:
         assert shot is not None and target.ref is not None

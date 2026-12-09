@@ -1,0 +1,357 @@
+{
+  "exit": 0,
+  "stdout": {
+    "ok": true,
+    "command": "render",
+    "result": {
+      "paths": [
+        "<project>/.geumul/renders/example.iso.png"
+      ],
+      "cold": "<volatile>",
+      "startMs": "<volatile>",
+      "size": [
+        600,
+        450
+      ],
+      "what": "iso",
+      "warnings": [],
+      "receipts": [
+        {
+          "geumul": "<version>",
+          "project": "parity-project",
+          "kind": "scene",
+          "file": "scenes/example.scene.usda",
+          "theme": "dark",
+          "background": "theme",
+          "annotate": {
+            "dims": [],
+            "names": true
+          },
+          "quality": "preview",
+          "command": "geumul render example --view iso --size 600x450 --annotate dims,names --json",
+          "image": "example.iso.png",
+          "size": [
+            600,
+            450
+          ],
+          "camera": {
+            "position": [
+              0.5512,
+              0.5054,
+              0.5512
+            ],
+            "target": [
+              0.0216,
+              0.073,
+              0.0216
+            ],
+            "fov": 30
+          },
+          "link": "↳ geumul:parity-project/scene/example · view from 0.551,0.505,0.551 to 0.022,0.073,0.022 at 30°",
+          "annotations": [
+            {
+              "kind": "dims",
+              "of": null,
+              "axis": "width",
+              "length": 44,
+              "units": "cm",
+              "from": [
+                -0.22,
+                0,
+                -0.22
+              ],
+              "to": [
+                0.22,
+                0,
+                -0.22
+              ],
+              "pixels": [
+                [
+                  300,
+                  150
+                ],
+                [
+                  582,
+                  268
+                ]
+              ],
+              "shown": true
+            },
+            {
+              "kind": "dims",
+              "of": null,
+              "axis": "depth",
+              "length": 44,
+              "units": "cm",
+              "from": [
+                -0.22,
+                0,
+                -0.22
+              ],
+              "to": [
+                -0.22,
+                0,
+                0.22
+              ],
+              "pixels": [
+                [
+                  300,
+                  150
+                ],
+                [
+                  18,
+                  268
+                ]
+              ],
+              "shown": true
+            },
+            {
+              "kind": "dims",
+              "of": null,
+              "axis": "height",
+              "length": 25.2,
+              "units": "cm",
+              "from": [
+                0.22,
+                0,
+                0.22
+              ],
+              "to": [
+                0.22,
+                0.252,
+                0.22
+              ],
+              "pixels": [
+                [
+                  300,
+                  485
+                ],
+                [
+                  300,
+                  202
+                ]
+              ],
+              "shown": true
+            },
+            {
+              "kind": "names",
+              "of": "plinth",
+              "at": [
+                0.22,
+                0.06,
+                0
+              ],
+              "pixel": [
+                471,
+                306
+              ],
+              "shown": true
+            },
+            {
+              "kind": "names",
+              "of": "ball",
+              "at": [
+                -0.06,
+                0.15,
+                0.02
+              ],
+              "pixel": [
+                246,
+                133
+              ],
+              "shown": true
+            },
+            {
+              "kind": "names",
+              "of": "ring",
+              "at": [
+                0.09,
+                0.156,
+                -0.03
+              ],
+              "pixel": [
+                388,
+                157
+              ],
+              "shown": true
+            },
+            {
+              "kind": "names",
+              "of": "block",
+              "at": [
+                0.06,
+                0.1,
+                0.1
+              ],
+              "pixel": [
+                270,
+                244
+              ],
+              "shown": true
+            }
+          ],
+          "facts": {
+            "size": [
+              0.44,
+              0.252,
+              0.44
+            ],
+            "units": "m",
+            "triangles": 5484
+          }
+        }
+      ],
+      "annotations": [
+        [
+          {
+            "kind": "dims",
+            "of": null,
+            "axis": "width",
+            "length": 44,
+            "units": "cm",
+            "from": [
+              -0.22,
+              0,
+              -0.22
+            ],
+            "to": [
+              0.22,
+              0,
+              -0.22
+            ],
+            "pixels": [
+              [
+                300,
+                150
+              ],
+              [
+                582,
+                268
+              ]
+            ],
+            "shown": true
+          },
+          {
+            "kind": "dims",
+            "of": null,
+            "axis": "depth",
+            "length": 44,
+            "units": "cm",
+            "from": [
+              -0.22,
+              0,
+              -0.22
+            ],
+            "to": [
+              -0.22,
+              0,
+              0.22
+            ],
+            "pixels": [
+              [
+                300,
+                150
+              ],
+              [
+                18,
+                268
+              ]
+            ],
+            "shown": true
+          },
+          {
+            "kind": "dims",
+            "of": null,
+            "axis": "height",
+            "length": 25.2,
+            "units": "cm",
+            "from": [
+              0.22,
+              0,
+              0.22
+            ],
+            "to": [
+              0.22,
+              0.252,
+              0.22
+            ],
+            "pixels": [
+              [
+                300,
+                485
+              ],
+              [
+                300,
+                202
+              ]
+            ],
+            "shown": true
+          },
+          {
+            "kind": "names",
+            "of": "plinth",
+            "at": [
+              0.22,
+              0.06,
+              0
+            ],
+            "pixel": [
+              471,
+              306
+            ],
+            "shown": true
+          },
+          {
+            "kind": "names",
+            "of": "ball",
+            "at": [
+              -0.06,
+              0.15,
+              0.02
+            ],
+            "pixel": [
+              246,
+              133
+            ],
+            "shown": true
+          },
+          {
+            "kind": "names",
+            "of": "ring",
+            "at": [
+              0.09,
+              0.156,
+              -0.03
+            ],
+            "pixel": [
+              388,
+              157
+            ],
+            "shown": true
+          },
+          {
+            "kind": "names",
+            "of": "block",
+            "at": [
+              0.06,
+              0.1,
+              0.1
+            ],
+            "pixel": [
+              270,
+              244
+            ],
+            "shown": true
+          }
+        ]
+      ],
+      "ms": "<volatile>",
+      "browser": "<volatile>",
+      "serverStarted": "<volatile>"
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
+  },
+  "stderr": []
+}

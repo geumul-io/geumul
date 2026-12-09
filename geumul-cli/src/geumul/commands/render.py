@@ -59,6 +59,8 @@ geumul render <picture.png>   that picture again from its receipt, and the two s
                            with --shot, the shot's time, and a run plays under it only with --run
   --lighting default       a model lit by the default, not its own (`geumul lighting`)
   --clean                  no grid, triad, scale bar or caption
+  --annotate dims|names    drawn onto the picture, each said in the result with its pixel;
+                           dims=table-1,chair: measuring lines for those (else the whole scene)
   --unique                 a timestamp in the file name, so nothing is overwritten
   --json"""
 
@@ -84,6 +86,40 @@ def _js_number(text: str) -> float:
         )
     except ValueError:
         return float("nan")
+
+
+#: What --annotate draws now; checks and pins come later (#215).
+ANNOTATE = ("dims", "names")
+
+
+def annotate_options(values: list[str]) -> dict[str, Any]:
+    """``--annotate dims=table-1,chair --annotate names`` (or ``names,dims``) as the render page
+    takes it: {"dims": [what to measure, none for the whole scene], "names": True}. A word after
+    ``dims=`` that isn't a kind is one more thing to measure."""
+    got: dict[str, Any] = {}
+    for value in values:
+        last = None
+        for word in (w.strip() for w in value.split(",")):
+            if not word:
+                continue
+            kind, _, first = word.partition("=")
+            if kind in ANNOTATE:
+                last = kind
+                if kind == "dims":
+                    got.setdefault("dims", [])
+                    if first:
+                        got["dims"].append(first)
+                elif first:
+                    raise UsageError(f'--annotate names takes no things, not "{word}"')
+                else:
+                    got["names"] = True
+            elif last == "dims" and "=" not in word:
+                got["dims"].append(word)
+            else:
+                raise UsageError(
+                    f'--annotate takes dims or names (dims=table-1 measures one thing), not "{word}"'
+                )
+    return got
 
 
 def render_options(flags: dict[str, Any], views_given: list[str]) -> dict[str, Any]:
@@ -264,6 +300,8 @@ def render_options(flags: dict[str, Any], views_given: list[str]) -> dict[str, A
         opts["fit"] = fit
     if size is not None:
         opts["size"] = size
+    if flags.get("annotate"):
+        opts["annotate"] = annotate_options(flags["annotate"])
     opts |= {
         "background": background,
         "theme": theme,
@@ -352,6 +390,8 @@ def _again(
             options[key] = r[key]
     if r.get("clean"):
         options["clean"] = True
+    if r.get("annotate") and not flags.get("annotate"):
+        options["annotate"] = r["annotate"]
     if r.get("variant") and flags.get("variant") is None:
         options["variant"] = r["variant"]
     if r.get("shot") and r.get("at") is not None:
@@ -468,6 +508,9 @@ def render(
         help="default: light a model by the default, not its own lighting (`geumul lighting`).",
     ),
     clean: bool = typer.Option(False, "--clean", help="No grid, triad, scale bar or caption."),
+    annotate: list[str] | None = typer.Option(
+        None, "--annotate", help="dims[=things], names: drawn onto the picture; repeatable."
+    ),
     unique: bool = typer.Option(
         False, "--unique", help="A timestamp in the file name, so nothing is overwritten."
     ),
@@ -486,7 +529,7 @@ def render(
         "fit": fit, "camera": camera, "size": size, "background": background, "theme": theme,
         "variant": variant, "swing": swing, "gif": gif, "video": video, "clean": clean, "unique": unique,
         "at": at, "run": run, "lighting": lighting, "shot": shot,
-        "from": from_, "to": to, "draft": draft,
+        "from": from_, "to": to, "draft": draft, "annotate": annotate,
     }  # fmt: skip
     for flag, on in (("--sheet", sheet), ("--variants", variants), ("--turntable", turntable)):
         if not on:
