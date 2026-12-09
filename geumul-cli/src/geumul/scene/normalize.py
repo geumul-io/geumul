@@ -47,7 +47,9 @@ def plan(info: dict[str, Any], name: str, front: str = "+z") -> dict[str, Any]:
     move = [_short(-(lo[0] + hi[0]) / 2), _short(-lo[1]), _short(-(lo[2] + hi[2]) / 2)]
     if any(abs(m) > 1e-9 for m in move):
         said.append(
-            "its origin moved to its bottom center (" + ", ".join(f"{m:+.3g}" for m in move) + " m)"
+            "its origin moved to its bottom center ("
+            + ", ".join(f"{m * 1000:+.0f}" for m in move)
+            + " mm)"
         )
     return {"turn": turn, "scale": scale, "move": move, "said": said}
 
