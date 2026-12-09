@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -103,8 +104,9 @@ def test_the_version_is_bare(capsys: pytest.CaptureFixture[str]) -> None:
 def test_help_is_text(capsys: pytest.CaptureFixture[str], argv: tuple[str, ...]) -> None:
     capsys.readouterr()
     assert invoke(list(argv)) == 0
-    out = capsys.readouterr().out
-    assert out.lstrip().startswith("Usage: geumul") and not out.lstrip().startswith("{")
+    # rich colors help where it thinks a terminal shows it (GITHUB_ACTIONS, FORCE_COLOR)
+    out = re.sub(r"\x1b\[[0-9;]*m", "", capsys.readouterr().out).lstrip()
+    assert out.startswith("Usage: geumul") and not out.startswith("{")
 
 
 def test_after_double_dash_help_is_an_argument(
