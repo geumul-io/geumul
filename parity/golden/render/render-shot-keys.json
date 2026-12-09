@@ -21,6 +21,7 @@
         "shot": "lift",
         "theme": "dark",
         "background": "theme",
+        "clean": true,
         "quality": "preview",
         "command": "geumul render example --shot lift --size 240x180 --clean --json",
         "image": "example.lift.keys.png",

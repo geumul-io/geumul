@@ -412,6 +412,49 @@ async def test_scene(
     return {**result, "warnings": warnings, "cold": cold}
 
 
+async def fit_layout(engine: RenderEngine, target: Target, name: str) -> dict[str, Any]:
+    """``geumul layout``'s collisions: which of the layout ``name``'s copies fit, tried in the
+    render page on the scene with every copy in it (web/src/checks/layout.ts)."""
+    from geumul.scene.files import load_raw
+    from geumul.scene.layout import LayoutError, plan, with_copies
+
+    assert target.ref is not None
+    loaded = load_scene(target.root, target.ref)
+    if not loaded.scene:
+        raise SceneError(target.ref, [p for p in loaded.problems if p["level"] == "error"])
+    layouts = loaded.scene["layouts"]
+    if name not in layouts:
+        raise RenderInputError(f'{target.ref.name} has no layout "{name}"')
+    try:
+        p = plan(name, loaded.raw, loaded.scene)
+    except LayoutError as e:
+        raise RenderInputError(f"{name}: {e}") from None
+    candidate = load_raw(target.root, target.ref, with_copies(loaded.raw, name, p))
+    if not candidate.scene:
+        raise SceneError(target.ref, [x for x in candidate.problems if x["level"] == "error"])
+    scene = candidate.scene
+    cam = scene["camera"]
+    value, cold, _ms = await engine.run(
+        lambda page: page.fit_layout({
+            "key": f"layout/{target.slug}/{target.ref.rel if target.ref else ''}",
+            "data": scene,
+            "files": _file_map(target.root, target.slug, candidate.files),
+            "theme": "dark",
+            "size": cam["size"],
+            "view": _own_camera(cam) or angles(cam["view"]),
+            "fit": cam["fit"],
+            "fov": cam["fov"],
+            "clean": True,
+            "background": "transparent",
+            "viewName": "layout",
+            "units": scene["units"],
+            "copies": [s.name for s in p.spots],
+            "gap": layouts[name].get("gap", 0),
+        })
+    )  # fmt: skip
+    return {**value, "cold": cold}
+
+
 async def render_strip(
     engine: RenderEngine,
     *,
@@ -484,6 +527,7 @@ def receipt_base(
             "theme": opts.get("theme", "dark"),
             "background": opts.get("background", "theme"),
             "lighting": opts.get("lighting"),
+            "clean": True if opts.get("clean") else None,
             "quality": "preview",
             "command": opts.get("command"),
         }
@@ -632,7 +676,13 @@ async def render(
         return _drop_none(j)
 
     notes: list[str] = []
-    cam_words = "the message's view" if look else "studio camera"
+    cam_words = (
+        "the picture's view"
+        if opts.get("beside")
+        else "the message's view"
+        if look
+        else "studio camera"
+    )
 
     def note(r: dict[str, Any]) -> None:
         for n in r.get("notes") or []:
@@ -760,7 +810,23 @@ async def render(
         named = f"{shot}.{variant}" if variant else shot
         movie_file = target.root / "renders" / base.name / f"{named}.{movie}"
 
-    (paths, what), cold, start_ms = await engine.run(work)
+    async def then_and_now(page: PageCalls) -> tuple[list[str], str]:
+        """`render <png>`: the picture again, and beside it the old one it was made from (#215)."""
+        paths, what = await work(page)
+        then = Path(opts["beside"])
+        if then.suffix.lower() != ".png" or then.read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
+            raise RenderInputError(f"{then.name} isn't a PNG")
+        now = Path(paths[0])
+        composed = await page.compose({
+            "tiles": [base64.b64encode(then.read_bytes()).decode(), base64.b64encode(now.read_bytes()).decode()],
+            "cols": 2,
+            "gap": 2,
+            "gapColor": "#808080",
+        })  # fmt: skip
+        beside = write(str(now.with_name(f"{now.stem}.then-now.png")), composed)
+        return [*paths, beside], f"{what}, beside {then.name}"
+
+    (paths, what), cold, start_ms = await engine.run(then_and_now if opts.get("beside") else work)
     done: dict[str, Any] = {
         "paths": paths,
         "cold": cold,

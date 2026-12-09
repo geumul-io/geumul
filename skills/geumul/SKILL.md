@@ -33,6 +33,7 @@ geumul render shelf --sheet                   # front, right, top, iso, light an
 geumul render models/chair.glb --view iso     # a model on its own
 geumul inspect shelf                          # the scene as text: warnings, objects, sizes, materials
 geumul inspect .geumul/renders/shelf.iso.png  # how a picture was made: its commit, camera and command
+geumul render .geumul/renders/shelf.iso.png   # that picture again, as the scene is now, beside the old one
 geumul test shelf                             # checks: real-world sizes, nothing floating, nothing overlapping; exits 1 on a failure
 geumul fit shelf 'chair-*' --height 90cm      # give things a size (their scale); --dry-run says what would change
 geumul changes shelf --since 10m              # who changed what (you, or the person in the studio)
@@ -87,6 +88,10 @@ side on its own. Objects are ids or patterns (`'chair-*'`); a bare number is in
 the scene's units. It's one version, like `set`, and says each object's size
 before and after. When `test` says a thing is the wrong size, fit it rather than
 working out a scale by hand.
+`geumul fit models/chair.glb --height 90cm` fits the model itself, in its file, so
+every scene that uses it changes; a bare number is meters there. It works on
+.glb and .gltf (`geumul toolkit convert` others first), keeps the meshes,
+skins and clips as they are, and an asset gets a new version saying what changed.
 
 **An object's own data (`meta`).** `geumul set shelf 'objects.net.meta={"sku": "T-100"}'`
 gives an object data Geumul carries and never changes: ids from another system,
@@ -204,13 +209,27 @@ geumul layout hall                     # each layout: placed, not placed yet, or
   round `at`; `facing` optional).
 - **of:** an object in the scene, copied (a hidden one places copies that show),
   or a model file.
-- **facing:** an object or a point. Each copy's front (+z) is turned toward it on
-  its own, so the end seats look at the stage too.
+- **facing:** an object or a point. Rows and a grid all face it the same way, as
+  straight rows do; an arc's copies each face the middle of its curve. A copy's
+  front is +z.
 - **aisles:** the seat numbers an aisle comes after; `aisleWidth` is added there.
 - **names:** `{of}`, `{row}` (A, B, …), `{seat}` (`{column}` in a grid) and
   `{n}`. Each copy's `meta` says its `layout`, `row` and `seat`: that is how
   placing again finds its own.
+- **gap:** the least space between a copy and anything else in the scene.
 - **count:** how many must be placed. Fewer exits 1 and writes nothing.
+
+A copy that would pass into something, or stand closer to it than `gap`, is
+skipped, and the output names what it would hit:
+
+```
+seating: 216 of 220 placed
+  skipped 4 that would hit something: chair-C2 (pillar-1), chair-C3 (pillar-1), …
+```
+
+Copies of the same layout are spaced by its rule, not by `gap`. A copy whose
+model doesn't load is placed untried, with a warning. On a remote, copies are
+placed without trying them.
 
 Placing again writes only what differs: it puts back a copy moved by hand and
 removes the ones the rule no longer places. To move a seat for good, change the

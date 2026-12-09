@@ -1,0 +1,80 @@
+{
+  "exit": 0,
+  "stdout": {
+    "paths": [
+      "<project>/.geumul/renders/example.view.png",
+      "<project>/.geumul/renders/example.view.then-now.png"
+    ],
+    "cold": "<volatile>",
+    "startMs": "<volatile>",
+    "size": [
+      400,
+      300
+    ],
+    "what": "the picture's view, beside example.iso.png",
+    "warnings": [],
+    "receipts": [
+      {
+        "geumul": "<version>",
+        "project": "parity-project",
+        "kind": "scene",
+        "file": "scenes/example.scene.usda",
+        "theme": "dark",
+        "background": "theme",
+        "clean": true,
+        "quality": "preview",
+        "command": "geumul render .geumul/renders/example.iso.png --json",
+        "image": "example.view.png",
+        "size": [
+          400,
+          300
+        ],
+        "camera": {
+          "position": [
+            0.5512,
+            0.5054,
+            0.5512
+          ],
+          "target": [
+            0.0216,
+            0.073,
+            0.0216
+          ],
+          "fov": 30
+        },
+        "link": "↳ geumul:parity-project/scene/example · view from 0.551,0.505,0.551 to 0.022,0.073,0.022 at 30°",
+        "facts": {
+          "size": [
+            0.44,
+            0.252,
+            0.44
+          ],
+          "units": "m",
+          "triangles": 5484
+        }
+      },
+      {
+        "geumul": "<version>",
+        "project": "parity-project",
+        "kind": "scene",
+        "file": "scenes/example.scene.usda",
+        "theme": "dark",
+        "background": "theme",
+        "clean": true,
+        "quality": "preview",
+        "command": "geumul render .geumul/renders/example.iso.png --json",
+        "image": "example.view.then-now.png",
+        "size": [
+          802,
+          300
+        ]
+      }
+    ],
+    "ms": "<volatile>",
+    "browser": "<volatile>",
+    "serverStarted": "<volatile>"
+  },
+  "stderr": [
+    "[geumul] render · <n>ms · warm · preview · 400x300 · the picture's view, beside example.iso.png · example.scene.usda"
+  ]
+}

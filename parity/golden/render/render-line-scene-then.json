@@ -22,6 +22,7 @@
         "file": "scenes/example.scene.usda",
         "theme": "dark",
         "background": "theme",
+        "clean": true,
         "quality": "preview",
         "command": "geumul render '↳ geumul:parity-project/scene/example · change 0 · view from 2,1.5,2.5 to 0,0.3,0 at 40°' --size 300 --clean --json",
         "image": "example.view.png",
