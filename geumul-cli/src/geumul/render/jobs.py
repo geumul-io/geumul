@@ -527,6 +527,7 @@ def receipt_base(
             "theme": opts.get("theme", "dark"),
             "background": opts.get("background", "theme"),
             "lighting": opts.get("lighting"),
+            "clean": True if opts.get("clean") else None,
             "quality": "preview",
             "command": opts.get("command"),
         }
@@ -675,7 +676,13 @@ async def render(
         return _drop_none(j)
 
     notes: list[str] = []
-    cam_words = "the message's view" if look else "studio camera"
+    cam_words = (
+        "the picture's view"
+        if opts.get("beside")
+        else "the message's view"
+        if look
+        else "studio camera"
+    )
 
     def note(r: dict[str, Any]) -> None:
         for n in r.get("notes") or []:
@@ -803,7 +810,23 @@ async def render(
         named = f"{shot}.{variant}" if variant else shot
         movie_file = target.root / "renders" / base.name / f"{named}.{movie}"
 
-    (paths, what), cold, start_ms = await engine.run(work)
+    async def then_and_now(page: PageCalls) -> tuple[list[str], str]:
+        """`render <png>`: the picture again, and beside it the old one it was made from (#215)."""
+        paths, what = await work(page)
+        then = Path(opts["beside"])
+        if then.suffix.lower() != ".png" or then.read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
+            raise RenderInputError(f"{then.name} isn't a PNG")
+        now = Path(paths[0])
+        composed = await page.compose({
+            "tiles": [base64.b64encode(then.read_bytes()).decode(), base64.b64encode(now.read_bytes()).decode()],
+            "cols": 2,
+            "gap": 2,
+            "gapColor": "#808080",
+        })  # fmt: skip
+        beside = write(str(now.with_name(f"{now.stem}.then-now.png")), composed)
+        return [*paths, beside], f"{what}, beside {then.name}"
+
+    (paths, what), cold, start_ms = await engine.run(then_and_now if opts.get("beside") else work)
     done: dict[str, Any] = {
         "paths": paths,
         "cold": cold,
