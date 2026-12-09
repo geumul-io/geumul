@@ -204,6 +204,18 @@ Placing again writes only what differs: it puts back a copy moved by hand and
 removes the ones the rule no longer places. To move a seat for good, change the
 rule.
 
+Two more for objects already in a scene, each one scene change:
+
+```bash
+geumul face hall 'lamp-*' --toward stage          # +z turned toward it, each on its own
+geumul face hall lectern --toward 0,1.2,-3m       # or a point; lengths take units
+geumul snap hall 'crate-*'                        # each onto what's under its middle, or the floor
+geumul snap hall vase --onto table --grid 10cm    # onto that, and x and z to a 10 cm grid
+```
+
+`snap` measures each object's box, so nothing floats or sinks in; it runs in the
+project, not on a remote. Names take patterns such as `'chair-*'`.
+
 ## Moving a scene from a running program
 
 A simulation can drive a scene's objects without changing its file. Pipe it
