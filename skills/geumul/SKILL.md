@@ -87,6 +87,10 @@ side on its own. Objects are ids or patterns (`'chair-*'`); a bare number is in
 the scene's units. It's one version, like `set`, and says each object's size
 before and after. When `test` says a thing is the wrong size, fit it rather than
 working out a scale by hand.
+`geumul fit models/chair.glb --height 90cm` fits the model itself, in its file, so
+every scene that uses it changes; a bare number is meters there. It works on
+.glb and .gltf (`geumul toolkit convert` others first), keeps the meshes,
+skins and clips as they are, and an asset gets a new version saying what changed.
 
 **An object's own data (`meta`).** `geumul set shelf 'objects.net.meta={"sku": "T-100"}'`
 gives an object data Geumul carries and never changes: ids from another system,
