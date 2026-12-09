@@ -194,6 +194,7 @@ geumul new shelf --from assets/shelf.glb      # scenes/shelf.scene.usda + scenes
 geumul set shelf lights.key.intensity=5 'objects.net.at.1=44cm' --note "brighter key"
 geumul fit shelf 'chair-*' --height 90cm      # give things a size: sets their scale, keeps proportions
 geumul fit models/chair.glb --height 90cm     # or the model itself, in its file: every scene using it
+geumul fit shelf 'chair-*' --like chair       # the usual size of a chair, as geumul test judges it
 geumul changes shelf --since 10m              # who changed what, in words
 geumul versions shelf                         # scene versions (v1, v2, …), who, when, note
 geumul render shelf@v2                        # draw the scene as it was after v2

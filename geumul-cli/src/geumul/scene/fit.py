@@ -11,9 +11,11 @@ inside all of them. ``stretch`` sets each given side on its own instead.
 
 from __future__ import annotations
 
+import math
 import re
 from typing import Any
 
+from geumul.scene import sizes
 from geumul.scene.units import LENGTH_UNITS, to_metres
 
 SIDES = ("width", "height", "depth")
@@ -80,3 +82,32 @@ def tidy(scale: list[float], written: Any) -> float | list[float]:
 
 def _m(metres: float) -> str:
     return f"{float(f'{metres:.4g}')} m"
+
+
+def like_factor(size: list[float], category: str, stretch: bool) -> list[float] | str:
+    """How much to scale a thing of ``size`` ([w, h, d] meters) so it's the usual size of a
+    ``category`` in the size table (scene/sizes.py, which ``geumul test`` judges by), or why
+    it can't. Its height is up; its longer and shorter sides across are what the table calls
+    long and short. A thing already in range isn't changed (1). Keeping proportions, it's
+    the middle of the scales that put every side in range (in log terms), or as near as they
+    come when no scale does; stretched, each side out of range goes to the middle of its own
+    range."""
+    u = sizes.usual(category) or sizes.usual(sizes._guess(category) or "")
+    if u is None:
+        names = ", ".join(sorted(sizes.table()["categories"]))
+        return f'"{category}" isn\'t in the size table; it has {names}'
+    long_axis, short_axis = (0, 2) if size[0] >= size[2] else (2, 0)
+    ranges = {1: u.height, long_axis: u.long, short_axis: u.short}
+    for axis in ranges:
+        if size[axis] <= 0:
+            return f"it's flat in its {SIDES[axis]}, so it can't be made the size of a {u.category}"
+    if stretch:
+        return [
+            1.0 if lo <= size[a] <= hi else math.sqrt(lo * hi) / size[a]
+            for a, (lo, hi) in sorted(ranges.items())
+        ]
+    least = max(lo / size[a] for a, (lo, _hi) in ranges.items())
+    most = min(hi / size[a] for a, (_lo, hi) in ranges.items())
+    if least <= 1 <= most:
+        return [1.0] * 3
+    return [math.sqrt(least * most)] * 3
