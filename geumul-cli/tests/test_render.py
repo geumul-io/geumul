@@ -187,8 +187,48 @@ def test_annotate_takes_dims_and_names() -> None:
     }
     # a group's name, spaces and all
     assert annotate_options(["dims=Seating / Left"]) == {"dims": ["Seating / Left"]}
-    with pytest.raises(UsageError, match='--annotate takes dims or names .* not "checks"'):
-        annotate_options(["checks"])
+    assert annotate_options(["checks,names"]) == {"checks": True, "names": True}
+    with pytest.raises(UsageError, match='--annotate takes dims, names or checks .* not "pins"'):
+        annotate_options(["pins"])
+    with pytest.raises(UsageError, match='--annotate checks takes no things, not "checks=x"'):
+        annotate_options(["checks=x"])
     with pytest.raises(UsageError, match='--annotate names takes no things, not "names=x"'):
         annotate_options(["names=x"])
     assert opts(annotate=["dims=stage"])["annotate"] == {"dims": ["stage"]}
+
+
+def test_annotate_checks_draws_each_thing_a_failing_check_found() -> None:
+    from geumul.render.jobs import checks_found
+
+    tested = {
+        "checks": [
+            {"name": "sizes", "ok": True, "says": "fine", "found": []},
+            {
+                "name": "overlapping",
+                "ok": False,
+                "says": "ball and ring overlap … and 1 more",
+                "found": [
+                    {"a": "ball", "b": "ring", "at": [1, 2, 3], "says": "ball and ring overlap"},
+                    {"a": "ring", "b": "block", "at": [4, 5, 6], "says": "ring and block overlap"},
+                ],
+            },
+            {"name": "chairs", "ok": False, "says": "3 match 4 (exactly)", "objects": [], "at": []},
+            {"name": "aisle", "ok": None, "says": "couldn't run", "found": []},
+        ]
+    }
+    assert checks_found(tested) == [
+        {
+            "check": "overlapping",
+            "says": "ball and ring overlap",
+            "of": ["ball", "ring"],
+            "at": [1, 2, 3],
+        },
+        {
+            "check": "overlapping",
+            "says": "ring and block overlap",
+            "of": ["ring", "block"],
+            "at": [4, 5, 6],
+        },
+        # a failure with no place: drawn in the picture's corner
+        {"check": "chairs", "says": "3 match 4 (exactly)", "of": [], "at": None},
+    ]

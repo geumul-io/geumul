@@ -371,9 +371,9 @@ CASES = [
         images=True,
     ),
     cli(
-        # #215: measuring lines and names drawn on, each in the result with its pixel
+        # #215: measuring lines, names and failing checks drawn on, each in the result with its pixel
         "render-annotate",
-        ["render", "example", "--view", "iso", "--size", "600x450", "--annotate", "dims,names", "--json"],
+        ["render", "example", "--view", "iso", "--size", "600x450", "--annotate", "dims,names", "--annotate", "checks", "--json"],
         images=True,
         tolerance="text",
     ),

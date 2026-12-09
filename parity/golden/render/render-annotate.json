@@ -25,10 +25,11 @@
           "background": "theme",
           "annotate": {
             "dims": [],
-            "names": true
+            "names": true,
+            "checks": true
           },
           "quality": "preview",
-          "command": "geumul render example --view iso --size 600x450 --annotate dims,names --json",
+          "command": "geumul render example --view iso --size 600x450 --annotate dims,names --annotate checks --json",
           "image": "example.iso.png",
           "size": [
             600,
@@ -188,6 +189,39 @@
                 244
               ],
               "shown": true
+            },
+            {
+              "kind": "checks",
+              "check": "overlapping",
+              "says": "ball and ring overlap: moving 2.78 cm apart along x clears them",
+              "of": [
+                "ball",
+                "ring"
+              ],
+              "at": [
+                0.0085,
+                0.156,
+                0.0173
+              ],
+              "boxes": {
+                "ball": [
+                  159,
+                  45,
+                  332,
+                  219
+                ],
+                "ring": [
+                  290,
+                  60,
+                  489,
+                  244
+                ]
+              },
+              "pixel": [
+                294,
+                146
+              ],
+              "shown": true
             }
           ],
           "facts": {
@@ -340,6 +374,39 @@
             "pixel": [
               270,
               244
+            ],
+            "shown": true
+          },
+          {
+            "kind": "checks",
+            "check": "overlapping",
+            "says": "ball and ring overlap: moving 2.78 cm apart along x clears them",
+            "of": [
+              "ball",
+              "ring"
+            ],
+            "at": [
+              0.0085,
+              0.156,
+              0.0173
+            ],
+            "boxes": {
+              "ball": [
+                159,
+                45,
+                332,
+                219
+              ],
+              "ring": [
+                290,
+                60,
+                489,
+                244
+              ]
+            },
+            "pixel": [
+              294,
+              146
             ],
             "shown": true
           }

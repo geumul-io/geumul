@@ -501,6 +501,36 @@ def _tenth_mm(v: list[Any]) -> list[Any]:
     return [round(x, 4) if isinstance(x, float) else x for x in v]
 
 
+def checks_found(tested: dict[str, Any]) -> list[dict[str, Any]]:
+    """``geumul test``'s failures, one per thing found, for --annotate checks to draw: the
+    check's name, its sentence, the objects it's about and its spot (scene units; null for
+    one with no spot, as a count). A failing check with nothing found is one entry of its own."""
+    out: list[dict[str, Any]] = []
+    for c in tested.get("checks") or []:
+        if c.get("ok") is not False:
+            continue
+        found = [f for f in c.get("found") or [] if isinstance(f, dict)]
+        for f in found or [c]:
+            ids = [f[k] for k in ("id", "a", "b") if isinstance(f.get(k), str)]
+            ids += [o for o in f.get("objects") or [] if isinstance(o, str) and o not in ids]
+            at = f.get("at")
+            out.append({
+                "check": c["name"],
+                "says": f.get("says") or c.get("says") or "",
+                "of": ids,
+                "at": at if isinstance(at, list) and len(at) == 3 else None,
+            })  # fmt: skip
+    return out
+
+
+def _page_annotate(opts: dict[str, Any]) -> dict[str, Any] | None:
+    """--annotate as the render page takes it: checks: True becomes the failures to draw."""
+    ask = opts.get("annotate")
+    if not ask or not ask.get("checks"):
+        return ask
+    return {**ask, "checks": opts.get("checks_found") or []}
+
+
 def _check_annotate(ask: dict[str, Any] | None, base: Loaded) -> None:
     """--annotate dims=<thing>: each an object's id or a group's name (render/annotate.ts's membersOf)."""
     objects: dict[str, Any] = base.data.get("objects") or {}
@@ -601,6 +631,16 @@ async def render(
         at_words = at_words or then
         at_warnings = [*at_warnings, *said]
     _check_annotate(opts.get("annotate"), base)
+    tested: dict[str, Any] | None = None
+    if (opts.get("annotate") or {}).get("checks"):
+        if target.kind != "scene":
+            raise RenderInputError("--annotate checks is for a scene; a model has no checks")
+        if isinstance(opts.get("seen"), int) or opts.get("version"):
+            raise RenderInputError(
+                "--annotate checks draws the scene as it is now, not an older one"
+            )
+        tested = await test_scene(engine, target)
+        opts = {**opts, "checks_found": checks_found(tested)}
     out_dir = target.root / ".geumul" / "renders"
     out_dir.mkdir(parents=True, exist_ok=True)
     git = git_state(target.root, list(base.disk))
@@ -688,7 +728,7 @@ async def render(
             "units": base.data["units"],
             "pose": pose,
             "clip": opts.get("clip"),
-            "annotate": opts.get("annotate"),
+            "annotate": _page_annotate(opts),
             **extra,
         }
         return _drop_none(j)

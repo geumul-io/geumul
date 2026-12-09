@@ -145,7 +145,7 @@ async function renderView(job: ViewJob, pose?: (v: SceneView) => void): Promise<
     const scale = Math.max(1, Math.min(w, h) / 600);
     ctx.font = `400 ${11 * scale}px ${MONO}`;
     const made = annotate(job.annotate, v, job.data, { camera, w, h }, job.units, scale, (t) => ctx.measureText(t).width);
-    made.draw(ctx, { fg: cssVar("--text"), bg: cssVar("--bg") });
+    made.draw(ctx, { fg: cssVar("--text"), bg: cssVar("--bg"), bad: cssVar("--red") });
     annotations = made.annotations;
   }
   if (!job.clean) {

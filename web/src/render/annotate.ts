@@ -19,6 +19,15 @@ import { worldPoints } from "@/studio/framing";
 export interface AnnotateJob {
   dims?: string[];
   names?: boolean;
+  /** `geumul test`'s failures, one per thing found (render/jobs.py's checks_found); `at` in the scene's units. */
+  checks?: CheckFound[];
+}
+
+export interface CheckFound {
+  check: string;
+  says: string;
+  of: string[];
+  at: Vec3 | null;
 }
 
 type Vec3 = [number, number, number];
@@ -54,7 +63,23 @@ export interface NamesAnnotation {
   why?: "hidden" | "outside" | "crowded";
 }
 
-export type Annotation = DimsAnnotation | NamesAnnotation;
+/** A failing check, drawn where it happens: an outline around the things it's about, a ring at its spot, its sentence. */
+export interface ChecksAnnotation {
+  kind: "checks";
+  check: string;
+  says: string;
+  of: string[];
+  /** Its spot, metres, world space; null for a check with none (it's listed in the top corner). */
+  at: Vec3 | null;
+  /** Where its sentence points: its spot, else the middle of its outline, else its place in the list. */
+  pixel: Pixel | null;
+  /** Each of its things' outline in the picture, [left, top, right, bottom], for those in it. */
+  boxes: Record<string, [number, number, number, number]>;
+  shown: boolean;
+  why?: "outside";
+}
+
+export type Annotation = DimsAnnotation | NamesAnnotation | ChecksAnnotation;
 
 /** Past this many visible things, names go on their groups. */
 export const NAMES_BEFORE_GROUPS = 20;
@@ -103,7 +128,7 @@ function boxOf(view: SceneView, ids: string[]): THREE.Box3 {
 /** What --annotate draws, worked out: each annotation, and how to draw the ones shown. */
 export function annotate(ask: AnnotateJob, view: SceneView, data: Scene, pic: Picture, units: string, scale: number, measure: (text: string) => number) {
   const out: Annotation[] = [];
-  const marks: ((ctx: CanvasRenderingContext2D, colors: { fg: string; bg: string }) => void)[] = [];
+  const marks: Mark[] = [];
   const unit = LENGTH_UNITS[units as keyof typeof LENGTH_UNITS] ?? 1;
 
   if (ask.dims) {
@@ -132,8 +157,13 @@ export function annotate(ask: AnnotateJob, view: SceneView, data: Scene, pic: Pi
     }
   }
 
+  // failures first, so the name tags make room for them; drawn last, over the rest
+  const placed: Rect[] = [];
+  const failed: Annotation[] = [];
+  const under: Mark[] = [];
+  const onTop: Mark[] = [];
+  if (ask.checks?.length) checks(ask.checks, view, data, pic, unit, scale, measure, placed, failed, under, onTop);
   if (ask.names) {
-    const placed: { x: number; y: number; w: number; h: number }[] = [];
     const things = thingsToName(view, data);
     // the biggest in the picture first: they keep their tags when tags would crowd
     const sized = things
@@ -164,7 +194,7 @@ export function annotate(ask: AnnotateJob, view: SceneView, data: Scene, pic: Pi
       const tw = measure(t.of) + pad * 2;
       const th = 16 * scale;
       const rect = { x: p.px[0] - tw / 2, y: p.px[1] - 22 * scale - th, w: tw, h: th };
-      const clash = rect.x < 0 || rect.y < 0 || rect.x + rect.w > pic.w || placed.some((r) => rect.x < r.x + r.w && r.x < rect.x + rect.w && rect.y < r.y + r.h && r.y < rect.y + rect.h);
+      const clash = rect.x < 0 || rect.y < 0 || rect.x + rect.w > pic.w || placed.some((r) => overlaps(rect, r));
       if (clash) {
         out.push({ ...base, why: "crowded" });
         continue;
@@ -175,7 +205,112 @@ export function annotate(ask: AnnotateJob, view: SceneView, data: Scene, pic: Pi
     }
   }
 
-  return { annotations: out, draw: (ctx: CanvasRenderingContext2D, colors: { fg: string; bg: string }) => marks.forEach((m) => m(ctx, colors)) };
+  return { annotations: [...out, ...failed], draw: (ctx: CanvasRenderingContext2D, colors: Colors) => [...under, ...marks, ...onTop].forEach((m) => m(ctx, colors)) };
+}
+
+type Rect = { x: number; y: number; w: number; h: number };
+type Mark = (ctx: CanvasRenderingContext2D, colors: Colors) => void;
+type Colors = { fg: string; bg: string; bad: string };
+
+const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/** The picture rectangle an object's own points cover, clipped to the picture; null when none of it is in it. */
+function screenBox(view: SceneView, id: string, pic: Picture): [number, number, number, number] | null {
+  const o = view.objectFor(`objects.${id}`);
+  if (!o?.visible) return null;
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const point of worldPoints(o)) {
+    const p = toPixel(point, pic);
+    if (!p) continue;
+    [x0, y0, x1, y1] = [Math.min(x0, p.px[0]), Math.min(y0, p.px[1]), Math.max(x1, p.px[0]), Math.max(y1, p.px[1])];
+  }
+  [x0, y0, x1, y1] = [Math.max(0, x0), Math.max(0, y0), Math.min(pic.w, x1), Math.min(pic.h, y1)];
+  return x0 < x1 && y0 < y1 ? ([x0, y0, x1, y1].map(Math.round) as [number, number, number, number]) : null;
+}
+
+/** --annotate checks: each failure's outline, ring and sentence; those with no place, listed in the top left. */
+function checks(found: CheckFound[], view: SceneView, data: Scene, pic: Picture, unit: number, scale: number, measure: (text: string) => number, placed: Rect[], out: Annotation[], under: Mark[], over: Mark[]) {
+  const pad = 4 * scale;
+  const th = 16 * scale;
+  const most = pic.w * 0.6;
+  let listY = 12 * scale;
+  for (const f of found) {
+    const ids = f.of.filter((id) => Object.hasOwn(data.objects, id));
+    const at = f.at ? new THREE.Vector3(...f.at).multiplyScalar(unit) : null;
+    const spot = at ? toPixel(at, pic) : null;
+    const boxes = Object.fromEntries(ids.map((id) => [id, screenBox(view, id, pic)] as const).filter((e): e is [string, [number, number, number, number]] => !!e[1]));
+    const all = Object.values(boxes);
+    const box = all.length ? ([Math.min(...all.map((b) => b[0])), Math.min(...all.map((b) => b[1])), Math.max(...all.map((b) => b[2])), Math.max(...all.map((b) => b[3]))] as const) : null;
+    const text = `✗ ${f.says}`;
+    const label = fit(text, most - pad * 2, measure);
+    const tw = Math.min(most, measure(label) + pad * 2);
+    const base = { kind: "checks" as const, check: f.check, says: f.says, of: f.of, at: at ? round(at) : null, boxes };
+    let pixel: Pixel | null = spot?.inside ? spot.px : box ? [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2] : null;
+    if (!pixel && (at || ids.length)) {
+      // it has a place, but not in this picture
+      out.push({ ...base, pixel: spot?.px ?? null, shown: false, why: "outside" });
+      continue;
+    }
+    let rect: Rect;
+    if (pixel) {
+      // the sentence below its spot, else above, kept in the picture and clear of the tags
+      const x = Math.min(Math.max(0, pixel[0] - tw / 2), pic.w - tw);
+      const tries = [pixel[1] + 14 * scale, pixel[1] - 14 * scale - th, pixel[1] + 14 * scale + th + 4 * scale, pixel[1] - 18 * scale - th * 2];
+      const fits = tries.map((y) => ({ x, y: Math.min(Math.max(0, y), pic.h - th), w: tw, h: th }));
+      rect = fits.find((r) => !placed.some((p) => overlaps(r, p))) ?? fits[0];
+    } else {
+      rect = { x: 12 * scale, y: listY, w: tw, h: th };
+      listY += th + 4 * scale;
+      pixel = [Math.round(rect.x), Math.round(rect.y)];
+    }
+    placed.push(rect);
+    pixel = [Math.round(pixel[0]), Math.round(pixel[1])];
+    out.push({ ...base, pixel, shown: true });
+    const ring = spot?.inside ? spot.px : null;
+    under.push((ctx, c) => drawCheckPlace(ctx, all, ring, scale, c));
+    over.push((ctx, c) => drawCheckSays(ctx, rect, label, scale, c));
+  }
+}
+
+/** The text cut to a width, with … at the end. */
+function fit(text: string, width: number, measure: (text: string) => number): string {
+  if (measure(text) <= width) return text;
+  let n = text.length;
+  while (n > 1 && measure(text.slice(0, n) + "…") > width) n--;
+  return text.slice(0, n).trimEnd() + "…";
+}
+
+/** A failure's outlines around its things and ring at its spot: under the other annotations. */
+function drawCheckPlace(ctx: CanvasRenderingContext2D, boxes: [number, number, number, number][], ring: Pixel | null, scale: number, c: Colors) {
+  const red = { fg: c.bad, bg: c.bg };
+  const g = 4 * scale;
+  ctx.setLineDash([5 * scale, 4 * scale]);
+  for (const b of boxes) haloed(ctx, scale, red, () => ctx.rect(b[0] - g, b[1] - g, b[2] - b[0] + g * 2, b[3] - b[1] + g * 2));
+  ctx.setLineDash([]);
+  if (ring) {
+    haloed(ctx, scale, red, () => {
+      ctx.moveTo(ring[0] + 7 * scale, ring[1]);
+      ctx.arc(ring[0], ring[1], 7 * scale, 0, Math.PI * 2);
+    });
+  }
+}
+
+/** A failure's sentence, edged in red: over everything. */
+function drawCheckSays(ctx: CanvasRenderingContext2D, rect: Rect, text: string, scale: number, c: Colors) {
+  ctx.globalAlpha = 0.92;
+  ctx.fillStyle = c.bg;
+  ctx.beginPath();
+  ctx.roundRect(rect.x, rect.y, rect.w, rect.h, 3 * scale);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = c.bad;
+  ctx.lineWidth = Math.max(1, scale);
+  ctx.stroke();
+  ctx.fillStyle = c.fg;
+  ctx.font = `400 ${11 * scale}px ${MONO}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, rect.x + rect.w / 2, rect.y + rect.h / 2);
 }
 
 /** Each visible thing, or past NAMES_BEFORE_GROUPS of them, each group (and what's in none). */
@@ -279,6 +414,9 @@ function pill(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h:
 
 /** Lines drawn over a dark edge, so they read on a light floor as on the dark background. */
 function haloed(ctx: CanvasRenderingContext2D, scale: number, c: { fg: string; bg: string }, path: () => void) {
+  // a 1px line on a whole pixel smears over two: half a pixel over lands it on one
+  ctx.save();
+  if (Math.max(1, scale) % 2 === 1) ctx.translate(0.5, 0.5);
   ctx.globalAlpha = 0.7;
   ctx.strokeStyle = c.bg;
   ctx.lineWidth = 3 * Math.max(1, scale);
@@ -291,6 +429,7 @@ function haloed(ctx: CanvasRenderingContext2D, scale: number, c: { fg: string; b
   ctx.beginPath();
   path();
   ctx.stroke();
+  ctx.restore();
 }
 
 /** A measuring line set out from the box, away from its middle, with end ticks and its length. */

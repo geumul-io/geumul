@@ -59,8 +59,10 @@ geumul render <picture.png>   that picture again from its receipt, and the two s
                            with --shot, the shot's time, and a run plays under it only with --run
   --lighting default       a model lit by the default, not its own (`geumul lighting`)
   --clean                  no grid, triad, scale bar or caption
-  --annotate dims|names    drawn onto the picture, each said in the result with its pixel;
-                           dims=table-1,chair: measuring lines for those (else the whole scene)
+  --annotate dims|names|checks
+                           drawn onto the picture, each said in the result with its pixel;
+                           dims=table-1,chair: measuring lines for those (else the whole scene);
+                           checks: each failing check where it happens
   --unique                 a timestamp in the file name, so nothing is overwritten
   --json"""
 
@@ -88,8 +90,8 @@ def _js_number(text: str) -> float:
         return float("nan")
 
 
-#: What --annotate draws now; checks and pins come later (#215).
-ANNOTATE = ("dims", "names")
+#: What --annotate draws now; pins come later (#215).
+ANNOTATE = ("dims", "names", "checks")
 
 
 def annotate_options(values: list[str]) -> dict[str, Any]:
@@ -110,14 +112,14 @@ def annotate_options(values: list[str]) -> dict[str, Any]:
                     if first:
                         got["dims"].append(first)
                 elif first:
-                    raise UsageError(f'--annotate names takes no things, not "{word}"')
+                    raise UsageError(f'--annotate {kind} takes no things, not "{word}"')
                 else:
-                    got["names"] = True
+                    got[kind] = True
             elif last == "dims" and "=" not in word:
                 got["dims"].append(word)
             else:
                 raise UsageError(
-                    f'--annotate takes dims or names (dims=table-1 measures one thing), not "{word}"'
+                    f'--annotate takes dims, names or checks (dims=table-1 measures one thing), not "{word}"'
                 )
     return got
 
@@ -509,7 +511,7 @@ def render(
     ),
     clean: bool = typer.Option(False, "--clean", help="No grid, triad, scale bar or caption."),
     annotate: list[str] | None = typer.Option(
-        None, "--annotate", help="dims[=things], names: drawn onto the picture; repeatable."
+        None, "--annotate", help="dims[=things], names, checks: drawn onto the picture; repeatable."
     ),
     unique: bool = typer.Option(
         False, "--unique", help="A timestamp in the file name, so nothing is overwritten."
