@@ -53,7 +53,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 # web/ and skills/ are copied in by scripts/stage-package-data.sh before a build.
-geumul = ["py.typed", "web/**/*", "skills/**/*", "example/**/*"]
+geumul = ["py.typed", "data/*.json", "web/**/*", "skills/**/*", "example/**/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

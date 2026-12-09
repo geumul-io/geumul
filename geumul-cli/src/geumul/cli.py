@@ -39,6 +39,9 @@ from geumul.commands import find as find_command
 from geumul.commands import layout as layout_command
 from geumul.commands import project as project_command
 from geumul.commands import remote as remote_command
+from geumul.commands import (
+    test as test_command,
+)
 from geumul.commands import toolkit as toolkit_command
 from geumul.error_handler import exit_code, format_error
 from geumul.exceptions import GeumulError, UsageError
@@ -135,6 +138,7 @@ for _name in (
 ):
     app.command(name=_name)(getattr(assets, _name))
 app.command(name="inspect")(inspect.inspect)
+app.command(name="test")(test_command.test)
 app.command(name="find")(find_command.find)
 app.command(name="export")(export.export)
 app.command(name="app")(serve.app)
