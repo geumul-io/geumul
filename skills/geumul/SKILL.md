@@ -87,7 +87,9 @@ depth, as `inspect` prints sizes; it fits inside). `--stretch` sets each given
 side on its own. Objects are ids or patterns (`'chair-*'`); a bare number is in
 the scene's units. It's one version, like `set`, and says each object's size
 before and after. When `test` says a thing is the wrong size, fit it rather than
-working out a scale by hand.
+working out a scale by hand: `--like chair` (or table, lectern…) gives it the usual
+size of that kind of thing from the table `test` judges by, and leaves one that
+already is as it was.
 `geumul fit models/chair.glb --height 90cm` fits the model itself, in its file, so
 every scene that uses it changes; a bare number is meters there. It works on
 .glb and .gltf (`geumul toolkit convert` others first), keeps the meshes,
