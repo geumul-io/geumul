@@ -175,13 +175,27 @@ geumul layout hall                     # each layout: placed, not placed yet, or
   round `at`; `facing` optional).
 - **of:** an object in the scene, copied (a hidden one places copies that show),
   or a model file.
-- **facing:** an object or a point. Each copy's front (+z) is turned toward it on
-  its own, so the end seats look at the stage too.
+- **facing:** an object or a point. Rows and a grid all face it the same way, as
+  straight rows do; an arc's copies each face the middle of its curve. A copy's
+  front is +z.
 - **aisles:** the seat numbers an aisle comes after; `aisleWidth` is added there.
 - **names:** `{of}`, `{row}` (A, B, …), `{seat}` (`{column}` in a grid) and
   `{n}`. Each copy's `meta` says its `layout`, `row` and `seat`: that is how
   placing again finds its own.
+- **gap:** the least space between a copy and anything else in the scene.
 - **count:** how many must be placed. Fewer exits 1 and writes nothing.
+
+A copy that would pass into something, or stand closer to it than `gap`, is
+skipped, and the output names what it would hit:
+
+```
+seating: 216 of 220 placed
+  skipped 4 that would hit something: chair-C2 (pillar-1), chair-C3 (pillar-1), …
+```
+
+Copies of the same layout are spaced by its rule, not by `gap`. A copy whose
+model doesn't load is placed untried, with a warning. On a remote, copies are
+placed without trying them.
 
 Placing again writes only what differs: it puts back a copy moved by hand and
 removes the ones the rule no longer places. To move a seat for good, change the
