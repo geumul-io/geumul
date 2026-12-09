@@ -18,9 +18,11 @@
   },
 
   "lights": {
-    "key": { "type": "directional", "intensity": 3, "direction": [-0.6, -1, -0.5], "shadow": true }
+    "key": { "type": "directional", "intensity": 3, "direction": [-0.6, -1, -0.5], "shadow": true },
+    "rim": { "type": "spot", "color": "#cfe0ff", "intensity": 40, "at": [-40, 50, -60], "target": "block", "angle": 25 }
   },
 
   "environment": { "hdri": "studio", "intensity": 0.6 },
+  "look": { "toneMapping": "pbr-neutral", "exposure": 0 },
   "camera": { "view": "iso", "fit": 0.8, "fov": 30, "size": [1600, 1200] }
 }
