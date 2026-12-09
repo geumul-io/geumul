@@ -1,7 +1,16 @@
 {
   "exit": 2,
-  "stdout": null,
-  "stderr": [
-    "[geumul] error: no scene \"nope\" in <project>"
-  ]
+  "stdout": {
+    "ok": false,
+    "command": "inspect",
+    "error": {
+      "says": "no scene \"nope\" in <project>",
+      "fix": null,
+      "problems": []
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
+  },
+  "stderr": []
 }

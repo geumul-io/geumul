@@ -1,13 +1,18 @@
 {
   "exit": 0,
   "stdout": {
-    "removed": [
-      "e69d18b7b14be7cd12c6ee117a3acca683a68dab7e961f6050069b5baabc00e6"
-    ],
-    "bytes": 27,
-    "parts": 0
+    "ok": true,
+    "command": "gc",
+    "result": {
+      "removed": [
+        "e69d18b7b14be7cd12c6ee117a3acca683a68dab7e961f6050069b5baabc00e6"
+      ],
+      "bytes": 27,
+      "parts": 0
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] gc · <n>ms · removed 1 object (27 B)"
-  ]
+  "stderr": []
 }

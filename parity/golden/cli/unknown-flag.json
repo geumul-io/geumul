@@ -1,7 +1,16 @@
 {
   "exit": 2,
-  "stdout": null,
-  "stderr": [
-    "[geumul] error: unknown flag --colour"
-  ]
+  "stdout": {
+    "ok": false,
+    "command": "assets",
+    "error": {
+      "says": "unknown flag --colour",
+      "fix": null,
+      "problems": []
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
+  },
+  "stderr": []
 }

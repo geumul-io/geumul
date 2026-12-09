@@ -385,7 +385,7 @@ def test_export_usdz_writes_the_package_beside_the_scene(example: Path, geumul) 
     code, out, err = geumul("export", "example", "--usdz")
     assert code == 0, err
     file = example / "scenes/example.usdz"
-    assert out.strip() == str(file)
+    assert json.loads(out)["usdz"] == str(file)
     assert opened(file).GetPrimAtPath("/World/Objects/ball").IsValid()
     code, _, err = geumul("export", "example", "--usdz")
     assert code != 0 and "--force" in err
@@ -477,9 +477,10 @@ def test_a_plain_export_is_a_still_and_shot_bakes_one(example: Path, geumul) -> 
     assert "the shot lift (--shot lift bakes it in)" in err
     assert _samples(opened(example / "scenes/example.usdz")) == 0
 
-    code, _, err = geumul("export", "example", "--usdz", "--shot", "lift", "--force")
+    code, out, err = geumul("export", "example", "--usdz", "--shot", "lift", "--force")
     assert code == 0, err
-    assert "shot lift" in err and "not in it" not in err
+    got = json.loads(out)
+    assert (got["shot"], got["frames"]) == ("lift", 97) and "not in it" not in err
     assert _samples(opened(example / "scenes/example.usdz")) == 97  # 4 s at 24 fps, both ends
 
 
@@ -570,7 +571,7 @@ def test_a_model_nobody_added_is_packed_as_it_is(
     assert code == 0, err
     assert "models/ball.glb: packed as it is, since it isn't an asset" in err
     assert "left out" not in err and "not in it" not in err
-    stage = Usd.Stage.Open(out.strip())
+    stage = Usd.Stage.Open(json.loads(out)["usdz"])
     cube = stage.GetPrimAtPath("/World/Objects/ball/model/Cube")
     assert cube and cube.GetTypeName() == "Cube"
     # nothing added to the project

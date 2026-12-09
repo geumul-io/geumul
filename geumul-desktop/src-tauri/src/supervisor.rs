@@ -222,7 +222,10 @@ fn browser(app: &AppHandle, generation: u64, program: &std::path::Path) {
     match installed {
         Ok(o) if o.status.success() => crate::log("the browser is installed"),
         Ok(o) => {
-            crate::log(&format!("geumul install failed ({}): {}", o.status, String::from_utf8_lossy(&o.stderr).trim()))
+            // its answer, with the error, is on stdout; an older geumul said it on stderr
+            let said =
+                format!("{} {}", String::from_utf8_lossy(&o.stdout).trim(), String::from_utf8_lossy(&o.stderr).trim());
+            crate::log(&format!("geumul install failed ({}): {}", o.status, said.trim()))
         }
         Err(e) => crate::log(&format!("geumul install didn't run: {e}")),
     }

@@ -1,14 +1,25 @@
 {
   "exit": 2,
   "stdout": {
-    "kind": "scene",
-    "file": "invalid-shot-no-duration.scene.json",
-    "errors": [
-      "invalid-shot-no-duration.scene.json shots.move.duration: missing; how long the shot is, in seconds"
-    ]
+    "ok": false,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "invalid-shot-no-duration.scene.json",
+      "errors": [
+        "invalid-shot-no-duration.scene.json shots.move.duration: missing; how long the shot is, in seconds"
+      ]
+    },
+    "error": {
+      "says": "invalid-shot-no-duration.scene.json shots.move.duration: missing; how long the shot is, in seconds",
+      "fix": null,
+      "problems": [
+        "invalid-shot-no-duration.scene.json shots.move.duration: missing; how long the shot is, in seconds"
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · invalid-shot-no-duration.scene.json",
-    "[geumul] error: invalid-shot-no-duration.scene.json shots.move.duration: missing; how long the shot is, in seconds"
-  ]
+  "stderr": []
 }

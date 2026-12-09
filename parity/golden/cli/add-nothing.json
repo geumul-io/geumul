@@ -1,7 +1,16 @@
 {
   "exit": 2,
-  "stdout": null,
-  "stderr": [
-    "[geumul] error: add needs files, folders or globs, such as `geumul add models/`"
-  ]
+  "stdout": {
+    "ok": false,
+    "command": "add",
+    "error": {
+      "says": "add needs files, folders or globs, such as `geumul add models/`",
+      "fix": null,
+      "problems": []
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
+  },
+  "stderr": []
 }

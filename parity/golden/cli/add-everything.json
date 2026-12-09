@@ -1,57 +1,63 @@
 {
   "exit": 0,
   "stdout": {
-    "assets": [
-      {
-        "id": "a_<1>",
-        "path": "assets/logo/geumul-logo.glb",
-        "v": 1,
-        "hash": "aeb7d82f684cebc980112c0679dcba65591457f3eaf2ed58acb9e111580a49ca",
-        "size": 191308,
-        "result": "added",
-        "tagged": []
-      },
-      {
-        "id": "a_<2>",
-        "path": "models/ball.glb",
-        "v": 1,
-        "hash": "4b9ca1e67beaecc498063d9ed44f6803b17e98ce48150a406357922df5dbb5d4",
-        "size": 29424,
-        "result": "added",
-        "tagged": []
-      },
-      {
-        "id": "a_<3>",
-        "path": "models/chair.glb",
-        "v": 1,
-        "hash": "689543445c56b21ee9676230215ef8206d8e80c7f2f6f827ee9f0cb33681ef73",
-        "size": 14896,
-        "result": "added",
-        "tagged": []
-      },
-      {
-        "id": "a_<4>",
-        "path": "models/robot-arm.glb",
-        "v": 1,
-        "hash": "2b4903da0c5e6f069507d6032bc564c0a09a62ce0bc10288c060f44865faf5dd",
-        "size": 93288,
-        "result": "added",
-        "tagged": []
-      },
-      {
-        "id": "a_<5>",
-        "path": "textures/swatch.png",
-        "v": 1,
-        "hash": "d8889cdcafef2a824e4f2bfdb77a4623f9d0bd84a9bafbd220d76b8b2d6efaf5",
-        "size": 132,
-        "result": "added",
-        "tagged": []
-      }
-    ]
+    "ok": true,
+    "command": "add",
+    "result": {
+      "assets": [
+        {
+          "id": "a_<1>",
+          "path": "assets/logo/geumul-logo.glb",
+          "v": 1,
+          "hash": "aeb7d82f684cebc980112c0679dcba65591457f3eaf2ed58acb9e111580a49ca",
+          "size": 191308,
+          "result": "added",
+          "tagged": []
+        },
+        {
+          "id": "a_<2>",
+          "path": "models/ball.glb",
+          "v": 1,
+          "hash": "4b9ca1e67beaecc498063d9ed44f6803b17e98ce48150a406357922df5dbb5d4",
+          "size": 29424,
+          "result": "added",
+          "tagged": []
+        },
+        {
+          "id": "a_<3>",
+          "path": "models/chair.glb",
+          "v": 1,
+          "hash": "689543445c56b21ee9676230215ef8206d8e80c7f2f6f827ee9f0cb33681ef73",
+          "size": 14896,
+          "result": "added",
+          "tagged": []
+        },
+        {
+          "id": "a_<4>",
+          "path": "models/robot-arm.glb",
+          "v": 1,
+          "hash": "2b4903da0c5e6f069507d6032bc564c0a09a62ce0bc10288c060f44865faf5dd",
+          "size": 93288,
+          "result": "added",
+          "tagged": []
+        },
+        {
+          "id": "a_<5>",
+          "path": "textures/swatch.png",
+          "v": 1,
+          "hash": "d8889cdcafef2a824e4f2bfdb77a4623f9d0bd84a9bafbd220d76b8b2d6efaf5",
+          "size": 132,
+          "result": "added",
+          "tagged": []
+        }
+      ]
+    },
+    "warnings": [],
+    "notes": [
+      "skipped 5 non-asset files; --all to include",
+      "records written to <project>, a project that isn't on the project list"
+    ],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] skipped 5 non-asset files; --all to include",
-    "[geumul] add · <n>ms · 5 added",
-    "[geumul] note: records written to <project>, a project that isn't on the project list"
-  ]
+  "stderr": []
 }

@@ -1,7 +1,16 @@
 {
   "exit": 2,
-  "stdout": null,
-  "stderr": [
-    "[geumul] error: tag needs an asset and at least one tag, such as `geumul tag models/chair.glb hero`"
-  ]
+  "stdout": {
+    "ok": false,
+    "command": "tag",
+    "error": {
+      "says": "tag needs an asset and at least one tag, such as `geumul tag models/chair.glb hero`",
+      "fix": null,
+      "problems": []
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
+  },
+  "stderr": []
 }

@@ -1,14 +1,25 @@
 {
   "exit": 2,
   "stdout": {
-    "kind": "scene",
-    "file": "invalid-fit.scene.json",
-    "errors": [
-      "invalid-fit.scene.json camera.fit: must be between 0.05 and 1"
-    ]
+    "ok": false,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "invalid-fit.scene.json",
+      "errors": [
+        "invalid-fit.scene.json camera.fit: must be between 0.05 and 1"
+      ]
+    },
+    "error": {
+      "says": "invalid-fit.scene.json camera.fit: must be between 0.05 and 1",
+      "fix": null,
+      "problems": [
+        "invalid-fit.scene.json camera.fit: must be between 0.05 and 1"
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · invalid-fit.scene.json",
-    "[geumul] error: invalid-fit.scene.json camera.fit: must be between 0.05 and 1"
-  ]
+  "stderr": []
 }

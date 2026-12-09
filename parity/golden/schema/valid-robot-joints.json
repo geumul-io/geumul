@@ -1,214 +1,219 @@
 {
   "exit": 0,
   "stdout": {
-    "kind": "scene",
-    "file": "valid-robot-joints.scene.json",
-    "units": "cm",
-    "size": [
-      0.25380930719377426,
-      0.9072139298178712,
-      0.23586178108485975
-    ],
-    "triangles": 1908,
-    "warnings": [],
-    "objects": [
-      {
-        "name": "arm",
-        "source": "arm_description/urdf/arm.urdf",
-        "triangles": 1908,
-        "size": [
-          0.25380930719377426,
-          0.9072139298178712,
-          0.23586178108485975
-        ],
-        "at": [
-          0,
-          0,
-          0
-        ],
-        "rotate": [
-          0,
-          0,
-          0
-        ],
-        "scale": [
-          1,
-          1,
-          1
-        ],
-        "visible": true,
-        "joints": [
-          {
-            "name": "shoulder",
-            "type": "revolute",
-            "parent": "base_link",
-            "child": "upper_link",
-            "value": 40,
-            "limits": [
-              -89.99999846476551,
-              89.99999846476551
-            ],
-            "axis": [
-              0,
-              0,
-              1
-            ]
-          },
-          {
-            "name": "elbow",
-            "type": "revolute",
-            "parent": "upper_link",
-            "child": "fore_link",
-            "value": 22.918311805232932,
-            "limits": [
-              -114.59155902616465,
-              114.59155902616465
-            ],
-            "axis": [
-              0,
-              1,
-              0
-            ]
-          },
-          {
-            "name": "slide",
-            "type": "prismatic",
-            "parent": "fore_link",
-            "child": "tool_link",
-            "value": 0.05,
-            "limits": [
-              0,
-              0.1
-            ],
-            "axis": [
-              0,
-              0,
-              1
-            ]
-          },
-          {
-            "name": "wrist",
-            "type": "continuous",
-            "parent": "tool_link",
-            "child": "hand",
-            "value": -720,
-            "axis": [
-              0,
-              0,
-              1
-            ]
-          },
-          {
-            "name": "grip",
-            "type": "revolute",
-            "parent": "hand",
-            "child": "finger_left",
-            "value": 0,
-            "limits": [
-              0,
-              28.64788975654116
-            ],
-            "axis": [
-              1,
-              0,
-              0
-            ]
-          },
-          {
-            "name": "grip_mirror",
-            "type": "revolute",
-            "parent": "hand",
-            "child": "finger_right",
-            "value": 0,
-            "limits": [
-              -28.64788975654116,
-              0
-            ],
-            "axis": [
-              1,
-              0,
-              0
-            ],
-            "mimic": {
-              "joint": "grip",
-              "multiplier": -1,
-              "offset": 0
-            }
-          },
-          {
-            "name": "tool_point",
-            "type": "fixed",
-            "parent": "hand",
-            "child": "tcp"
-          }
-        ],
-        "ends": [
-          {
-            "link": "finger_left",
-            "at": [
-              0.11335846772617539,
-              0.8500031777210967,
-              -0.09511904845985558
-            ],
-            "rotate": [
-              -105.20385528510444,
-              17.35623153106579,
-              42.33396462948417
-            ]
-          },
-          {
-            "link": "finger_right",
-            "at": [
-              0.11335846772617539,
-              0.8500031777210967,
-              -0.09511904845985558
-            ],
-            "rotate": [
-              -105.20385528510444,
-              17.35623153106579,
-              42.33396462948417
-            ]
-          },
-          {
-            "link": "tcp",
-            "at": [
-              0.13125717315662414,
-              0.9052668373612698,
-              -0.11013784558509591
-            ],
-            "rotate": [
-              -105.20385528510444,
-              17.35623153106579,
-              42.33396462948417
-            ]
-          }
-        ]
-      }
-    ],
-    "materials": {},
-    "lights": {},
-    "camera": {
-      "view": "iso",
-      "fit": 0.8,
-      "fov": 35,
+    "ok": true,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "valid-robot-joints.scene.json",
+      "units": "cm",
       "size": [
-        1600,
-        1200
+        0.25380930719377426,
+        0.9072139298178712,
+        0.23586178108485975
       ],
-      "background": "transparent"
+      "triangles": 1908,
+      "warnings": [],
+      "objects": [
+        {
+          "name": "arm",
+          "source": "arm_description/urdf/arm.urdf",
+          "triangles": 1908,
+          "size": [
+            0.25380930719377426,
+            0.9072139298178712,
+            0.23586178108485975
+          ],
+          "at": [
+            0,
+            0,
+            0
+          ],
+          "rotate": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "visible": true,
+          "joints": [
+            {
+              "name": "shoulder",
+              "type": "revolute",
+              "parent": "base_link",
+              "child": "upper_link",
+              "value": 40,
+              "limits": [
+                -89.99999846476551,
+                89.99999846476551
+              ],
+              "axis": [
+                0,
+                0,
+                1
+              ]
+            },
+            {
+              "name": "elbow",
+              "type": "revolute",
+              "parent": "upper_link",
+              "child": "fore_link",
+              "value": 22.918311805232932,
+              "limits": [
+                -114.59155902616465,
+                114.59155902616465
+              ],
+              "axis": [
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "name": "slide",
+              "type": "prismatic",
+              "parent": "fore_link",
+              "child": "tool_link",
+              "value": 0.05,
+              "limits": [
+                0,
+                0.1
+              ],
+              "axis": [
+                0,
+                0,
+                1
+              ]
+            },
+            {
+              "name": "wrist",
+              "type": "continuous",
+              "parent": "tool_link",
+              "child": "hand",
+              "value": -720,
+              "axis": [
+                0,
+                0,
+                1
+              ]
+            },
+            {
+              "name": "grip",
+              "type": "revolute",
+              "parent": "hand",
+              "child": "finger_left",
+              "value": 0,
+              "limits": [
+                0,
+                28.64788975654116
+              ],
+              "axis": [
+                1,
+                0,
+                0
+              ]
+            },
+            {
+              "name": "grip_mirror",
+              "type": "revolute",
+              "parent": "hand",
+              "child": "finger_right",
+              "value": 0,
+              "limits": [
+                -28.64788975654116,
+                0
+              ],
+              "axis": [
+                1,
+                0,
+                0
+              ],
+              "mimic": {
+                "joint": "grip",
+                "multiplier": -1,
+                "offset": 0
+              }
+            },
+            {
+              "name": "tool_point",
+              "type": "fixed",
+              "parent": "hand",
+              "child": "tcp"
+            }
+          ],
+          "ends": [
+            {
+              "link": "finger_left",
+              "at": [
+                0.11335846772617539,
+                0.8500031777210967,
+                -0.09511904845985558
+              ],
+              "rotate": [
+                -105.20385528510444,
+                17.35623153106579,
+                42.33396462948417
+              ]
+            },
+            {
+              "link": "finger_right",
+              "at": [
+                0.11335846772617539,
+                0.8500031777210967,
+                -0.09511904845985558
+              ],
+              "rotate": [
+                -105.20385528510444,
+                17.35623153106579,
+                42.33396462948417
+              ]
+            },
+            {
+              "link": "tcp",
+              "at": [
+                0.13125717315662414,
+                0.9052668373612698,
+                -0.11013784558509591
+              ],
+              "rotate": [
+                -105.20385528510444,
+                17.35623153106579,
+                42.33396462948417
+              ]
+            }
+          ]
+        }
+      ],
+      "materials": {},
+      "lights": {},
+      "camera": {
+        "view": "iso",
+        "fit": 0.8,
+        "fov": 35,
+        "size": [
+          1600,
+          1200
+        ],
+        "background": "transparent"
+      },
+      "look": {
+        "toneMapping": "pbr-neutral",
+        "exposure": 0
+      },
+      "environment": {
+        "hdri": "studio",
+        "intensity": 1,
+        "rotate": 0
+      },
+      "variants": []
     },
-    "look": {
-      "toneMapping": "pbr-neutral",
-      "exposure": 0
-    },
-    "environment": {
-      "hdri": "studio",
-      "intensity": 1,
-      "rotate": 0
-    },
-    "variants": []
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · valid-robot-joints.scene.json"
-  ]
+  "stderr": []
 }

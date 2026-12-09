@@ -1,21 +1,26 @@
 {
   "exit": 0,
   "stdout": {
-    "token": "geumul:parity-project/scene/demo",
-    "scene": "demo",
-    "path": "scenes/demo.scene.usda",
-    "kind": "scene",
-    "project": "parity-project",
-    "objects": [
-      "cube"
-    ],
-    "changes": 0,
-    "seen": 0,
-    "line": {
-      "change": 0
-    }
+    "ok": true,
+    "command": "ref",
+    "result": {
+      "token": "geumul:parity-project/scene/demo",
+      "scene": "demo",
+      "path": "scenes/demo.scene.usda",
+      "kind": "scene",
+      "project": "parity-project",
+      "objects": [
+        "cube"
+      ],
+      "changes": 0,
+      "seen": 0,
+      "line": {
+        "change": 0
+      }
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] ref · <n>ms · scenes/demo.scene.usda"
-  ]
+  "stderr": []
 }

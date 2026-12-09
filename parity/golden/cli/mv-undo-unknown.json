@@ -1,7 +1,16 @@
 {
   "exit": 2,
-  "stdout": null,
-  "stderr": [
-    "[geumul] error: no move m_<6>"
-  ]
+  "stdout": {
+    "ok": false,
+    "command": "mv",
+    "error": {
+      "says": "no move m_<6>",
+      "fix": null,
+      "problems": []
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
+  },
+  "stderr": []
 }

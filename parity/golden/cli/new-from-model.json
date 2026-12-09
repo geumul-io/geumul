@@ -1,10 +1,15 @@
 {
   "exit": 0,
   "stdout": {
-    "path": "<project>/scenes/chair.scene.usda",
-    "name": "chair"
+    "ok": true,
+    "command": "new",
+    "result": {
+      "path": "<project>/scenes/chair.scene.usda",
+      "name": "chair"
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] new · <n>ms · scenes/chair.scene.usda"
-  ]
+  "stderr": []
 }

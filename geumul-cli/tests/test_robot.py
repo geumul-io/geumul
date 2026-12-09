@@ -232,26 +232,34 @@ def test_a_missing_mesh_is_a_warning(project: Path, arm: Path, geumul: Run) -> N
     code, out, _ = geumul("inspect", "arm")
     assert code == 0
     assert (
-        "warn  objects.robot.source: mesh package://arm_description/meshes/base.stl: "
+        "objects.robot.source: mesh package://arm_description/meshes/base.stl: "
         'no package "arm_description" in the project holds meshes/base.stl; that link isn\'t drawn'
-    ) in out
+    ) in json.loads(out)["warnings"]
 
 
 def test_inspect_a_robot(project: Path, arm: Path, geumul: Run) -> None:
     code, out, _ = geumul("inspect", URDF)
     assert code == 0
-    lines = out.splitlines()
-    assert lines[0].startswith("arm_description/urdf/arm.urdf  · URDF robot arm · ")
-    assert lines[1] == "size       20 × 89 × 20 cm  (w × h × d) at rest"
-    assert lines[2] == "triangles  1,908   links 8   joints 7 (5 move)   meshes 1"
-    assert "  shoulder      revolute     0°     -90° to 90°           axis (0, 0, 1)" in lines
-    assert "  grip_mirror   revolute     0°     -28.65° to 0°         follows grip" in lines
-    assert "  tcp            at (0, 89, 0) cm   rotate (-90, 0, 0)°" in lines
-    code, out, _ = geumul("--json", "inspect", URDF)
     data = json.loads(out)
-    assert data["kind"] == "robot" and data["triangles"] == 1908
-    shoulder = next(j for j in data["joints"] if j["name"] == "shoulder")
-    assert shoulder["limits"] == pytest.approx([-90, 90])
+    assert (data["kind"], data["file"], data["name"]) == (
+        "robot",
+        "arm_description/urdf/arm.urdf",
+        "arm",
+    )
+    assert data["size"] == pytest.approx([0.2, 0.89, 0.2], abs=5e-5)
+    assert (data["triangles"], len(data["links"]), len(data["joints"])) == (1908, 8, 7)
+    assert sum("value" in j and "mimic" not in j for j in data["joints"]) == 5  # move
+    assert len(data["meshes"]) == 1
+    joints = {j["name"]: j for j in data["joints"]}
+    shoulder = joints["shoulder"]
+    assert shoulder["type"] == "revolute" and shoulder["value"] == 0
+    assert shoulder["limits"] == pytest.approx([-90, 90]) and shoulder["axis"] == [0, 0, 1]
+    mirror = joints["grip_mirror"]
+    assert mirror["type"] == "revolute" and mirror["value"] == 0
+    assert mirror["limits"] == pytest.approx([-28.65, 0], abs=5e-3)
+    assert mirror["mimic"]["joint"] == "grip"
+    tcp = next(t for t in data["ends"] if t["link"] == "tcp")
+    assert tcp["rotate"] == pytest.approx([-90, 0, 0], abs=0.05)
     assert near(next(t for t in data["ends"] if t["link"] == "tcp")["at"], [0, 0.89, 0])
 
 
@@ -262,11 +270,11 @@ def test_inspect_a_scene_gives_the_pose(project: Path, arm: Path, geumul: Run) -
     )
     code, out, _ = geumul("inspect", "arm")
     assert code == 0, out
-    assert "    tcp            at (10, 50, -39) cm   rotate (-180, 0, 90)°" in out.splitlines()
-    data = json.loads(geumul("--json", "inspect", "arm")[1])
-    robot = data["objects"][0]
+    robot = json.loads(out)["objects"][0]
     assert next(j for j in robot["joints"] if j["name"] == "elbow")["value"] == pytest.approx(90)
-    assert near(next(t for t in robot["ends"] if t["link"] == "tcp")["at"], [0.1, 0.5, -0.39])
+    tcp = next(t for t in robot["ends"] if t["link"] == "tcp")
+    assert near(tcp["at"], [0.1, 0.5, -0.39])
+    assert tcp["rotate"] == pytest.approx([-180, 0, 90], abs=0.05)
 
 
 def test_new_from_a_robot(project: Path, arm: Path, geumul: Run) -> None:

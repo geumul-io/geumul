@@ -1,14 +1,25 @@
 {
   "exit": 2,
   "stdout": {
-    "kind": "scene",
-    "file": "invalid-meta-not-object.scene.json",
-    "errors": [
-      "invalid-meta-not-object.scene.json objects.desk.meta: must be an object of your own keys and values"
-    ]
+    "ok": false,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "invalid-meta-not-object.scene.json",
+      "errors": [
+        "invalid-meta-not-object.scene.json objects.desk.meta: must be an object of your own keys and values"
+      ]
+    },
+    "error": {
+      "says": "invalid-meta-not-object.scene.json objects.desk.meta: must be an object of your own keys and values",
+      "fix": null,
+      "problems": [
+        "invalid-meta-not-object.scene.json objects.desk.meta: must be an object of your own keys and values"
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · invalid-meta-not-object.scene.json",
-    "[geumul] error: invalid-meta-not-object.scene.json objects.desk.meta: must be an object of your own keys and values"
-  ]
+  "stderr": []
 }

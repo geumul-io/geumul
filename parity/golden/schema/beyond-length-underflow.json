@@ -1,14 +1,25 @@
 {
   "exit": 2,
   "stdout": {
-    "kind": "scene",
-    "file": "beyond-length-underflow.scene.json",
-    "errors": [
-      "beyond-length-underflow.scene.json objects.a.build.radius: must be more than 0"
-    ]
+    "ok": false,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "beyond-length-underflow.scene.json",
+      "errors": [
+        "beyond-length-underflow.scene.json objects.a.build.radius: must be more than 0"
+      ]
+    },
+    "error": {
+      "says": "beyond-length-underflow.scene.json objects.a.build.radius: must be more than 0",
+      "fix": null,
+      "problems": [
+        "beyond-length-underflow.scene.json objects.a.build.radius: must be more than 0"
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · beyond-length-underflow.scene.json",
-    "[geumul] error: beyond-length-underflow.scene.json objects.a.build.radius: must be more than 0"
-  ]
+  "stderr": []
 }

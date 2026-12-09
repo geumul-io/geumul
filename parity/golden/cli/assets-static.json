@@ -1,124 +1,129 @@
 {
   "exit": 0,
   "stdout": {
-    "assets": [
-      {
-        "id": "a_<1>",
-        "path": "assets/logo/geumul-logo.glb",
-        "head": {
-          "v": 1,
-          "hash": "aeb7d82f684cebc980112c0679dcba65591457f3eaf2ed58acb9e111580a49ca",
-          "size": 191308,
-          "at": "<time>",
-          "by": "agent:tester"
+    "ok": true,
+    "command": "assets",
+    "result": {
+      "assets": [
+        {
+          "id": "a_<1>",
+          "path": "assets/logo/geumul-logo.glb",
+          "head": {
+            "v": 1,
+            "hash": "aeb7d82f684cebc980112c0679dcba65591457f3eaf2ed58acb9e111580a49ca",
+            "size": 191308,
+            "at": "<time>",
+            "by": "agent:tester"
+          },
+          "versions": 1,
+          "tags": [],
+          "removed": false,
+          "createdAt": "<time>",
+          "updatedAt": "<time>",
+          "updatedBy": "agent:tester",
+          "meta": {},
+          "name": "geumul-logo.glb",
+          "format": "glb",
+          "disk": "ok",
+          "stats": {
+            "triangles": 19196,
+            "vertices": 12736,
+            "size": [
+              0.22375,
+              0.161,
+              0.0194
+            ],
+            "materials": 8,
+            "textures": 0,
+            "clips": []
+          }
         },
-        "versions": 1,
-        "tags": [],
-        "removed": false,
-        "createdAt": "<time>",
-        "updatedAt": "<time>",
-        "updatedBy": "agent:tester",
-        "meta": {},
-        "name": "geumul-logo.glb",
-        "format": "glb",
-        "disk": "ok",
-        "stats": {
-          "triangles": 19196,
-          "vertices": 12736,
-          "size": [
-            0.22375,
-            0.161,
-            0.0194
+        {
+          "id": "a_<3>",
+          "path": "models/chair.glb",
+          "head": {
+            "v": 1,
+            "hash": "689543445c56b21ee9676230215ef8206d8e80c7f2f6f827ee9f0cb33681ef73",
+            "size": 14896,
+            "at": "<time>",
+            "by": "agent:tester"
+          },
+          "versions": 1,
+          "tags": [],
+          "removed": false,
+          "createdAt": "<time>",
+          "updatedAt": "<time>",
+          "updatedBy": "agent:tester",
+          "meta": {},
+          "name": "chair.glb",
+          "format": "glb",
+          "disk": "ok",
+          "stats": {
+            "triangles": 188,
+            "vertices": 312,
+            "size": [
+              0.48,
+              0.505,
+              0.48
+            ],
+            "materials": 2,
+            "textures": 0,
+            "clips": []
+          }
+        },
+        {
+          "id": "a_<6>",
+          "path": "notes.txt",
+          "head": {
+            "v": 1,
+            "hash": "00ba245714cc9f4b22c5368c9715d7679a8787de3637417b83d13c80afc624d4",
+            "size": 62,
+            "at": "<time>",
+            "by": "agent:tester"
+          },
+          "versions": 1,
+          "tags": [
+            "doc"
           ],
-          "materials": 8,
-          "textures": 0,
-          "clips": []
-        }
-      },
-      {
-        "id": "a_<3>",
-        "path": "models/chair.glb",
-        "head": {
-          "v": 1,
-          "hash": "689543445c56b21ee9676230215ef8206d8e80c7f2f6f827ee9f0cb33681ef73",
-          "size": 14896,
-          "at": "<time>",
-          "by": "agent:tester"
+          "removed": false,
+          "createdAt": "<time>",
+          "updatedAt": "<time>",
+          "updatedBy": "agent:tester",
+          "meta": {},
+          "name": "notes.txt",
+          "format": "txt",
+          "disk": "ok",
+          "stats": null
         },
-        "versions": 1,
-        "tags": [],
-        "removed": false,
-        "createdAt": "<time>",
-        "updatedAt": "<time>",
-        "updatedBy": "agent:tester",
-        "meta": {},
-        "name": "chair.glb",
-        "format": "glb",
-        "disk": "ok",
-        "stats": {
-          "triangles": 188,
-          "vertices": 312,
-          "size": [
-            0.48,
-            0.505,
-            0.48
+        {
+          "id": "a_<5>",
+          "path": "textures/swatch.png",
+          "head": {
+            "v": 1,
+            "hash": "d8889cdcafef2a824e4f2bfdb77a4623f9d0bd84a9bafbd220d76b8b2d6efaf5",
+            "size": 132,
+            "at": "<time>",
+            "by": "agent:tester"
+          },
+          "versions": 1,
+          "tags": [
+            "texture"
           ],
-          "materials": 2,
-          "textures": 0,
-          "clips": []
+          "removed": false,
+          "createdAt": "<time>",
+          "updatedAt": "<time>",
+          "updatedBy": "agent:tester",
+          "meta": {},
+          "name": "swatch.png",
+          "format": "png",
+          "disk": "ok",
+          "stats": null
         }
-      },
-      {
-        "id": "a_<6>",
-        "path": "notes.txt",
-        "head": {
-          "v": 1,
-          "hash": "00ba245714cc9f4b22c5368c9715d7679a8787de3637417b83d13c80afc624d4",
-          "size": 62,
-          "at": "<time>",
-          "by": "agent:tester"
-        },
-        "versions": 1,
-        "tags": [
-          "doc"
-        ],
-        "removed": false,
-        "createdAt": "<time>",
-        "updatedAt": "<time>",
-        "updatedBy": "agent:tester",
-        "meta": {},
-        "name": "notes.txt",
-        "format": "txt",
-        "disk": "ok",
-        "stats": null
-      },
-      {
-        "id": "a_<5>",
-        "path": "textures/swatch.png",
-        "head": {
-          "v": 1,
-          "hash": "d8889cdcafef2a824e4f2bfdb77a4623f9d0bd84a9bafbd220d76b8b2d6efaf5",
-          "size": 132,
-          "at": "<time>",
-          "by": "agent:tester"
-        },
-        "versions": 1,
-        "tags": [
-          "texture"
-        ],
-        "removed": false,
-        "createdAt": "<time>",
-        "updatedAt": "<time>",
-        "updatedBy": "agent:tester",
-        "meta": {},
-        "name": "swatch.png",
-        "format": "png",
-        "disk": "ok",
-        "stats": null
-      }
-    ]
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] assets · <n>ms · 4 assets"
-  ]
+  "stderr": []
 }

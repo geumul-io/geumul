@@ -110,7 +110,7 @@ got="$("$TRY/geumul/geumul" --version)"
 [ "$got" = "$VERSION" ] || { echo "the tarball says it is $got, not $VERSION" >&2; exit 1; }
 say "--version: $got"
 "$TRY/geumul/geumul" doctor --json > "$WORK/doctor.json" || true
-python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("[package] doctor --json: " + ", ".join(c["name"] + (" ok" if c["ok"] else " FAIL") for c in d["checks"]), file=sys.stderr); sys.exit(0 if all(c["ok"] for c in d["checks"] if c["name"] in ("web app", "python")) else 1)' "$WORK/doctor.json" \
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1]))["result"]; print("[package] doctor --json: " + ", ".join(c["name"] + (" ok" if c["ok"] else " FAIL") for c in d["checks"]), file=sys.stderr); sys.exit(0 if all(c["ok"] for c in d["checks"] if c["name"] in ("web app", "python")) else 1)' "$WORK/doctor.json" \
   || { echo "the tarball's doctor says its web app or Python is missing" >&2; exit 1; }
 
 # A USD scene, written and read back by the frozen program: usd-core's plugins load.

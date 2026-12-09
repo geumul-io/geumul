@@ -22,7 +22,7 @@ from typing import Any, NoReturn
 
 import typer
 
-from geumul import cli_options, remote
+from geumul import cli_options, output, remote
 from geumul.assets.derived import is_model, model_stats
 from geumul.assets.ops import perform
 from geumul.assets.ref import parse_ref, token_of
@@ -34,7 +34,7 @@ from geumul.exceptions import GeumulError, UsageError
 from geumul.home import listed_project, named_project, worktree_of
 from geumul.js import js_round, to_fixed
 from geumul.linked import read_link
-from geumul.output import OK, err, note, out, out_json, timing, warn
+from geumul.output import OK, note, out, out_json, timing, warn
 from geumul.scene.normalize import FRONTS
 from geumul.server.base import encode_uri_component
 from geumul.server.client import call, choose_server, port_from, write_locally
@@ -319,7 +319,7 @@ def add(
         raise UsageError(f"--front {front} isn't a side; give +x, -x, +z or -z")
     found, skipped = expand_files(files, Path.cwd(), all_files=all_files)
     if skipped:
-        err(f"[geumul] skipped {count(len(skipped), 'non-asset file')}; --all to include")
+        output.note(f"skipped {count(len(skipped), 'non-asset file')}; --all to include")
     if not found:
         raise UsageError(
             f"no asset files in {' '.join(files)}; --all adds the others"

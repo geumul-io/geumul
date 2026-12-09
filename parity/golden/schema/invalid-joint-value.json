@@ -1,16 +1,27 @@
 {
   "exit": 2,
   "stdout": {
-    "kind": "scene",
-    "file": "invalid-joint-value.scene.json",
-    "errors": [
-      "invalid-joint-value.scene.json objects.arm.joints.shoulder: must be a number, or a string such as \"0.4rad\" or \"5cm\"",
-      "invalid-joint-value.scene.json objects.arm.joints.elbow: must be a number, or a string such as \"0.4rad\" or \"5cm\""
-    ]
+    "ok": false,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "invalid-joint-value.scene.json",
+      "errors": [
+        "invalid-joint-value.scene.json objects.arm.joints.shoulder: must be a number, or a string such as \"0.4rad\" or \"5cm\"",
+        "invalid-joint-value.scene.json objects.arm.joints.elbow: must be a number, or a string such as \"0.4rad\" or \"5cm\""
+      ]
+    },
+    "error": {
+      "says": "invalid-joint-value.scene.json objects.arm.joints.shoulder: must be a number, or a string such as \"0.4rad\" or \"5cm\"",
+      "fix": null,
+      "problems": [
+        "invalid-joint-value.scene.json objects.arm.joints.shoulder: must be a number, or a string such as \"0.4rad\" or \"5cm\"",
+        "invalid-joint-value.scene.json objects.arm.joints.elbow: must be a number, or a string such as \"0.4rad\" or \"5cm\""
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · invalid-joint-value.scene.json",
-    "[geumul] error: invalid-joint-value.scene.json objects.arm.joints.shoulder: must be a number, or a string such as \"0.4rad\" or \"5cm\"",
-    "[geumul] error: invalid-joint-value.scene.json objects.arm.joints.elbow: must be a number, or a string such as \"0.4rad\" or \"5cm\""
-  ]
+  "stderr": []
 }

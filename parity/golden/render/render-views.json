@@ -1,143 +1,148 @@
 {
   "exit": 0,
   "stdout": {
-    "paths": [
-      "<project>/.geumul/renders/example.front.png",
-      "<project>/.geumul/renders/example.top.png",
-      "<project>/.geumul/renders/example.az30el20.png"
-    ],
-    "cold": "<volatile>",
-    "startMs": "<volatile>",
-    "size": [
-      320,
-      240
-    ],
-    "what": "front, top, 30,20",
+    "ok": true,
+    "command": "render",
+    "result": {
+      "paths": [
+        "<project>/.geumul/renders/example.front.png",
+        "<project>/.geumul/renders/example.top.png",
+        "<project>/.geumul/renders/example.az30el20.png"
+      ],
+      "cold": "<volatile>",
+      "startMs": "<volatile>",
+      "size": [
+        320,
+        240
+      ],
+      "what": "front, top, 30,20",
+      "warnings": [],
+      "receipts": [
+        {
+          "geumul": "<version>",
+          "project": "parity-project",
+          "kind": "scene",
+          "file": "scenes/example.scene.usda",
+          "theme": "dark",
+          "background": "theme",
+          "clean": true,
+          "quality": "preview",
+          "command": "geumul render example --view front --view top --view 30,20 --size 320x240 --clean --json",
+          "image": "example.front.png",
+          "size": [
+            320,
+            240
+          ],
+          "camera": {
+            "position": [
+              0,
+              0.0998,
+              0.8004
+            ],
+            "target": [
+              0,
+              0.0998,
+              0
+            ],
+            "fov": 30
+          },
+          "link": "↳ geumul:parity-project/scene/example · view from 0,0.1,0.8 to 0,0.1,0 at 30°",
+          "facts": {
+            "size": [
+              0.44,
+              0.252,
+              0.44
+            ],
+            "units": "m",
+            "triangles": 5484
+          }
+        },
+        {
+          "geumul": "<version>",
+          "project": "parity-project",
+          "kind": "scene",
+          "file": "scenes/example.scene.usda",
+          "theme": "dark",
+          "background": "theme",
+          "clean": true,
+          "quality": "preview",
+          "command": "geumul render example --view front --view top --view 30,20 --size 320x240 --clean --json",
+          "image": "example.top.png",
+          "size": [
+            320,
+            240
+          ],
+          "camera": {
+            "position": [
+              0,
+              1.0864,
+              0.0019
+            ],
+            "target": [
+              0,
+              0.126,
+              0.0002
+            ],
+            "fov": 30
+          },
+          "link": "↳ geumul:parity-project/scene/example · view from 0,1.086,0.002 to 0,0.126,0 at 30°",
+          "facts": {
+            "size": [
+              0.44,
+              0.252,
+              0.44
+            ],
+            "units": "m",
+            "triangles": 5484
+          }
+        },
+        {
+          "geumul": "<version>",
+          "project": "parity-project",
+          "kind": "scene",
+          "file": "scenes/example.scene.usda",
+          "theme": "dark",
+          "background": "theme",
+          "clean": true,
+          "quality": "preview",
+          "command": "geumul render example --view front --view top --view 30,20 --size 320x240 --clean --json",
+          "image": "example.az30el20.png",
+          "size": [
+            320,
+            240
+          ],
+          "camera": {
+            "position": [
+              0.4034,
+              0.3608,
+              0.6987
+            ],
+            "target": [
+              0.0095,
+              0.074,
+              0.0164
+            ],
+            "fov": 30
+          },
+          "link": "↳ geumul:parity-project/scene/example · view from 0.403,0.361,0.699 to 0.009,0.074,0.016 at 30°",
+          "facts": {
+            "size": [
+              0.44,
+              0.252,
+              0.44
+            ],
+            "units": "m",
+            "triangles": 5484
+          }
+        }
+      ],
+      "ms": "<volatile>",
+      "browser": "<volatile>",
+      "serverStarted": "<volatile>"
+    },
     "warnings": [],
-    "receipts": [
-      {
-        "geumul": "<version>",
-        "project": "parity-project",
-        "kind": "scene",
-        "file": "scenes/example.scene.usda",
-        "theme": "dark",
-        "background": "theme",
-        "clean": true,
-        "quality": "preview",
-        "command": "geumul render example --view front --view top --view 30,20 --size 320x240 --clean --json",
-        "image": "example.front.png",
-        "size": [
-          320,
-          240
-        ],
-        "camera": {
-          "position": [
-            0,
-            0.0998,
-            0.8004
-          ],
-          "target": [
-            0,
-            0.0998,
-            0
-          ],
-          "fov": 30
-        },
-        "link": "↳ geumul:parity-project/scene/example · view from 0,0.1,0.8 to 0,0.1,0 at 30°",
-        "facts": {
-          "size": [
-            0.44,
-            0.252,
-            0.44
-          ],
-          "units": "m",
-          "triangles": 5484
-        }
-      },
-      {
-        "geumul": "<version>",
-        "project": "parity-project",
-        "kind": "scene",
-        "file": "scenes/example.scene.usda",
-        "theme": "dark",
-        "background": "theme",
-        "clean": true,
-        "quality": "preview",
-        "command": "geumul render example --view front --view top --view 30,20 --size 320x240 --clean --json",
-        "image": "example.top.png",
-        "size": [
-          320,
-          240
-        ],
-        "camera": {
-          "position": [
-            0,
-            1.0864,
-            0.0019
-          ],
-          "target": [
-            0,
-            0.126,
-            0.0002
-          ],
-          "fov": 30
-        },
-        "link": "↳ geumul:parity-project/scene/example · view from 0,1.086,0.002 to 0,0.126,0 at 30°",
-        "facts": {
-          "size": [
-            0.44,
-            0.252,
-            0.44
-          ],
-          "units": "m",
-          "triangles": 5484
-        }
-      },
-      {
-        "geumul": "<version>",
-        "project": "parity-project",
-        "kind": "scene",
-        "file": "scenes/example.scene.usda",
-        "theme": "dark",
-        "background": "theme",
-        "clean": true,
-        "quality": "preview",
-        "command": "geumul render example --view front --view top --view 30,20 --size 320x240 --clean --json",
-        "image": "example.az30el20.png",
-        "size": [
-          320,
-          240
-        ],
-        "camera": {
-          "position": [
-            0.4034,
-            0.3608,
-            0.6987
-          ],
-          "target": [
-            0.0095,
-            0.074,
-            0.0164
-          ],
-          "fov": 30
-        },
-        "link": "↳ geumul:parity-project/scene/example · view from 0.403,0.361,0.699 to 0.009,0.074,0.016 at 30°",
-        "facts": {
-          "size": [
-            0.44,
-            0.252,
-            0.44
-          ],
-          "units": "m",
-          "triangles": 5484
-        }
-      }
-    ],
-    "ms": "<volatile>",
-    "browser": "<volatile>",
-    "serverStarted": "<volatile>"
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] render · <n>ms · warm · preview · 320x240 · front, top, 30,20 · example"
-  ]
+  "stderr": []
 }

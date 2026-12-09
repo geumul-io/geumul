@@ -1,108 +1,113 @@
 {
   "exit": 0,
   "stdout": {
-    "assets": [
-      {
-        "id": "a_<2>",
-        "path": "models/ball.glb",
-        "head": {
-          "v": 1,
-          "hash": "4b9ca1e67beaecc498063d9ed44f6803b17e98ce48150a406357922df5dbb5d4",
-          "size": 29424,
-          "at": "<time>",
-          "by": "agent:tester"
+    "ok": true,
+    "command": "assets",
+    "result": {
+      "assets": [
+        {
+          "id": "a_<2>",
+          "path": "models/ball.glb",
+          "head": {
+            "v": 1,
+            "hash": "4b9ca1e67beaecc498063d9ed44f6803b17e98ce48150a406357922df5dbb5d4",
+            "size": 29424,
+            "at": "<time>",
+            "by": "agent:tester"
+          },
+          "versions": 1,
+          "tags": [],
+          "removed": false,
+          "createdAt": "<time>",
+          "updatedAt": "<time>",
+          "updatedBy": "agent:tester",
+          "meta": {},
+          "name": "ball.glb",
+          "format": "glb",
+          "disk": "ok",
+          "stats": {
+            "triangles": 960,
+            "vertices": 559,
+            "size": [
+              0.24,
+              0.24,
+              0.24
+            ],
+            "materials": 1,
+            "textures": 0,
+            "clips": [
+              {
+                "name": "Bounce",
+                "duration": 1.292,
+                "channels": 2
+              },
+              {
+                "name": "Squash",
+                "duration": 1.042,
+                "channels": 1
+              },
+              {
+                "name": "Roll",
+                "duration": 2.042,
+                "channels": 2
+              }
+            ]
+          }
         },
-        "versions": 1,
-        "tags": [],
-        "removed": false,
-        "createdAt": "<time>",
-        "updatedAt": "<time>",
-        "updatedBy": "agent:tester",
-        "meta": {},
-        "name": "ball.glb",
-        "format": "glb",
-        "disk": "ok",
-        "stats": {
-          "triangles": 960,
-          "vertices": 559,
-          "size": [
-            0.24,
-            0.24,
-            0.24
-          ],
-          "materials": 1,
-          "textures": 0,
-          "clips": [
-            {
-              "name": "Bounce",
-              "duration": 1.292,
-              "channels": 2
-            },
-            {
-              "name": "Squash",
-              "duration": 1.042,
-              "channels": 1
-            },
-            {
-              "name": "Roll",
-              "duration": 2.042,
-              "channels": 2
-            }
-          ]
+        {
+          "id": "a_<4>",
+          "path": "models/robot-arm.glb",
+          "head": {
+            "v": 1,
+            "hash": "2b4903da0c5e6f069507d6032bc564c0a09a62ce0bc10288c060f44865faf5dd",
+            "size": 93288,
+            "at": "<time>",
+            "by": "agent:tester"
+          },
+          "versions": 1,
+          "tags": [],
+          "removed": false,
+          "createdAt": "<time>",
+          "updatedAt": "<time>",
+          "updatedBy": "agent:tester",
+          "meta": {},
+          "name": "robot-arm.glb",
+          "format": "glb",
+          "disk": "ok",
+          "stats": {
+            "triangles": 900,
+            "vertices": 1664,
+            "size": [
+              0.32,
+              0.68,
+              0.74
+            ],
+            "materials": 4,
+            "textures": 0,
+            "clips": [
+              {
+                "name": "Idle",
+                "duration": 4.042,
+                "channels": 18
+              },
+              {
+                "name": "Wave",
+                "duration": 2.042,
+                "channels": 18
+              },
+              {
+                "name": "Pick",
+                "duration": 4.708,
+                "channels": 18
+              }
+            ]
+          }
         }
-      },
-      {
-        "id": "a_<4>",
-        "path": "models/robot-arm.glb",
-        "head": {
-          "v": 1,
-          "hash": "2b4903da0c5e6f069507d6032bc564c0a09a62ce0bc10288c060f44865faf5dd",
-          "size": 93288,
-          "at": "<time>",
-          "by": "agent:tester"
-        },
-        "versions": 1,
-        "tags": [],
-        "removed": false,
-        "createdAt": "<time>",
-        "updatedAt": "<time>",
-        "updatedBy": "agent:tester",
-        "meta": {},
-        "name": "robot-arm.glb",
-        "format": "glb",
-        "disk": "ok",
-        "stats": {
-          "triangles": 900,
-          "vertices": 1664,
-          "size": [
-            0.32,
-            0.68,
-            0.74
-          ],
-          "materials": 4,
-          "textures": 0,
-          "clips": [
-            {
-              "name": "Idle",
-              "duration": 4.042,
-              "channels": 18
-            },
-            {
-              "name": "Wave",
-              "duration": 2.042,
-              "channels": 18
-            },
-            {
-              "name": "Pick",
-              "duration": 4.708,
-              "channels": 18
-            }
-          ]
-        }
-      }
-    ]
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] assets · <n>ms · 2 assets"
-  ]
+  "stderr": []
 }

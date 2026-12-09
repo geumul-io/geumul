@@ -1,14 +1,20 @@
 {
   "exit": 0,
   "stdout": {
-    "id": "a_<6>",
-    "from": "notes.txt",
-    "path": "docs/notes.txt",
-    "op": "move",
-    "move": "m_<2>"
+    "ok": true,
+    "command": "mv",
+    "result": {
+      "id": "a_<6>",
+      "from": "notes.txt",
+      "path": "docs/notes.txt",
+      "op": "move",
+      "move": "m_<2>"
+    },
+    "warnings": [],
+    "notes": [
+      "records written to <project>, a project that isn't on the project list"
+    ],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] mv · <n>ms · notes.txt → docs/notes.txt",
-    "[geumul] note: records written to <project>, a project that isn't on the project list"
-  ]
+  "stderr": []
 }

@@ -1,14 +1,25 @@
 {
   "exit": 2,
   "stdout": {
-    "kind": "scene",
-    "file": "invalid-visible.scene.json",
-    "errors": [
-      "invalid-visible.scene.json objects.a.visible: must be true or false"
-    ]
+    "ok": false,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "invalid-visible.scene.json",
+      "errors": [
+        "invalid-visible.scene.json objects.a.visible: must be true or false"
+      ]
+    },
+    "error": {
+      "says": "invalid-visible.scene.json objects.a.visible: must be true or false",
+      "fix": null,
+      "problems": [
+        "invalid-visible.scene.json objects.a.visible: must be true or false"
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · invalid-visible.scene.json",
-    "[geumul] error: invalid-visible.scene.json objects.a.visible: must be true or false"
-  ]
+  "stderr": []
 }

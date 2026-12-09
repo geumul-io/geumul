@@ -1,41 +1,46 @@
 {
   "exit": 0,
   "stdout": {
-    "kind": "scene",
-    "file": "valid-env-only.scene.json",
-    "units": "m",
-    "size": [
-      0,
-      0,
-      0
-    ],
-    "triangles": 0,
-    "warnings": [],
-    "objects": [],
-    "materials": {},
-    "lights": {},
-    "camera": {
-      "view": "iso",
-      "fit": 0.8,
-      "fov": 35,
+    "ok": true,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "valid-env-only.scene.json",
+      "units": "m",
       "size": [
-        1600,
-        1200
+        0,
+        0,
+        0
       ],
-      "background": "transparent"
+      "triangles": 0,
+      "warnings": [],
+      "objects": [],
+      "materials": {},
+      "lights": {},
+      "camera": {
+        "view": "iso",
+        "fit": 0.8,
+        "fov": 35,
+        "size": [
+          1600,
+          1200
+        ],
+        "background": "transparent"
+      },
+      "look": {
+        "toneMapping": "pbr-neutral",
+        "exposure": 0
+      },
+      "environment": {
+        "hdri": "studio",
+        "intensity": 1,
+        "rotate": 0
+      },
+      "variants": []
     },
-    "look": {
-      "toneMapping": "pbr-neutral",
-      "exposure": 0
-    },
-    "environment": {
-      "hdri": "studio",
-      "intensity": 1,
-      "rotate": 0
-    },
-    "variants": []
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · valid-env-only.scene.json"
-  ]
+  "stderr": []
 }

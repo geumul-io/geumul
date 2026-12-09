@@ -352,9 +352,10 @@ def test_inspect_reads_a_usd_with_usd_core(project: Path, geumul) -> None:
     _blender_file(project)
     code, out, err = geumul("inspect", "models/kitchen.usda")
     assert code == 0, err
-    assert "read by usd-core" in out
-    assert "triangles  12 " in out  # the Cube prim, as the mesh the browser gets
-    assert "2 × 2 × 2 m" in out
+    data = json.loads(out)
+    assert data["format"] == "usda"
+    assert data["triangles"] == 12  # the Cube prim, as the mesh the browser gets
+    assert data["size"] == [2, 2, 2]
 
 
 def test_a_change_to_a_file_a_usd_references_reloads_it(project: Path) -> None:
