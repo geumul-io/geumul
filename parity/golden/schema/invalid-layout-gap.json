@@ -1,0 +1,14 @@
+{
+  "exit": 2,
+  "stdout": {
+    "kind": "scene",
+    "file": "invalid-layout-gap.scene.json",
+    "errors": [
+      "invalid-layout-gap.scene.json layouts.seating.gap: can't be less than 0"
+    ]
+  },
+  "stderr": [
+    "[geumul] inspect · <n>ms · invalid-layout-gap.scene.json",
+    "[geumul] error: invalid-layout-gap.scene.json layouts.seating.gap: can't be less than 0"
+  ]
+}

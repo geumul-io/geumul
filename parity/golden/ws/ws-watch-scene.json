@@ -289,7 +289,8 @@
             }
           },
           "variants": {},
-          "checks": {}
+          "checks": {},
+          "layouts": {}
         },
         "raw": {
           "geumul": 1,
@@ -855,7 +856,8 @@
             }
           },
           "variants": {},
-          "checks": {}
+          "checks": {},
+          "layouts": {}
         },
         "raw": {
           "geumul": 1,
