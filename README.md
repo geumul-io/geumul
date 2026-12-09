@@ -58,11 +58,12 @@ inspect, and edit together.
   keyframe camera moves, lights, objects, and materials over time as USD time
   samples, render key sheets or MP4/GIF, or stream live transforms and robot
   joints from a simulation.
-- **Layouts** (`geumul layout`, `face`, `snap`, `align`, `distribute`): place copies of one thing in rows, an arc, or
-  a grid, from a rule the scene holds under `layouts`: spacing and aisles in real
-  units, each copy turned toward what it faces and named by row and seat
-  (`chair-F12`). A copy that would hit something (a pillar, a wall) is
-  skipped and named. Placing again writes only what differs. `geumul face` turns
+- **Layouts** (`geumul layout`, `face`, `snap`, `align`, `distribute`): place
+  copies of one thing in rows, an arc, a grid, along a path, or scattered with
+  a seed, from a rule the scene holds under `layouts`: spacing and aisles in
+  real units, each copy turned toward what it faces and named by row and seat
+  (`chair-F12`). A copy that would hit something (a pillar, a wall) is skipped
+  and named. Placing again writes only what differs. `geumul face` turns
   objects toward something, `geumul snap` sets them down on what's under them,
   `geumul align` lines them up by their edges or middles, and `geumul
   distribute` spaces them evenly.
@@ -411,6 +412,7 @@ in plain files, with no database required:
 
 ```bash
 geumul add models/ 'textures/*.png' --tag chair --note "first pass"   # asset files only; --all for every file
+geumul add models/stool.glb --normalize    # a model brought in: meters, bottom center, facing +Z; v1 is as it was
 geumul assets chair --format glb           # id, version, path, size, clips, tags, "changed on disk"
 geumul assets walk --animated              # models with animation clips; query matches clip names too
 geumul versions models/chair.glb           # v1, v2, … who, when, the note, the thread it was made in

@@ -112,7 +112,11 @@ def test_fit_says_what_it_changed_as_one_version(hall: Path, geumul) -> None:
     assert lectern["after"] == pytest.approx([0.232, 1.2, 0.155], abs=5e-4)
     code, out, _ = geumul("--json", "changes", "hall")
     changes = json.loads(out)["changes"]
-    assert [(c["path"], c["v"]) for c in changes] == [("objects.lectern.scale", 2)]
+    # its base stays where it was (155 cm below its middle), so it moves up by what it lost below
+    assert sorted((c["path"], c["v"]) for c in changes) == [
+        ("objects.lectern.at", 2),
+        ("objects.lectern.scale", 2),
+    ]
     assert sizes(geumul)["lectern"][1] == pytest.approx(1.2, rel=1e-5)
 
 
@@ -221,8 +225,13 @@ def test_fit_scales_a_model_in_its_file(models: Path, geumul) -> None:
     bin_before = glb.read_bytes()[-1000:]
     code, out, err = geumul("fit", "models/chair.glb", "--height", "90cm")
     assert code == 0, err
-    assert out.strip() == str(glb)
-    assert "models/chair.glb: 0.48 × 0.505 × 0.48 → 0.855 × 0.9 × 0.855 m (scale 1.78218)" in err
+    got = json.loads(out)
+    assert got["path"] == str(glb)
+    (f,) = got["fitted"]
+    assert f["path"] == "models/chair.glb" and f["changed"]
+    assert f["before"] == pytest.approx([0.48, 0.505, 0.48], abs=1e-4)
+    assert f["after"] == pytest.approx([0.855, 0.9, 0.855], abs=1e-3)
+    assert f["scale"] == pytest.approx(1.78218, abs=1e-5)
     assert size_of(read_gltf(glb)) == pytest.approx(
         [0.48 * 0.9 / 0.505, 0.9, 0.48 * 0.9 / 0.505], rel=1e-6
     )
@@ -230,7 +239,7 @@ def test_fit_scales_a_model_in_its_file(models: Path, geumul) -> None:
     # fitted again to the same size: nothing to do, nothing written
     written = glb.read_bytes()
     code, out, err = geumul("fit", "models/chair.glb", "--height", "0.9")  # a bare number is meters
-    assert code == 0 and "(already)" in out and "nothing to change" in err
+    assert code == 0 and [f["changed"] for f in json.loads(out)["fitted"]] == [False]
     assert glb.read_bytes() == written
 
 
@@ -253,7 +262,10 @@ def test_a_dry_run_leaves_the_model_file_as_it_was(models: Path, geumul) -> None
     before = (models / "models/chair.glb").read_bytes()
     code, out, err = geumul("fit", "models/chair.glb", "--width", "96cm", "--dry-run")
     assert code == 0, err
-    assert out.startswith("models/chair.glb: 0.48 × 0.505 × 0.48 → 0.96 × 1.01 × 0.96 m (scale 2)")
+    (f,) = json.loads(out)["fitted"]
+    assert f["after"] == pytest.approx([0.96, 1.01, 0.96], abs=1e-4) and f[
+        "scale"
+    ] == pytest.approx(2)
     assert (models / "models/chair.glb").read_bytes() == before
 
 
@@ -311,7 +323,7 @@ def test_fit_like_makes_scene_objects_the_usual_size(hall: Path, geumul) -> None
     assert all(judge("chair", f["after"]).ok for f in got)  # type: ignore[union-attr]
     # again: nothing to change, nothing written
     code, out, err = geumul("fit", "hall", "chair-*", "--like", "chair")
-    assert code == 0 and "nothing to change" in err
+    assert code == 0 and not any(f["changed"] for f in json.loads(out)["fitted"])
 
 
 def test_fit_like_makes_a_model_file_the_usual_size(models: Path, geumul) -> None:
@@ -337,3 +349,64 @@ def test_fit_like_refuses(hall: Path, geumul, argv: list[str], says: str) -> Non
     code, _, err = geumul(*argv)
     assert code == 2
     assert says in err
+
+
+# ── where it stands ──────────────────────────────────────────────────────────
+
+
+def placed(geumul, scene: str = "hall") -> dict[str, dict]:
+    code, out, err = geumul("--json", "inspect", scene)
+    assert code == 0, err
+    return {o["name"]: o for o in json.loads(out)["objects"]}
+
+
+def test_a_fitted_thing_stays_standing_where_it_stood(hall: Path, geumul) -> None:
+    scene = json.loads((hall / "scenes/hall.scene.json").read_text())
+    scene["objects"]["crate"] = {
+        "build": {"primitive": "box", "size": [50, 50, 50]},
+        "at": [0, 25, 0],
+    }
+    scene["objects"]["pendant-1"] = {
+        "build": {"primitive": "cylinder", "radius": 20, "height": 60},
+        "at": [0, 270, 0],  # hangs from a ceiling at 300
+    }
+    (hall / "scenes/hall.scene.json").write_text(json.dumps(scene))
+    before = placed(geumul)
+    code, out, err = geumul(
+        "--json", "fit", "hall", "crate", "pendant-1", "chair-*", "--height", "40cm"
+    )
+    assert code == 0, err
+    after = placed(geumul)
+
+    # primitives are built around their middle
+    def bottom(o: dict) -> float:
+        return o["at"][1] - o["size"][1] / 2
+
+    def top(o: dict) -> float:
+        return o["at"][1] + o["size"][1] / 2
+
+    # the crate, a box with its origin in its middle, is still on the floor
+    assert bottom(after["crate"]) == pytest.approx(0, abs=1e-6)
+    assert after["crate"]["size"][1] == pytest.approx(0.4, rel=1e-5)
+    # a pendant lamp hangs, so its top stays at the ceiling
+    assert top(after["pendant-1"]) == pytest.approx(top(before["pendant-1"]), abs=1e-6)
+    assert top(after["pendant-1"]) == pytest.approx(3.0, abs=1e-6)
+    # the chairs' origin is at their feet, turned or not: they don't move
+    fitted = {f["name"]: f for f in json.loads(out)["fitted"]}
+    assert "at" not in fitted["chair-A1"] and "at" not in fitted["chair-A2"]
+    assert fitted["crate"]["at"] == [0, 20, 0]
+
+
+def test_a_model_fitted_in_its_file_keeps_its_bottom_where_it_was(models: Path, geumul) -> None:
+    # a model built around its middle: its bottom 0.5 below its origin
+    doc = {"scenes": [{"nodes": [0]}], "nodes": [{"name": "crate"}]}
+    scale_doc(doc, [0.5, 0.5, 0.5], hold=-0.5)
+    fit = doc["nodes"][1]
+    assert fit["translation"] == [0, -0.25, 0]  # -0.25 + 0.5 × -0.5 = -0.5
+    scale_doc(doc, [2, 2, 2], hold=-0.5)  # and back: no move left over
+    assert "translation" not in fit and "scale" not in fit  # back as it was
+    # a model standing on its origin doesn't move
+    glb = models / "models/chair.glb"
+    floor = read_gltf(glb)["min"][1]
+    assert geumul("fit", "models/chair.glb", "--height", "90cm")[0] == 0
+    assert read_gltf(glb)["min"][1] == pytest.approx(floor, abs=1e-9)

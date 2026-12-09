@@ -126,16 +126,13 @@ def test_align_lines_up_their_backs_on_the_furthest_back(tables: Path, geumul) -
     code, out, err = geumul("align", "room", "table-*", "--z", "back")
     assert code == 0, err
     # table-2's back is at -60 cm, the furthest back; each other moves back to it
-    assert out.splitlines()[1:] == [
-        "3 of 4 moved to line up their backs",
-        "  table-1: back 40 cm",
-        "  table-3: back 30 cm",
-        "  table-4: back 60 cm",
-    ]
+    moved = {m["name"]: m["to"][2] - m["from"][2] for m in json.loads(out)["objects"]}
+    assert moved == {"table-1": -40, "table-3": -30, "table-4": -60}
     o = objects(tables)
     assert [o[f"table-{i}"]["at"][2] for i in range(1, 5)] == [-30, -20, -30, -30]
     code, out, err = geumul("align", "room", "table-*", "--z", "back")
-    assert "0 of 4 moved" in out and "no change" in err
+    got = json.loads(out)
+    assert (got["objects"], got["changes"]) == ([], [])
 
 
 def test_align_on_another_object_and_on_two_axes(tables: Path, geumul) -> None:
@@ -150,10 +147,9 @@ def test_distribute_evens_the_space_between_the_first_and_last(tables: Path, geu
     code, out, err = geumul("distribute", "room", "table-*", "--along", "x")
     assert code == 0, err
     # from table-1's left (-350) to table-4's right (450) is 800; the tables fill 500: 100 between each
-    assert out.splitlines()[1:] == [
-        "1 of 4 moved: 100 cm between each, along x",
-        "  table-2: left 20 cm",
-    ]
+    got = json.loads(out)
+    assert (got["along"], got["gap"]) == ("x", 100)
+    assert [(m["name"], m["to"][0] - m["from"][0]) for m in got["objects"]] == [("table-2", -20)]
     o = objects(tables)
     assert [o[f"table-{i}"]["at"][0] for i in range(1, 5)] == [-300, -100, 150, 400]
     assert o["table-2"]["at"][2] == -20  # only along x

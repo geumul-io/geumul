@@ -54,7 +54,7 @@
     },
     "warnings": [],
     "notes": [
-      "skipped 6 non-asset files; --all to include",
+      "skipped 5 non-asset files; --all to include",
       "records written to <project>, a project that isn't on the project list"
     ],
     "ms": "<volatile>"

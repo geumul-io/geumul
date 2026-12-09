@@ -1,0 +1,124 @@
+{
+  "exit": 0,
+  "stdout": {
+    "ok": true,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "valid-layouts-path-scatter.scene.json",
+      "units": "cm",
+      "size": [
+        6,
+        0.6,
+        3
+      ],
+      "triangles": 12,
+      "warnings": [],
+      "objects": [
+        {
+          "name": "stage",
+          "build": {
+            "primitive": "box",
+            "size": [
+              6,
+              0.6,
+              3
+            ]
+          },
+          "triangles": 12,
+          "size": [
+            6,
+            0.6,
+            3
+          ],
+          "at": [
+            0,
+            0.3,
+            -5
+          ],
+          "rotate": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "visible": true
+        },
+        {
+          "name": "chair",
+          "source": "models/chair.glb",
+          "triangles": 188,
+          "size": [
+            0.47999998927116394,
+            0.5049999989569187,
+            0.47999998927116394
+          ],
+          "at": [
+            0,
+            0,
+            0
+          ],
+          "rotate": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "visible": false
+        }
+      ],
+      "materials": {},
+      "lights": {
+        "key": {
+          "type": "directional",
+          "color": "#ffffff",
+          "intensity": 3,
+          "at": [
+            0,
+            2,
+            0
+          ],
+          "direction": [
+            -0.4,
+            -1,
+            -0.3
+          ],
+          "angle": 30,
+          "shadow": false
+        }
+      },
+      "camera": {
+        "view": "iso",
+        "fit": 0.8,
+        "fov": 35,
+        "size": [
+          1600,
+          1200
+        ],
+        "background": "transparent"
+      },
+      "look": {
+        "toneMapping": "pbr-neutral",
+        "exposure": 0
+      },
+      "environment": {
+        "hdri": "studio",
+        "intensity": 1,
+        "rotate": 0
+      },
+      "variants": []
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
+  },
+  "stderr": []
+}

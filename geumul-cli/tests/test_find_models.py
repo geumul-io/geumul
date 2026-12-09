@@ -71,10 +71,11 @@ def test_a_found_model_says_its_size_and_how_much_it_is_used(shop: Path, geumul)
     assert m["size"] == pytest.approx([0.48, 0.505, 0.48], abs=1e-4)
     assert m["uses"] == 2  # two scenes, however many times each places it
     assert m["picture"] is None  # the studio hasn't made one
-    code, out, _ = geumul("find", "office")
-    assert out.split("  · ", 1)[1].startswith("office chair · 0.48 × 0.505 × 0.48 m · in 2 scenes")
-    code, out, _ = geumul("find", "stool")
-    assert "· stool · 0.48 × 0.505 × 0.48 m · in no scene" in out
+    # what it is, from its meta or its name
+    assert m["category"] == "office chair"
+    stool = found(geumul, "stool")["models/bar_stool.glb"]["model"]
+    assert (stool["category"], stool["uses"]) == ("stool", 0)
+    assert stool["size"] == pytest.approx([0.48, 0.505, 0.48], abs=1e-4)
 
 
 def test_find_still_finds_scenes_by_name(shop: Path, geumul) -> None:

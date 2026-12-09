@@ -30,5 +30,5 @@
 5. **A layout's own rules.**
    - Its `of` must be an object in the scene or a model file that exists, and its `facing`, when it is a string, an object in the scene.
    - Each aisle comes after a seat (or column) number less than `seats` (or `columns`), each more than the one before.
-   - Its `names` take only `{of}`, `{row}`, `{seat}` (`{column}` in a grid) and `{n}`, and name each apart.
-   - It places at most 10,000 objects: `rows` × `seats` (or `columns`).
+   - Its `names` take only `{of}`, `{row}`, `{seat}` (`{column}` in a grid) and `{n}`, and name each apart. Along a path or scattered, only `{of}` and `{n}`, and `{n}` is a must.
+   - It places at most 10,000 objects: `rows` × `seats` (or `columns`); along a path, one more than its length over `pitch`.

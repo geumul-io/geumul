@@ -32,3 +32,26 @@ def own_size(
     if not math.isfinite(box["min"][0]):
         return None
     return size_of(box)
+
+
+def own_box(
+    root: Path,
+    files: list[dict[str, Any]],
+    obj: dict[str, Any],
+    unit: str,
+    rotate: list[float],
+    scale: list[float],
+) -> dict[str, list[float]] | None:
+    """An object's box in meters, turned by ``rotate`` and at ``scale`` but at the origin:
+    ``fit``'s measure of how far its bottom is below its origin. Read as ``own_size`` reads
+    it. None as ``own_size``."""
+    if not obj.get("build") and not obj.get("source"):
+        return None
+    alone = {**obj, "at": [0, 0, 0], "rotate": rotate, "scale": scale}
+    try:
+        box = measure_object(root, files, "", alone, unit).box
+    except (GltfError, RobotError, OSError, ValueError, KeyError):
+        return None
+    if not math.isfinite(box["min"][0]):
+        return None
+    return box

@@ -1,0 +1,48 @@
+{
+  "geumul": 1,
+  "units": "cm",
+  "objects": {
+    "stage": {
+      "build": {
+        "primitive": "box",
+        "size": [
+          600,
+          60,
+          300
+        ]
+      },
+      "at": [
+        0,
+        30,
+        -500
+      ]
+    },
+    "chair": {
+      "source": "models/chair.glb",
+      "visible": false
+    }
+  },
+  "lights": {
+    "key": {
+      "type": "directional"
+    }
+  },
+  "layouts": {
+    "plants": {
+      "kind": "scatter",
+      "of": "chair",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "area": [
+        "8m",
+        "4m"
+      ],
+      "copies": 20,
+      "spacing": "90cm",
+      "seed": -1
+    }
+  }
+}

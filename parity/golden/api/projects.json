@@ -16,6 +16,7 @@
           "beyond-hdri-missing",
           "beyond-joint-limit",
           "beyond-layout-of-missing",
+          "beyond-layout-path-too-many",
           "beyond-layout-too-many",
           "beyond-length-underflow",
           "beyond-material-missing",
@@ -62,6 +63,8 @@
           "invalid-layout-gap",
           "invalid-layout-grid-columns",
           "invalid-layout-kind",
+          "invalid-layout-path",
+          "invalid-layout-scatter-seed",
           "invalid-length-plus",
           "invalid-length-unit",
           "invalid-light-no-type",
@@ -120,6 +123,7 @@
           "valid-everything",
           "valid-group",
           "valid-jsonc",
+          "valid-layouts-path-scatter",
           "valid-layouts",
           "valid-length-strings",
           "valid-meta",
@@ -138,6 +142,7 @@
           "beyond-hdri-missing": "beyond-hdri-missing.scene.json",
           "beyond-joint-limit": "beyond-joint-limit.scene.json",
           "beyond-layout-of-missing": "beyond-layout-of-missing.scene.json",
+          "beyond-layout-path-too-many": "beyond-layout-path-too-many.scene.json",
           "beyond-layout-too-many": "beyond-layout-too-many.scene.json",
           "beyond-length-underflow": "beyond-length-underflow.scene.json",
           "beyond-material-missing": "beyond-material-missing.scene.json",
@@ -184,6 +189,8 @@
           "invalid-layout-gap": "invalid-layout-gap.scene.json",
           "invalid-layout-grid-columns": "invalid-layout-grid-columns.scene.json",
           "invalid-layout-kind": "invalid-layout-kind.scene.json",
+          "invalid-layout-path": "invalid-layout-path.scene.json",
+          "invalid-layout-scatter-seed": "invalid-layout-scatter-seed.scene.json",
           "invalid-length-plus": "invalid-length-plus.scene.json",
           "invalid-length-unit": "invalid-length-unit.scene.json",
           "invalid-light-no-type": "invalid-light-no-type.scene.json",
@@ -242,6 +249,7 @@
           "valid-everything": "valid-everything.scene.json",
           "valid-group": "valid-group.scene.json",
           "valid-jsonc": "valid-jsonc.scene.json",
+          "valid-layouts-path-scatter": "valid-layouts-path-scatter.scene.json",
           "valid-layouts": "valid-layouts.scene.json",
           "valid-length-strings": "valid-length-strings.scene.json",
           "valid-meta": "valid-meta.scene.json",
@@ -320,6 +328,9 @@
             "at": "<time>"
           },
           "beyond-layout-of-missing": {
+            "at": "<time>"
+          },
+          "beyond-layout-path-too-many": {
             "at": "<time>"
           },
           "beyond-layout-too-many": {
@@ -458,6 +469,12 @@
             "at": "<time>"
           },
           "invalid-layout-kind": {
+            "at": "<time>"
+          },
+          "invalid-layout-path": {
+            "at": "<time>"
+          },
+          "invalid-layout-scatter-seed": {
             "at": "<time>"
           },
           "invalid-length-plus": {
@@ -632,6 +649,9 @@
             "at": "<time>"
           },
           "valid-jsonc": {
+            "at": "<time>"
+          },
+          "valid-layouts-path-scatter": {
             "at": "<time>"
           },
           "valid-layouts": {
