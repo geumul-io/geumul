@@ -1,7 +1,16 @@
 {
   "exit": 2,
-  "stdout": null,
-  "stderr": [
-    "[geumul] error: \"bad name\" isn't a scene name; use letters, digits, - and _"
-  ]
+  "stdout": {
+    "ok": false,
+    "command": "new",
+    "error": {
+      "says": "\"bad name\" isn't a scene name; use letters, digits, - and _",
+      "fix": null,
+      "problems": []
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
+  },
+  "stderr": []
 }

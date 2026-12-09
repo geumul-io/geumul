@@ -1,7 +1,16 @@
 {
   "exit": 2,
-  "stdout": null,
-  "stderr": [
-    "[geumul] error: \"ls\" can't be a shot's name: letters, digits, - and _, starting with a letter or digit, and not add, ls, rm, key, unkey"
-  ]
+  "stdout": {
+    "ok": false,
+    "command": "shot",
+    "error": {
+      "says": "\"ls\" can't be a shot's name: letters, digits, - and _, starting with a letter or digit, and not add, ls, rm, key, unkey",
+      "fix": null,
+      "problems": []
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
+  },
+  "stderr": []
 }

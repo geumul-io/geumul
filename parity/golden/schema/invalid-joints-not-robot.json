@@ -1,14 +1,25 @@
 {
   "exit": 2,
   "stdout": {
-    "kind": "scene",
-    "file": "invalid-joints-not-robot.scene.json",
-    "errors": [
-      "invalid-joints-not-robot.scene.json objects.a.joints: only a robot has joints: its source must be a .urdf or a MuJoCo .xml file"
-    ]
+    "ok": false,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "invalid-joints-not-robot.scene.json",
+      "errors": [
+        "invalid-joints-not-robot.scene.json objects.a.joints: only a robot has joints: its source must be a .urdf or a MuJoCo .xml file"
+      ]
+    },
+    "error": {
+      "says": "invalid-joints-not-robot.scene.json objects.a.joints: only a robot has joints: its source must be a .urdf or a MuJoCo .xml file",
+      "fix": null,
+      "problems": [
+        "invalid-joints-not-robot.scene.json objects.a.joints: only a robot has joints: its source must be a .urdf or a MuJoCo .xml file"
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · invalid-joints-not-robot.scene.json",
-    "[geumul] error: invalid-joints-not-robot.scene.json objects.a.joints: only a robot has joints: its source must be a .urdf or a MuJoCo .xml file"
-  ]
+  "stderr": []
 }

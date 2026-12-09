@@ -1,7 +1,16 @@
 {
   "exit": 2,
-  "stdout": null,
-  "stderr": [
-    "[geumul] error: scenes/demo.scene.usda already exists"
-  ]
+  "stdout": {
+    "ok": false,
+    "command": "new",
+    "error": {
+      "says": "scenes/demo.scene.usda already exists",
+      "fix": null,
+      "problems": []
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
+  },
+  "stderr": []
 }

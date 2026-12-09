@@ -1,148 +1,153 @@
 {
   "exit": 0,
   "stdout": {
-    "kind": "scene",
-    "file": "scenes/logo.scene.json",
-    "units": "cm",
-    "size": [
-      0.22374999895691872,
-      0.16100000543519855,
-      0.01939999987371266
-    ],
-    "triangles": 19196,
-    "warnings": [],
-    "objects": [
-      {
-        "name": "net",
-        "source": "assets/logo/geumul-logo.glb",
-        "triangles": 19196,
-        "size": [
-          0.22374999895691872,
-          0.16100000543519855,
-          0.01939999987371266
-        ],
-        "at": [
-          -0.11,
-          0.01,
-          0
-        ],
-        "rotate": [
-          0,
-          0,
-          0
-        ],
-        "scale": [
-          1,
-          1,
-          1
-        ],
-        "visible": true
-      },
-      {
-        "name": "floor",
-        "build": {
-          "primitive": "plane",
+    "ok": true,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "scenes/logo.scene.json",
+      "units": "cm",
+      "size": [
+        0.22374999895691872,
+        0.16100000543519855,
+        0.01939999987371266
+      ],
+      "triangles": 19196,
+      "warnings": [],
+      "objects": [
+        {
+          "name": "net",
+          "source": "assets/logo/geumul-logo.glb",
+          "triangles": 19196,
+          "size": [
+            0.22374999895691872,
+            0.16100000543519855,
+            0.01939999987371266
+          ],
+          "at": [
+            -0.11,
+            0.01,
+            0
+          ],
+          "rotate": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "visible": true
+        },
+        {
+          "name": "floor",
+          "build": {
+            "primitive": "plane",
+            "size": [
+              0.8,
+              0.8
+            ]
+          },
+          "triangles": 2,
           "size": [
             0.8,
+            0,
             0.8
-          ]
-        },
-        "triangles": 2,
-        "size": [
-          0.8,
-          0,
-          0.8
-        ],
-        "at": [
-          0,
-          0,
-          0
-        ],
-        "rotate": [
-          0,
-          0,
-          0
-        ],
-        "scale": [
-          1,
-          1,
-          1
-        ],
-        "material": "paper",
-        "visible": false
-      }
-    ],
-    "materials": {
-      "paper": {
-        "baseColor": "#f2efe8",
-        "roughness": 0.9,
-        "metallic": 0,
-        "emissive": "#000000",
-        "emissiveStrength": 1,
-        "opacity": 1
-      }
-    },
-    "lights": {
-      "key": {
-        "type": "directional",
-        "color": "#ffffff",
-        "intensity": 2.5,
-        "at": [
-          0,
-          2,
-          0
-        ],
-        "direction": [
-          -0.4,
-          -0.7,
-          -1
-        ],
-        "angle": 30,
-        "shadow": true
+          ],
+          "at": [
+            0,
+            0,
+            0
+          ],
+          "rotate": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "material": "paper",
+          "visible": false
+        }
+      ],
+      "materials": {
+        "paper": {
+          "baseColor": "#f2efe8",
+          "roughness": 0.9,
+          "metallic": 0,
+          "emissive": "#000000",
+          "emissiveStrength": 1,
+          "opacity": 1
+        }
       },
-      "fill": {
-        "type": "point",
-        "color": "#ffe6c7",
-        "intensity": 1.5,
-        "at": [
-          0.4,
-          0.2,
-          0.4
+      "lights": {
+        "key": {
+          "type": "directional",
+          "color": "#ffffff",
+          "intensity": 2.5,
+          "at": [
+            0,
+            2,
+            0
+          ],
+          "direction": [
+            -0.4,
+            -0.7,
+            -1
+          ],
+          "angle": 30,
+          "shadow": true
+        },
+        "fill": {
+          "type": "point",
+          "color": "#ffe6c7",
+          "intensity": 1.5,
+          "at": [
+            0.4,
+            0.2,
+            0.4
+          ],
+          "direction": [
+            -0.4,
+            -1,
+            -0.3
+          ],
+          "angle": 30,
+          "shadow": false
+        }
+      },
+      "camera": {
+        "view": [
+          20,
+          12
         ],
-        "direction": [
-          -0.4,
-          -1,
-          -0.3
+        "fit": 0.85,
+        "fov": 30,
+        "size": [
+          1600,
+          1200
         ],
-        "angle": 30,
-        "shadow": false
-      }
+        "background": "transparent"
+      },
+      "look": {
+        "toneMapping": "pbr-neutral",
+        "exposure": 0
+      },
+      "environment": {
+        "hdri": "studio",
+        "intensity": 0.8,
+        "rotate": 0
+      },
+      "variants": []
     },
-    "camera": {
-      "view": [
-        20,
-        12
-      ],
-      "fit": 0.85,
-      "fov": 30,
-      "size": [
-        1600,
-        1200
-      ],
-      "background": "transparent"
-    },
-    "look": {
-      "toneMapping": "pbr-neutral",
-      "exposure": 0
-    },
-    "environment": {
-      "hdri": "studio",
-      "intensity": 0.8,
-      "rotate": 0
-    },
-    "variants": []
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · logo"
-  ]
+  "stderr": []
 }

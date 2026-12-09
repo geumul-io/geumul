@@ -1,7 +1,16 @@
 {
   "exit": 2,
-  "stdout": null,
-  "stderr": [
-    "[geumul] error: unknown setting no.such (known: user.name, server.public_url, mycelium.enabled, mycelium.cli, mycelium.room, mycelium.backlinks)"
-  ]
+  "stdout": {
+    "ok": false,
+    "command": "config get",
+    "error": {
+      "says": "unknown setting no.such (known: user.name, server.public_url, mycelium.enabled, mycelium.cli, mycelium.room, mycelium.backlinks, tools.blender, update.check, update.channel)",
+      "fix": null,
+      "problems": []
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
+  },
+  "stderr": []
 }

@@ -1,11 +1,16 @@
 {
   "exit": 0,
   "stdout": {
-    "id": "a_<6>",
-    "path": "docs/notes.txt",
-    "deleted": false
+    "ok": true,
+    "command": "rm",
+    "result": {
+      "id": "a_<6>",
+      "path": "docs/notes.txt",
+      "deleted": false
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] rm · <n>ms · docs/notes.txt · file not deleted"
-  ]
+  "stderr": []
 }

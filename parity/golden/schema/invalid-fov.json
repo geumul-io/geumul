@@ -1,14 +1,25 @@
 {
   "exit": 2,
   "stdout": {
-    "kind": "scene",
-    "file": "invalid-fov.scene.json",
-    "errors": [
-      "invalid-fov.scene.json camera.fov: must be between 1 and 170"
-    ]
+    "ok": false,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "invalid-fov.scene.json",
+      "errors": [
+        "invalid-fov.scene.json camera.fov: must be between 1 and 170"
+      ]
+    },
+    "error": {
+      "says": "invalid-fov.scene.json camera.fov: must be between 1 and 170",
+      "fix": null,
+      "problems": [
+        "invalid-fov.scene.json camera.fov: must be between 1 and 170"
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · invalid-fov.scene.json",
-    "[geumul] error: invalid-fov.scene.json camera.fov: must be between 1 and 170"
-  ]
+  "stderr": []
 }

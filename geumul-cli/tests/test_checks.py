@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-from conftest import Run
+from conftest import LAST, Run
 from geumul.scene import checks, sizes
 from geumul.scene.files import load_scene, resolve_scene
 from geumul.scene.measure import own_size
@@ -331,13 +331,15 @@ def test_test_passes_and_exits_0(
     monkeypatch.chdir(hall)
     code, out, err = geumul("test", "hall")
     assert code == 0, err
-    assert out.splitlines() == [
-        "✓ sizes        129 things look their real size",
-        "✓ floating     nothing floating",
-        "✓ overlapping  nothing overlaps",
+    got = json.loads(out)
+    assert [(c["name"], c["ok"], c["says"]) for c in got["checks"]] == [
+        ("sizes", True, "129 things look their real size"),
+        ("floating", True, "nothing floating"),
+        ("overlapping", True, "nothing overlaps"),
     ]
     assert server == [{"path": "/api/test", "root": str(hall), "target": "hall", "cwd": str(hall)}]
-    assert "3 of 3 passed" in err.strip().splitlines()[-1]
+    assert (got["passed"], got["failed"], got["total"]) == (3, 0, 3)
+    assert (LAST["command"], LAST["ok"]) == ("test", True)
 
 
 def test_a_failing_check_exits_1_and_lists_what_it_found(
@@ -347,10 +349,18 @@ def test_a_failing_check_exits_1_and_lists_what_it_found(
     server.append({"failing": True})
     code, out, _ = geumul("test", "hall")
     assert code == 1
-    assert out.splitlines()[:2] == [
-        "✗ sizes        1 thing isn't its usual size",
-        "    lectern is 345 cm tall; a lectern is usually 95–135 cm · a lectern by its id",
+    first = json.loads(out)["checks"][0]
+    # ✗ sizes: 1 thing isn't its usual size, a lectern by its id
+    assert (first["name"], first["ok"]) == ("sizes", False)
+    assert first["found"] == [
+        {
+            "id": "lectern",
+            "category": "lectern",
+            "from": "id",
+            "says": "lectern is 345 cm tall; a lectern is usually 95–135 cm",
+        }
     ]
+    assert LAST["ok"] is False
     code, out, _ = geumul("--json", "test", "hall", "--fresh")
     assert code == 1
     got = json.loads(out)

@@ -1,14 +1,25 @@
 {
   "exit": 2,
   "stdout": {
-    "kind": "scene",
-    "file": "invalid-roughness.scene.json",
-    "errors": [
-      "invalid-roughness.scene.json materials.m.roughness: must be between 0 and 1"
-    ]
+    "ok": false,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "invalid-roughness.scene.json",
+      "errors": [
+        "invalid-roughness.scene.json materials.m.roughness: must be between 0 and 1"
+      ]
+    },
+    "error": {
+      "says": "invalid-roughness.scene.json materials.m.roughness: must be between 0 and 1",
+      "fix": null,
+      "problems": [
+        "invalid-roughness.scene.json materials.m.roughness: must be between 0 and 1"
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · invalid-roughness.scene.json",
-    "[geumul] error: invalid-roughness.scene.json materials.m.roughness: must be between 0 and 1"
-  ]
+  "stderr": []
 }

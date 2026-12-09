@@ -50,14 +50,16 @@ def objects(project: Path) -> dict[str, Any]:
 def test_face_turns_each_toward_the_stage_on_its_own(room: Path, geumul) -> None:
     code, out, err = geumul("face", "room", "chair-*", "--toward", "stage")
     assert code == 0, err
-    assert out.splitlines()[1:] == [
-        "2 of 2 turned to face stage",
-        "  chair-1: 0° → 165.964°",
-        "  chair-2: 45° → -165.964°",
+    got = json.loads(out)
+    assert got["facing"] == "stage"
+    assert got["objects"] == [
+        {"name": "chair-1", "from": 0, "to": 165.964},
+        {"name": "chair-2", "from": 45, "to": -165.964},
     ]
     assert objects(room)["chair-2"]["rotate"] == [0, -165.964, 0]
     code, out, err = geumul("face", "room", "chair-*", "--toward", "stage")
-    assert "0 of 2 turned" in out and "no change" in err
+    got = json.loads(out)
+    assert (got["objects"], got["changes"]) == ([], [])  # none turned: no change
 
 
 def test_face_takes_a_point_with_units(room: Path, geumul) -> None:
@@ -69,12 +71,12 @@ def test_face_takes_a_point_with_units(room: Path, geumul) -> None:
 def test_snap_sets_each_on_what_is_under_it_or_the_floor(room: Path, geumul) -> None:
     code, out, err = geumul("snap", "room", "vase", "chair-*")
     assert code == 0, err
-    assert out.splitlines()[1:] == [
-        "3 of 3 set down",
-        "  vase: down 10 cm, on table",
-        "  chair-1: down 12 cm, on floor",
-        "  chair-2: up 5 cm, on floor",
-    ]
+    # vase down 10 cm on the table; chair-1 down 12 cm, chair-2 up 5 cm, on the floor
+    assert [(m["name"], m["onto"], m["over"], m["to"][1] - m["from"][1]) for m in json.loads(out)["objects"]] == [
+        ("vase", "table", True, -10),
+        ("chair-1", "floor", True, -12),
+        ("chair-2", "floor", True, 5),
+    ]  # fmt: skip
     o = objects(room)
     assert o["vase"]["at"] == [10, 90, 5]  # the table's top is 75; the vase is 30 tall
     assert o["chair-1"]["at"][1] == 0 and o["chair-2"]["at"][1] == 0
@@ -83,7 +85,10 @@ def test_snap_sets_each_on_what_is_under_it_or_the_floor(room: Path, geumul) -> 
 def test_snap_onto_an_object_and_to_a_grid(room: Path, geumul) -> None:
     code, out, _ = geumul("snap", "room", "vase", "--onto", "stage", "--grid", "20cm")
     assert code == 0
-    assert out.splitlines()[-1] == "  vase: down 45 cm, on stage, at its height: it is not over it"
+    # vase: down 45 cm, on stage, at its height: it is not over it
+    assert json.loads(out)["objects"] == [
+        {"name": "vase", "onto": "stage", "over": False, "from": [10, 100, 5], "to": [20, 55, 0]}
+    ]
     assert objects(room)["vase"]["at"] == [20, 55, 0]  # 10 cm is half way: up, as 30 is
 
 

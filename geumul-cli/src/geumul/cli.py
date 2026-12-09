@@ -4,8 +4,8 @@
 #
 # From mycelium-cli's mycelium/cli.py: the Typer root app, its global options
 # and the frozen-build guard. geumul's: its commands, `--version` printing the
-# bare version (scripts read it), and `run()`, which says every error, Typer's
-# own usage errors included, as one `[geumul] error:` line with its exit code.
+# bare version (scripts read it), and `run()`, which prints every command's
+# answer as one JSON object, Typer's own usage errors included, with its exit code.
 
 """geumul: a 3D pipeline for coding agents."""
 
@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import os
 import sys
+from collections.abc import Callable
+from typing import Any
 
 import typer
 
@@ -45,18 +47,18 @@ from geumul.commands import (
     test as test_command,
 )
 from geumul.commands import toolkit as toolkit_command
-from geumul.error_handler import exit_code, format_error
+from geumul.error_handler import error_object, exit_code
 from geumul.exceptions import GeumulError, UsageError
-from geumul.output import err
+from geumul.output import OK, err
 
 #: The top of `geumul --help`. Coding agents often start a new tool by reading
 #: its help, so the first thing it tells them is where the skill is.
 HELP = (
     "[bold]Geumul[/bold]: a 3D pipeline for coding agents. Build a model, light it, "
     "render it, and save every version, from the command line.\n\n"
-    "stdout is the result (with [cyan]--json[/cyan], one JSON object); stderr has one "
-    "timing line, then [cyan]warn:[/cyan]/[cyan]note:[/cyan] lines, and an "
-    "[cyan]error:[/cyan] line last. Exit codes: 0 ok, 1 a check failed, 2 your input, "
+    "Every command prints one JSON object: [cyan]ok[/cyan], [cyan]command[/cyan], "
+    "[cyan]result[/cyan] (or [cyan]error[/cyan], with [cyan]says[/cyan] and [cyan]fix[/cyan]), "
+    "[cyan]warnings[/cyan], [cyan]notes[/cyan] and [cyan]ms[/cyan]. Exit codes: 0 ok, 1 a check failed, 2 your input, "
     "3 the engine. AI coding agents: the skill is in ~/.claude/skills/geumul after "
     "[cyan]geumul install[/cyan]."
 )
@@ -79,7 +81,7 @@ app = typer.Typer(
 
 def version_callback(value: bool) -> None:
     if value:
-        typer.echo(__version__)
+        typer.echo(__version__)  # bare, as install.sh and older geumuls' update compare it
         raise typer.Exit()
 
 
@@ -95,7 +97,9 @@ def main(
         help="Print the version.",
     ),
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Say more when something fails."),
-    json_output: bool = typer.Option(False, "--json", help="Print one JSON object."),
+    json_output: bool = typer.Option(  # noqa: ARG001
+        False, "--json", help="Taken, and changes nothing: every command prints JSON."
+    ),
     remote_name: str | None = typer.Option(
         None,
         "--remote",
@@ -106,7 +110,7 @@ def main(
 
     ctx.ensure_object(dict)
     ctx.obj["verbose"] = verbose
-    ctx.obj["json"] = json_output
+    ctx.obj["json"] = True  # always: --json is still taken, and changes nothing
     remote.ACTIVE = (
         remote.choose(remote_name) if ctx.invoked_subcommand not in (None, "remote") else None
     )
@@ -164,40 +168,109 @@ app.add_typer(toolkit_command.app, name="toolkit")
 
 def run(argv: list[str] | None = None) -> int:
     """The `geumul` command: runs the app and ends with its exit code."""
-    code = invoke(argv)
-    if argv is None:
-        update.notice_after(sys.argv[1:], code)
+    args = sys.argv[1:] if argv is None else argv
+    code = invoke(
+        argv, before_answer=lambda c: update.notice_after(args, c) if argv is None else None
+    )
     sys.exit(code)
 
 
-def invoke(argv: list[str] | None = None) -> int:
-    """Runs the app on ``argv`` and returns its exit code, every error said as one line."""
-    from geumul import cli_options
+#: Flags before a command that take a value.
+_VALUED = ("--remote",)
 
-    cli_options.RAW_ARGV = list(sys.argv[1:] if argv is None else argv)
+
+def _command_of(args: list[str]) -> str | None:
+    """The command the arguments name, as "config set": the answer says it even when the
+    command fails before it starts."""
+    group: Any = typer.main.get_command(app)
+    words: list[str] = []
+    skip = False
+    for a in args:
+        if skip:
+            skip = False
+            continue
+        if a == "--":
+            break
+        if a.startswith("-"):
+            skip = a in _VALUED
+            continue
+        sub = getattr(group, "commands", {}).get(a)
+        if sub is None:
+            break
+        words.append(a)
+        group = sub
+    return " ".join(words) or None
+
+
+def _wants_help(args: list[str]) -> bool:
+    before = args[: args.index("--")] if "--" in args else args
+    return any(a in ("-h", "--help") for a in before)
+
+
+def _wants_version(args: list[str]) -> bool:
+    """`geumul --version`, before any command (`ref --version 3` is ref's)."""
+    for a in args:
+        if a in ("--version", "-V"):
+            return True
+        if not a.startswith("-"):
+            return False
+    return False
+
+
+def invoke(
+    argv: list[str] | None = None, before_answer: Callable[[int], None] | None = None
+) -> int:
+    """Runs the app on ``argv``, prints its answer (one JSON object) and returns its exit code."""
+    from geumul import cli_options, output
+
+    args = list(sys.argv[1:] if argv is None else argv)
+    cli_options.RAW_ARGV = args
+    output.begin(_command_of(args))
+    if not args or _wants_help(args):
+        return _help(args)
+    if _wants_version(args):
+        typer.echo(
+            __version__
+        )  # bare: install.sh, and an older geumul updating to this one, compare it
+        return OK
+    code: int
     try:
         # Not standalone, click returns an Exit's code rather than raising it.
         rv = app(args=argv, prog_name="geumul", standalone_mode=False)
+        code = rv if isinstance(rv, int) else OK
     except typer.Exit as e:
-        return e.exit_code
-    except click_exc.NoArgsIsHelpError as e:  # `geumul` alone: its help, as the result
+        code = e.exit_code
+    except click_exc.NoArgsIsHelpError as e:  # a group alone (`geumul config`): its help
         typer.echo(e.ctx.get_help() if e.ctx else str(e))
-        return 0
+        return OK
     except typer.Abort:
-        err("[geumul] error: stopped")
-        return 130
+        output.fail(output.failed("stopped"))
+        code = 130
     except (click_exc.UsageError, GeumulError) as e:
-        for line in getattr(e, "lines", None) or [None]:  # a scene's problems: a line each
-            err(format_error(e) if line is None else f"[geumul] error: {line}")
-        return exit_code(e)
-    except Exception as e:  # an engine failure: one line, the stack with GEUMUL_DEBUG
+        output.fail(error_object(e))
+        code = exit_code(e)
+    except Exception as e:  # an engine failure: the stack with GEUMUL_DEBUG
         if os.environ.get("GEUMUL_DEBUG"):
             import traceback
 
             err("".join(traceback.format_exception(e)).rstrip())
-        err(format_error(e))
-        return exit_code(e)
-    return rv if isinstance(rv, int) else 0
+        output.fail(error_object(e))
+        code = exit_code(e)
+    if before_answer is not None:
+        before_answer(code)
+    output.print_answer(code)
+    return code
+
+
+def _help(args: list[str]) -> int:
+    """--help, and `geumul` alone: text, the one thing that isn't an answer."""
+    try:
+        app(args=args, prog_name="geumul", standalone_mode=False)
+    except click_exc.NoArgsIsHelpError as e:
+        typer.echo(e.ctx.get_help() if e.ctx else str(e))
+    except (typer.Exit, click_exc.UsageError, GeumulError):
+        pass
+    return OK
 
 
 if __name__ == "__main__":

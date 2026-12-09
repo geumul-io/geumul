@@ -1,11 +1,16 @@
 {
   "exit": 0,
   "stdout": {
-    "key": "user.name",
-    "value": "parity",
-    "file": "<home>/config.toml"
+    "ok": true,
+    "command": "config set",
+    "result": {
+      "key": "user.name",
+      "value": "parity",
+      "file": "<home>/config.toml"
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] config set · <n>ms · user.name = \"parity\" · user"
-  ]
+  "stderr": []
 }

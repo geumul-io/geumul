@@ -1,7 +1,16 @@
 {
   "exit": 2,
-  "stdout": null,
-  "stderr": [
-    "[geumul] error: --animated and --static don't go together"
-  ]
+  "stdout": {
+    "ok": false,
+    "command": "assets",
+    "error": {
+      "says": "--animated and --static don't go together",
+      "fix": null,
+      "problems": []
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
+  },
+  "stderr": []
 }

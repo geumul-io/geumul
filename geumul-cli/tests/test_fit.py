@@ -103,8 +103,13 @@ def test_fit_says_what_it_changed_as_one_version(hall: Path, geumul) -> None:
         "fit", "hall", "lectern", "--height", "1.2m", "--note", "lectern to size"
     )
     assert code == 0, err
-    assert out.strip().endswith("hall.scene.usda")
-    assert "lectern: 60 × 310 × 40 → 23.2 × 120 × 15.5 cm (scale 0.387097)" in err
+    got = json.loads(out)
+    assert got["path"].endswith("hall.scene.usda")
+    # lectern: 60 × 310 × 40 → 23.2 × 120 × 15.5 cm (scale 0.387097)
+    (lectern,) = got["fitted"]
+    assert (lectern["name"], lectern["scale"], lectern["changed"]) == ("lectern", 0.387097, True)
+    assert lectern["before"] == pytest.approx([0.6, 3.1, 0.4])
+    assert lectern["after"] == pytest.approx([0.232, 1.2, 0.155], abs=5e-4)
     code, out, _ = geumul("--json", "changes", "hall")
     changes = json.loads(out)["changes"]
     assert [(c["path"], c["v"]) for c in changes] == [("objects.lectern.scale", 2)]
@@ -125,8 +130,13 @@ def test_a_dry_run_changes_nothing(hall: Path, geumul) -> None:
     before = (hall / "scenes/hall.scene.json").read_text()
     code, out, err = geumul("fit", "hall", "chair-A1", "--width", "60cm", "--dry-run")
     assert code == 0, err
-    assert out.startswith("chair-A1: 48 × 50.5 × 48 → 60 × 63.1 × 60 cm (scale 1.25)")
-    assert "would change" in err
+    got = json.loads(out)
+    # chair-A1: 48 × 50.5 × 48 → 60 × 63.1 × 60 cm (scale 1.25), which it would change
+    (chair,) = got["fitted"]
+    assert (chair["name"], chair["scale"], chair["changed"]) == ("chair-A1", 1.25, True)
+    assert chair["before"] == pytest.approx([0.48, 0.505, 0.48])
+    assert chair["after"] == pytest.approx([0.6, 0.631, 0.6], abs=5e-4)
+    assert got["dryRun"] is True
     assert (hall / "scenes/hall.scene.json").read_text() == before
     assert not (hall / "scenes/hall.scene.usda").exists()
 
@@ -135,7 +145,10 @@ def test_fit_already_that_size_writes_nothing(hall: Path, geumul) -> None:
     before = (hall / "scenes/hall.scene.json").read_text()
     code, out, err = geumul("fit", "hall", "lectern", "--height", "310cm")
     assert code == 0, err
-    assert "(already)" in out and "nothing to change" in err
+    got = json.loads(out)
+    # already that size: nothing to change
+    assert got["dryRun"] is False
+    assert [(f["name"], f["changed"]) for f in got["fitted"]] == [("lectern", False)]
     assert (hall / "scenes/hall.scene.json").read_text() == before
 
 

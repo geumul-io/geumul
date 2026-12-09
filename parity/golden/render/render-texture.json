@@ -1,62 +1,67 @@
 {
   "exit": 0,
   "stdout": {
-    "paths": [
-      "<project>/.geumul/renders/swatch.front.png"
-    ],
-    "cold": "<volatile>",
-    "startMs": "<volatile>",
-    "size": [
-      300,
-      300
-    ],
-    "what": "front",
-    "warnings": [],
-    "receipts": [
-      {
-        "geumul": "<version>",
-        "project": "parity-project",
-        "kind": "scene",
-        "file": "scenes/swatch.scene.usda",
-        "theme": "dark",
-        "background": "theme",
-        "quality": "preview",
-        "command": "geumul render swatch --view front --size 300 --clean --json",
-        "image": "swatch.front.png",
-        "size": [
-          300,
-          300
-        ],
-        "camera": {
-          "position": [
-            0,
-            0,
-            2.4822
-          ],
-          "target": [
-            0,
-            0,
-            0
-          ],
-          "fov": 35
-        },
-        "link": "↳ geumul:parity-project/scene/swatch · view from 0,0,2.482 to 0,0,0 at 35°",
-        "facts": {
+    "ok": true,
+    "command": "render",
+    "result": {
+      "paths": [
+        "<project>/.geumul/renders/swatch.front.png"
+      ],
+      "cold": "<volatile>",
+      "startMs": "<volatile>",
+      "size": [
+        300,
+        300
+      ],
+      "what": "front",
+      "warnings": [],
+      "receipts": [
+        {
+          "geumul": "<version>",
+          "project": "parity-project",
+          "kind": "scene",
+          "file": "scenes/swatch.scene.usda",
+          "theme": "dark",
+          "background": "theme",
+          "quality": "preview",
+          "command": "geumul render swatch --view front --size 300 --clean --json",
+          "image": "swatch.front.png",
           "size": [
-            1,
-            1,
-            1
+            300,
+            300
           ],
-          "units": "m",
-          "triangles": 24
+          "camera": {
+            "position": [
+              0,
+              0,
+              2.4822
+            ],
+            "target": [
+              0,
+              0,
+              0
+            ],
+            "fov": 35
+          },
+          "link": "↳ geumul:parity-project/scene/swatch · view from 0,0,2.482 to 0,0,0 at 35°",
+          "facts": {
+            "size": [
+              1,
+              1,
+              1
+            ],
+            "units": "m",
+            "triangles": 24
+          }
         }
-      }
-    ],
-    "ms": "<volatile>",
-    "browser": "<volatile>",
-    "serverStarted": "<volatile>"
+      ],
+      "ms": "<volatile>",
+      "browser": "<volatile>",
+      "serverStarted": "<volatile>"
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] render · <n>ms · warm · preview · 300x300 · front · swatch"
-  ]
+  "stderr": []
 }

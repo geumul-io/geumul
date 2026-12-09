@@ -1,22 +1,28 @@
 {
   "exit": 0,
   "stdout": {
-    "assets": [
-      {
-        "id": "a_<5>",
-        "path": "textures/swatch.png",
-        "v": 1,
-        "hash": "d8889cdcafef2a824e4f2bfdb77a4623f9d0bd84a9bafbd220d76b8b2d6efaf5",
-        "size": 132,
-        "result": "same",
-        "tagged": [
-          "texture"
-        ]
-      }
-    ]
+    "ok": true,
+    "command": "add",
+    "result": {
+      "assets": [
+        {
+          "id": "a_<5>",
+          "path": "textures/swatch.png",
+          "v": 1,
+          "hash": "d8889cdcafef2a824e4f2bfdb77a4623f9d0bd84a9bafbd220d76b8b2d6efaf5",
+          "size": 132,
+          "result": "same",
+          "tagged": [
+            "texture"
+          ]
+        }
+      ]
+    },
+    "warnings": [],
+    "notes": [
+      "records written to <project>, a project that isn't on the project list"
+    ],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] add · <n>ms · 1 unchanged",
-    "[geumul] note: records written to <project>, a project that isn't on the project list"
-  ]
+  "stderr": []
 }

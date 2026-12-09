@@ -1,21 +1,26 @@
 {
   "exit": 0,
   "stdout": {
-    "path": "<project>/scenes/lineup.scene.usda",
-    "changes": [
-      {
-        "path": "shots",
-        "to": {
-          "orbit": {
-            "duration": 4,
-            "tracks": {}
+    "ok": true,
+    "command": "shot",
+    "result": {
+      "path": "<project>/scenes/lineup.scene.usda",
+      "changes": [
+        {
+          "path": "shots",
+          "to": {
+            "orbit": {
+              "duration": 4,
+              "tracks": {}
+            }
           }
         }
-      }
-    ],
-    "warnings": []
+      ],
+      "warnings": []
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] shot · <n>ms · added orbit, 4 s · scenes/lineup.scene.usda"
-  ]
+  "stderr": []
 }

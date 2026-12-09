@@ -15,7 +15,7 @@ from typing import Any
 import aiohttp
 import pytest
 
-from conftest import Run
+from conftest import LAST, Run
 from geumul import checkouts
 from geumul.home import add_folder, register_project
 from geumul.server.app import start_app_server
@@ -165,8 +165,15 @@ def test_find_names_the_project_and_the_file(
         ("props", "scene", "scenes/kitchen-props.scene.json", True),
     ]
     code, out, _ = geumul("find", "props")
-    assert out.splitlines() == [
-        f"props  scene  scenes/kitchen-props.scene.json  {second}/scenes/kitchen-props.scene.json"
+    assert [
+        (m["project"], m["kind"], m["path"], m["file"]) for m in json.loads(out)["matches"]
+    ] == [
+        (
+            "props",
+            "scene",
+            "scenes/kitchen-props.scene.json",
+            f"{second}/scenes/kitchen-props.scene.json",
+        )
     ]
 
 
@@ -176,12 +183,18 @@ def test_find_looks_in_an_unlisted_folder_its_run_in(
     monkeypatch.chdir(repo["agent"])
     code, out, _ = geumul("find", "night")
     assert code == 0
-    assert out.strip().endswith("(this folder, not on the list)")
-    assert out.startswith("studio-agent  scene  scenes/kitchen-night.scene.json")
+    [m] = json.loads(out)["matches"]
+    assert m["listed"] is False  # this folder, not on the list
+    assert (m["project"], m["kind"], m["path"]) == (
+        "studio-agent",
+        "scene",
+        "scenes/kitchen-night.scene.json",
+    )
 
 
 def test_find_says_when_nothing_is_found(repo: dict[str, Path], geumul: Run) -> None:
     code, out, err = geumul("find", "bathroom")
-    assert (code, out) == (0, "") and 'nothing found named like "bathroom"' in err
+    assert (code, json.loads(out)) == (0, {"matches": []})
+    assert LAST["notes"] == ['nothing found named like "bathroom"']
     code, _, err = geumul("find")
     assert code == 2 and "find takes one name" in err

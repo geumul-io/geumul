@@ -228,13 +228,14 @@ def test_an_unchanged_scene_has_its_file_as_v1(project: Path, geumul: Any) -> No
     (project / "scenes" / "shelf.scene.json").write_text('{ "geumul": 1, "objects": {} }\n')
     code, out, err = geumul("versions", "shelf")
     assert code == 0, err
-    assert out.splitlines() == [
-        "v1  the file before its first change in Geumul",
-        "No changes yet: v1 is the file as it is.",
+    # v1 is the file before its first change in Geumul, and there are no changes yet
+    assert json.loads(out)["versions"] == [
+        {"v": 1, "at": None, "by": None, "changes": 0, "through": 0, "original": True}
     ]
     assert geumul("set", "shelf", "look.exposure=1")[0] == 0
     code, out, _ = geumul("versions", "shelf")
-    assert out.splitlines()[1].startswith("v2 ") and "1 change" in out
+    rows = json.loads(out)["versions"]
+    assert [r["v"] for r in rows] == [1, 2] and rows[1]["changes"] == 1
 
 
 def test_a_new_scene_is_its_v1_with_who_made_it(
@@ -250,8 +251,8 @@ def test_a_new_scene_is_its_v1_with_who_made_it(
     assert geumul("set", "desk", "look.exposure=1")[0] == 0
     assert [r["v"] for r in sv.versions(read_lines(project, ref))] == [1, 2]
     code, out, _ = geumul("versions", "desk")
-    first = out.splitlines()[0]
-    assert first.startswith("v1 ") and "  made  in " in first and first.endswith("/work/kitchen")
+    first = json.loads(out)["versions"][0]
+    assert first["v"] == 1 and first["made"] and first["thread"] == T
 
 
 # ── edits made outside geumul (PR 1b) ────────────────────────────────────────
@@ -271,7 +272,8 @@ def test_an_edit_made_outside_geumul_is_a_version_of_its_own(project: Path, geum
     _edit_outside(root, ref, lambda raw: raw["objects"]["box"].update(at=[5, 0, 0]))
     code, out, _ = geumul("versions", "desk")
     assert code == 0
-    assert out.splitlines()[-1].startswith("v4 ") and "changed outside Geumul" in out
+    last = json.loads(out)["versions"][-1]
+    assert last["v"] == 4 and last["from"] == "disk"
     rows = sv.versions(read_lines(root, ref))
     assert rows[-1]["from"] == "disk" and rows[-1]["changes"] == 1
     # the next save is a version after it, and a restore rebuilds across it

@@ -222,22 +222,31 @@ def test_placing_writes_one_version_and_placing_again_changes_nothing(
 ) -> None:
     scene_file(project, hall(seating=SMALL))
     code, out, _ = geumul("layout", "hall")
-    assert (code, out) == (0, "seating  rows  8 to place; not placed yet\n")
+    assert code == 0
+    assert json.loads(out)["layouts"] == [
+        {"name": "seating", "kind": "rows", "places": 8, "placed": 0, "differ": 8}
+    ]
     code, out, err = geumul("layout", "hall", "seating")
     assert code == 0, err
-    assert out.splitlines()[1:] == [
-        "seating: 8 placed",
-        "  rows A–B, 4 seats each, of chair",
-        "  rows 100 cm apart, seats 50 cm apart, an aisle 100 cm wide after seat 2",
-        "  each faces stage",
-        "  added 8",
+    got = json.loads(out)
+    assert (got["layout"], got["kind"], got["placed"], got["written"]) == ("seating", "rows", 8, True)  # fmt: skip
+    # rows A–B, 4 seats each, of chair
+    assert [(o["row"], o["seat"]) for o in got["objects"]] == [(r, s) for r in "AB" for s in (1, 2, 3, 4)]  # fmt: skip
+    assert all(c["to"]["build"] == hall()["objects"]["chair"]["build"] for c in got["changes"])
+    # rows 100 cm apart, seats 50 cm apart, an aisle 100 cm wide after seat 2
+    assert [o["at"] for o in got["objects"]] == [
+        [x, 0, z] for z in (0, 100) for x in (-125, -75, 75, 125)
     ]
+    assert len(got["added"]) == 8 and not got["changed"] and not got["removed"]
     assert len([k for k in objects(project) if k.startswith("chair-")]) == 8
     code, out, err = geumul("layout", "hall", "seating")
-    assert out.splitlines()[-1] == "  every one already where it says"
-    assert "seating: no change" in err
+    again = json.loads(out)
+    # every one already where it says: no change, nothing written
+    assert (again["added"], again["changed"], again["removed"]) == ([], [], [])
+    assert (again["written"], again["changes"]) == (False, [])
     code, out, _ = geumul("versions", "hall")
-    assert len(out.splitlines()) == 2  # the conversion to USD, and the placing
+    # the conversion to USD, and the placing
+    assert [v["v"] for v in json.loads(out)["versions"]] == [1, 2]
 
 
 def test_placing_again_puts_back_what_moved_and_removes_what_it_no_longer_places(
@@ -257,7 +266,10 @@ def test_placing_again_puts_back_what_moved_and_removes_what_it_no_longer_places
 def test_a_dry_run_writes_nothing(project: Path, geumul) -> None:
     file = scene_file(project, hall(seating=SMALL))
     code, out, err = geumul("layout", "hall", "seating", "--dry-run")
-    assert code == 0 and "added 8" in out and "nothing written" in err
+    assert code == 0, err
+    got = json.loads(out)
+    assert len(got["added"]) == 8
+    assert (got["written"], got["changes"]) == (False, [])  # nothing written
     assert "chair-A1" not in json.loads(file.read_text())["objects"]
 
 
@@ -277,6 +289,8 @@ def test_a_name_another_object_has_is_refused(project: Path, geumul) -> None:
     assert code == 2
     assert "chair-A2 is already an object in the scene, not one seating placed; change names" in err
     code, out, _ = geumul("layout", "hall")
-    assert "can't be placed: chair-A2 is already an object" in out
+    (row,) = json.loads(out)["layouts"]
+    assert row["places"] is None  # it can't be placed
+    assert row["problem"].startswith("chair-A2 is already an object")
     code, _, err = geumul("layout", "hall", "nope")
     assert code == 2 and 'hall has no layout "nope"; it has seating' in err

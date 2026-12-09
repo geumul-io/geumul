@@ -244,9 +244,9 @@ def runs(
     else:
         for r in listed:
             out(_run_line(r))
-        if not listed:
-            note(
-                f"No runs of {name} yet; record one with `<your program> | geumul feed {name} --stdin`"
-            )
+    if not listed:
+        note(
+            f"No runs of {name} yet; record one with `<your program> | geumul feed {name} --stdin`"
+        )
     timing("runs", started, f"{len(listed)} {'run' if len(listed) == 1 else 'runs'}", name)
     raise typer.Exit(OK)

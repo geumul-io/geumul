@@ -1,28 +1,33 @@
 {
   "exit": 0,
   "stdout": {
-    "path": "<project>/scenes/dolly.scene.usda",
-    "changes": [
-      {
-        "path": "camera.at",
-        "to": [
-          0.6,
-          0.5,
-          1.2
-        ]
-      },
-      {
-        "path": "camera.target",
-        "to": [
-          0,
-          0.1,
-          0
-        ]
-      }
-    ],
-    "warnings": []
+    "ok": true,
+    "command": "set",
+    "result": {
+      "path": "<project>/scenes/dolly.scene.usda",
+      "changes": [
+        {
+          "path": "camera.at",
+          "to": [
+            0.6,
+            0.5,
+            1.2
+          ]
+        },
+        {
+          "path": "camera.target",
+          "to": [
+            0,
+            0.1,
+            0
+          ]
+        }
+      ],
+      "warnings": []
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] set · <n>ms · 2 changes · scenes/dolly.scene.usda"
-  ]
+  "stderr": []
 }

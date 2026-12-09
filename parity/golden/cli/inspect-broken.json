@@ -1,16 +1,27 @@
 {
   "exit": 2,
   "stdout": {
-    "kind": "scene",
-    "file": "scenes/broken.scene.json",
-    "errors": [
-      "scenes/broken.scene.json materials.clay.baseColor: must be a hex color such as \"#d9d9d9\"",
-      "scenes/broken.scene.json objects.cube.material: no material named \"nope\" in materials"
-    ]
+    "ok": false,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "scenes/broken.scene.json",
+      "errors": [
+        "scenes/broken.scene.json materials.clay.baseColor: must be a hex color such as \"#d9d9d9\"",
+        "scenes/broken.scene.json objects.cube.material: no material named \"nope\" in materials"
+      ]
+    },
+    "error": {
+      "says": "scenes/broken.scene.json materials.clay.baseColor: must be a hex color such as \"#d9d9d9\"",
+      "fix": null,
+      "problems": [
+        "scenes/broken.scene.json materials.clay.baseColor: must be a hex color such as \"#d9d9d9\"",
+        "scenes/broken.scene.json objects.cube.material: no material named \"nope\" in materials"
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · broken",
-    "[geumul] error: scenes/broken.scene.json materials.clay.baseColor: must be a hex color such as \"#d9d9d9\"",
-    "[geumul] error: scenes/broken.scene.json objects.cube.material: no material named \"nope\" in materials"
-  ]
+  "stderr": []
 }

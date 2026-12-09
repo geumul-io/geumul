@@ -1,14 +1,25 @@
 {
   "exit": 2,
   "stdout": {
-    "kind": "scene",
-    "file": "invalid-size-float.scene.json",
-    "errors": [
-      "invalid-size-float.scene.json camera.size: must be [width, height] in pixels, up to 8192"
-    ]
+    "ok": false,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "invalid-size-float.scene.json",
+      "errors": [
+        "invalid-size-float.scene.json camera.size: must be [width, height] in pixels, up to 8192"
+      ]
+    },
+    "error": {
+      "says": "invalid-size-float.scene.json camera.size: must be [width, height] in pixels, up to 8192",
+      "fix": null,
+      "problems": [
+        "invalid-size-float.scene.json camera.size: must be [width, height] in pixels, up to 8192"
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · invalid-size-float.scene.json",
-    "[geumul] error: invalid-size-float.scene.json camera.size: must be [width, height] in pixels, up to 8192"
-  ]
+  "stderr": []
 }

@@ -20,6 +20,7 @@ from typing import Any
 
 import pytest
 
+from conftest import LAST
 from geumul.setup.blender import Blender, find_blenders
 
 #: The real Blenders here, found before each test's own HOME hides them.
@@ -89,7 +90,8 @@ def test_convert_writes_a_glb_beside_the_file_and_adds_it(
     (project / "models" / "chair.fbx").write_bytes(b"Kaydara FBX")
     code, out, err = geumul("toolkit", "convert", "models/chair.fbx")
     assert code == 0, err
-    assert out.split()[1:4] == ["v1", "models/chair.glb", "added"]
+    a = json.loads(out)["asset"]
+    assert (a["v"], a["path"], a["result"]) == (1, "models/chair.glb", "added")
     assert (project / "models" / "chair.glb").read_bytes().startswith(b"glTFconvert")
     (job,) = jobs(fake)
     assert job["op"] == "convert" and job["in"] == str(project / "models" / "chair.fbx")
@@ -109,7 +111,7 @@ def test_convert_writes_a_glb_beside_the_file_and_adds_it(
     # again, from a changed file, onto an asset: its next version, and it says so
     (project / "models" / "chair.fbx").write_bytes(b"Kaydara FBX, the artist's second go")
     code, out, err = geumul("toolkit", "convert", "models/chair.fbx")
-    assert code == 0 and "v2" in out and "is an asset already" in err
+    assert code == 0 and json.loads(out)["asset"]["v"] == 2 and "is an asset already" in err
 
 
 def test_convert_refuses_what_it_cant_read(project: Path, geumul: Any, fake: Path) -> None:
@@ -132,7 +134,12 @@ def test_clean_and_decimate_start_from_the_newest_version_and_say_what_they_did(
 
     code, out, err = geumul("toolkit", "clean", "chair.glb", "--no-scale", "--merge", "0.001")
     assert code == 0, err
-    assert "v2" in out and "4000 → 4000 triangles" in out
+    got = json.loads(out)
+    assert got["asset"]["v"] == 2
+    assert (got["toolkit"]["before"]["triangles"], got["toolkit"]["after"]["triangles"]) == (
+        4000,
+        4000,
+    )
     job = jobs(fake)[-1]
     assert (job["op"], job["merge"], job["normals"], job["loose"], job["scale"]) == (
         "clean",
@@ -144,7 +151,12 @@ def test_clean_and_decimate_start_from_the_newest_version_and_say_what_they_did(
     assert Path(job["in"]).suffix == ".glb"  # Blender's importer goes by the extension
     code, out, err = geumul("toolkit", "decimate", "chair.glb", "--triangles", "1000")
     assert code == 0, err
-    assert "v3" in out and "4000 → 1000 triangles" in out
+    got = json.loads(out)
+    assert got["asset"]["v"] == 3
+    assert (got["toolkit"]["before"]["triangles"], got["toolkit"]["after"]["triangles"]) == (
+        4000,
+        1000,
+    )
     assert jobs(fake)[-1]["triangles"] == 1000
 
     notes = [v.get("note") for v in versions(geumul, "chair.glb")]
@@ -281,15 +293,16 @@ def test_in_blender_convert_clean_and_decimate(project: Path, geumul: Any, b: Bl
             "toolkit", "convert", f"models/{name}", "--out", f"models/{name}.glb"
         )
         assert code == 0, err
-        assert "3968 triangles" in out or "3980 triangles" in out, out
+        assert json.loads(out)["toolkit"]["after"]["triangles"] in (3968, 3980), out
         assert (models / f"{name}.glb").read_bytes()[:4] == b"glTF"
 
     code, out, err = geumul("toolkit", "clean", "models/ball.fbx.glb")
     assert code == 0, err
-    cleaned = "Nothing to clean" not in out
+    cleaned = json.loads(out)["asset"] is not None
     code, out, err = geumul("toolkit", "decimate", "models/ball.fbx.glb", "--triangles", "1000")
     assert code == 0, err
-    before, after = (int(x) for x in out.split("(")[1].split(" triangles")[0].split(" → "))
+    done = json.loads(out)["toolkit"]
+    before, after = done["before"]["triangles"], done["after"]["triangles"]
     assert after < before and 900 <= after <= 1100
     notes = [v.get("note") or "" for v in versions(geumul, "models/ball.fbx.glb")]
     assert notes[-1] == "Decimated to 1,000 triangles"
@@ -347,7 +360,8 @@ def test_nothing_changed_is_no_version(
     monkeypatch.setenv("FAKE_BLENDER_NO_CHANGE", "1")
     code, out, err = geumul("toolkit", "clean", "chair.glb")
     assert code == 0, err
-    assert out.strip() == "Nothing to clean in chair.glb. It's unchanged, still v1."
+    got = json.loads(out)
+    assert got["asset"] is None and got["note"] is None and got["toolkit"]["op"] == "clean"
     assert (project / "chair.glb").read_bytes() == b"glTF v1"
     assert len(versions(geumul, "chair.glb")) == 1
     code, out, err = geumul("--json", "toolkit", "decimate", "chair.glb", "--ratio", "0.5")
@@ -364,7 +378,8 @@ def test_decimating_a_small_model_warns_with_its_counts(
     monkeypatch.setenv("FAKE_BLENDER_TRIANGLES", "188")
     code, out, err = geumul("toolkit", "decimate", "chair.glb", "--ratio", "0.3")
     assert code == 0, err
-    assert "188 → 47 triangles" in out
+    done = json.loads(out)["toolkit"]
+    assert (done["before"]["triangles"], done["after"]["triangles"]) == (188, 47)
     assert "chair.glb went from 188 triangles to 47. Decimating a model this small" in err
     assert "Check it with `geumul render chair.glb`" in err
     assert "To undo, run `geumul restore chair.glb v1`." in err
@@ -393,9 +408,16 @@ def test_export_writes_beside_the_asset_and_prints_its_path(
     chair = _chair(project, geumul)
     code, out, err = geumul("export", "models/chair.glb", "--format", "usdz")
     assert code == 0, err
-    assert out.strip() == str(project / "models" / "chair.usdz")
+    made = json.loads(out)["export"]
+    assert made["file"] == str(project / "models" / "chair.usdz")
     assert (project / "models" / "chair.usdz").read_bytes().startswith(b"glTFexport")
-    assert "usdz, Y up, 48 × 92 × 48 cm" in err
+    assert LAST["command"] == "export"
+    assert (made["format"], made["up"], made["scale"], made["size"]) == (
+        "usdz",
+        "y",
+        1,
+        [0.48, 0.92, 0.48],
+    )
     (job,) = jobs(fake)
     assert (job["op"], job["format"], job["up"], job["scale"]) == ("export", "usdz", "y", 1.0)
     assert job["out"].endswith(".usdz")
@@ -406,7 +428,14 @@ def test_export_writes_beside_the_asset_and_prints_its_path(
     # each format's own up axis, unless asked; a scale prints the file's own numbers
     code, out, err = geumul("export", "models/chair.glb", "-f", "stl", "--scale", "1000")
     assert code == 0, err
-    assert jobs(fake)[-1]["up"] == "z" and "stl, Z up, scale 1000, 480 × 920 × 480" in err
+    made = json.loads(out)["export"]
+    assert jobs(fake)[-1]["up"] == "z"
+    assert (made["format"], made["up"], made["scale"], made["size"]) == (
+        "stl",
+        "z",
+        1000,
+        [480, 920, 480],
+    )
     code, _, err = geumul("export", "models/chair.glb", "-f", "glb", "--up", "z")
     assert code == 0, err
     assert jobs(fake)[-1]["up"] == "z" and (project / "models" / "chair-export.glb").exists()
@@ -444,7 +473,8 @@ def test_export_add_makes_it_an_asset_with_a_note(project: Path, geumul: Any, fa
     _chair(project, geumul)
     code, out, err = geumul("export", "models/chair.glb", "-f", "stl", "--add")
     assert code == 0, err
-    assert out.split()[1:4] == ["v1", "models/chair.stl", "added"]
+    a = json.loads(out)["asset"]
+    assert (a["v"], a["path"], a["result"]) == (1, "models/chair.stl", "added")
     (v,) = versions(geumul, "models/chair.stl")
     assert v["note"] == "Exported from chair.glb v1"
     # again, written over with the same bytes: add's own answer, unchanged
@@ -452,7 +482,8 @@ def test_export_add_makes_it_an_asset_with_a_note(project: Path, geumul: Any, fa
         "export", "models/chair.glb", "-f", "stl", "--add", "--force", "--note", "for the printer"
     )
     assert code == 0, err
-    assert out.split()[1:4] == ["v1", "models/chair.stl", "unchanged"]
+    a = json.loads(out)["asset"]
+    assert (a["v"], a["path"], a["result"]) == (1, "models/chair.stl", "same")
 
 
 def test_export_asks_for_what_it_needs(project: Path, geumul: Any, fake: Path) -> None:

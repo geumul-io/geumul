@@ -9,11 +9,13 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import time
 from pathlib import Path
 
 import pytest
 
 from conftest import Run
+from geumul.commands.assets import size_text
 from geumul.commands.render import _line_options, _linked_target
 from geumul.context_line import read_context_line
 from geumul.exceptions import GeumulError, UsageError
@@ -37,19 +39,25 @@ def chair(project: Path, geumul: Run) -> dict[str, str]:
     assert geumul("meta", "models/chair.glb", "license=CC0")[0] == 0
     _, v1, _ = geumul("ref", "models/chair.glb", "--version", "1")
     _, v2, _ = geumul("ref", "models/chair.glb", "--version")
-    return {"v1": v1.strip(), "v2": v2.strip()}
+    return {"v1": json.loads(v1)["token"], "v2": json.loads(v2)["token"]}
 
 
 def test_ref_reads_a_link_to_an_older_version(chair: dict[str, str], geumul: Run) -> None:
     code, out, err = geumul("ref", chair["v1"])
     assert code == 0, err
-    rows = out.splitlines()
-    assert rows[0] == chair["v1"]
-    assert rows[1].startswith("model    models/chair.glb in proj (a_")
-    assert rows[2] == 'version  v1 of 2 by ana just now  "first cut"'
-    assert rows[3] == f"newest   v2 by ana just now: {chair['v2']}"
-    assert rows[4] == "size     93 KB, 900 triangles, 3 clips: Idle, Wave, Pick"
-    assert rows[5:] == ["tags     #sample", "meta     license: CC0"]
+    got = json.loads(out)
+    assert got["token"] == chair["v1"]
+    assert (got["kind"], got["path"], got["project"]) == ("model", "models/chair.glb", "proj")
+    assert got["id"].startswith("a_")
+    v, newest = got["version"], got["newest"]
+    assert (v["v"], v["of"], v["by"], v["note"]) == (1, 2, "ana", "first cut")
+    assert ago(v["at"], time.time() * 1000) == "just now"
+    assert (newest["v"], newest["by"]) == (2, "ana")
+    assert ago(newest["at"], time.time() * 1000) == "just now"
+    assert chair["v2"] == f"{got['token'].split('@')[0]}@{newest['hash'][:8]}"
+    assert size_text(v["size"]) == "93 KB" and got["stats"]["triangles"] == 900
+    assert [c["name"] for c in got["stats"]["clips"]] == ["Idle", "Wave", "Pick"]
+    assert (got["tags"], got["meta"]) == (["sample"], {"license": "CC0"})
 
 
 def test_ref_json_names_the_version_and_the_newest(chair: dict[str, str], geumul: Run) -> None:
@@ -79,10 +87,7 @@ def test_ref_reads_the_whole_line_from_anywhere(
     monkeypatch.chdir(elsewhere)
     code, out, err = geumul("ref", line)
     assert code == 0, err
-    assert out.splitlines()[-2:] == [
-        "clip     Wave at 0.5 s",
-        "view     from 1.2,0.9,2 to 0,0.4,0 at 45°",
-    ]
+    assert json.loads(out)["token"] == chair["v1"]
     code, out, _ = geumul("ref", line, "--json")
     assert json.loads(out)["line"] == {
         "clip": {"name": "Wave", "time": 0.5},
@@ -110,7 +115,8 @@ def test_ref_reads_a_whole_message_with_its_context_block(
     message = f"can the back rail go thinner?\n\n{block}\n[[uploads/geumul-view-1.png]]"
     code, out, err = geumul("ref", message)
     assert code == 0, err
-    assert out.splitlines()[0] == chair["v1"] and out.splitlines()[-1] == "clip     Wave at 0.5 s"
+    got = json.loads(out)
+    assert got["token"] == chair["v1"] and got["line"] == {"clip": {"name": "Wave", "time": 0.5}}
 
 
 def test_ref_reads_a_message_by_its_id(
@@ -151,7 +157,7 @@ def test_ref_reads_a_message_by_its_id(
 
 def test_ref_still_makes_links(chair: dict[str, str], geumul: Run) -> None:
     code, out, _ = geumul("ref", chair["v1"], "--version")
-    assert (code, out.strip()) == (0, chair["v2"])
+    assert (code, json.loads(out)["token"]) == (0, chair["v2"])
 
 
 def test_ref_reads_a_scene_link(project: Path, geumul: Run) -> None:
@@ -160,16 +166,22 @@ def test_ref_reads_a_scene_link(project: Path, geumul: Run) -> None:
     assert geumul("set", "kitchen", "lights.key.intensity=5")[0] == 0
     code, out, err = geumul("ref", "↳ geumul:proj/scene/kitchen · change 1 · selected: key")
     assert code == 0, err
-    rows = out.splitlines()
-    assert rows[0] == "geumul:proj/scene/kitchen"
-    assert rows[1] == "scene     scenes/kitchen.scene.usda in proj"
-    assert rows[3] == "changes   2 changes, the last by agent just now"
-    assert rows[4] == "since     the message saw change 1; 1 change came after"
-    assert rows[5] == "selected  key"
+    got = json.loads(out)
+    assert got["token"] == "geumul:proj/scene/kitchen"
+    assert (got["kind"], got["path"], got["project"]) == (
+        "scene",
+        "scenes/kitchen.scene.usda",
+        "proj",
+    )
+    assert (got["changes"], got["last"]["who"]) == (2, "agent")
+    assert ago(got["last"]["at"], time.time() * 1000) == "just now"
+    # the message saw change 1; 1 change came after
+    assert got["seen"] == 1
+    assert got["line"]["selection"] == ["key"]
     # a shot, and the playhead in it
     code, out, err = geumul("ref", "↳ geumul:proj/scene/kitchen · shot push-in at 2.5 s")
     assert code == 0, err
-    assert out.splitlines()[-1] == "shot     push-in at 2.5 s"
+    assert json.loads(out)["line"]["shot"] == {"name": "push-in", "time": 2.5}
     code, _, err = geumul("ref", "geumul:proj/scene/hall")
     assert code != 0 and 'no scene "hall"' in err
 
@@ -180,11 +192,10 @@ def test_ref_reads_a_scene_link_that_names_a_version(project: Path, geumul: Run)
     assert geumul("set", "kitchen", "lights.key.intensity=5")[0] == 0  # v3
     code, out, err = geumul("ref", "geumul:proj/scene/kitchen@v2")
     assert code == 0, err
-    assert out.splitlines()[4] == "version  the message saw v2; 1 version came after"
+    # the message saw v2; 1 version came after
+    assert (json.loads(out)["version"], json.loads(out)["latest"]) == (2, 3)
     code, out, _ = geumul("ref", "geumul:proj/scene/kitchen@v3", "--json")
     assert (json.loads(out)["version"], json.loads(out)["latest"]) == (3, 3)
-    code, out, _ = geumul("ref", "geumul:proj/scene/kitchen@v3")
-    assert out.splitlines()[4] == "version  v3, the newest"
     code, _, err = geumul("ref", "geumul:proj/scene/kitchen@v9")
     assert code != 0 and "kitchen has no v9; it has 3 versions" in err
 
@@ -217,13 +228,14 @@ def test_a_link_to_a_json_scene_still_opens_once_a_change_made_it_usd(
     )
     code, out, err = geumul("ref", line)
     assert code == 0, err
-    rows = out.splitlines()
-    assert rows[1] == "scene     scenes/kitchen.scene.usda in proj"
-    assert rows[4] == "since     the message saw change 1; 2 changes came after"
+    got = json.loads(out)
+    assert (got["path"], got["project"]) == ("scenes/kitchen.scene.usda", "proj")
+    # the message saw change 1; 2 changes came after
+    assert (got["seen"], got["changes"]) == (1, 3)
     # and what change 1 left the scene as: the change log goes by the scene's name
     code, out, err = geumul("changes", "kitchen")
     assert code == 0, err
-    assert len([r for r in out.splitlines() if "lights.key.intensity" in r]) == 3
+    assert len([c for c in json.loads(out)["changes"] if c["path"] == "lights.key.intensity"]) == 3
 
 
 def test_ago() -> None:

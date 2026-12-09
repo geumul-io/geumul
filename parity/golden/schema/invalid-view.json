@@ -1,14 +1,25 @@
 {
   "exit": 2,
   "stdout": {
-    "kind": "scene",
-    "file": "invalid-view.scene.json",
-    "errors": [
-      "invalid-view.scene.json camera.view: must be one of front, back, left, right, top, iso, or [azimuth, elevation] in degrees"
-    ]
+    "ok": false,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "invalid-view.scene.json",
+      "errors": [
+        "invalid-view.scene.json camera.view: must be one of front, back, left, right, top, iso, or [azimuth, elevation] in degrees"
+      ]
+    },
+    "error": {
+      "says": "invalid-view.scene.json camera.view: must be one of front, back, left, right, top, iso, or [azimuth, elevation] in degrees",
+      "fix": null,
+      "problems": [
+        "invalid-view.scene.json camera.view: must be one of front, back, left, right, top, iso, or [azimuth, elevation] in degrees"
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · invalid-view.scene.json",
-    "[geumul] error: invalid-view.scene.json camera.view: must be one of front, back, left, right, top, iso, or [azimuth, elevation] in degrees"
-  ]
+  "stderr": []
 }

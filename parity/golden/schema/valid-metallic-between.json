@@ -1,70 +1,75 @@
 {
   "exit": 0,
   "stdout": {
-    "kind": "scene",
-    "file": "valid-metallic-between.scene.json",
-    "units": "m",
-    "size": [
-      0,
-      0,
-      0
-    ],
-    "triangles": 0,
-    "warnings": [
-      "materials.m.metallic: is between 0.1 and 0.9; real materials are metal (1) or not (0)"
-    ],
-    "objects": [],
-    "materials": {
-      "m": {
-        "baseColor": "#cccccc",
-        "roughness": 0.5,
-        "metallic": 0.5,
-        "emissive": "#000000",
-        "emissiveStrength": 1,
-        "opacity": 1
-      }
-    },
-    "lights": {
-      "key": {
-        "type": "directional",
-        "color": "#ffffff",
-        "intensity": 3,
-        "at": [
-          0,
-          2,
-          0
-        ],
-        "direction": [
-          -0.4,
-          -1,
-          -0.3
-        ],
-        "angle": 30,
-        "shadow": false
-      }
-    },
-    "camera": {
-      "view": "iso",
-      "fit": 0.8,
-      "fov": 35,
+    "ok": true,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "valid-metallic-between.scene.json",
+      "units": "m",
       "size": [
-        1600,
-        1200
+        0,
+        0,
+        0
       ],
-      "background": "transparent"
+      "triangles": 0,
+      "warnings": [
+        "materials.m.metallic: is between 0.1 and 0.9; real materials are metal (1) or not (0)"
+      ],
+      "objects": [],
+      "materials": {
+        "m": {
+          "baseColor": "#cccccc",
+          "roughness": 0.5,
+          "metallic": 0.5,
+          "emissive": "#000000",
+          "emissiveStrength": 1,
+          "opacity": 1
+        }
+      },
+      "lights": {
+        "key": {
+          "type": "directional",
+          "color": "#ffffff",
+          "intensity": 3,
+          "at": [
+            0,
+            2,
+            0
+          ],
+          "direction": [
+            -0.4,
+            -1,
+            -0.3
+          ],
+          "angle": 30,
+          "shadow": false
+        }
+      },
+      "camera": {
+        "view": "iso",
+        "fit": 0.8,
+        "fov": 35,
+        "size": [
+          1600,
+          1200
+        ],
+        "background": "transparent"
+      },
+      "look": {
+        "toneMapping": "pbr-neutral",
+        "exposure": 0
+      },
+      "environment": {
+        "hdri": "studio",
+        "intensity": 1,
+        "rotate": 0
+      },
+      "variants": []
     },
-    "look": {
-      "toneMapping": "pbr-neutral",
-      "exposure": 0
-    },
-    "environment": {
-      "hdri": "studio",
-      "intensity": 1,
-      "rotate": 0
-    },
-    "variants": []
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · valid-metallic-between.scene.json"
-  ]
+  "stderr": []
 }

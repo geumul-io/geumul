@@ -42,7 +42,7 @@ def test_get_says_where_a_value_came_from(geumul: Run, home: Path, project: Path
         "source": f"project {project}/.geumul/config.toml",
     }
     code, out, _ = geumul("config", "get", "user.name", "--sources")
-    assert out.endswith("   # default (the login name)\n")
+    assert json.loads(out)["source"] == "default (the login name)"
 
 
 def test_sources_lists_every_key_and_who_the_cli_writes_as(
@@ -51,10 +51,10 @@ def test_sources_lists_every_key_and_who_the_cli_writes_as(
     monkeypatch.setenv("GEUMUL_AGENT", "coder")
     code, out, _ = geumul("config", "--sources")
     assert code == 0
-    lines = out.splitlines()
-    assert lines[0].startswith("user.name = ")
-    assert any(line.startswith('update.channel = "stable"   # default') for line in lines)
-    assert "# the CLI writes as agent:coder (env GEUMUL_AGENT)" in lines
+    got = json.loads(out)
+    assert list(got["settings"])[0] == "user.name"
+    assert got["settings"]["update.channel"] == {"value": "stable", "source": "default"}
+    assert got["writesAs"] == {"value": "agent:coder", "source": "env GEUMUL_AGENT"}
 
 
 def test_a_bad_value_or_key_is_a_usage_error(geumul: Run, project: Path) -> None:
@@ -76,7 +76,7 @@ def test_a_bad_line_in_a_file_is_skipped_and_reported(
         '[update]\ncheck = "yes"\n\n[server]\npublic_url = "http://ok.test"\n'
     )
     code, out, err = geumul("config", "get", "server.public_url")
-    assert (code, out) == (0, "http://ok.test\n")
+    assert (code, json.loads(out)["value"]) == (0, "http://ok.test")
     code, out, _ = geumul("config", "get", "update.check", "--json")
     assert json.loads(out)["source"] == "default"
 
@@ -92,7 +92,8 @@ def test_quotes_backslashes_and_accents_are_written_as_the_typescript_cli_writes
         == '[mycelium]\ncli = "/opt/my \\"cli\\"\\\\back"\n\n[server]\npublic_url = "http://x.test/ü"\n'
     )
     code, out, _ = geumul("config", "--sources")
-    assert 'server.public_url = "http://x.test/ü"   # user ' in out
+    got = json.loads(out)["settings"]["server.public_url"]
+    assert got["value"] == "http://x.test/ü" and got["source"].startswith("user ")
 
 
 def test_the_writer_round_trips_what_it_does_not_know() -> None:
