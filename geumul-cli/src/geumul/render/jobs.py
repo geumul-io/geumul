@@ -385,7 +385,7 @@ async def test_scene(
     cam = scene["camera"]
     cold = False
 
-    async def page(hangs: list[str]) -> dict[str, Any]:
+    async def page(hangs: list[str], declared: list[dict[str, Any]]) -> dict[str, Any]:
         nonlocal cold
         value, cold, _ms = await engine.run(
             lambda p: p.run_checks({
@@ -402,6 +402,7 @@ async def test_scene(
                 "viewName": "test",
                 "units": scene["units"],
                 "hangs": hangs,
+                "declared": declared,
             })
         )  # fmt: skip
         return value

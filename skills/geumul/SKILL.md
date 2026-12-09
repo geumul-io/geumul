@@ -60,6 +60,23 @@ a thing is comes from its `meta.category`, else a word in its id or its model's 
 name; set `meta.category` when the guess is wrong. A ceiling lamp or a screen may hang.
 `--json` gives every check's `name`, `ok`, `says`, `objects` and `at` (the scene's units).
 
+A scene declares its own checks under `checks`, each by name; they run after those three:
+
+```jsonc
+"checks": {
+  "seats":      { "count": "chair-*", "equals": 120 },                       // or min, max
+  "aisle":      { "gap": "Seating / Left", "to": "Seating / Right", "min": "1m" },  // on the floor; no "to": between things in one set
+  "face stage": { "faces": "chair-*", "toward": "stage", "within": 15 },      // degrees; a model's front is +Z unless its meta.front says ("-x")
+  "see screen": { "sees": "screen", "from": "chair-*", "eye": "120cm", "min": "50%" },
+  "lamps hang": { "allow": "floating", "for": "pendant-*" }                   // or sizes, overlapping
+}
+```
+
+A word picks objects by id, by ids with `*`, by a group (with the groups inside it) or by a
+category (`chair`). A check that can't run (nothing matches, a bad field) says why and counts
+as failing. Overlaps give the move that clears them ("moving 17.5 cm apart along x"), so move
+by that number. `--check <name>` shows one check.
+
 **An object's own data (`meta`).** `geumul set shelf 'objects.net.meta={"sku": "T-100"}'`
 gives an object data Geumul carries and never changes: ids from another system,
 SKUs, notes. In USD it is the prim's own `customData` (every key but `geumul`),
@@ -187,6 +204,18 @@ geumul layout hall                     # each layout: placed, not placed yet, or
 Placing again writes only what differs: it puts back a copy moved by hand and
 removes the ones the rule no longer places. To move a seat for good, change the
 rule.
+
+Two more for objects already in a scene, each one scene change:
+
+```bash
+geumul face hall 'lamp-*' --toward stage          # +z turned toward it, each on its own
+geumul face hall lectern --toward 0,1.2,-3m       # or a point; lengths take units
+geumul snap hall 'crate-*'                        # each onto what's under its middle, or the floor
+geumul snap hall vase --onto table --grid 10cm    # onto that, and x and z to a 10 cm grid
+```
+
+`snap` measures each object's box, so nothing floats or sinks in; it runs in the
+project, not on a remote. Names take patterns such as `'chair-*'`.
 
 ## Moving a scene from a running program
 
