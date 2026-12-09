@@ -162,15 +162,14 @@ def placed(name: str, raw: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return plan(name, raw, r.scene).objects
 
 
-def test_rows_go_back_from_the_stage_seat_one_on_the_left_each_turned_to_it() -> None:
+def test_rows_go_back_from_the_stage_seat_one_on_the_left_all_facing_it() -> None:
     chairs = placed("seating", hall(seating=SMALL))
     assert list(chairs) == [f"chair-{r}{s}" for r in "AB" for s in range(1, 5)]
     # the stage is at -z, so the left is -x; the aisle adds its width between seats 2 and 3
     assert [chairs[f"chair-A{s}"]["at"] for s in range(1, 5)] == [[-125, 0, 0], [-75, 0, 0], [75, 0, 0], [125, 0, 0]]  # fmt: skip
     assert chairs["chair-B1"]["at"] == [-125, 0, 100]
-    # +z turned toward the stage: about 180°, the end seats a little in toward its middle
-    yaws = [chairs[f"chair-A{s}"]["rotate"][1] for s in range(1, 5)]
-    assert yaws == pytest.approx([165.964, 171.469, -171.469, -165.964])
+    # +z turned toward the stage, the same for every seat, as straight rows face
+    assert {chairs[k]["rotate"][1] for k in chairs} == {180}
     a1 = chairs["chair-A1"]
     assert a1["build"] == {"primitive": "box", "size": [50, 90, 50]}
     assert "visible" not in a1  # a hidden original places copies that show
@@ -190,6 +189,9 @@ def test_an_arc_curves_round_the_stage_at_its_radius() -> None:
             assert math.hypot(x - middle[0], z - middle[1]) == pytest.approx(radius, abs=1e-3)
     assert chairs["chair-A3"]["at"] == [0, 0, 0]
     assert chairs["chair-A1"]["at"][0] < 0 and chairs["chair-A1"]["at"][2] < 0  # curving in
+    # each faces the middle of the curve: the end seats turned in, the middle one straight
+    yaws = [chairs[f"chair-A{s}"]["rotate"][1] for s in range(1, 6)]
+    assert yaws[2] == 180 and yaws[0] == pytest.approx(-yaws[4]) and 0 < yaws[0] < 180
 
 
 def test_a_grid_facing_nothing_sits_round_its_middle_as_its_original_faces() -> None:
@@ -204,6 +206,29 @@ def test_a_grid_facing_nothing_sits_round_its_middle_as_its_original_faces() -> 
 
 
 # ── geumul layout ─────────────────────────────────────────────────────────────
+
+
+@pytest.fixture(autouse=True)
+def server(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    """The geumul server, stood in for: what it was asked, and which copies to say don't fit
+    (``skip``: name → what each would hit). The page's side is web/src/checks/layout.test.ts."""
+    from geumul.server import client
+
+    seen: dict[str, Any] = {"asked": [], "skip": {}, "shapeless": []}
+
+    class Chosen:
+        port = 5999
+        note = None
+        started = False
+
+    def call(port: int, path: str, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        seen["asked"].append({"path": path, **body})
+        skipped = [{"id": k, "by": v} for k, v in seen["skip"].items()]
+        return 200, {"placed": [], "skipped": skipped, "shapeless": seen["shapeless"], "ms": 1}
+
+    monkeypatch.setattr(client, "choose_server", lambda *a, **k: Chosen())
+    monkeypatch.setattr(client, "call", call)
+    return seen
 
 
 def scene_file(project: Path, raw: dict[str, Any]) -> Path:
@@ -277,7 +302,7 @@ def test_too_few_for_its_count_fails_and_writes_nothing(project: Path, geumul) -
     file = scene_file(project, hall(seating={**SMALL, "count": 9}))
     code, _, err = geumul("layout", "hall", "seating")
     assert code == 1
-    assert "seating places 8; it needs 9. Nothing was written" in err
+    assert "seating places 8 of 8; it needs 9. Nothing was written" in err
     assert "chair-A1" not in json.loads(file.read_text())["objects"]
 
 
@@ -294,3 +319,100 @@ def test_a_name_another_object_has_is_refused(project: Path, geumul) -> None:
     assert row["problem"].startswith("chair-A2 is already an object")
     code, _, err = geumul("layout", "hall", "nope")
     assert code == 2 and 'hall has no layout "nope"; it has seating' in err
+
+
+def test_copies_that_would_hit_something_are_left_out_and_said(
+    project: Path, geumul, server: dict[str, Any]
+) -> None:
+    scene_file(project, hall(seating=SMALL))
+    geumul("layout", "hall", "seating")
+    # a pillar goes up where B2 stands, and a wall comes close to A4
+    server["skip"] = {
+        "chair-B2": [{"id": "pillar", "depth": 0.18, "at": [0, 0, 0]}],
+        "chair-A4": [
+            {"id": "wall", "depth": 0, "gap": 0.15, "at": [0, 0, 0]},
+            {"id": "post", "depth": 0, "gap": 0, "at": [0, 0, 0]},
+        ],
+    }
+    code, out, err = geumul("layout", "hall", "seating")
+    assert code == 0, err
+    got = json.loads(out)
+    (lay,) = got.get("layouts", [got])
+    assert (lay["placed"], lay["of"]) == (6, 8)
+    assert {s["name"]: [h["id"] for h in s["by"]] for s in lay["skipped"]} == {"chair-A4": ["wall", "post"], "chair-B2": ["pillar"]}  # fmt: skip
+    assert sorted(lay["removed"]) == ["chair-A4", "chair-B2"]
+    assert "chair-B2" not in objects(project) and "chair-B1" in objects(project)
+    assert server["asked"][-1] == {"path": "/api/layout", "root": str(project), "target": "hall", "cwd": str(project), "layout": "seating"}  # fmt: skip
+    code, out, _ = geumul("--json", "layout", "hall", "seating", "--dry-run")
+    got = json.loads(out)
+    assert (got["placed"], got["of"]) == (6, 8)
+    assert [s["name"] for s in got["skipped"]] == ["chair-A4", "chair-B2"]
+
+
+def test_too_few_fit_for_its_count_fails_and_says_why(
+    project: Path, geumul, server: dict[str, Any]
+) -> None:
+    file = scene_file(project, hall(seating={**SMALL, "count": 8}))
+    server["skip"] = {"chair-A1": [{"id": "pillar", "depth": 0.2, "at": [0, 0, 0]}]}
+    code, _, err = geumul("layout", "hall", "seating")
+    assert code == 1
+    assert "seating places 7 of 8; it needs 8; skipped 1 that would hit something: chair-A1 (pillar). Nothing was written" in err  # fmt: skip
+    assert "chair-B1" not in json.loads(file.read_text())["objects"]
+
+
+# ── along a path, and scattered ──────────────────────────────────────────────
+
+LAMPS = {"kind": "along-path", "of": "chair", "path": [[0, 0, 0], ["4m", 0, 0], ["4m", 0, "3m"]], "pitch": "1.5m", "names": "lamp-{n}"}  # fmt: skip
+PLANTS = {"kind": "scatter", "of": "chair", "at": [0, 0, 500], "area": ["8m", "4m"], "copies": 20, "spacing": 90, "seed": 7}  # fmt: skip
+
+
+def test_along_a_path_one_every_pitch_measured_along_it_round_its_corners() -> None:
+    lamps = placed("lamps", hall(lamps=LAMPS))
+    # 7 m long: at 0, 1.5, 3, then 0.5 m past the corner at 4 m, 2 and 3.5 m past it
+    assert {k: v["at"] for k, v in lamps.items()} == {
+        "lamp-1": [0, 0, 0],
+        "lamp-2": [150, 0, 0],
+        "lamp-3": [300, 0, 0],
+        "lamp-4": [400, 0, 50],
+        "lamp-5": [400, 0, 200],
+    }
+    assert lamps["lamp-1"]["meta"] == {"layout": "lamps", "n": 1}
+    assert "rotate" not in lamps["lamp-1"]  # facing nothing: as the chair faces
+    faced = placed("lamps", hall(lamps={**LAMPS, "facing": "stage"}))
+    # each on its own: lamp-1 straight back at the stage, lamp-3 turned in toward it
+    assert faced["lamp-1"]["rotate"][1] == 180
+    assert faced["lamp-3"]["rotate"][1] == pytest.approx(-149.036)
+
+
+def test_scattered_none_closer_than_its_spacing_and_the_same_seed_places_the_same() -> None:
+    import math
+
+    plants = placed("plants", hall(plants=PLANTS))
+    assert len(plants) == 20 and list(plants)[0] == "chair-1"
+    pts = [v["at"] for v in plants.values()]
+    assert all(-400 <= x <= 400 and 300 <= z <= 700 and y == 0 for x, y, z in pts)
+    assert min(math.dist(a, b) for i, a in enumerate(pts) for b in pts[i + 1 :]) >= 90
+    assert placed("plants", hall(plants=PLANTS)) == plants
+    other = placed("plants", hall(plants={**PLANTS, "seed": 8}))
+    assert [v["at"] for v in other.values()] != pts
+
+
+def test_a_scatter_with_no_room_for_all_says_how_many_fit(project: Path, geumul) -> None:
+    crowded = {**PLANTS, "area": ["2m", "2m"], "copies": 30, "spacing": "1m"}
+    scene_file(project, hall(plants={**crowded, "count": 30}))
+    code, _, err = geumul("layout", "hall", "plants")
+    assert code == 1 and "plants places " in err and "Nothing was written" in err
+    n = int(err.split("plants places ")[1].split(" of ")[0])
+    assert 4 <= n < 30
+    assert f"plants places {n} of 30; it needs 30; no room for {30 - n} more at that spacing." in err  # fmt: skip
+    scene_file(project, hall(plants=crowded))
+    code, out, err = geumul("layout", "hall", "plants")
+    assert code == 0, err
+    got = json.loads(out)
+    (lay,) = got.get("layouts", [got])
+    assert (lay["placed"], lay["of"]) == (n, 30)
+
+
+def test_a_path_reads_back_from_usd_as_written(project: Path) -> None:
+    file = usd_scene(project, hall(lamps=LAMPS, plants=PLANTS))
+    assert usd.read(file)["layouts"] == {"lamps": LAMPS, "plants": PLANTS}

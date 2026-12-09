@@ -15,13 +15,16 @@ import { GIFEncoder, applyPalette, quantize } from "gifenc";
 import { BufferTarget, canEncodeVideo, Mp4OutputFormat, Output, QUALITY_HIGH, VideoSample, VideoSampleSource } from "mediabunny";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import type { ChecksJob, ComposeJob, Framed, GifJob, RenderPage, StripJob, StripResult, StudioCamera, VideoJob, VideoResult, ViewJob, ViewResult } from "@/scene/render-types.ts";
+import type { ChecksJob, ComposeJob, LayoutJob, Framed, GifJob, RenderPage, StripJob, StripResult, StudioCamera, VideoJob, VideoResult, ViewJob, ViewResult } from "@/scene/render-types.ts";
+
+import { changeSince, sinceText } from "./since.ts";
 import { fitPoints, placeCamera, viewDirection, worldPoints } from "@/studio/framing";
 import { FloorGrid } from "@/studio/grid";
 import { SceneView } from "@/studio/scene-view";
 import { poseAt, tracks } from "@/scene/feed.ts";
 import { readViewportColors, type Rgba } from "@/studio/viewport-colors";
 import { exportScene, type ExportResult } from "./export-glb.ts";
+import { fitLayout as fitCopies, type LayoutFit } from "@/checks/layout.ts";
 import { runChecks as checkScene, type ChecksFound } from "@/checks/run.ts";
 
 const SANS = '"IBM Plex Sans Variable", sans-serif';
@@ -133,23 +136,30 @@ async function renderView(job: ViewJob, pose?: (v: SceneView) => void): Promise<
   const size = (box.isEmpty() ? [0, 0, 0] : box.getSize(new THREE.Vector3()).toArray()) as [number, number, number];
   const triangles = countTriangles(v.root);
   const ms = Math.round(performance.now() - t0);
+  const shotFrom = { position: camera.position.toArray() as [number, number, number], target: framed.target, fov: camera.fov };
+  const change = job.before ? changeSince(job.before, size, triangles) : null;
   if (!job.clean) {
     const scale = Math.max(1, Math.min(w, h) / 600);
-    drawTriad(ctx, camera, colors, scale, h);
-    drawScaleBar(ctx, camera, framed.distance, w, h, scale, job.units);
+    const since = job.caption !== undefined && change ? sinceText(change, job.units) : "";
+    // the strip's height, in units of `scale`: the triad and the scale bar stand above it
+    const strip = since ? STRIP_TWO : STRIP_ONE;
+    drawTriad(ctx, camera, colors, scale, h, strip);
+    drawScaleBar(ctx, camera, framed.distance, w, h, scale, job.units, strip);
     if (job.label) drawLabel(ctx, job.label, scale);
     if (job.caption !== undefined) {
       const sizeText = size.map((m) => fmtLength(m, job.units)).join(" × ") + ` ${job.units}`;
-      drawCaption(ctx, [job.caption, sizeText, `${triangles.toLocaleString("en")} tris`, job.viewName, "preview", job.video ? "" : `${ms}ms`].filter(Boolean).join("  ·  "), w, h, scale);
+      // what the picture is first; on a narrow picture the end goes first
+      const kept = [job.caption, sizeText];
+      const dropped = [`${triangles.toLocaleString("en")} tris`, job.viewName, "preview"].filter(Boolean);
+      drawCaption(ctx, kept, dropped, since, w, h, scale);
     }
   }
-  const shotFrom = { position: camera.position.toArray() as [number, number, number], target: framed.target, fov: camera.fov };
   if (job.video) {
     await addFrame(out);
-    return { png: "", ms, triangles, size, notes: [...v.notes], camera: shotFrom, ...framed };
+    return { png: "", ms, triangles, size, notes: [...v.notes], camera: shotFrom, change, ...framed };
   }
   const encoded = job.format === "webp" ? out.toDataURL("image/webp", 0.85) : out.toDataURL("image/png");
-  return { png: encoded.split(",")[1], ms, triangles, size, notes: [...v.notes], camera: shotFrom, ...framed };
+  return { png: encoded.split(",")[1], ms, triangles, size, notes: [...v.notes], camera: shotFrom, change, ...framed };
 }
 
 function countTriangles(root: THREE.Object3D): number {
@@ -170,10 +180,10 @@ function fmtLength(metres: number, units: string): string {
 }
 
 /** Bottom left: X, Y and Z as the camera sees them, Y marked as up. */
-function drawTriad(ctx: CanvasRenderingContext2D, cam: THREE.PerspectiveCamera, colors: Record<string, Rgba>, scale: number, h: number) {
+function drawTriad(ctx: CanvasRenderingContext2D, cam: THREE.PerspectiveCamera, colors: Record<string, Rgba>, scale: number, h: number, strip: number) {
   const len = 26 * scale;
   const cx = 18 * scale + len;
-  const cy = h - (28 + 18) * scale - len;
+  const cy = h - (strip + 18) * scale - len;
   const inverse = cam.quaternion.clone().invert();
   const axes: [string, THREE.Vector3, Rgba][] = [
     ["X", new THREE.Vector3(1, 0, 0), colors["axis-x"]],
@@ -205,7 +215,7 @@ function drawTriad(ctx: CanvasRenderingContext2D, cam: THREE.PerspectiveCamera, 
 }
 
 /** Bottom right: a bar of a round length, at the depth of what the camera looks at. */
-function drawScaleBar(ctx: CanvasRenderingContext2D, cam: THREE.PerspectiveCamera, distance: number, w: number, h: number, scale: number, units: string) {
+function drawScaleBar(ctx: CanvasRenderingContext2D, cam: THREE.PerspectiveCamera, distance: number, w: number, h: number, scale: number, units: string, strip: number) {
   const pxPerMetre = h / (2 * Math.tan((cam.fov / 2) * (Math.PI / 180)) * distance);
   const unit = LENGTH_UNITS[units] ?? 1;
   const want = (w * 0.16) / pxPerMetre / unit; // in scene units
@@ -214,7 +224,7 @@ function drawScaleBar(ctx: CanvasRenderingContext2D, cam: THREE.PerspectiveCamer
   const px = step * unit * pxPerMetre;
   const x1 = w - 18 * scale;
   const x0 = x1 - px;
-  const y = h - (28 + 20) * scale;
+  const y = h - (strip + 20) * scale;
   ctx.strokeStyle = cssVar("--text");
   ctx.fillStyle = cssVar("--text");
   ctx.lineWidth = 1.5 * scale;
@@ -238,8 +248,15 @@ function drawLabel(ctx: CanvasRenderingContext2D, label: string, scale: number) 
   ctx.fillText(label, 14 * scale, 12 * scale);
 }
 
-function drawCaption(ctx: CanvasRenderingContext2D, text: string, w: number, h: number, scale: number) {
-  const strip = 28 * scale;
+/** The strip's height, in units of the picture's scale: one line, or two with "since the last render". */
+const STRIP_ONE = 28;
+const STRIP_TWO = 46;
+const SEP = "  ·  ";
+
+/** The strip: `kept` always (the file and its commit, the size), then as many of `dropped` as fit,
+ *  so on a narrow picture the end goes first; and `since`, when there is one, on a line of its own. */
+function drawCaption(ctx: CanvasRenderingContext2D, kept: string[], dropped: string[], since: string, w: number, h: number, scale: number) {
+  const strip = (since ? STRIP_TWO : STRIP_ONE) * scale;
   ctx.fillStyle = cssVar("--bg");
   ctx.globalAlpha = 0.92;
   ctx.fillRect(0, h - strip, w, strip);
@@ -248,8 +265,14 @@ function drawCaption(ctx: CanvasRenderingContext2D, text: string, w: number, h: 
   ctx.font = `400 ${11 * scale}px ${MONO}`;
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText(text, 12 * scale, h - strip / 2, w - 24 * scale);
+  const room = w - 24 * scale;
+  const parts = [...kept, ...dropped];
+  while (parts.length > kept.length && ctx.measureText(parts.join(SEP)).width > room) parts.pop();
+  const first = since ? h - strip + 14 * scale : h - strip / 2;
+  ctx.fillText(parts.join(SEP), 12 * scale, first, room);
+  if (since) ctx.fillText(since, 12 * scale, first + 18 * scale, room);
 }
+
 
 async function image(png: string): Promise<HTMLImageElement> {
   const img = new Image();
@@ -558,6 +581,12 @@ async function runChecks(job: ChecksJob): Promise<ChecksFound> {
   return checkScene(v, job.data, { hangs: job.hangs, declared: job.declared });
 }
 
-const page: RenderPage = { frame, render, compose, gif, strip, videoStart, videoEnd, studioEnvironment, exportGlb, runChecks };
+/** `geumul layout`'s collisions: which of a layout's copies fit, on the scene with every copy in it. */
+async function fitLayout(job: LayoutJob): Promise<LayoutFit> {
+  const v = await load(job);
+  return fitCopies(v, job.data, job.copies, job.gap);
+}
+
+const page: RenderPage = { frame, render, compose, gif, strip, videoStart, videoEnd, studioEnvironment, exportGlb, runChecks, fitLayout };
 (window as unknown as { geumul: RenderPage }).geumul = page;
 document.body.dataset.ready = "true";

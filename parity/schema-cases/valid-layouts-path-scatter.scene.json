@@ -1,0 +1,90 @@
+{
+  "geumul": 1,
+  "units": "cm",
+  "objects": {
+    "stage": {
+      "build": {
+        "primitive": "box",
+        "size": [
+          600,
+          60,
+          300
+        ]
+      },
+      "at": [
+        0,
+        30,
+        -500
+      ]
+    },
+    "chair": {
+      "source": "models/chair.glb",
+      "visible": false
+    }
+  },
+  "lights": {
+    "key": {
+      "type": "directional"
+    }
+  },
+  "layouts": {
+    "lamps": {
+      "kind": "along-path",
+      "of": "chair",
+      "path": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          "4m",
+          0,
+          0
+        ],
+        [
+          "4m",
+          0,
+          "3m"
+        ]
+      ],
+      "pitch": "1.5m",
+      "facing": "stage",
+      "gap": "10cm",
+      "names": "lamp-{n}"
+    },
+    "plants": {
+      "kind": "scatter",
+      "of": "models/chair.glb",
+      "at": [
+        0,
+        0,
+        "5m"
+      ],
+      "area": [
+        "8m",
+        "4m"
+      ],
+      "copies": 20,
+      "spacing": 90,
+      "seed": 7,
+      "count": 15,
+      "group": "Garden/Plants"
+    },
+    "props": {
+      "kind": "scatter",
+      "of": "chair",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "area": [
+        300,
+        300
+      ],
+      "copies": 5,
+      "spacing": "50cm"
+    }
+  }
+}

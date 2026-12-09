@@ -87,7 +87,7 @@ run geumul doctor
 
 say "config --sources"
 run geumul config --sources
-[ "$(run geumul config get user.name --sources | sed 's/ .*//')" != "" ] || fail "config get user.name said nothing"
+[ "$(run geumul config get user.name --sources | python3 -c 'import json,sys; print(json.load(sys.stdin)["result"].get("value") or "")')" != "" ] || fail "config get user.name said nothing"
 
 say "install.sh again (the same version): nothing changes"
 run bash "$ROOT/install.sh" --version "$V1" --no-setup > /dev/null

@@ -23,7 +23,7 @@ import os
 import re
 import struct
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -34,7 +34,7 @@ from geumul.assets.lighting import lighting_scene_blocks
 from geumul.exceptions import UsageError
 from geumul.js import to_fixed
 from geumul.render.engine import PageCalls, RenderEngine
-from geumul.render.receipt import embed, git_state
+from geumul.render.receipt import embed, git_state, read_file
 from geumul.scene.feeds import frames_at, list_runs, read_run
 from geumul.scene.files import (
     SceneError,
@@ -374,7 +374,27 @@ async def test_scene(
 ) -> dict[str, Any]:
     """``geumul test``: the scene's checks, as one result (scene/checks.py). The ones that need
     shapes run in the render page, on the studio's own scene; a result is saved and read back
-    while the scene and its files are unchanged."""
+    while the scene and its files are unchanged, without opening the page."""
+    cold = False
+
+    async def on_page(job: dict[str, Any]) -> dict[str, Any]:
+        nonlocal cold
+        value, cold, _ms = await engine.run(lambda p: p.run_checks(job))
+        return value
+
+    result = await scene_checks(on_page, target, only=only, fresh=fresh)
+    return {**result, "cold": cold}
+
+
+async def scene_checks(
+    run_page: Callable[[dict[str, Any]], Awaitable[dict[str, Any]]],
+    target: Target,
+    *,
+    only: str | None = None,
+    fresh: bool = False,
+) -> dict[str, Any]:
+    """The scene's checks: ``geumul test``'s, and a render's strip's. ``run_page(job)`` runs the
+    page's part, only when there's no saved result: through the engine, or on a page already open."""
     from geumul.scene.checks import run_checks
 
     assert target.ref is not None
@@ -383,33 +403,71 @@ async def test_scene(
         raise SceneError(target.ref, [p for p in loaded.problems if p["level"] == "error"])
     scene = loaded.scene
     cam = scene["camera"]
-    cold = False
 
     async def page(hangs: list[str], declared: list[dict[str, Any]]) -> dict[str, Any]:
-        nonlocal cold
-        value, cold, _ms = await engine.run(
-            lambda p: p.run_checks({
-                "key": f"test/{target.slug}/{target.ref.rel if target.ref else ''}",
-                "data": scene,
-                "files": _file_map(target.root, target.slug, loaded.files),
-                "theme": "dark",
-                "size": cam["size"],
-                "view": _own_camera(cam) or angles(cam["view"]),
-                "fit": cam["fit"],
-                "fov": cam["fov"],
-                "clean": True,
-                "background": "transparent",
-                "viewName": "test",
-                "units": scene["units"],
-                "hangs": hangs,
-                "declared": declared,
-            })
-        )  # fmt: skip
-        return value
+        return await run_page({
+            "key": f"test/{target.slug}/{target.ref.rel if target.ref else ''}",
+            "data": scene,
+            "files": _file_map(target.root, target.slug, loaded.files),
+            "theme": "dark",
+            "size": cam["size"],
+            "view": _own_camera(cam) or angles(cam["view"]),
+            "fit": cam["fit"],
+            "fov": cam["fov"],
+            "clean": True,
+            "background": "transparent",
+            "viewName": "test",
+            "units": scene["units"],
+            "hangs": hangs,
+            "declared": declared,
+        })  # fmt: skip
 
     result = await run_checks(target.root, scene, loaded.files, page, only=only, fresh=fresh)
     warnings = [problem_line(target.ref, p) for p in loaded.problems if p["level"] == "warn"]
-    return {**result, "warnings": warnings, "cold": cold}
+    return {**result, "warnings": warnings}
+
+
+async def fit_layout(engine: RenderEngine, target: Target, name: str) -> dict[str, Any]:
+    """``geumul layout``'s collisions: which of the layout ``name``'s copies fit, tried in the
+    render page on the scene with every copy in it (web/src/checks/layout.ts)."""
+    from geumul.scene.files import load_raw
+    from geumul.scene.layout import LayoutError, plan, with_copies
+
+    assert target.ref is not None
+    loaded = load_scene(target.root, target.ref)
+    if not loaded.scene:
+        raise SceneError(target.ref, [p for p in loaded.problems if p["level"] == "error"])
+    layouts = loaded.scene["layouts"]
+    if name not in layouts:
+        raise RenderInputError(f'{target.ref.name} has no layout "{name}"')
+    try:
+        p = plan(name, loaded.raw, loaded.scene)
+    except LayoutError as e:
+        raise RenderInputError(f"{name}: {e}") from None
+    candidate = load_raw(target.root, target.ref, with_copies(loaded.raw, name, p))
+    if not candidate.scene:
+        raise SceneError(target.ref, [x for x in candidate.problems if x["level"] == "error"])
+    scene = candidate.scene
+    cam = scene["camera"]
+    value, cold, _ms = await engine.run(
+        lambda page: page.fit_layout({
+            "key": f"layout/{target.slug}/{target.ref.rel if target.ref else ''}",
+            "data": scene,
+            "files": _file_map(target.root, target.slug, candidate.files),
+            "theme": "dark",
+            "size": cam["size"],
+            "view": _own_camera(cam) or angles(cam["view"]),
+            "fit": cam["fit"],
+            "fov": cam["fov"],
+            "clean": True,
+            "background": "transparent",
+            "viewName": "layout",
+            "units": scene["units"],
+            "copies": [s.name for s in p.spots],
+            "gap": layouts[name].get("gap", 0),
+        })
+    )  # fmt: skip
+    return {**value, "cold": cold}
 
 
 async def render_strip(
@@ -458,8 +516,30 @@ def _tenth_mm(v: list[Any]) -> list[Any]:
     return [round(x, 4) if isinstance(x, float) else x for x in v]
 
 
+def check_mark(found: dict[str, Any]) -> str:
+    """The strip's word on the scene's checks: ✓ 7/7, or how many failed or couldn't run."""
+    total, failed, skipped = found["total"], found["failed"], found["skipped"]
+    if failed:
+        return f"✗ {failed} of {total} failed"
+    if skipped:
+        return f"{found['passed']} of {total} passed, {skipped} couldn't run"
+    return f"✓ {total}/{total}"
+
+
+def _checks_in_receipt(found: dict[str, Any]) -> dict[str, Any]:
+    """A receipt's checks: the counts, and what each that didn't pass says."""
+    return {
+        **{k: found[k] for k in ("passed", "failed", "skipped", "total")},
+        "says": [c["says"] for c in found["checks"] if c["ok"] is not True and c.get("says")],
+    }
+
+
 def receipt_base(
-    target: Target, base: Loaded, opts: dict[str, Any]
+    target: Target,
+    base: Loaded,
+    opts: dict[str, Any],
+    git: dict[str, Any] | None,
+    checks: dict[str, Any],
 ) -> Callable[[dict[str, Any] | None, str, list[int]], dict[str, Any]]:
     """What every picture of this render shares in its receipt (#215), and a function
     that adds one picture's own: where it was taken from and what it measured."""
@@ -480,10 +560,11 @@ def receipt_base(
             "variant": opts.get("variant"),
             "shot": opts.get("shot"),
             "at": opts.get("at"),
-            "git": git_state(target.root, list(base.disk)),
+            "git": git,
             "theme": opts.get("theme", "dark"),
             "background": opts.get("background", "theme"),
             "lighting": opts.get("lighting"),
+            "clean": True if opts.get("clean") else None,
             "quality": "preview",
             "command": opts.get("command"),
         }
@@ -491,6 +572,8 @@ def receipt_base(
 
     def one(shot_from: dict[str, Any] | None, file: str, size: list[int]) -> dict[str, Any]:
         r: dict[str, Any] = {**common, "image": Path(file).name, "size": size}
+        if checks:  # filled in once the page has run them, before the first picture
+            r["checks"] = checks
         cam = (shot_from or {}).get("camera")
         if cam:
             r["camera"] = {
@@ -542,6 +625,9 @@ async def render(
         at_warnings = [*at_warnings, *said]
     out_dir = target.root / ".geumul" / "renders"
     out_dir.mkdir(parents=True, exist_ok=True)
+    git = git_state(target.root, list(base.disk))
+    # the strip's file says its commit, and * when its own files have uncommitted changes
+    ref = f"@{git['commit']}{'*' if git['dirty'] else ''}" if git else ""
     stamp = ""
     if opts.get("unique"):
         stamp = "." + datetime.now(UTC).strftime("%Y%m%dT%H%M%S")
@@ -549,7 +635,16 @@ async def render(
     def out(name: str) -> str:
         return str(out_dir / f"{name}{stamp}")
 
-    stamped = receipt_base(target, base, opts)
+    checked: dict[str, Any] = {}
+    stamped = receipt_base(target, base, opts, git, checked)
+
+    def before(file: str) -> dict[str, Any] | None:
+        """The picture this one replaces, by its receipt: the strip's "since the last render"."""
+        old = read_file(Path(file)) if not stamp else None
+        if not old or (old.get("facts") or {}).get("units") != "m":
+            return None
+        return {"facts": old["facts"]}
+
     receipts: dict[str, dict[str, Any]] = {}
 
     def write(file: str, b64: str, shot_from: dict[str, Any] | None = None) -> str:
@@ -611,7 +706,7 @@ async def render(
             "fov": base.data["camera"]["fov"],
             "clean": bool(opts.get("clean")),
             "background": opts.get("background", "theme"),
-            "caption": f"{scene.file}  ·  {at_words}" if at_words else scene.file,
+            "caption": f"{scene.file}{ref}  ·  {at_words}" if at_words else f"{scene.file}{ref}",
             "viewName": view_label(view) if is_view else cam_words,
             "units": base.data["units"],
             "pose": pose,
@@ -621,7 +716,13 @@ async def render(
         return _drop_none(j)
 
     notes: list[str] = []
-    cam_words = "the message's view" if look else "studio camera"
+    cam_words = (
+        "the picture's view"
+        if opts.get("beside")
+        else "the message's view"
+        if look
+        else "studio camera"
+    )
 
     def note(r: dict[str, Any]) -> None:
         for n in r.get("notes") or []:
@@ -635,12 +736,23 @@ async def render(
         return studio_camera if camera == "studio" else v
 
     async def work(page: PageCalls) -> tuple[list[str], str]:
+        nonlocal ref
+        # the strip's ✓: the scene's checks, saved until its files change (scene/checks.py)
+        stripped = not (opts.get("clean") or movie or turn or sheet or variants_opt is not None)
+        if target.kind == "scene" and stripped:
+            try:
+                found = await scene_checks(page.run_checks, target)
+            except Exception as e:  # a check that can't run doesn't stop the picture
+                notes.append(f"couldn't run the scene's checks: {e}")
+            else:
+                checked.update(_checks_in_receipt(found))
+                ref = f"{ref}  ·  {check_mark(found)}"
         if shot is not None and movie:
             assert movie_file is not None
             movie_file.parent.mkdir(parents=True, exist_ok=True)
             return await _shot_movie(page, scene, shot, opts, job, str(movie_file), write, note, progress)  # fmt: skip
         if shot is not None:
-            return await _shot(page, scene, shot, opts, job, out(f"{name}.{shot}"), write, note, studio_camera if look else None)  # fmt: skip
+            return await _shot(page, scene, shot, opts, job, out(f"{name}.{shot}"), write, note, studio_camera if look else None, ref, before)  # fmt: skip
         if turn:
             return await _turntable(page, scene, opts, job, out(f"{name}.turntable"), write, note)
 
@@ -731,10 +843,13 @@ async def render(
         paths = []
         for v in shown:
             placed = studio_camera if v == "studio" else own if v == "camera" else v
-            r = await page.render(job(scene, placed, opts.get("theme", "dark")))
-            note(r)
             label = ("view" if look else "studio") if v == "studio" else v if v == "camera" else file_label(v)  # fmt: skip
-            paths.append(write(f"{out(f'{name}.{label}')}.png", r["png"], r))
+            file = f"{out(f'{name}.{label}')}.png"
+            r = await page.render(
+                job(scene, placed, opts.get("theme", "dark"), before=before(file))
+            )
+            note(r)
+            paths.append(write(file, r["png"], r))
         said = {"studio": cam_words, "camera": "the scene's camera"}
         return paths, ", ".join(
             said[v] if isinstance(v, str) and v in said else view_label(v) for v in shown
@@ -746,7 +861,23 @@ async def render(
         named = f"{shot}.{variant}" if variant else shot
         movie_file = target.root / "renders" / base.name / f"{named}.{movie}"
 
-    (paths, what), cold, start_ms = await engine.run(work)
+    async def then_and_now(page: PageCalls) -> tuple[list[str], str]:
+        """`render <png>`: the picture again, and beside it the old one it was made from (#215)."""
+        paths, what = await work(page)
+        then = Path(opts["beside"])
+        if then.suffix.lower() != ".png" or then.read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
+            raise RenderInputError(f"{then.name} isn't a PNG")
+        now = Path(paths[0])
+        composed = await page.compose({
+            "tiles": [base64.b64encode(then.read_bytes()).decode(), base64.b64encode(now.read_bytes()).decode()],
+            "cols": 2,
+            "gap": 2,
+            "gapColor": "#808080",
+        })  # fmt: skip
+        beside = write(str(now.with_name(f"{now.stem}.then-now.png")), composed)
+        return [*paths, beside], f"{what}, beside {then.name}"
+
+    (paths, what), cold, start_ms = await engine.run(then_and_now if opts.get("beside") else work)
     done: dict[str, Any] = {
         "paths": paths,
         "cold": cold,
@@ -959,6 +1090,8 @@ async def _shot(
     write: Any,
     note: Any,
     look: dict[str, Any] | None,
+    ref: str = "",
+    before: Any = lambda _file: None,
 ) -> tuple[list[str], str]:
     """A shot's sheet (a tile at each key's time) or, with --at, one frame of it: the scene
     as the shot has it then (scene/shots.py, the studio's own arithmetic), seen from the
@@ -982,11 +1115,14 @@ async def _shot(
     if opts.get("at") is not None:
         t = float(opts["at"])
         posed, placed, seen = at(t)
-        caption = f"{scene.file}  ·  {words} at {t:g} s"
-        r = await page.render(job(posed, placed, theme, caption=caption, viewName=seen))
-        note(r)
+        caption = f"{scene.file}{ref}  ·  {words} at {t:g} s"
         side = f".{file_label(views[0])}" if views and not look else ""
-        return [write(f"{stem}{side}.{t:g}s.png", r["png"], r)], f"{words} at {t:g} s"
+        file = f"{stem}{side}.{t:g}s.png"
+        r = await page.render(
+            job(posed, placed, theme, caption=caption, viewName=seen, before=before(file))
+        )
+        note(r)
+        return [write(file, r["png"], r)], f"{words} at {t:g} s"
 
     times = key_times(s) or [0.0]
     frames = [(t, *at(t)) for t in times]

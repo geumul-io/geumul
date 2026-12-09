@@ -11,7 +11,7 @@
   "objects": {
     "plinth": { "build": { "primitive": "cylinder", "radius": 22, "height": 6 }, "at": [0, 3, 0], "material": "stone" },
     "ball": { "build": { "primitive": "sphere", "radius": 9 }, "at": [-6, 15, 2], "material": "brass" },
-    "ring": { "build": { "primitive": "torus", "radius": 8, "tube": 1.6 }, "at": [9, 15.6, -3], "rotate": [0, 35, 0], "material": "glaze" },
+    "ring": { "build": { "primitive": "torus", "radius": 8, "tube": 1.6 }, "at": [11.2, 15.6, -3.8], "rotate": [0, 35, 0], "material": "glaze" },
     "block": { "build": { "primitive": "box", "size": [8, 8, 8] }, "at": [6, 10, 10], "rotate": [0, 20, 0], "material": "clay" }
   },
 

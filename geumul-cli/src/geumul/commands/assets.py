@@ -16,6 +16,7 @@ import glob
 import os
 import re
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -34,6 +35,7 @@ from geumul.home import listed_project, named_project, worktree_of
 from geumul.js import js_round, to_fixed
 from geumul.linked import read_link
 from geumul.output import OK, note, out, out_json, timing, warn
+from geumul.scene.normalize import FRONTS
 from geumul.server.base import encode_uri_component
 from geumul.server.client import call, choose_server, port_from, write_locally
 
@@ -169,7 +171,7 @@ def _write_once(
 
 
 def _done() -> NoReturn:
-    for n in _NOTES:
+    for n in dict.fromkeys(_NOTES):  # once each: add --normalize writes twice
         note(n)
     _NOTES.clear()
     raise typer.Exit(OK)
@@ -239,8 +241,8 @@ def sync(
 
     A version from a commit says the commit and its author. If git stopped a
     merge on .geumul/assets.jsonl, sync takes both sides; then `git add` the log
-    and finish the merge. Prints one line per changed asset, then the files that
-    are gone (sync removes nothing).
+    and finish the merge. Its result lists each new version in `changed` and the
+    files that are gone in `missing` (sync removes nothing).
     """
     started = time.perf_counter()
     if remote.ACTIVE:
@@ -248,23 +250,7 @@ def sync(
     assert project is not None
     result = _write("sync", {"dryRun": dry_run}, project, port=port, merge_note=False)
     changed, missing = result["changed"], result["missing"]
-    if ctx.obj.get("json"):
-        out_json(result)
-    else:
-        if result["merged"]:
-            out(
-                ".geumul/assets.jsonl  took both sides of the merge"
-                if not dry_run
-                else ".geumul/assets.jsonl  would take both sides of the merge"
-            )
-        for c in changed:
-            g = c.get("git")
-            came = f", from {g['commit'][:7]} by {g['author']}" if g else ""
-            out(
-                f"{c['id']}  v{c['v']}  {c['path']}  {'would be a ' if dry_run else ''}new version{came}"
-            )
-        for m in missing:
-            out(f"{m['id']}  {m['path']}  isn't on disk")
+    out_json(result)
     parts = [
         ("would take" if dry_run else "took") + " both sides of the log's merge"
         if result["merged"]
@@ -289,18 +275,33 @@ def add(
         False, "--all", help="From folders and globs, every file, not only asset files."
     ),
     meta: list[str] | None = META_OPTION,
+    normalize: bool = typer.Option(
+        False,
+        "--normalize",
+        help="Models (.glb, .gltf): then put them in meters, on their bottom center, facing +Z,"
+        " as a new version.",
+    ),
+    front: str | None = typer.Option(
+        None, "--front", help="With --normalize: where the model's front faces now: +x, -x or -z."
+    ),
     thread: str | None = THREAD_OPTION,
     port: str | None = PORT_OPTION,
     project: Path | None = None,
 ) -> None:
     """Add files as assets, or as new versions. A new version starts with its parent's metadata.
 
-    Prints one line per file.
+    Its result lists each file in `assets`: its id, version, path, and `result` (added,
+    version, readded or same). With --normalize, a model is added as it is, then as it
+    should be: in meters, standing on its bottom center, facing +Z.
     """
     started = time.perf_counter()
     change, made_in = _meta(meta), thread_arg(thread)
     if not files:
         raise UsageError("add needs files, folders or globs, such as `geumul add models/`")
+    if front is not None and not normalize:
+        raise UsageError("--front goes with --normalize")
+    if front is not None and front.lower() not in FRONTS:
+        raise UsageError(f"--front {front} isn't a side; give +x, -x, +z or -z")
     found, skipped = expand_files(files, Path.cwd(), all_files=all_files)
     if skipped:
         output.note(f"skipped {count(len(skipped), 'non-asset file')}; --all to include")
@@ -310,36 +311,30 @@ def add(
             if skipped
             else f"no files in {' '.join(files)}"
         )
-    if remote.ACTIVE:
-        c = remote.client()
-        here = project or Path.cwd()
-        assets = [
-            a
-            for f in found
-            for a in c.upload(f, remote.upload_path(f, here), note, tag or [], change, made_in)[
-                "assets"
+
+    def record(paths: list[str], words: str | None) -> list[dict[str, Any]]:
+        if remote.ACTIVE:
+            c = remote.client()
+            here = project or Path.cwd()
+            return [
+                a
+                for f in paths
+                for a in c.upload(
+                    f, remote.upload_path(f, here), words, tag or [], change, made_in
+                )["assets"]
             ]
-        ]
-    else:
         assert project is not None
-        body: dict[str, Any] = {"files": found, "note": note, "tags": tag or []}
+        body: dict[str, Any] = {"files": paths, "note": words, "tags": tag or []}
         if change:
             body["meta"] = change
         if made_in:
             body["thread"] = made_in
-        result = _write("add", body, project, port=port)
-        assets = result["assets"]
-    if ctx.obj.get("json"):
-        out_json({"assets": assets})
-    else:
-        words = {
-            "same": "unchanged",
-            "version": "new version",
-            "readded": "added again",
-            "added": "added",
-        }
-        for a in assets:
-            out(f"{a['id']}  v{a['v']}  {a['path']}  {words[a['result']]}")
+        return _write("add", body, project, port=port)["assets"]
+
+    assets = record(found, note)
+    if normalize:
+        assets += _normalized(found, (front or "+z").lower(), note, record)
+    out_json({"assets": assets})
 
     def n(r: str) -> int:
         return sum(1 for a in assets if a["result"] == r)
@@ -353,20 +348,38 @@ def add(
     _done()
 
 
-def _asset_line(r: dict[str, Any]) -> str:
-    disk = (
-        "  changed on disk"
-        if r["disk"] == "changed"
-        else "  missing on disk"
-        if r["disk"] == "missing"
-        else ""
-    )
-    tags = "  " + " ".join(f"#{t}" for t in r["tags"]) if r["tags"] else ""
-    clips = (r["stats"] or {}).get("clips") or []
-    clip_text = (
-        f"  {count(len(clips), 'clip')}: {', '.join(c['name'] for c in clips)}" if clips else ""
-    )
-    return f"{r['id']}  v{r['head']['v']}  {r['path']}  {size_text(r['head']['size'])}{clip_text}{tags}{disk}"
+def _normalized(
+    found: list[str],
+    front: str,
+    note: str | None,
+    record: Callable[[list[str], str | None], list[dict[str, Any]]],
+) -> list[dict[str, Any]]:
+    """add --normalize: each model, once added as it was, normalized in its file and added
+    again, its note saying what changed (scene/normalize.py)."""
+    from geumul.scene.gltf import GltfError
+    from geumul.scene.normalize import normalize as normalize_model
+
+    made: list[dict[str, Any]] = []
+    for f in found:
+        rel = os.path.relpath(f)
+        if not f.lower().endswith((".glb", ".gltf")):
+            warn(
+                f"{rel} isn't normalized: --normalize works on .glb and .gltf;"
+                f" run `geumul toolkit convert {rel}` first"
+            )
+            continue
+        try:
+            said = normalize_model(Path(f), front)
+        except (GltfError, OSError, ValueError) as e:
+            raise UsageError(f"{rel} couldn't be normalized: {e}") from None
+        if not said:
+            _NOTES.append(f"{rel} was already normalized")
+            continue
+        for line in said:
+            _NOTES.append(f"{rel}: {line}")
+        words = "normalized: " + "; ".join(said)
+        made += record([f], f"{note}; {words}" if note else words)
+    return made
 
 
 @in_project(folder=True)
@@ -385,8 +398,8 @@ def assets(
 ) -> None:
     """List the assets.
 
-    Prints one line per asset: id, version, path, size, clips, tags, and
-    "changed on disk" or "missing on disk".
+    Its result lists each in `assets`: id, version, path, size, clips, tags, and
+    `disk` (changed or missing when the file differs from its newest version).
     """
     started = time.perf_counter()
     if animated and static:
@@ -408,11 +421,7 @@ def assets(
             format=format,
             animated=True if animated else False if static else None,
         )
-    if ctx.obj.get("json"):
-        out_json({"assets": rows})
-    else:
-        for r in rows:
-            out(_asset_line(r))
+    out_json({"assets": rows})
     changed = sum(1 for r in rows if r["disk"] == "changed")
     missing = sum(1 for r in rows if r["disk"] == "missing")
     timing(
@@ -425,25 +434,6 @@ def assets(
     _done()
 
 
-def _version_line(v: dict[str, Any]) -> str:
-    when = v["at"].replace("T", " ", 1)[:16]
-    g = v.get("git")
-    came = (
-        f"  restored from {v['from']}"
-        if v.get("from") and v["from"] != "disk"
-        else f"  from {g['commit'][:7]} by {g['author']}"
-        if g
-        else ""
-    )
-    said = f'  "{v["note"]}"' if v.get("note") else ""
-    away = "" if v["present"] else "  bytes not on this machine"
-    t = v.get("thread")
-    made_in = (
-        f"  in {t['room']}/{t['task']}" if t and t.get("task") else f"  in {t['room']}" if t else ""
-    )
-    return f"v{v['v']}  {when}  {v['by']}  {size_text(v['size'])}  {v['hash'][:12]}{came}{said}{made_in}{away}"
-
-
 def _scene_named(project: Path, arg: str | None) -> Any:
     """The scene ``arg`` names (its name, or its file), when it names one rather than a
     model: a scene's versions are its saves (scene/versions.py), not files in the store."""
@@ -452,29 +442,6 @@ def _scene_named(project: Path, arg: str | None) -> Any:
     if not arg or parse_ref(arg) or (os.path.exists(arg) and not is_scene_file(arg)):
         return None
     return resolve_scene(project, arg, Path.cwd())
-
-
-def _scene_version_line(v: dict[str, Any]) -> str:
-    when = (v.get("at") or "").replace("T", " ", 1)[:16]
-    n = v["changes"]
-    if v.get("original"):
-        return f"v{v['v']}  the file before its first change in Geumul"
-    what = "made" if v.get("made") else f"{n} {'change' if n == 1 else 'changes'}"
-    came = (
-        "  changed outside Geumul"
-        if v.get("from") == "disk"
-        else f"  restored from {v['from']}"
-        if v.get("from")
-        else ""
-    )
-    if v.get("undoes"):
-        came += f"  undoes {v['undoes']}"
-    said = f'  "{v["note"]}"' if v.get("note") else ""
-    t = v.get("thread")
-    made_in = (
-        f"  in {t['room']}/{t['task']}" if t and t.get("task") else f"  in {t['room']}" if t else ""
-    )
-    return f"v{v['v']}  {when}  {v['by']}  {what}{came}{said}{made_in}"
 
 
 @in_project(folder=True)
@@ -503,13 +470,7 @@ def versions(
         assert project is not None
         log_outside(project, scene)  # an edit made outside geumul since is a version too
         rows = scene_versions(read_lines(project, scene))
-        if ctx.obj.get("json"):
-            out_json({"scene": {"name": scene.name, "path": scene.rel}, "versions": rows})
-        else:
-            for v in rows:
-                out(_scene_version_line(v))
-            if len(rows) == 1 and rows[0].get("original"):
-                out("No changes yet: v1 is the file as it is.")
+        out_json({"scene": {"name": scene.name, "path": scene.rel}, "versions": rows})
         timing("versions", started, scene.rel, count(len(rows), "version"))
         _done()
     if remote.ACTIVE:
@@ -522,11 +483,7 @@ def versions(
         assert project is not None
         a, rows = _store(project).versions(_asset_arg(asset[0] if asset else None, "versions"))
         a_json, a_path = a.as_json(), a.path
-    if ctx.obj.get("json"):
-        out_json({"asset": a_json, "versions": rows})
-    else:
-        for v in rows:
-            out(_version_line(v))
+    out_json({"asset": a_json, "versions": rows})
     away = sum(1 for v in rows if not v["present"])
     timing(
         "versions",
@@ -557,23 +514,19 @@ def ref(
     """Print the link to an asset, for a Mycelium message, or read one.
 
     Such as geumul:shelf/7k2p9qxm, or geumul:shelf/7k2p9qxm@3fa9c1d2 with
-    --version. Given a link, a message's id, or the context block a message
-    carries (the ↳ line, in older ones), prints what it names instead: the link
-    first, then a fact a line (the model and its version, who made it and when, a
-    newer one, size, tags, meta, the thread; or the scene, its objects and
-    changes) and the view the message saw.
+    --version; the link is the result's `token`. Given a link, a message's id, or
+    the context block a message carries (the ↳ line, in older ones), the result is
+    what it names instead: the model and its version, who made it and when, a newer
+    one, size, tags, meta, the thread; or the scene, its objects and changes; and
+    the view the message saw.
     """
     started = time.perf_counter()
     if not version and not url and (line := read_link(" ".join(asset or []))):
-        from geumul.linked import answer, describe, lines, locate
+        from geumul.linked import answer, describe, locate
 
         assert project is not None
         d = describe(locate(line, project))
-        if ctx.obj.get("json"):
-            out_json(answer(d, line))
-        else:
-            for text in lines(d, line, time.time() * 1000):
-                out(text)
+        out_json(answer(d, line))
         timing("ref", started, d["path"])
         _done()
     if remote.ACTIVE:
@@ -616,10 +569,7 @@ def ref(
         answer["v"] = v
     if link:
         answer["url"] = link
-    if ctx.obj.get("json"):
-        out_json(answer)
-    else:
-        out(link or answer["token"])
+    out_json(answer)
     timing("ref", started, a.path)
     _done()
 
@@ -734,9 +684,7 @@ def restore(
     if made_in := thread_arg(thread):
         body["thread"] = made_in
     result = _write("restore", body, project, port=port)
-    out_json(result) if ctx.obj.get("json") else out(
-        str(project.joinpath(*result["path"].split("/")))
-    )
+    out_json(result)
     which = (
         v
         if v is not None
@@ -771,14 +719,12 @@ def meta(
     if change:
         result: dict[str, Any] = _write("meta", {"asset": asset, "set": change}, project, port=port)
         changed = list(result["changed"])
-        now: dict[str, Any] = result["meta"]
     else:
         store = _store(project)
         a = store.resolve(asset)
         facts = _facts(
             model_stats(store.root, a.head["hash"], a.path) if is_model(a.path) else None
         )
-        now = dict(a.meta)
         result = {
             "id": a.id,
             "path": a.path,
@@ -786,13 +732,7 @@ def meta(
             "meta": a.meta,
             "facts": facts,
         }
-    if ctx.obj.get("json"):
-        out_json(result)
-    else:
-        for k, v in now.items():
-            out(f"{k}: {v}")
-        for k, v in facts.items():
-            out(f"{k}: {v}  (from the file)")
+    out_json(result)
     said = [] if changed is None else ["set " + ", ".join(changed) if changed else "no change"]
     timing("meta", started, str(result["path"]), f"v{result['v']}", *said)
     _done()
@@ -832,7 +772,7 @@ def _tag(
     result = _write(
         command, {"asset": _asset_arg(args[0], command), "tags": args[1:]}, project, port=port
     )
-    out_json(result) if ctx.obj.get("json") else out(" ".join(f"#{t}" for t in result["tags"]))
+    out_json(result)
     sign = "-" if untag else "+"
     changed = result["changed"]
     timing(
@@ -889,7 +829,8 @@ def mv(
     An asset moved stays the same asset, with its versions. Every scene that
     names a file that moves is changed to name it where it is now, as a change in
     that scene's log. Several things, or a destination that is a folder or ends
-    in /, go into that folder under their own names. Prints each new path.
+    in /, go into that folder under their own names. The result lists each in
+    `moved`, from and to, and each scene changed in `scenes`.
     """
     started = time.perf_counter()
     args = args or []
@@ -898,13 +839,7 @@ def mv(
         if len(args) > 1:
             raise UsageError("mv --undo takes one move's id, or none for your last move")
         result = _write("mv", {"undo": args[0] if args else True}, project, port=port)
-        if ctx.obj.get("json"):
-            out_json(result)
-        else:
-            for m in result["moved"]:
-                out(str(project.joinpath(*m["path"].split("/"))))
-            for s in result.get("scenes", []):
-                note(f"changed {s['file']}: {s['changes']} path{'' if s['changes'] == 1 else 's'}")
+        out_json(result)
         timing("mv", started, f"undid {result['undoes']}")
         _done()
         return
@@ -916,13 +851,7 @@ def mv(
     dest = os.path.abspath(to) + (os.sep if re.search(r"[/\\]$", to) else "")
     sources = [_asset_arg(g, "mv") for g in given]
     result = _write("mv", {"assets": sources, "to": dest}, project, port=port)
-    if ctx.obj.get("json"):
-        out_json(result)
-    else:
-        for m in result.get("moved", [result]):
-            out(str(project.joinpath(*m["path"].split("/"))))
-        for s in result.get("scenes", []):
-            note(f"changed {s['file']}: {s['changes']} path{'' if s['changes'] == 1 else 's'}")
+    out_json(result)
     moved = result.get("moved", [result])
     timing(
         "mv",
@@ -962,7 +891,7 @@ def rm(
         project,
         port=port,
     )
-    out_json(result) if ctx.obj.get("json") else out(result["id"])
+    out_json(result)
     timing(
         "rm",
         started,
@@ -989,11 +918,7 @@ def gc(
         raise UsageError("gc takes no arguments")
     assert project is not None
     result = _write("gc", {"dryRun": dry_run}, project, port=port)
-    if ctx.obj.get("json"):
-        out_json(result)
-    else:
-        for h in result["removed"]:
-            out(h)
+    out_json(result)
     timing(
         "gc",
         started,

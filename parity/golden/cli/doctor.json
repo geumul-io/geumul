@@ -5,16 +5,11 @@
     "command": "str",
     "result": {
       "ok": "bool",
-      "failed": "number",
-      "warned": "number",
       "checks": [
         {
           "name": "str",
           "ok": "bool",
-          "says": "str",
-          "version": "str",
-          "method": "str",
-          "path": "str"
+          "detail": "str"
         }
       ]
     },

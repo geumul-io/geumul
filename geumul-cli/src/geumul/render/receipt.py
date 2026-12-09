@@ -195,6 +195,16 @@ def receipt_text(r: dict[str, Any]) -> str:
                 f"{dims} {facts.get('units', 'm')}, {facts.get('triangles', 0):,} triangles",
             )
         )
+    checks = r.get("checks")
+    if isinstance(checks, dict):
+        total = checks.get("total", 0)
+        said = f"{checks.get('passed', 0)} of {total} passed"
+        if checks.get("failed"):
+            said += f", {checks['failed']} failed"
+        if checks.get("skipped"):
+            said += f", {checks['skipped']} couldn't run"
+        lines.append(("checks", said))
+        lines.extend(("", s) for s in checks.get("says") or [])
     if r.get("command"):
         lines.append(("command", r["command"]))
     if r.get("link"):
