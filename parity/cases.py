@@ -371,6 +371,14 @@ CASES = [
         images=True,
     ),
     cli(
+        # #215: measuring lines, names and failing checks drawn on, each in the result with its pixel;
+        # afloat's block floats and its tile is sunk into the plinth, on purpose
+        "render-annotate",
+        ["render", "afloat", "--size", "600x450", "--annotate", "dims,names", "--annotate", "checks", "--json"],
+        images=True,
+        tolerance="text",
+    ),
+    cli(
         "render-views",
         [
             "render",
@@ -866,14 +874,4 @@ CASES = [
     cli("usd-inspect-undone", ["inspect", "lineup", "--json"]),
     cli("mv-undo-unknown", ["mv", "--undo", "m_0000000000", "--json"], exit=2),
     cli("mv-into-itself", ["mv", "shelf", "shelf/inner/", "--json"], exit=2),
-    # ── --annotate checks (#215), last: the example's block lifted off the plinth, so a check
-    # fails whatever its other things do, and the change in its log reaches no other case
-    cli("annotate-lift", ["set", "example", "objects.block.at=[6,30,10]", "--json"]),
-    cli(
-        # #215: measuring lines, names and failing checks drawn on, each in the result with its pixel
-        "render-annotate",
-        ["render", "example", "--view", "iso", "--size", "600x450", "--annotate", "dims,names", "--annotate", "checks", "--json"],
-        images=True,
-        tolerance="text",
-    ),
 ]

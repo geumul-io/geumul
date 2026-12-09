@@ -1,0 +1,26 @@
+// For `geumul render --annotate checks` (#215): two things wrong on purpose, a
+// block that floats and a tile sunk into the plinth, so its checks always fail.
+{
+  "geumul": 1,
+  "units": "cm",
+
+  "objects": {
+    "plinth": { "build": { "primitive": "box", "size": [40, 4, 30] }, "at": [0, 2, 0], "material": "stone" },
+    "cup": { "build": { "primitive": "cylinder", "radius": 5, "height": 10 }, "at": [-10, 9, -2], "material": "glaze" },
+    "block": { "build": { "primitive": "box", "size": [8, 8, 8] }, "at": [8, 22, -4], "rotate": [0, 20, 0], "material": "clay" },
+    "tile": { "build": { "primitive": "box", "size": [12, 2, 12] }, "at": [9, 4, 7], "material": "clay" }
+  },
+
+  "materials": {
+    "stone": { "baseColor": "#cfc8bd", "roughness": 0.85 },
+    "glaze": { "baseColor": "#2f6f8f", "roughness": 0.15 },
+    "clay": { "baseColor": "#c8694a", "roughness": 0.7 }
+  },
+
+  "lights": {
+    "key": { "type": "directional", "intensity": 3, "direction": [-0.6, -1, -0.5], "shadow": true }
+  },
+
+  "environment": { "hdri": "studio", "intensity": 0.6 },
+  "camera": { "view": "iso", "fit": 0.8, "fov": 30, "size": [1600, 1200] }
+}

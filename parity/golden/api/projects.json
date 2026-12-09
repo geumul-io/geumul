@@ -683,6 +683,7 @@
         "addedAt": "<volatile>",
         "missing": false,
         "scenes": [
+          "afloat",
           "broken",
           "chair",
           "demo",
@@ -693,6 +694,7 @@
           "swatch"
         ],
         "sceneFiles": {
+          "afloat": "scenes/afloat.scene.json",
           "broken": "scenes/broken.scene.json",
           "chair": "scenes/chair.scene.usda",
           "demo": "scenes/demo.scene.usda",
@@ -717,6 +719,9 @@
           ]
         },
         "edited": {
+          "afloat": {
+            "at": "<time>"
+          },
           "broken": {
             "at": "<time>"
           },
