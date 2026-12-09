@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from conftest import Run
+from conftest import LAST, Run
 from geumul.server import client
 
 GLB = b"glTF\x02\x00\x00\x00" + b"\x00" * 12
@@ -66,7 +66,8 @@ def test_a_scene_as_one_glb_beside_it(
     code, out, err = geumul("export", "kitchen", "--format", "glb")
     assert code == 0, err
     dest = project / "scenes/kitchen.glb"
-    assert out.strip() == str(dest)
+    got = json.loads(out)
+    assert got["glb"] == str(dest)
     assert dest.read_bytes() == GLB
     assert server == [
         {
@@ -77,9 +78,8 @@ def test_a_scene_as_one_glb_beside_it(
         }
     ]
     assert "[geumul] warn: not in it: ghost: hidden" in err
-    assert (
-        err.strip().splitlines()[-1].endswith("scenes/kitchen.glb · 2 objects · 1 group · 1 light")
-    )
+    assert LAST["command"] == "export"
+    assert (got["objects"], got["groups"], got["lights"]) == (2, 1, 1)
     # there already: refused, then written over with --force
     code, _, err = geumul("export", "kitchen", "--format", "glb")
     assert code != 0 and "is there already. Pass --force" in err

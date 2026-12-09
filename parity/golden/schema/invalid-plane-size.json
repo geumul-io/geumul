@@ -1,14 +1,25 @@
 {
   "exit": 2,
   "stdout": {
-    "kind": "scene",
-    "file": "invalid-plane-size.scene.json",
-    "errors": [
-      "invalid-plane-size.scene.json objects.a.build.size: must be [width, depth]"
-    ]
+    "ok": false,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "invalid-plane-size.scene.json",
+      "errors": [
+        "invalid-plane-size.scene.json objects.a.build.size: must be [width, depth]"
+      ]
+    },
+    "error": {
+      "says": "invalid-plane-size.scene.json objects.a.build.size: must be [width, depth]",
+      "fix": null,
+      "problems": [
+        "invalid-plane-size.scene.json objects.a.build.size: must be [width, depth]"
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · invalid-plane-size.scene.json",
-    "[geumul] error: invalid-plane-size.scene.json objects.a.build.size: must be [width, depth]"
-  ]
+  "stderr": []
 }

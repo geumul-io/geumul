@@ -1,7 +1,18 @@
 {
   "exit": 2,
-  "stdout": null,
-  "stderr": [
-    "[geumul] error: scenes/example.scene.usda materials.brass.roughness: must be between 0 and 1"
-  ]
+  "stdout": {
+    "ok": false,
+    "command": "set",
+    "error": {
+      "says": "scenes/example.scene.usda materials.brass.roughness: must be between 0 and 1",
+      "fix": null,
+      "problems": [
+        "scenes/example.scene.usda materials.brass.roughness: must be between 0 and 1"
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
+  },
+  "stderr": []
 }

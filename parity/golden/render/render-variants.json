@@ -1,160 +1,165 @@
 {
   "exit": 0,
   "stdout": {
-    "paths": [
-      "<project>/.geumul/renders/lineup.variants.png",
-      "<project>/.geumul/renders/lineup.red.png",
-      "<project>/.geumul/renders/lineup.night.png",
-      "<project>/.geumul/renders/lineup.no-arm.png"
-    ],
-    "cold": "<volatile>",
-    "startMs": "<volatile>",
-    "size": [
-      320,
-      180
-    ],
-    "what": "variants red,night,no-arm · dark",
+    "ok": true,
+    "command": "render",
+    "result": {
+      "paths": [
+        "<project>/.geumul/renders/lineup.variants.png",
+        "<project>/.geumul/renders/lineup.red.png",
+        "<project>/.geumul/renders/lineup.night.png",
+        "<project>/.geumul/renders/lineup.no-arm.png"
+      ],
+      "cold": "<volatile>",
+      "startMs": "<volatile>",
+      "size": [
+        320,
+        180
+      ],
+      "what": "variants red,night,no-arm · dark",
+      "warnings": [],
+      "receipts": [
+        {
+          "geumul": "<version>",
+          "project": "parity-project",
+          "kind": "scene",
+          "file": "scenes/lineup.scene.json",
+          "theme": "dark",
+          "background": "theme",
+          "clean": true,
+          "quality": "preview",
+          "command": "geumul render lineup --variants --size 320x180 --clean --json",
+          "image": "lineup.variants.png",
+          "size": [
+            964,
+            180
+          ]
+        },
+        {
+          "geumul": "<version>",
+          "project": "parity-project",
+          "kind": "scene",
+          "file": "scenes/lineup.scene.json",
+          "theme": "dark",
+          "background": "theme",
+          "clean": true,
+          "quality": "preview",
+          "command": "geumul render lineup --variants --size 320x180 --clean --json",
+          "image": "lineup.red.png",
+          "size": [
+            320,
+            180
+          ],
+          "camera": {
+            "position": [
+              1.2359,
+              0.9604,
+              1.9625
+            ],
+            "target": [
+              -0.009,
+              0.1971,
+              -0.0296
+            ],
+            "fov": 30
+          },
+          "link": "↳ geumul:parity-project/scene/lineup · view from 1.236,0.96,1.962 to -0.009,0.197,-0.03 at 30°",
+          "facts": {
+            "size": [
+              1.4,
+              0.68,
+              0.98
+            ],
+            "units": "m",
+            "triangles": 1874
+          }
+        },
+        {
+          "geumul": "<version>",
+          "project": "parity-project",
+          "kind": "scene",
+          "file": "scenes/lineup.scene.json",
+          "theme": "dark",
+          "background": "theme",
+          "clean": true,
+          "quality": "preview",
+          "command": "geumul render lineup --variants --size 320x180 --clean --json",
+          "image": "lineup.night.png",
+          "size": [
+            320,
+            180
+          ],
+          "camera": {
+            "position": [
+              1.2359,
+              0.9604,
+              1.9625
+            ],
+            "target": [
+              -0.009,
+              0.1971,
+              -0.0296
+            ],
+            "fov": 30
+          },
+          "link": "↳ geumul:parity-project/scene/lineup · view from 1.236,0.96,1.962 to -0.009,0.197,-0.03 at 30°",
+          "facts": {
+            "size": [
+              1.4,
+              0.68,
+              0.98
+            ],
+            "units": "m",
+            "triangles": 1874
+          }
+        },
+        {
+          "geumul": "<version>",
+          "project": "parity-project",
+          "kind": "scene",
+          "file": "scenes/lineup.scene.json",
+          "theme": "dark",
+          "background": "theme",
+          "clean": true,
+          "quality": "preview",
+          "command": "geumul render lineup --variants --size 320x180 --clean --json",
+          "image": "lineup.no-arm.png",
+          "size": [
+            320,
+            180
+          ],
+          "camera": {
+            "position": [
+              1.0279,
+              0.53,
+              1.6225
+            ],
+            "target": [
+              0.036,
+              -0.0782,
+              0.0351
+            ],
+            "fov": 30
+          },
+          "link": "↳ geumul:parity-project/scene/lineup · view from 1.028,0.53,1.623 to 0.036,-0.078,0.035 at 30°",
+          "facts": {
+            "size": [
+              1.4,
+              0.144,
+              0.8
+            ],
+            "units": "m",
+            "triangles": 974
+          }
+        }
+      ],
+      "ms": "<volatile>",
+      "browser": "<volatile>",
+      "serverStarted": "<volatile>"
+    },
     "warnings": [],
-    "receipts": [
-      {
-        "geumul": "<version>",
-        "project": "parity-project",
-        "kind": "scene",
-        "file": "scenes/lineup.scene.json",
-        "theme": "dark",
-        "background": "theme",
-        "clean": true,
-        "quality": "preview",
-        "command": "geumul render lineup --variants --size 320x180 --clean --json",
-        "image": "lineup.variants.png",
-        "size": [
-          964,
-          180
-        ]
-      },
-      {
-        "geumul": "<version>",
-        "project": "parity-project",
-        "kind": "scene",
-        "file": "scenes/lineup.scene.json",
-        "theme": "dark",
-        "background": "theme",
-        "clean": true,
-        "quality": "preview",
-        "command": "geumul render lineup --variants --size 320x180 --clean --json",
-        "image": "lineup.red.png",
-        "size": [
-          320,
-          180
-        ],
-        "camera": {
-          "position": [
-            1.2359,
-            0.9604,
-            1.9625
-          ],
-          "target": [
-            -0.009,
-            0.1971,
-            -0.0296
-          ],
-          "fov": 30
-        },
-        "link": "↳ geumul:parity-project/scene/lineup · view from 1.236,0.96,1.962 to -0.009,0.197,-0.03 at 30°",
-        "facts": {
-          "size": [
-            1.4,
-            0.68,
-            0.98
-          ],
-          "units": "m",
-          "triangles": 1874
-        }
-      },
-      {
-        "geumul": "<version>",
-        "project": "parity-project",
-        "kind": "scene",
-        "file": "scenes/lineup.scene.json",
-        "theme": "dark",
-        "background": "theme",
-        "clean": true,
-        "quality": "preview",
-        "command": "geumul render lineup --variants --size 320x180 --clean --json",
-        "image": "lineup.night.png",
-        "size": [
-          320,
-          180
-        ],
-        "camera": {
-          "position": [
-            1.2359,
-            0.9604,
-            1.9625
-          ],
-          "target": [
-            -0.009,
-            0.1971,
-            -0.0296
-          ],
-          "fov": 30
-        },
-        "link": "↳ geumul:parity-project/scene/lineup · view from 1.236,0.96,1.962 to -0.009,0.197,-0.03 at 30°",
-        "facts": {
-          "size": [
-            1.4,
-            0.68,
-            0.98
-          ],
-          "units": "m",
-          "triangles": 1874
-        }
-      },
-      {
-        "geumul": "<version>",
-        "project": "parity-project",
-        "kind": "scene",
-        "file": "scenes/lineup.scene.json",
-        "theme": "dark",
-        "background": "theme",
-        "clean": true,
-        "quality": "preview",
-        "command": "geumul render lineup --variants --size 320x180 --clean --json",
-        "image": "lineup.no-arm.png",
-        "size": [
-          320,
-          180
-        ],
-        "camera": {
-          "position": [
-            1.0279,
-            0.53,
-            1.6225
-          ],
-          "target": [
-            0.036,
-            -0.0782,
-            0.0351
-          ],
-          "fov": 30
-        },
-        "link": "↳ geumul:parity-project/scene/lineup · view from 1.028,0.53,1.623 to 0.036,-0.078,0.035 at 30°",
-        "facts": {
-          "size": [
-            1.4,
-            0.144,
-            0.8
-          ],
-          "units": "m",
-          "triangles": 974
-        }
-      }
-    ],
-    "ms": "<volatile>",
-    "browser": "<volatile>",
-    "serverStarted": "<volatile>"
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] render · <n>ms · warm · preview · 320x180 · variants red,night,no-arm · dark · lineup"
-  ]
+  "stderr": []
 }

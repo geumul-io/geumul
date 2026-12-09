@@ -44,7 +44,7 @@ JSON_FLAGS = ("--json",)
 YES_FLAGS = ("--yes", "-y")
 
 PROJECT_HELP = "The project: a folder in its git repository (default: the one this runs in)."
-JSON_HELP = "Print one JSON object (the same as `geumul --json <command>`)."
+JSON_HELP = "Taken, and changes nothing: every command prints JSON."
 YES_HELP = "Go ahead without asking."
 
 _CTX = "cli_context"
@@ -227,23 +227,20 @@ def in_project(
 
 
 def emits_json(param: str | None = None) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-    """``--json`` after the command, the same as ``geumul --json`` before it.
-
-    Either way the answer lands in ``ctx.obj["json"]`` (what most commands
-    read) and, when the command has a ``param`` for it, in that.
-    """
+    """``--json`` after the command, still taken so old calls work; every command
+    prints JSON, so ``ctx.obj["json"]`` (and ``param``, when the command has one) is
+    always true."""
 
     def decorate(fn: Callable[..., Any]) -> Callable[..., Any]:
         local = "json_flag"
         option = _option(param or local, bool, False, JSON_FLAGS, JSON_HELP)
 
         def before(kwargs: dict[str, Any], extras: dict[str, Any], ctx: Any) -> None:
-            given = kwargs.get(param, False) if param else extras.get(local, False)
+            extras.pop(local, None)  # --json is still taken, and changes nothing: JSON always
             obj = ctx.ensure_object(dict) if ctx is not None else {}
-            wanted = bool(given or obj.get("json"))
-            obj["json"] = wanted
+            obj["json"] = True
             if param:
-                kwargs[param] = wanted
+                kwargs[param] = True
 
         if param:
             return rewrite(fn, replace={param: option}, needs_context=True, before=before)

@@ -1,221 +1,226 @@
 {
   "exit": 0,
   "stdout": {
-    "kind": "scene",
-    "file": "scenes/row.scene.usda",
-    "units": "cm",
-    "size": [
-      1.4000000000000001,
-      0.6800001455274928,
-      0.9800001469568249
-    ],
-    "triangles": 1874,
-    "warnings": [],
-    "objects": [
-      {
-        "name": "arm",
-        "source": "shelf/robot-arm.glb",
-        "triangles": 900,
-        "size": [
-          0.3199999928474426,
-          0.6800001455274928,
-          0.7400001464004614
-        ],
-        "at": [
-          -0.3,
-          0,
-          0
-        ],
-        "rotate": [
-          0,
-          0,
-          0
-        ],
-        "scale": [
-          1,
-          1,
-          1
-        ],
-        "visible": true
-      },
-      {
-        "name": "ball",
-        "source": "shelf/ball.glb",
-        "triangles": 960,
-        "size": [
-          0.14399991631507872,
-          0.14399999678134917,
-          0.14399995654821396
-        ],
-        "at": [
-          0.01,
-          0.02,
-          0.03
-        ],
-        "rotate": [
-          0,
-          0,
-          0
-        ],
-        "scale": [
-          0.6,
-          0.6,
-          0.6
-        ],
-        "visible": true
-      },
-      {
-        "name": "block",
-        "build": {
-          "primitive": "box",
+    "ok": true,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "scenes/row.scene.usda",
+      "units": "cm",
+      "size": [
+        1.4000000000000001,
+        0.6800001455274928,
+        0.9800001469568249
+      ],
+      "triangles": 1874,
+      "warnings": [],
+      "objects": [
+        {
+          "name": "arm",
+          "source": "shelf/robot-arm.glb",
+          "triangles": 900,
           "size": [
-            0.14,
-            0.14,
-            0.14
-          ]
+            0.3199999928474426,
+            0.6800001455274928,
+            0.7400001464004614
+          ],
+          "at": [
+            -0.3,
+            0,
+            0
+          ],
+          "rotate": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "visible": true
         },
-        "triangles": 12,
-        "size": [
-          0.18604964682882896,
-          0.14,
-          0.18604964682882894
-        ],
-        "at": [
-          0.26,
-          0.07,
-          0
-        ],
-        "rotate": [
-          0,
-          25,
-          0
-        ],
-        "scale": [
-          1,
-          1,
-          1
-        ],
-        "material": "paint",
-        "visible": true
-      },
-      {
-        "name": "floor",
-        "build": {
-          "primitive": "plane",
+        {
+          "name": "ball",
+          "source": "shelf/ball.glb",
+          "triangles": 960,
+          "size": [
+            0.14399991631507872,
+            0.14399999678134917,
+            0.14399995654821396
+          ],
+          "at": [
+            0.01,
+            0.02,
+            0.03
+          ],
+          "rotate": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.6,
+            0.6,
+            0.6
+          ],
+          "visible": true
+        },
+        {
+          "name": "block",
+          "build": {
+            "primitive": "box",
+            "size": [
+              0.14,
+              0.14,
+              0.14
+            ]
+          },
+          "triangles": 12,
+          "size": [
+            0.18604964682882896,
+            0.14,
+            0.18604964682882894
+          ],
+          "at": [
+            0.26,
+            0.07,
+            0
+          ],
+          "rotate": [
+            0,
+            25,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "material": "paint",
+          "visible": true
+        },
+        {
+          "name": "floor",
+          "build": {
+            "primitive": "plane",
+            "size": [
+              1.4000000000000001,
+              0.8
+            ]
+          },
+          "triangles": 2,
           "size": [
             1.4000000000000001,
+            0,
             0.8
-          ]
+          ],
+          "at": [
+            0,
+            0,
+            0
+          ],
+          "rotate": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "material": "floor",
+          "visible": true
+        }
+      ],
+      "materials": {
+        "paint": {
+          "baseColor": "#3a7bd5",
+          "roughness": 0.4,
+          "metallic": 0,
+          "emissive": "#000000",
+          "emissiveStrength": 1,
+          "opacity": 1
         },
-        "triangles": 2,
+        "floor": {
+          "baseColor": "#e9e4da",
+          "roughness": 0.95,
+          "metallic": 0,
+          "emissive": "#000000",
+          "emissiveStrength": 1,
+          "opacity": 1
+        }
+      },
+      "lights": {
+        "key": {
+          "type": "directional",
+          "color": "#ffffff",
+          "intensity": 5,
+          "at": [
+            0,
+            2,
+            0
+          ],
+          "direction": [
+            -0.5,
+            -1,
+            -0.4
+          ],
+          "angle": 30,
+          "shadow": true
+        },
+        "rim": {
+          "type": "spot",
+          "color": "#ffe2c0",
+          "intensity": 60,
+          "at": [
+            0.4,
+            0.7000000000000001,
+            -0.6
+          ],
+          "direction": [
+            -0.4,
+            -1,
+            -0.3
+          ],
+          "angle": 30,
+          "shadow": false,
+          "target": "block"
+        }
+      },
+      "camera": {
+        "view": [
+          32,
+          18
+        ],
+        "fit": 0.85,
+        "fov": 30,
         "size": [
-          1.4000000000000001,
-          0,
-          0.8
+          1600,
+          900
         ],
-        "at": [
-          0,
-          0,
-          0
-        ],
-        "rotate": [
-          0,
-          0,
-          0
-        ],
-        "scale": [
-          1,
-          1,
-          1
-        ],
-        "material": "floor",
-        "visible": true
-      }
-    ],
-    "materials": {
-      "paint": {
-        "baseColor": "#3a7bd5",
-        "roughness": 0.4,
-        "metallic": 0,
-        "emissive": "#000000",
-        "emissiveStrength": 1,
-        "opacity": 1
+        "background": "transparent"
       },
-      "floor": {
-        "baseColor": "#e9e4da",
-        "roughness": 0.95,
-        "metallic": 0,
-        "emissive": "#000000",
-        "emissiveStrength": 1,
-        "opacity": 1
-      }
-    },
-    "lights": {
-      "key": {
-        "type": "directional",
-        "color": "#ffffff",
-        "intensity": 5,
-        "at": [
-          0,
-          2,
-          0
-        ],
-        "direction": [
-          -0.5,
-          -1,
-          -0.4
-        ],
-        "angle": 30,
-        "shadow": true
+      "look": {
+        "toneMapping": "pbr-neutral",
+        "exposure": 0
       },
-      "rim": {
-        "type": "spot",
-        "color": "#ffe2c0",
-        "intensity": 60,
-        "at": [
-          0.4,
-          0.7000000000000001,
-          -0.6
-        ],
-        "direction": [
-          -0.4,
-          -1,
-          -0.3
-        ],
-        "angle": 30,
-        "shadow": false,
-        "target": "block"
-      }
+      "environment": {
+        "hdri": "studio",
+        "intensity": 0.7,
+        "rotate": 0
+      },
+      "variants": [
+        "red",
+        "night",
+        "no-arm"
+      ]
     },
-    "camera": {
-      "view": [
-        32,
-        18
-      ],
-      "fit": 0.85,
-      "fov": 30,
-      "size": [
-        1600,
-        900
-      ],
-      "background": "transparent"
-    },
-    "look": {
-      "toneMapping": "pbr-neutral",
-      "exposure": 0
-    },
-    "environment": {
-      "hdri": "studio",
-      "intensity": 0.7,
-      "rotate": 0
-    },
-    "variants": [
-      "red",
-      "night",
-      "no-arm"
-    ]
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · row"
-  ]
+  "stderr": []
 }

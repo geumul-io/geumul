@@ -1,7 +1,18 @@
 {
   "exit": 2,
-  "stdout": null,
-  "stderr": [
-    "[geumul] error: scenes/dolly.scene.usda shots.push-in.tracks[\"objects.nope.at\"]: no object named \"nope\" in the scene"
-  ]
+  "stdout": {
+    "ok": false,
+    "command": "shot",
+    "error": {
+      "says": "scenes/dolly.scene.usda shots.push-in.tracks[\"objects.nope.at\"]: no object named \"nope\" in the scene",
+      "fix": null,
+      "problems": [
+        "scenes/dolly.scene.usda shots.push-in.tracks[\"objects.nope.at\"]: no object named \"nope\" in the scene"
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
+  },
+  "stderr": []
 }

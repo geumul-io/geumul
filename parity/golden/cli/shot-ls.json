@@ -1,18 +1,23 @@
 {
   "exit": 0,
   "stdout": {
-    "path": "<project>/scenes/dolly.scene.usda",
-    "shots": [
-      {
-        "name": "push-in",
-        "duration": 8,
-        "fps": 24,
-        "tracks": 1,
-        "keys": 2
-      }
-    ]
+    "ok": true,
+    "command": "shot",
+    "result": {
+      "path": "<project>/scenes/dolly.scene.usda",
+      "shots": [
+        {
+          "name": "push-in",
+          "duration": 8,
+          "fps": 24,
+          "tracks": 1,
+          "keys": 2
+        }
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] shot · <n>ms · 1 shot · dolly"
-  ]
+  "stderr": []
 }

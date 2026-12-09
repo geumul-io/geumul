@@ -178,10 +178,8 @@ def test_inspect_reads_a_pictures_receipt(project: Path, geumul: Run) -> None:
     shot = project / "hall.iso.png"
     shot.write_bytes(embed(_png(), RECEIPT))
     code, out, _ = geumul("inspect", "hall.iso.png")
-    assert (
-        code == 0
-        and out.splitlines()[1] == "commit    a1b2c3d on seating, with uncommitted changes"
-    )
+    assert code == 0
+    assert json.loads(out)["git"] == {"commit": "a1b2c3d", "branch": "seating", "dirty": True}
     code, out, _ = geumul("--json", "inspect", "hall.iso.png")
     assert code == 0 and json.loads(out) == RECEIPT
     (project / "plain.png").write_bytes(_png())

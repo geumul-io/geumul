@@ -302,17 +302,25 @@ def test_geumul_runs_lists_and_removes(project: Path, geumul: Any) -> None:
     (project / "scenes").mkdir()
     (project / "scenes" / "demo.scene.json").write_text(SCENE)
     code, out, err = geumul("runs", "demo")
-    assert (code, out) == (0, "")
+    assert (code, json.loads(out)) == (0, {"runs": []})
     assert "No runs of demo yet" in err
     r = RunFile(project, "demo", "agent:sim")
     r.add([{"t": 0, "objects": {}}, {"t": 2.5, "objects": {}}])
     r.close()
     code, out, _ = geumul("runs", "demo")
-    assert (code, out.strip()) == (0, f"{r.id}  2 frames  0 to 2.5 s  agent:sim")
+    [got] = json.loads(out)["runs"]
+    assert (code, got["run"], got["frames"], got["t"], got["by"]) == (
+        0,
+        r.id,
+        2,
+        [0, 2.5],
+        "agent:sim",
+    )
+    assert not got.get("recording")
     code, _, err = geumul("runs", "demo", "--rm", r.id, "--all")
     assert code == 2
     code, out, _ = geumul("runs", "demo", "--all")
-    assert (code, out.strip()) == (0, r.id)
+    assert (code, json.loads(out)) == (0, {"removed": [r.id]})
     assert list_runs(project, "demo") == []
 
 

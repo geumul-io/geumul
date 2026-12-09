@@ -103,17 +103,16 @@ def test_the_cli_shows_sets_and_resets(project: Path, geumul: Run) -> None:
     aid = _model(project)
     code, out, _ = geumul("lighting", "models/chair.glb")
     assert code == 0
-    assert out.splitlines()[0] == "models/chair.glb is lit by the default"
-    assert "rim" in out
+    shown = json.loads(out)
+    assert (shown["path"], shown["asset"], shown["own"]) == ("models/chair.glb", aid, False)
+    assert "rim" in shown["lighting"]["lights"]
 
     code, out, _ = geumul(
         "lighting", "models/chair.glb", "--set", "key.intensity=4", "--set", "rim=null"
     )
     assert code == 0
-    assert (
-        out.splitlines()[0]
-        == f"models/chair.glb is lit by its own lighting (.geumul/lighting/{aid}.json)"
-    )
+    shown = json.loads(out)
+    assert (shown["path"], shown["asset"], shown["own"]) == ("models/chair.glb", aid, True)
     saved = json.loads(lighting_path(project, aid).read_text())
     assert saved["lights"] == {"key": {**DEFAULT["lights"]["key"], "intensity": 4}}
 
@@ -128,7 +127,8 @@ def test_the_cli_shows_sets_and_resets(project: Path, geumul: Run) -> None:
 
     code, out, _ = geumul("lighting", "models/chair.glb", "--reset")
     assert code == 0
-    assert out.splitlines()[0] == "models/chair.glb is lit by the default"
+    shown = json.loads(out)
+    assert (shown["path"], shown["own"]) == ("models/chair.glb", False)
     assert not lighting_path(project, aid).exists()
 
 

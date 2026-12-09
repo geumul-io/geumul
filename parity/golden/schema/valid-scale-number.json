@@ -1,93 +1,98 @@
 {
   "exit": 0,
   "stdout": {
-    "kind": "scene",
-    "file": "valid-scale-number.scene.json",
-    "units": "m",
-    "size": [
-      2.5,
-      2.5,
-      2.5
-    ],
-    "triangles": 12,
-    "warnings": [],
-    "objects": [
-      {
-        "name": "a",
-        "build": {
-          "primitive": "box",
-          "size": [
-            1,
-            1,
-            1
-          ]
-        },
-        "triangles": 12,
-        "size": [
-          2.5,
-          2.5,
-          2.5
-        ],
-        "at": [
-          0,
-          0,
-          0
-        ],
-        "rotate": [
-          0,
-          0,
-          0
-        ],
-        "scale": [
-          2.5,
-          2.5,
-          2.5
-        ],
-        "visible": true
-      }
-    ],
-    "materials": {},
-    "lights": {
-      "key": {
-        "type": "directional",
-        "color": "#ffffff",
-        "intensity": 3,
-        "at": [
-          0,
-          2,
-          0
-        ],
-        "direction": [
-          -0.4,
-          -1,
-          -0.3
-        ],
-        "angle": 30,
-        "shadow": false
-      }
-    },
-    "camera": {
-      "view": "iso",
-      "fit": 0.8,
-      "fov": 35,
+    "ok": true,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "valid-scale-number.scene.json",
+      "units": "m",
       "size": [
-        1600,
-        1200
+        2.5,
+        2.5,
+        2.5
       ],
-      "background": "transparent"
+      "triangles": 12,
+      "warnings": [],
+      "objects": [
+        {
+          "name": "a",
+          "build": {
+            "primitive": "box",
+            "size": [
+              1,
+              1,
+              1
+            ]
+          },
+          "triangles": 12,
+          "size": [
+            2.5,
+            2.5,
+            2.5
+          ],
+          "at": [
+            0,
+            0,
+            0
+          ],
+          "rotate": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            2.5,
+            2.5,
+            2.5
+          ],
+          "visible": true
+        }
+      ],
+      "materials": {},
+      "lights": {
+        "key": {
+          "type": "directional",
+          "color": "#ffffff",
+          "intensity": 3,
+          "at": [
+            0,
+            2,
+            0
+          ],
+          "direction": [
+            -0.4,
+            -1,
+            -0.3
+          ],
+          "angle": 30,
+          "shadow": false
+        }
+      },
+      "camera": {
+        "view": "iso",
+        "fit": 0.8,
+        "fov": 35,
+        "size": [
+          1600,
+          1200
+        ],
+        "background": "transparent"
+      },
+      "look": {
+        "toneMapping": "pbr-neutral",
+        "exposure": 0
+      },
+      "environment": {
+        "hdri": "studio",
+        "intensity": 1,
+        "rotate": 0
+      },
+      "variants": []
     },
-    "look": {
-      "toneMapping": "pbr-neutral",
-      "exposure": 0
-    },
-    "environment": {
-      "hdri": "studio",
-      "intensity": 1,
-      "rotate": 0
-    },
-    "variants": []
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · valid-scale-number.scene.json"
-  ]
+  "stderr": []
 }

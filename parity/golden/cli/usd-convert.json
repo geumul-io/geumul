@@ -1,13 +1,19 @@
 {
   "exit": 0,
   "stdout": {
-    "paths": [
-      "<project>/scenes/lineup.scene.usda",
-      "<project>/scenes/lineup/base.usda"
-    ]
+    "ok": true,
+    "command": "convert",
+    "result": {
+      "paths": [
+        "<project>/scenes/lineup.scene.usda",
+        "<project>/scenes/lineup/base.usda"
+      ]
+    },
+    "warnings": [
+      "scenes/lineup.scene.json has 1 comment; USD doesn't carry them, so the .scene.usda has none"
+    ],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] warn: scenes/lineup.scene.json has 1 comment; USD doesn't carry them, so the .scene.usda has none",
-    "[geumul] convert · <n>ms · scenes/lineup.scene.usda"
-  ]
+  "stderr": []
 }

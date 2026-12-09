@@ -1,59 +1,64 @@
 {
   "exit": 0,
   "stdout": {
-    "assets": [
-      {
-        "id": "a_<2>",
-        "path": "models/ball.glb",
-        "head": {
-          "v": 1,
-          "hash": "4b9ca1e67beaecc498063d9ed44f6803b17e98ce48150a406357922df5dbb5d4",
-          "size": 29424,
-          "at": "<time>",
-          "by": "agent:tester"
-        },
-        "versions": 1,
-        "tags": [],
-        "removed": false,
-        "createdAt": "<time>",
-        "updatedAt": "<time>",
-        "updatedBy": "agent:tester",
-        "meta": {},
-        "name": "ball.glb",
-        "format": "glb",
-        "disk": "ok",
-        "stats": {
-          "triangles": 960,
-          "vertices": 559,
-          "size": [
-            0.24,
-            0.24,
-            0.24
-          ],
-          "materials": 1,
-          "textures": 0,
-          "clips": [
-            {
-              "name": "Bounce",
-              "duration": 1.292,
-              "channels": 2
-            },
-            {
-              "name": "Squash",
-              "duration": 1.042,
-              "channels": 1
-            },
-            {
-              "name": "Roll",
-              "duration": 2.042,
-              "channels": 2
-            }
-          ]
+    "ok": true,
+    "command": "assets",
+    "result": {
+      "assets": [
+        {
+          "id": "a_<2>",
+          "path": "models/ball.glb",
+          "head": {
+            "v": 1,
+            "hash": "4b9ca1e67beaecc498063d9ed44f6803b17e98ce48150a406357922df5dbb5d4",
+            "size": 29424,
+            "at": "<time>",
+            "by": "agent:tester"
+          },
+          "versions": 1,
+          "tags": [],
+          "removed": false,
+          "createdAt": "<time>",
+          "updatedAt": "<time>",
+          "updatedBy": "agent:tester",
+          "meta": {},
+          "name": "ball.glb",
+          "format": "glb",
+          "disk": "ok",
+          "stats": {
+            "triangles": 960,
+            "vertices": 559,
+            "size": [
+              0.24,
+              0.24,
+              0.24
+            ],
+            "materials": 1,
+            "textures": 0,
+            "clips": [
+              {
+                "name": "Bounce",
+                "duration": 1.292,
+                "channels": 2
+              },
+              {
+                "name": "Squash",
+                "duration": 1.042,
+                "channels": 1
+              },
+              {
+                "name": "Roll",
+                "duration": 2.042,
+                "channels": 2
+              }
+            ]
+          }
         }
-      }
-    ]
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] assets · <n>ms · 1 asset"
-  ]
+  "stderr": []
 }

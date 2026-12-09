@@ -1,14 +1,25 @@
 {
   "exit": 2,
   "stdout": {
-    "kind": "scene",
-    "file": "invalid-meta-null.scene.json",
-    "errors": [
-      "invalid-meta-null.scene.json objects.desk.meta.sku: must be text, a number, true or false, an object or a list"
-    ]
+    "ok": false,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "invalid-meta-null.scene.json",
+      "errors": [
+        "invalid-meta-null.scene.json objects.desk.meta.sku: must be text, a number, true or false, an object or a list"
+      ]
+    },
+    "error": {
+      "says": "invalid-meta-null.scene.json objects.desk.meta.sku: must be text, a number, true or false, an object or a list",
+      "fix": null,
+      "problems": [
+        "invalid-meta-null.scene.json objects.desk.meta.sku: must be text, a number, true or false, an object or a list"
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · invalid-meta-null.scene.json",
-    "[geumul] error: invalid-meta-null.scene.json objects.desk.meta.sku: must be text, a number, true or false, an object or a list"
-  ]
+  "stderr": []
 }

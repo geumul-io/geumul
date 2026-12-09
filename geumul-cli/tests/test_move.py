@@ -52,8 +52,9 @@ def test_a_folder_moves_with_its_assets_and_the_scene_follows(lineup: Path, geum
     (lineup / "models/notes.txt").write_text("not an asset")
     code, out, err = geumul("mv", "models", "kit/")
     assert code == 0, err
-    assert out.strip() == str(lineup / "kit/models")
-    assert "changed scenes/lineup.scene.json: 2 paths" in err
+    got = json.loads(out)
+    assert got["moved"] == [{"from": "models", "path": "kit/models"}]
+    assert got["scenes"] == [{"scene": "lineup", "file": "scenes/lineup.scene.json", "changes": 2}]
     assert (lineup / "kit/models/notes.txt").exists() and not (lineup / "models").exists()
     assert ids(lineup) == {p.replace("models/", "kit/models/", 1): i for p, i in before.items()}
     raw = scene(lineup)
@@ -89,7 +90,10 @@ def test_one_asset_says_what_it_always_has_and_the_scenes(lineup: Path, geumul) 
 def test_several_assets_go_into_a_folder(lineup: Path, geumul) -> None:
     code, out, _ = geumul("mv", "models/ball.glb", "models/chair.glb", "props")
     assert code == 0
-    assert out.split() == [str(lineup / "props/ball.glb"), str(lineup / "props/chair.glb")]
+    assert json.loads(out)["moved"] == [
+        {"from": "models/ball.glb", "path": "props/ball.glb"},
+        {"from": "models/chair.glb", "path": "props/chair.glb"},
+    ]
     assert scene(lineup)["objects"]["ball"]["source"] == "props/ball.glb"
 
 

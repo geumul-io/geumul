@@ -1,14 +1,25 @@
 {
   "exit": 2,
   "stdout": {
-    "kind": "scene",
-    "file": "invalid-meta-mixed-list.scene.json",
-    "errors": [
-      "invalid-meta-mixed-list.scene.json objects.desk.meta.tags: must be a list of only text or only numbers"
-    ]
+    "ok": false,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "invalid-meta-mixed-list.scene.json",
+      "errors": [
+        "invalid-meta-mixed-list.scene.json objects.desk.meta.tags: must be a list of only text or only numbers"
+      ]
+    },
+    "error": {
+      "says": "invalid-meta-mixed-list.scene.json objects.desk.meta.tags: must be a list of only text or only numbers",
+      "fix": null,
+      "problems": [
+        "invalid-meta-mixed-list.scene.json objects.desk.meta.tags: must be a list of only text or only numbers"
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · invalid-meta-mixed-list.scene.json",
-    "[geumul] error: invalid-meta-mixed-list.scene.json objects.desk.meta.tags: must be a list of only text or only numbers"
-  ]
+  "stderr": []
 }

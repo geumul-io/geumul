@@ -1,14 +1,25 @@
 {
   "exit": 2,
   "stdout": {
-    "kind": "scene",
-    "file": "invalid-rotate-string.scene.json",
-    "errors": [
-      "invalid-rotate-string.scene.json objects.a.rotate.0: must be a number"
-    ]
+    "ok": false,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "invalid-rotate-string.scene.json",
+      "errors": [
+        "invalid-rotate-string.scene.json objects.a.rotate.0: must be a number"
+      ]
+    },
+    "error": {
+      "says": "invalid-rotate-string.scene.json objects.a.rotate.0: must be a number",
+      "fix": null,
+      "problems": [
+        "invalid-rotate-string.scene.json objects.a.rotate.0: must be a number"
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · invalid-rotate-string.scene.json",
-    "[geumul] error: invalid-rotate-string.scene.json objects.a.rotate.0: must be a number"
-  ]
+  "stderr": []
 }

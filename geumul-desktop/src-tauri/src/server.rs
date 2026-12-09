@@ -21,8 +21,18 @@ pub struct Started {
     pub reused: bool,
 }
 
+/// What a geumul command printed: the answer's `result` (every command's object since
+/// geumul prints one answer), or the object itself, as an older geumul prints it.
+fn result_of(text: &str) -> Option<serde_json::Value> {
+    let v: serde_json::Value = serde_json::from_str(text.trim()).ok()?;
+    match v.get("result") {
+        Some(result) if v.get("ok").is_some_and(serde_json::Value::is_boolean) => Some(result.clone()),
+        _ => Some(v),
+    }
+}
+
 pub fn parse_started(line: &str) -> Option<Started> {
-    let started: Started = serde_json::from_str(line.trim()).ok()?;
+    let started: Started = serde_json::from_value(result_of(line)?).ok()?;
     // Only a page on this machine: the window loads whatever this names.
     let url = url::Url::parse(&started.url).ok()?;
     (url.scheme() == "http" && url.host_str() == Some("127.0.0.1")).then_some(started)
@@ -65,7 +75,7 @@ struct Check {
 /// Whether `geumul --json doctor` says a browser starts; `None` when its
 /// output isn't doctor's.
 pub fn browser_ok(doctor_json: &str) -> Option<bool> {
-    let doctor: Doctor = serde_json::from_str(doctor_json.trim()).ok()?;
+    let doctor: Doctor = serde_json::from_value(result_of(doctor_json)?).ok()?;
     doctor.checks.iter().find(|c| c.name == "browser").map(|c| c.ok)
 }
 
@@ -85,6 +95,19 @@ mod tests {
         // Anything else is no answer: geumul's warnings, another host.
         assert_eq!(parse_started("[geumul] warn: the running server is geumul 0.1.0"), None);
         assert_eq!(parse_started(r#"{"url": "http://example.com/", "port": 80, "reused": false}"#), None);
+    }
+
+    #[test]
+    fn reads_the_answer_geumul_prints_now() {
+        let line = r#"{"ok":true,"command":"app","result":{"url":"http://127.0.0.1:5180/","port":5180,"reused":false,"ms":41},"warnings":[],"notes":[],"ms":44}"#;
+        assert_eq!(
+            parse_started(line),
+            Some(Started { url: "http://127.0.0.1:5180/".into(), port: 5180, reused: false })
+        );
+        let failed = r#"{"ok":false,"command":"app","error":{"says":"port 5180 is taken","fix":null,"problems":[]},"warnings":[],"notes":[],"ms":3}"#;
+        assert_eq!(parse_started(failed), None);
+        let doctor = r#"{"ok":false,"command":"doctor","result":{"ok":false,"checks":[{"name":"browser","ok":false,"detail":"none starts"}]},"warnings":[],"notes":[],"ms":9}"#;
+        assert_eq!(browser_ok(doctor), Some(false));
     }
 
     fn answer(status: &'static str) -> u16 {

@@ -1,10 +1,21 @@
 {
   "exit": 2,
-  "stdout": null,
-  "stderr": [
-    "[geumul] error: scenes/lineup.scene.usda materials.paint.roughness: must be between 0 and 1",
-    "[geumul] error: scenes/lineup.scene.usda variants.red → materials.paint.roughness: must be between 0 and 1",
-    "[geumul] error: scenes/lineup.scene.usda variants.night → materials.paint.roughness: must be between 0 and 1",
-    "[geumul] error: scenes/lineup.scene.usda variants.no-arm → materials.paint.roughness: must be between 0 and 1"
-  ]
+  "stdout": {
+    "ok": false,
+    "command": "set",
+    "error": {
+      "says": "scenes/lineup.scene.usda materials.paint.roughness: must be between 0 and 1\nscenes/lineup.scene.usda variants.red → materials.paint.roughness: must be between 0 and 1\nscenes/lineup.scene.usda variants.night → materials.paint.roughness: must be between 0 and 1\nscenes/lineup.scene.usda variants.no-arm → materials.paint.roughness: must be between 0 and 1",
+      "fix": null,
+      "problems": [
+        "scenes/lineup.scene.usda materials.paint.roughness: must be between 0 and 1",
+        "scenes/lineup.scene.usda variants.red → materials.paint.roughness: must be between 0 and 1",
+        "scenes/lineup.scene.usda variants.night → materials.paint.roughness: must be between 0 and 1",
+        "scenes/lineup.scene.usda variants.no-arm → materials.paint.roughness: must be between 0 and 1"
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
+  },
+  "stderr": []
 }

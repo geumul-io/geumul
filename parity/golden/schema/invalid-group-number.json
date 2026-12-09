@@ -1,14 +1,25 @@
 {
   "exit": 2,
   "stdout": {
-    "kind": "scene",
-    "file": "invalid-group-number.scene.json",
-    "errors": [
-      "invalid-group-number.scene.json objects.a.group: must be a path like \"Floor 2/Kitchen\", with no empty part"
-    ]
+    "ok": false,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "invalid-group-number.scene.json",
+      "errors": [
+        "invalid-group-number.scene.json objects.a.group: must be a path like \"Floor 2/Kitchen\", with no empty part"
+      ]
+    },
+    "error": {
+      "says": "invalid-group-number.scene.json objects.a.group: must be a path like \"Floor 2/Kitchen\", with no empty part",
+      "fix": null,
+      "problems": [
+        "invalid-group-number.scene.json objects.a.group: must be a path like \"Floor 2/Kitchen\", with no empty part"
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · invalid-group-number.scene.json",
-    "[geumul] error: invalid-group-number.scene.json objects.a.group: must be a path like \"Floor 2/Kitchen\", with no empty part"
-  ]
+  "stderr": []
 }

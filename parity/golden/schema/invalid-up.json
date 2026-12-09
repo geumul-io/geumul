@@ -1,14 +1,25 @@
 {
   "exit": 2,
   "stdout": {
-    "kind": "scene",
-    "file": "invalid-up.scene.json",
-    "errors": [
-      "invalid-up.scene.json up: must be \"+y\", glTF's convention; Geumul converts imports to it"
-    ]
+    "ok": false,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "invalid-up.scene.json",
+      "errors": [
+        "invalid-up.scene.json up: must be \"+y\", glTF's convention; Geumul converts imports to it"
+      ]
+    },
+    "error": {
+      "says": "invalid-up.scene.json up: must be \"+y\", glTF's convention; Geumul converts imports to it",
+      "fix": null,
+      "problems": [
+        "invalid-up.scene.json up: must be \"+y\", glTF's convention; Geumul converts imports to it"
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · invalid-up.scene.json",
-    "[geumul] error: invalid-up.scene.json up: must be \"+y\", glTF's convention; Geumul converts imports to it"
-  ]
+  "stderr": []
 }

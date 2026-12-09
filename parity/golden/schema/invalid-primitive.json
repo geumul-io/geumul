@@ -1,14 +1,25 @@
 {
   "exit": 2,
   "stdout": {
-    "kind": "scene",
-    "file": "invalid-primitive.scene.json",
-    "errors": [
-      "invalid-primitive.scene.json objects.a.build.primitive: must be one of box, sphere, cylinder, cone, torus, plane"
-    ]
+    "ok": false,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "invalid-primitive.scene.json",
+      "errors": [
+        "invalid-primitive.scene.json objects.a.build.primitive: must be one of box, sphere, cylinder, cone, torus, plane"
+      ]
+    },
+    "error": {
+      "says": "invalid-primitive.scene.json objects.a.build.primitive: must be one of box, sphere, cylinder, cone, torus, plane",
+      "fix": null,
+      "problems": [
+        "invalid-primitive.scene.json objects.a.build.primitive: must be one of box, sphere, cylinder, cone, torus, plane"
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · invalid-primitive.scene.json",
-    "[geumul] error: invalid-primitive.scene.json objects.a.build.primitive: must be one of box, sphere, cylinder, cone, torus, plane"
-  ]
+  "stderr": []
 }

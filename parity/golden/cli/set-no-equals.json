@@ -1,7 +1,16 @@
 {
   "exit": 2,
-  "stdout": null,
-  "stderr": [
-    "[geumul] error: \"lights.key.intensity\" should be path=value, such as materials.wire.roughness=0.2"
-  ]
+  "stdout": {
+    "ok": false,
+    "command": "set",
+    "error": {
+      "says": "\"lights.key.intensity\" should be path=value, such as materials.wire.roughness=0.2",
+      "fix": null,
+      "problems": []
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
+  },
+  "stderr": []
 }

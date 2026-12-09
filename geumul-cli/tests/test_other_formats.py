@@ -198,8 +198,11 @@ def test_inspect_reads_an_stl_and_an_obj(project: Path, geumul: Any) -> None:
     (project / "parts.obj").write_text(OBJ)
     code, out, err = geumul("inspect", "box.stl")
     assert code == 0, err
-    assert out.splitlines()[0] == "box.stl  · STL · 684 B · z-up, shown y-up · read as metres"
-    assert "triangles  12   vertices 36   objects 1" in out
+    data = json.loads(out)
+    assert (data["file"], data["format"], data["bytes"]) == (str(project / "box.stl"), "stl", 684)
+    assert data["size"] == [1, 3, 2]  # z-up, stood y-up
+    objects = sum(1 for n in data["nodes"] if n["triangles"] is not None)
+    assert (data["triangles"], data["vertices"], objects) == (12, 36, 1)
     code, out, err = geumul("--json", "inspect", "parts.obj")
     assert code == 0, err
     data = json.loads(out)
@@ -237,7 +240,8 @@ def test_an_fbx_is_shown_by_a_glb_made_once(project: Path, blender: Path, geumul
     assert runs(blender) == 1
     code, out, err = geumul("inspect", "rig.fbx")
     assert code == 0, err
-    assert out.splitlines()[0] == "rig.fbx  · FBX · 11 B · read in Blender as glTF · y-up · metres"
+    data = json.loads(out)
+    assert (data["file"], data["format"], data["bytes"]) == (str(project / "rig.fbx"), "fbx", 11)
     assert runs(blender) == 1
 
 
@@ -455,7 +459,8 @@ def test_an_objs_mtl_inside_the_project_gives_its_materials_their_looks(
     assert [m.get("texture") for m in g["materials"]] == [None, None, None]
     code, out, err = geumul("inspect", "models/sign.obj")
     assert code == 0, err
-    assert "texture textures/wood grain.png" in out
+    textures = [m.get("texture") for m in json.loads(out)["materials"]]
+    assert "textures/wood grain.png" in textures
 
 
 def test_the_page_reads_an_objs_mtl_and_textures_from_the_project(served: dict[str, Any]) -> None:

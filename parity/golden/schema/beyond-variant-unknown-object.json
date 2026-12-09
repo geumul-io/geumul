@@ -1,14 +1,25 @@
 {
   "exit": 2,
   "stdout": {
-    "kind": "scene",
-    "file": "beyond-variant-unknown-object.scene.json",
-    "errors": [
-      "beyond-variant-unknown-object.scene.json variants.v.objects.nope: the base scene has no object named \"nope\"; a variant can only change what's there"
-    ]
+    "ok": false,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "beyond-variant-unknown-object.scene.json",
+      "errors": [
+        "beyond-variant-unknown-object.scene.json variants.v.objects.nope: the base scene has no object named \"nope\"; a variant can only change what's there"
+      ]
+    },
+    "error": {
+      "says": "beyond-variant-unknown-object.scene.json variants.v.objects.nope: the base scene has no object named \"nope\"; a variant can only change what's there",
+      "fix": null,
+      "problems": [
+        "beyond-variant-unknown-object.scene.json variants.v.objects.nope: the base scene has no object named \"nope\"; a variant can only change what's there"
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · beyond-variant-unknown-object.scene.json",
-    "[geumul] error: beyond-variant-unknown-object.scene.json variants.v.objects.nope: the base scene has no object named \"nope\"; a variant can only change what's there"
-  ]
+  "stderr": []
 }

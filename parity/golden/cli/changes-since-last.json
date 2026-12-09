@@ -1,10 +1,15 @@
 {
   "exit": 0,
   "stdout": {
-    "path": "<project>/scenes/example.scene.usda",
-    "changes": []
+    "ok": true,
+    "command": "changes",
+    "result": {
+      "path": "<project>/scenes/example.scene.usda",
+      "changes": []
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] changes · <n>ms · 0 changes · scenes/example.scene.usda"
-  ]
+  "stderr": []
 }

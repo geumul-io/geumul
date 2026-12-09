@@ -1,38 +1,54 @@
 {
   "exit": 0,
   "stdout": {
-    "settings": {
-      "user.name": {
-        "value": "<login>",
-        "source": "default (the login name)"
+    "ok": true,
+    "command": "config",
+    "result": {
+      "settings": {
+        "user.name": {
+          "value": "<login>",
+          "source": "default (the login name)"
+        },
+        "server.public_url": {
+          "value": "http://127.0.0.1:5180",
+          "source": "default"
+        },
+        "mycelium.enabled": {
+          "value": true,
+          "source": "default"
+        },
+        "mycelium.cli": {
+          "value": "mycelium",
+          "source": "default"
+        },
+        "mycelium.room": {
+          "source": "default"
+        },
+        "mycelium.backlinks": {
+          "value": false,
+          "source": "default"
+        },
+        "tools.blender": {
+          "source": "default"
+        },
+        "update.check": {
+          "value": true,
+          "source": "default"
+        },
+        "update.channel": {
+          "value": "stable",
+          "source": "default"
+        }
       },
-      "server.public_url": {
-        "value": "http://127.0.0.1:5180",
-        "source": "default"
+      "writesAs": {
+        "value": "agent:tester",
+        "source": "env GEUMUL_AGENT"
       },
-      "mycelium.enabled": {
-        "value": true,
-        "source": "default"
-      },
-      "mycelium.cli": {
-        "value": "mycelium",
-        "source": "default"
-      },
-      "mycelium.room": {
-        "source": "default"
-      },
-      "mycelium.backlinks": {
-        "value": false,
-        "source": "default"
-      }
+      "problems": []
     },
-    "writesAs": {
-      "value": "agent:tester",
-      "source": "env GEUMUL_AGENT"
-    },
-    "problems": []
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] config · <n>ms · project <project>"
-  ]
+  "stderr": []
 }

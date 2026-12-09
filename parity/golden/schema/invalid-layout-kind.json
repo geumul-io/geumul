@@ -1,14 +1,25 @@
 {
   "exit": 2,
   "stdout": {
-    "kind": "scene",
-    "file": "invalid-layout-kind.scene.json",
-    "errors": [
-      "invalid-layout-kind.scene.json layouts.seating.kind: must be \"rows\", \"grid\", \"arc\", \"along-path\" or \"scatter\""
-    ]
+    "ok": false,
+    "command": "inspect",
+    "result": {
+      "kind": "scene",
+      "file": "invalid-layout-kind.scene.json",
+      "errors": [
+        "invalid-layout-kind.scene.json layouts.seating.kind: must be \"rows\", \"grid\", \"arc\", \"along-path\" or \"scatter\""
+      ]
+    },
+    "error": {
+      "says": "invalid-layout-kind.scene.json layouts.seating.kind: must be \"rows\", \"grid\", \"arc\", \"along-path\" or \"scatter\"",
+      "fix": null,
+      "problems": [
+        "invalid-layout-kind.scene.json layouts.seating.kind: must be \"rows\", \"grid\", \"arc\", \"along-path\" or \"scatter\""
+      ]
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
   },
-  "stderr": [
-    "[geumul] inspect · <n>ms · invalid-layout-kind.scene.json",
-    "[geumul] error: invalid-layout-kind.scene.json layouts.seating.kind: must be \"rows\", \"grid\", \"arc\", \"along-path\" or \"scatter\""
-  ]
+  "stderr": []
 }
