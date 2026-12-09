@@ -14,7 +14,9 @@ import json
 import os
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
+from pathlib import Path
 from typing import Any
 
 from geumul.home import geumul_home
@@ -125,3 +127,42 @@ def search(words: list[str], everything: dict[str, Any]) -> list[dict[str, Any]]
             }
         )
     return sorted(found, key=lambda f: -f["downloads"])
+
+
+FILES_URL = "https://api.polyhaven.com/files/{id}"
+#: The resolutions Poly Haven gives a model's textures in.
+RESOLUTIONS = ("1k", "2k", "4k")
+
+
+def download(id_: str, res: str, into: Path) -> Path:
+    """A model's glTF and the files it names, at the textures' resolution ``res``, into
+    the folder ``into``, each checked against Poly Haven's MD5. The .gltf's path."""
+    import hashlib
+
+    try:
+        files = json.loads(_get(FILES_URL.format(id=urllib.parse.quote(id_))))
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            raise SourceError(f"Poly Haven has no model {id_}") from None
+        raise SourceError(f"Poly Haven couldn't be reached: {e}") from None
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        raise SourceError(f"Poly Haven couldn't be reached: {getattr(e, 'reason', e)}") from None
+    gltf = ((files.get("gltf") or {}).get(res) or {}).get("gltf")
+    if not gltf:
+        have = ", ".join(sorted((files.get("gltf") or {}).keys())) or "none"
+        raise SourceError(f"Poly Haven has no glTF of {id_} at {res}; it has {have}")
+    wanted = {Path(gltf["url"]).name: gltf, **(gltf.get("include") or {})}
+    home = into.resolve()
+    for rel, f in wanted.items():
+        dest = (home / rel).resolve()
+        if not dest.is_relative_to(home):
+            raise SourceError(f"Poly Haven named {rel} for {id_}, outside its folder")
+        try:
+            data = _get(f["url"])
+        except (urllib.error.URLError, OSError) as e:
+            raise SourceError(f"{rel} didn't download: {getattr(e, 'reason', e)}") from None
+        if f.get("md5") and hashlib.md5(data).hexdigest() != f["md5"]:  # noqa: S324  Poly Haven's check
+            raise SourceError(f"{rel} didn't download whole: its MD5 isn't Poly Haven's")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(data)
+    return home / Path(gltf["url"]).name

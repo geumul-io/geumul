@@ -328,23 +328,7 @@ def add(
         )
 
     def record(paths: list[str], words: str | None) -> list[dict[str, Any]]:
-        if remote.ACTIVE:
-            c = remote.client()
-            here = project or Path.cwd()
-            return [
-                a
-                for f in paths
-                for a in c.upload(
-                    f, remote.upload_path(f, here), words, tag or [], change, made_in
-                )["assets"]
-            ]
-        assert project is not None
-        body: dict[str, Any] = {"files": paths, "note": words, "tags": tag or []}
-        if change:
-            body["meta"] = change
-        if made_in:
-            body["thread"] = made_in
-        return _write("add", body, project, port=port)["assets"]
+        return _record(paths, words, tag or [], change, made_in, project, port)
 
     assets = record(found, note)
     if normalize:
@@ -371,6 +355,35 @@ def add(
     ]
     timing("add", started, ", ".join(p for p in parts if p))
     _done()
+
+
+def _record(
+    paths: list[str],
+    words: str | None,
+    tags: list[str],
+    change: dict[str, Any] | None,
+    made_in: dict[str, str] | None,
+    project: Path | None,
+    port: str | None,
+) -> list[dict[str, Any]]:
+    """Files added as assets, or as new versions: on the remote, or here, as add does."""
+    if remote.ACTIVE:
+        c = remote.client()
+        here = project or Path.cwd()
+        return [
+            a
+            for f in paths
+            for a in c.upload(f, remote.upload_path(f, here), words, tags, change, made_in)[
+                "assets"
+            ]
+        ]
+    assert project is not None
+    body: dict[str, Any] = {"files": paths, "note": words, "tags": tags}
+    if change:
+        body["meta"] = change
+    if made_in:
+        body["thread"] = made_in
+    return _write("add", body, project, port=port)["assets"]
 
 
 def _normalized(
