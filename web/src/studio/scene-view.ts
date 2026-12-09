@@ -26,6 +26,14 @@ function folderOf(url: string | undefined): string | undefined {
 /** A scene's files by the name it gives them: where the page fetches each, its change time, for an OBJ the folder its MTL files are read from (else the folder of a /files/ URL), and for a robot its meshes' URLs, by the path the .urdf writes. */
 export type FileUrls = Record<string, { url: string; mtime: number; beside?: string; meshes?: Record<string, string> }>;
 
+/** A file the scene names, as the page loads it: its URL from the server, with its mtime so a
+ *  change loads again, as a model's is. A path the server didn't give stays as written. */
+export function fileUrl(files: FileUrls, path: string | undefined): string | undefined {
+  if (!path) return undefined;
+  const file = files[path];
+  return file ? `${file.url}${file.url.includes("?") ? "&" : "?"}v=${file.mtime}` : path;
+}
+
 /** What a pick in the viewport or the outliner selects: "objects.net", "lights.key", "camera". */
 export type SelectKey = string;
 
@@ -102,7 +110,7 @@ export class SceneView {
 
   apply(data: Scene, files: FileUrls) {
     this.notes = [];
-    this.applyMaterials(data);
+    this.applyMaterials(data, files);
     const seen = new Set<SelectKey>();
     for (const [name, def] of Object.entries(data.objects)) {
       const key = `objects.${name}`;
@@ -213,11 +221,11 @@ export class SceneView {
 
   // ---- materials ----
 
-  private applyMaterials(data: Scene) {
+  private applyMaterials(data: Scene, files: FileUrls) {
     for (const [name, def] of Object.entries(data.materials)) {
       let m = this.materials.get(name);
       if (!m) this.materials.set(name, (m = makeMaterial(name)));
-      setMaterial(m, def, this.texture(def.baseColorTexture));
+      setMaterial(m, def, this.texture(fileUrl(files, def.baseColorTexture)));
     }
     for (const [name, m] of this.materials) {
       if (!data.materials[name]) {

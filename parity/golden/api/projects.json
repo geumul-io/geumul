@@ -689,7 +689,8 @@
           "dolly",
           "example",
           "lineup",
-          "logo"
+          "logo",
+          "swatch"
         ],
         "sceneFiles": {
           "broken": "scenes/broken.scene.json",
@@ -698,7 +699,8 @@
           "dolly": "scenes/dolly.scene.usda",
           "example": "scenes/example.scene.usda",
           "lineup": "scenes/lineup.scene.json",
-          "logo": "scenes/logo.scene.json"
+          "logo": "scenes/logo.scene.json",
+          "swatch": "scenes/swatch.scene.usda"
         },
         "shots": {
           "dolly": [
@@ -739,6 +741,10 @@
           },
           "logo": {
             "at": "<time>"
+          },
+          "swatch": {
+            "at": "<time>",
+            "who": "agent:tester"
           }
         },
         "room": null
