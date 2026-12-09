@@ -31,7 +31,7 @@ from geumul.output import note as note_
 from geumul.scene.edit import Edit
 from geumul.scene.files import load_scene, problem_line
 from geumul.scene.fit import SIDES, like_factor, new_scale, parse_size, side_length, tidy
-from geumul.scene.gltf import GltfError, compose, euler_xyz, read_gltf
+from geumul.scene.gltf import GltfError, read_gltf
 from geumul.scene.gltf_scale import scale_model
 from geumul.scene.inspect import length, size_of
 from geumul.scene.measure import own_box, own_size
@@ -134,9 +134,8 @@ def _stays(
     is its middle, so a chair on the floor would sink into it or float above it. In the
     scene's units, as written; None when it needn't move."""
     obj = loaded.scene["objects"][n]
-    turn = euler_xyz(obj["rotate"])
-    was = own_box(project, loaded.files, obj, units, compose([0, 0, 0], turn, obj["scale"]))
-    now = own_box(project, loaded.files, obj, units, compose([0, 0, 0], turn, scale))
+    was = own_box(project, loaded.files, obj, units, obj["rotate"], obj["scale"])
+    now = own_box(project, loaded.files, obj, units, obj["rotate"], scale)
     if was is None or now is None:
         return None
     category, _how = category_of(n, obj)

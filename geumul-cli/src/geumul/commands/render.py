@@ -40,6 +40,7 @@ from geumul.server.client import call, call_lines, choose_server, port_from
 
 RENDER_USAGE = """geumul render <scene|model|robot> [options]
 geumul render <a message's id, or its context block>   that view of that version
+geumul render <picture.png>   that picture again from its receipt, and the two side by side
   a model: .glb, .gltf, .stl, .obj, or .fbx, .usd, .usdz (read in Blender); a robot: .urdf
   --view front|back|left|right|top|iso|3/4|<az>,<el>   repeatable; default: the scene's
                            camera.at (and camera.target) when it has one, else its view
@@ -301,6 +302,63 @@ def _linked_target(line: dict[str, Any], flags: dict[str, Any], views: list[str]
     return token(r["project"], asset=r["asset"], scene=r["scene"], v=r["v"], sha=r["sha"])
 
 
+def _again(
+    png: str, project: Path, flags: dict[str, Any], views: list[str], options: dict[str, Any]
+) -> str:
+    """`render <png>`: what a picture's receipt (#215) says it was made from, as render's target,
+    with its camera, size and settings in ``options``; a flag given here wins over the receipt's,
+    but not one that places the camera. The server lays the old picture beside the new one."""
+    from geumul.render.receipt import read_file
+    from geumul.scene.files import resolve_scene
+
+    file = Path(png)
+    if not file.is_file():
+        raise UsageError(f"no such file {png}")
+    r = read_file(file)
+    if r is None:
+        raise UsageError(
+            f"{png} carries no receipt, so there's nothing to render it again from: "
+            "Geumul didn't render it, or rendered it before pictures carried one"
+        )
+    if not r.get("camera"):
+        said = f"; run its command again: {r['command']}" if r.get("command") else ""
+        raise UsageError(
+            f"{png} is several views in one picture, so it has no one camera to render again from{said}"
+        )
+    placed = [f for f, on in (("--view", views), ("--camera", flags.get("camera")), ("--sheet", flags.get("sheet")),
+              ("--variants", flags.get("variants")), ("--turntable", flags.get("turntable")), ("--shot", flags.get("shot"))) if on]  # fmt: skip
+    if placed:
+        raise UsageError(
+            f"the picture says where the camera was, and so does {placed[0]}; give one of them"
+        )
+    source = project / r["file"]
+    target = str(source)
+    if not source.is_file():
+        # a scene's file can change format (.scene.json to .scene.usda); its name stays
+        name = source.name.split(".scene.")[0] if ".scene." in source.name else None
+        if r.get("kind") != "scene" or not name or not resolve_scene(project, name, Path.cwd()):
+            raise UsageError(f"{png} was made from {r['file']}, which isn't in {project}")
+        target = name
+    options["beside"] = str(file.resolve())
+    cam = r["camera"]
+    options["look"] = {"position": cam["position"], "target": cam["target"], "fov": cam["fov"]}
+    for key, flag in (
+        ("theme", "theme"),
+        ("background", "background"),
+        ("size", "size"),
+        ("lighting", "lighting"),
+    ):
+        if flags.get(flag) is None and r.get(key) is not None:
+            options[key] = r[key]
+    if r.get("clean"):
+        options["clean"] = True
+    if r.get("variant") and flags.get("variant") is None:
+        options["variant"] = r["variant"]
+    if r.get("shot") and r.get("at") is not None:
+        options["shot"], options["at"] = r["shot"], r["at"]
+    return target
+
+
 def _line_options(line: dict[str, Any]) -> dict[str, Any]:
     """The camera, clip and change a message's line names, as the render route takes them."""
     opts: dict[str, Any] = {}
@@ -447,12 +505,23 @@ def render(
     target = positional[0]
     options = render_options(flags, view or [])
     root = project
+    if not line and target.lower().endswith(".png"):
+        if remote.ACTIVE:
+            raise UsageError("render <png> renders on this machine, not on a remote")
+        assert project is not None
+        target = _again(target, project, flags, view or [], options)
     if line:
         options |= _line_options(line)
         from geumul.linked import locate
 
         assert project is not None
         root = locate(line, project).root or project
+    if root is not None:
+        from geumul import cli_options as raw
+        from geumul.render.receipt import command_text
+
+        # for the picture's receipt: the command as typed, paths from the project's folder
+        options["command"] = command_text(raw.RAW_ARGV, Path.cwd(), root)
     movie = bool(options.get("shot") and (options.get("video") or options.get("gif")))
     if movie:
         assert root is not None

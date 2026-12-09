@@ -12,6 +12,47 @@
     ],
     "what": "the scene's camera",
     "warnings": [],
+    "receipts": [
+      {
+        "geumul": "<version>",
+        "project": "parity-project",
+        "kind": "scene",
+        "file": "scenes/dolly.scene.usda",
+        "theme": "dark",
+        "background": "theme",
+        "clean": true,
+        "quality": "preview",
+        "command": "geumul render dolly --size 300 --clean --json",
+        "image": "dolly.camera.png",
+        "size": [
+          300,
+          300
+        ],
+        "camera": {
+          "position": [
+            0.6,
+            0.5,
+            1.2
+          ],
+          "target": [
+            0,
+            0.1,
+            0
+          ],
+          "fov": 35
+        },
+        "link": "↳ geumul:parity-project/scene/dolly · view from 0.6,0.5,1.2 to 0,0.1,0 at 35°",
+        "facts": {
+          "size": [
+            0.2,
+            0.2,
+            0.2
+          ],
+          "units": "m",
+          "triangles": 12
+        }
+      }
+    ],
     "ms": "<volatile>",
     "browser": "<volatile>",
     "serverStarted": "<volatile>"

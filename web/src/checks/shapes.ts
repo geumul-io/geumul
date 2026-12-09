@@ -26,6 +26,19 @@ const SAMPLES_ACROSS = 24;
 
 export type Vec3 = [number, number, number];
 
+/** The smallest move that separates two things' boxes: along which axis, by how much (meters). For a shape that isn't boxy it's the most that's needed, never less, so moving by it always clears them. */
+export interface Push {
+  axis: "x" | "y" | "z";
+  by: number;
+}
+
+/** The smallest of the boxes' overlaps along x, y and z. */
+export function pushApart(a: THREE.Box3, b: THREE.Box3): Push {
+  const along = (k: "x" | "y" | "z") => Math.min(a.max[k], b.max[k]) - Math.max(a.min[k], b.min[k]);
+  const axes = (["x", "y", "z"] as const).map((k) => ({ axis: k, by: Math.max(0, along(k)) }));
+  return axes.reduce((best, x) => (x.by < best.by ? x : best));
+}
+
 /** What one object's shape is, wherever it stands. */
 interface Core {
   geometry: THREE.BufferGeometry;
@@ -53,6 +66,8 @@ export interface Hit {
   depth: number;
   /** The space between them on the floor, meters, when it's less than the gap asked. */
   gap?: number;
+  /** When they pass into each other: the smallest move that separates them. */
+  push?: Push;
   /** Where, in the world. */
   at: Vec3;
 }
@@ -237,7 +252,7 @@ export class Shapes {
   }
 
   /** How far two placed shapes pass into each other, meters, and where; null when they don't, or only touch. */
-  depth(a: Placed, b: Placed): { depth: number; at: Vec3 } | null {
+  depth(a: Placed, b: Placed): { depth: number; at: Vec3; push: Push } | null {
     const overlap = a.box.clone().intersect(b.box);
     if (overlap.isEmpty()) return null;
     overlap.expandByScalar(1e-6);
@@ -245,7 +260,7 @@ export class Shapes {
     const two = into(b.core, b.matrix, a.core, a.matrix, overlap);
     const deeper = !one ? two : !two ? one : one.depth >= two.depth ? one : two;
     if (!deeper || deeper.depth <= OVERLAP_TOLERANCE) return null;
-    return { depth: deeper.depth, at: deeper.at.toArray() as Vec3 };
+    return { depth: deeper.depth, at: deeper.at.toArray() as Vec3, push: pushApart(a.box, b.box) };
   }
 
   /** Whether two placed shapes touch: no further apart than TOUCH_TOLERANCE. */
@@ -280,7 +295,7 @@ export class Shapes {
       if (other.id === id || !reach.intersectsBox(other.box)) continue;
       const d = this.depth(moved, other);
       if (d) {
-        hits.push({ id: other.id, depth: d.depth, at: d.at });
+        hits.push({ id: other.id, depth: d.depth, at: d.at, push: d.push });
         continue;
       }
       if (gap > 0) {
@@ -294,10 +309,55 @@ export class Shapes {
     return hits;
   }
 
+  /** An object's footprint on the floor: its own box's corners, turned with it. */
+  footprintOf(id: string): THREE.Vector2[] {
+    return footprint(this.placed.get(id)!);
+  }
+
+  /**
+   * The first object a straight line from `from` to `to` meets on the way, and
+   * how far along (meters); null when nothing is in the way. `skip` are left
+   * out (the seat itself, what it looks at).
+   */
+  inTheWay(from: THREE.Vector3, to: THREE.Vector3, skip: ReadonlySet<string>): { id: string; distance: number } | null {
+    const dir = to.clone().sub(from);
+    const far = dir.length();
+    if (far < 1e-9) return null;
+    dir.divideScalar(far);
+    const ray = new THREE.Ray(from, dir);
+    let best: { id: string; distance: number } | null = null;
+    const local = new THREE.Ray();
+    const inv = new THREE.Matrix4();
+    const hitAt = new THREE.Vector3();
+    for (const p of this.placed.values()) {
+      if (skip.has(p.id)) continue;
+      if (!ray.intersectBox(p.box, hitAt) || hitAt.distanceTo(from) > far) continue;
+      inv.copy(p.matrix).invert();
+      local.copy(ray).applyMatrix4(inv);
+      const hit = p.core.bvh.raycastFirst(local, THREE.DoubleSide);
+      if (!hit) continue;
+      // measured in the world, so a scaled object's distance is in meters
+      const d = hit.point.clone().applyMatrix4(p.matrix).distanceTo(from);
+      if (d < far - 1e-6 && (!best || d < best.distance)) best = { id: p.id, distance: d };
+    }
+    return best;
+  }
+
+  /** Points on an object, in the world: up to `most`, spread over it. */
+  pointsOn(id: string, most: number): THREE.Vector3[] {
+    const p = this.placed.get(id)!;
+    const all = p.core.points;
+    const count = all.length / 3;
+    const step = Math.max(1, Math.floor(count / most));
+    const out: THREE.Vector3[] = [];
+    for (let i = 0; i < count && out.length < most; i += step) out.push(new THREE.Vector3(all[i * 3], all[i * 3 + 1], all[i * 3 + 2]).applyMatrix4(p.matrix));
+    return out;
+  }
+
   /** Pairs of objects that pass into each other, deepest first. */
-  overlapping(): { a: string; b: string; depth: number; at: Vec3 }[] {
+  overlapping(): { a: string; b: string; depth: number; at: Vec3; push: Push }[] {
     const all = [...this.placed.values()];
-    const pairs: { a: string; b: string; depth: number; at: Vec3 }[] = [];
+    const pairs: { a: string; b: string; depth: number; at: Vec3; push: Push }[] = [];
     for (let i = 0; i < all.length; i++) {
       for (let j = i + 1; j < all.length; j++) {
         if (!all[i].box.intersectsBox(all[j].box)) continue;

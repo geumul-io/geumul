@@ -32,6 +32,8 @@ geumul render shelf                           # a PNG from the scene's camera; p
 geumul render shelf --sheet                   # front, right, top, iso, light and dark, one scale
 geumul render models/chair.glb --view iso     # a model on its own
 geumul inspect shelf                          # the scene as text: warnings, objects, sizes, materials
+geumul inspect .geumul/renders/shelf.iso.png  # how a picture was made: its commit, camera and command
+geumul render .geumul/renders/shelf.iso.png   # that picture again, as the scene is now, beside the old one
 geumul test shelf                             # checks: real-world sizes, nothing floating, nothing overlapping; exits 1 on a failure
 geumul fit shelf 'chair-*' --height 90cm      # give things a size (their scale); --dry-run says what would change
 geumul changes shelf --since 10m              # who changed what (you, or the person in the studio)
@@ -59,6 +61,23 @@ floor and touching nothing) and `overlapping` (two things passing into each othe
 a thing is comes from its `meta.category`, else a word in its id or its model's file
 name; set `meta.category` when the guess is wrong. A ceiling lamp or a screen may hang.
 `--json` gives every check's `name`, `ok`, `says`, `objects` and `at` (the scene's units).
+
+A scene declares its own checks under `checks`, each by name; they run after those three:
+
+```jsonc
+"checks": {
+  "seats":      { "count": "chair-*", "equals": 120 },                       // or min, max
+  "aisle":      { "gap": "Seating / Left", "to": "Seating / Right", "min": "1m" },  // on the floor; no "to": between things in one set
+  "face stage": { "faces": "chair-*", "toward": "stage", "within": 15 },      // degrees; a model's front is +Z unless its meta.front says ("-x")
+  "see screen": { "sees": "screen", "from": "chair-*", "eye": "120cm", "min": "50%" },
+  "lamps hang": { "allow": "floating", "for": "pendant-*" }                   // or sizes, overlapping
+}
+```
+
+A word picks objects by id, by ids with `*`, by a group (with the groups inside it) or by a
+category (`chair`). A check that can't run (nothing matches, a bad field) says why and counts
+as failing. Overlaps give the move that clears them ("moving 17.5 cm apart along x"), so move
+by that number. `--check <name>` shows one check.
 
 **Giving things a size (`fit`).** `geumul fit <scene> <objects…>` sets each object's
 `scale` so it has the size you ask for, measured on its own box (turning it
@@ -194,17 +213,48 @@ geumul layout hall                     # each layout: placed, not placed yet, or
   round `at`; `facing` optional).
 - **of:** an object in the scene, copied (a hidden one places copies that show),
   or a model file.
-- **facing:** an object or a point. Each copy's front (+z) is turned toward it on
-  its own, so the end seats look at the stage too.
+- **facing:** an object or a point. Rows and a grid all face it the same way, as
+  straight rows do; an arc's copies each face the middle of its curve. A copy's
+  front is +z.
 - **aisles:** the seat numbers an aisle comes after; `aisleWidth` is added there.
 - **names:** `{of}`, `{row}` (A, B, …), `{seat}` (`{column}` in a grid) and
   `{n}`. Each copy's `meta` says its `layout`, `row` and `seat`: that is how
   placing again finds its own.
+- **gap:** the least space between a copy and anything else in the scene.
 - **count:** how many must be placed. Fewer exits 1 and writes nothing.
+
+A copy that would pass into something, or stand closer to it than `gap`, is
+skipped, and the output names what it would hit:
+
+```
+seating: 216 of 220 placed
+  skipped 4 that would hit something: chair-C2 (pillar-1), chair-C3 (pillar-1), …
+```
+
+Copies of the same layout are spaced by its rule, not by `gap`. A copy whose
+model doesn't load is placed untried, with a warning. On a remote, copies are
+placed without trying them.
 
 Placing again writes only what differs: it puts back a copy moved by hand and
 removes the ones the rule no longer places. To move a seat for good, change the
 rule.
+
+Four more for objects already in a scene, each one scene change:
+
+```bash
+geumul face hall 'lamp-*' --toward stage          # +z turned toward it, each on its own
+geumul face hall lectern --toward 0,1.2,-3m       # or a point; lengths take units
+geumul snap hall 'crate-*'                        # each onto what's under its middle, or the floor
+geumul snap hall vase --onto table --grid 10cm    # onto that, and x and z to a 10 cm grid
+geumul align hall 'table-*' --z back              # their backs in one line, on the furthest back
+geumul align hall lectern --x middle --to stage   # or on another object
+geumul distribute hall 'table-*' --along x        # the same space between each; the ends stay put
+geumul distribute hall 'table-*' --along x --gap 1m
+```
+
+`snap`, `align` and `distribute` measure each object's box, so nothing floats or
+sinks in, and things of different sizes line up and space evenly by their edges;
+they run in the project, not on a remote. Names take patterns such as `'chair-*'`.
 
 ## Moving a scene from a running program
 
@@ -479,6 +529,8 @@ geumul config --sources                       # settings, and where each came fr
 geumul update                                 # a newer release, verified; --rollback undoes it
 geumul project ls                             # the projects the studio shows; add, rm <name>, rm --gone
 geumul find kitchen                           # which project a scene or asset is in, and its file
+geumul find wooden chair                      # models by what they are, tags, metadata: size, scenes using each
+geumul find wooden chair --online             # and Poly Haven's (CC0): size, license, who made it, its page
 ```
 
 Commands work in any project folder without putting it on the studio's

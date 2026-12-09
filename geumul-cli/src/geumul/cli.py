@@ -21,6 +21,7 @@ from typer._click import exceptions as click_exc
 
 from geumul import __version__
 from geumul.commands import (
+    arrange,
     assets,
     config,
     doctor,
@@ -152,6 +153,10 @@ for _name in ("new", "set", "changes"):
     app.command(name=_name)(getattr(scenes, _name))
 app.command(name="shot")(shots.shot)
 app.command(name="layout")(layout_command.layout)
+app.command(name="face")(arrange.face)
+app.command(name="snap")(arrange.snap)
+app.command(name="align")(arrange.align)
+app.command(name="distribute")(arrange.distribute)
 app.command(name="convert")(scenes.convert)
 app.command(name="open")(scenes.open_)
 app.add_typer(project_command.app, name="project")
