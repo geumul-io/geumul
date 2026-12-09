@@ -61,7 +61,8 @@ inspect, and edit together.
 - **Layouts** (`geumul layout`, `face`, `snap`, `align`, `distribute`): place copies of one thing in rows, an arc, or
   a grid, from a rule the scene holds under `layouts`: spacing and aisles in real
   units, each copy turned toward what it faces and named by row and seat
-  (`chair-F12`). Placing again writes only what differs. `geumul face` turns
+  (`chair-F12`). A copy that would hit something (a pillar, a wall) is
+  skipped and named. Placing again writes only what differs. `geumul face` turns
   objects toward something, `geumul snap` sets them down on what's under them,
   `geumul align` lines them up by their edges or middles, and `geumul
   distribute` spaces them evenly.

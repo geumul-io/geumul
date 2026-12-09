@@ -412,6 +412,49 @@ async def test_scene(
     return {**result, "warnings": warnings, "cold": cold}
 
 
+async def fit_layout(engine: RenderEngine, target: Target, name: str) -> dict[str, Any]:
+    """``geumul layout``'s collisions: which of the layout ``name``'s copies fit, tried in the
+    render page on the scene with every copy in it (web/src/checks/layout.ts)."""
+    from geumul.scene.files import load_raw
+    from geumul.scene.layout import LayoutError, plan, with_copies
+
+    assert target.ref is not None
+    loaded = load_scene(target.root, target.ref)
+    if not loaded.scene:
+        raise SceneError(target.ref, [p for p in loaded.problems if p["level"] == "error"])
+    layouts = loaded.scene["layouts"]
+    if name not in layouts:
+        raise RenderInputError(f'{target.ref.name} has no layout "{name}"')
+    try:
+        p = plan(name, loaded.raw, loaded.scene)
+    except LayoutError as e:
+        raise RenderInputError(f"{name}: {e}") from None
+    candidate = load_raw(target.root, target.ref, with_copies(loaded.raw, name, p))
+    if not candidate.scene:
+        raise SceneError(target.ref, [x for x in candidate.problems if x["level"] == "error"])
+    scene = candidate.scene
+    cam = scene["camera"]
+    value, cold, _ms = await engine.run(
+        lambda page: page.fit_layout({
+            "key": f"layout/{target.slug}/{target.ref.rel if target.ref else ''}",
+            "data": scene,
+            "files": _file_map(target.root, target.slug, candidate.files),
+            "theme": "dark",
+            "size": cam["size"],
+            "view": _own_camera(cam) or angles(cam["view"]),
+            "fit": cam["fit"],
+            "fov": cam["fov"],
+            "clean": True,
+            "background": "transparent",
+            "viewName": "layout",
+            "units": scene["units"],
+            "copies": [s.name for s in p.spots],
+            "gap": layouts[name].get("gap", 0),
+        })
+    )  # fmt: skip
+    return {**value, "cold": cold}
+
+
 async def render_strip(
     engine: RenderEngine,
     *,
