@@ -36,6 +36,7 @@ geumul inspect .geumul/renders/shelf.iso.png  # how a picture was made: its comm
 geumul render .geumul/renders/shelf.iso.png   # that picture again, as the scene is now, beside the old one
 geumul test shelf                             # checks: real-world sizes, nothing floating, nothing overlapping; exits 1 on a failure
 geumul fit shelf 'chair-*' --height 90cm      # give things a size (their scale); --dry-run says what would change
+geumul measure hall chair-F12 stage           # sizes, how far apart (on the real shapes) and which way, in the scene's units
 geumul changes shelf --since 10m              # who changed what (you, or the person in the studio)
 geumul open models/kitchen.usda               # make a scene of an external USD file without modifying it
 geumul export shelf --format glb              # export a whole scene as glb, usdz, or usd (--usdz is a short form)
@@ -73,6 +74,13 @@ A scene declares its own checks under `checks`, each by name; they run after tho
   "lamps hang": { "allow": "floating", "for": "pendant-*" }                   // or sizes, overlapping
 }
 ```
+
+**Measure instead of judging from a picture (`geumul measure`).** `geumul measure hall
+chair-F12 stage` gives each thing's size, bottom and top, and between the two: center to
+center, apart at the closest (on the real shapes, 0 when they touch, with the two closest
+points in `at`), and where the second is from the first as the first faces (`from`: ahead,
+right, up). Give one thing for its size alone. A word picks as checks do, so `Seating
+pillar-2` measures the closest pair.
 
 A word picks objects by id, by ids with `*`, by a group (with the groups inside it) or by a
 category (`chair`). A check that can't run (nothing matches, a bad field) says why and counts

@@ -72,6 +72,9 @@ class PageCalls:
     async def fit_layout(self, job: dict[str, Any]) -> dict[str, Any]:
         return await self._call("fitLayout", job)
 
+    async def measure(self, job: dict[str, Any]) -> dict[str, Any]:
+        return await self._call("measure", job)
+
 
 class RenderEngine:
     def __init__(self, base_url: str) -> None:
