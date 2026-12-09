@@ -34,7 +34,7 @@ from geumul.assets.lighting import lighting_scene_blocks
 from geumul.exceptions import UsageError
 from geumul.js import to_fixed
 from geumul.render.engine import PageCalls, RenderEngine
-from geumul.render.receipt import embed, git_state
+from geumul.render.receipt import embed, git_state, read_file
 from geumul.scene.feeds import frames_at, list_runs, read_run
 from geumul.scene.files import (
     SceneError,
@@ -459,7 +459,7 @@ def _tenth_mm(v: list[Any]) -> list[Any]:
 
 
 def receipt_base(
-    target: Target, base: Loaded, opts: dict[str, Any]
+    target: Target, base: Loaded, opts: dict[str, Any], git: dict[str, Any] | None
 ) -> Callable[[dict[str, Any] | None, str, list[int]], dict[str, Any]]:
     """What every picture of this render shares in its receipt (#215), and a function
     that adds one picture's own: where it was taken from and what it measured."""
@@ -480,7 +480,7 @@ def receipt_base(
             "variant": opts.get("variant"),
             "shot": opts.get("shot"),
             "at": opts.get("at"),
-            "git": git_state(target.root, list(base.disk)),
+            "git": git,
             "theme": opts.get("theme", "dark"),
             "background": opts.get("background", "theme"),
             "lighting": opts.get("lighting"),
@@ -542,6 +542,9 @@ async def render(
         at_warnings = [*at_warnings, *said]
     out_dir = target.root / ".geumul" / "renders"
     out_dir.mkdir(parents=True, exist_ok=True)
+    git = git_state(target.root, list(base.disk))
+    # the strip's file says its commit, and * when its own files have uncommitted changes
+    ref = f"@{git['commit']}{'*' if git['dirty'] else ''}" if git else ""
     stamp = ""
     if opts.get("unique"):
         stamp = "." + datetime.now(UTC).strftime("%Y%m%dT%H%M%S")
@@ -549,7 +552,15 @@ async def render(
     def out(name: str) -> str:
         return str(out_dir / f"{name}{stamp}")
 
-    stamped = receipt_base(target, base, opts)
+    stamped = receipt_base(target, base, opts, git)
+
+    def before(file: str) -> dict[str, Any] | None:
+        """The picture this one replaces, by its receipt: the strip's "since the last render"."""
+        old = read_file(Path(file)) if not stamp else None
+        if not old or (old.get("facts") or {}).get("units") != "m":
+            return None
+        return {"facts": old["facts"]}
+
     receipts: dict[str, dict[str, Any]] = {}
 
     def write(file: str, b64: str, shot_from: dict[str, Any] | None = None) -> str:
@@ -611,7 +622,7 @@ async def render(
             "fov": base.data["camera"]["fov"],
             "clean": bool(opts.get("clean")),
             "background": opts.get("background", "theme"),
-            "caption": f"{scene.file}  ·  {at_words}" if at_words else scene.file,
+            "caption": f"{scene.file}{ref}  ·  {at_words}" if at_words else f"{scene.file}{ref}",
             "viewName": view_label(view) if is_view else cam_words,
             "units": base.data["units"],
             "pose": pose,
@@ -640,7 +651,7 @@ async def render(
             movie_file.parent.mkdir(parents=True, exist_ok=True)
             return await _shot_movie(page, scene, shot, opts, job, str(movie_file), write, note, progress)  # fmt: skip
         if shot is not None:
-            return await _shot(page, scene, shot, opts, job, out(f"{name}.{shot}"), write, note, studio_camera if look else None)  # fmt: skip
+            return await _shot(page, scene, shot, opts, job, out(f"{name}.{shot}"), write, note, studio_camera if look else None, ref, before)  # fmt: skip
         if turn:
             return await _turntable(page, scene, opts, job, out(f"{name}.turntable"), write, note)
 
@@ -731,10 +742,13 @@ async def render(
         paths = []
         for v in shown:
             placed = studio_camera if v == "studio" else own if v == "camera" else v
-            r = await page.render(job(scene, placed, opts.get("theme", "dark")))
-            note(r)
             label = ("view" if look else "studio") if v == "studio" else v if v == "camera" else file_label(v)  # fmt: skip
-            paths.append(write(f"{out(f'{name}.{label}')}.png", r["png"], r))
+            file = f"{out(f'{name}.{label}')}.png"
+            r = await page.render(
+                job(scene, placed, opts.get("theme", "dark"), before=before(file))
+            )
+            note(r)
+            paths.append(write(file, r["png"], r))
         said = {"studio": cam_words, "camera": "the scene's camera"}
         return paths, ", ".join(
             said[v] if isinstance(v, str) and v in said else view_label(v) for v in shown
@@ -959,6 +973,8 @@ async def _shot(
     write: Any,
     note: Any,
     look: dict[str, Any] | None,
+    ref: str = "",
+    before: Any = lambda _file: None,
 ) -> tuple[list[str], str]:
     """A shot's sheet (a tile at each key's time) or, with --at, one frame of it: the scene
     as the shot has it then (scene/shots.py, the studio's own arithmetic), seen from the
@@ -982,11 +998,14 @@ async def _shot(
     if opts.get("at") is not None:
         t = float(opts["at"])
         posed, placed, seen = at(t)
-        caption = f"{scene.file}  ·  {words} at {t:g} s"
-        r = await page.render(job(posed, placed, theme, caption=caption, viewName=seen))
-        note(r)
+        caption = f"{scene.file}{ref}  ·  {words} at {t:g} s"
         side = f".{file_label(views[0])}" if views and not look else ""
-        return [write(f"{stem}{side}.{t:g}s.png", r["png"], r)], f"{words} at {t:g} s"
+        file = f"{stem}{side}.{t:g}s.png"
+        r = await page.render(
+            job(posed, placed, theme, caption=caption, viewName=seen, before=before(file))
+        )
+        note(r)
+        return [write(file, r["png"], r)], f"{words} at {t:g} s"
 
     times = key_times(s) or [0.0]
     frames = [(t, *at(t)) for t in times]
