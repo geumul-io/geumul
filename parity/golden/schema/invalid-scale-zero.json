@@ -7,14 +7,14 @@
       "kind": "scene",
       "file": "invalid-scale-zero.scene.json",
       "errors": [
-        "invalid-scale-zero.scene.json objects.a.scale: must be at least 5e-324"
+        "invalid-scale-zero.scene.json objects.a.scale: must be more than 0"
       ]
     },
     "error": {
-      "says": "invalid-scale-zero.scene.json objects.a.scale: must be at least 5e-324",
+      "says": "invalid-scale-zero.scene.json objects.a.scale: must be more than 0",
       "fix": null,
       "problems": [
-        "invalid-scale-zero.scene.json objects.a.scale: must be at least 5e-324"
+        "invalid-scale-zero.scene.json objects.a.scale: must be more than 0"
       ]
     },
     "warnings": [],

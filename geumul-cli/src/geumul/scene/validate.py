@@ -322,7 +322,9 @@ class _Checker:
         if v < lo or v > hi:
             self.error(
                 path,
-                f"must be at least {js_str(lo)}"
+                "must be more than 0"  # MIN_VALUE: the schema's exclusiveMinimum 0
+                if lo == MIN_VALUE and hi == math.inf
+                else f"must be at least {js_str(lo)}"
                 if hi == math.inf
                 else f"must be between {js_str(lo)} and {js_str(hi)}",
             )
