@@ -31,7 +31,7 @@ from geumul.caller import writes_as
 from geumul.cli_options import emits_json, in_project
 from geumul.config import GeumulConfig
 from geumul.exceptions import GeumulError, UsageError
-from geumul.home import listed_project, named_project, worktree_of
+from geumul.home import listed_project, named_project, said_first, worktree_of
 from geumul.js import js_round, to_fixed
 from geumul.linked import read_link
 from geumul.output import OK, note, out, out_json, timing, warn
@@ -126,7 +126,8 @@ def _wrote_to(root: Path) -> str:
     return f"records written to {root}, a project that isn't on the project list"
 
 
-#: The writes that say where their records went: those that make or move assets.
+#: The writes that say where their records went: those that make or move assets. Each
+#: project's is said once (home.said_first), and again only if it changes.
 SAYS_WHERE = ("add", "mv", "meta")
 
 
@@ -134,10 +135,12 @@ def _write(
     op: str, body: dict[str, Any], root: Path, port: str | None = None, merge_note: bool = True
 ) -> Any:
     """A write: through the geumul server, its one writer, when one can be had;
-    else here, under the assets lock. Once written, add, mv and meta say where."""
+    else here, under the assets lock. Once written, add, mv and meta say where, the first time."""
     result = _write_once(op, body, root, port, merge_note)
     if op in SAYS_WHERE:
-        _NOTES.append(_wrote_to(root))
+        said = _wrote_to(root)
+        if said_first(f"wrote-to:{root}", said):
+            _NOTES.append(said)
     return result
 
 

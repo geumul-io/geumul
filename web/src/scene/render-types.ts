@@ -3,8 +3,9 @@
 // agent's PNG and Julia's viewport come from the same code. The server's side
 // is geumul-cli's render/engine.py.
 
+import type { AnnotateJob, Annotation } from "@/render/annotate.ts";
 import type { ExportResult } from "@/render/export-glb.ts";
-import type { ChecksFound, DeclaredJob } from "@/checks/run.ts";
+import type { ChecksFound, DeclaredJob, MeasureFound } from "@/checks/run.ts";
 import type { LayoutFit } from "@/checks/layout.ts";
 import type { FeedFrame } from "./feed.ts";
 import type { Scene } from "./types.ts";
@@ -48,6 +49,8 @@ export interface ViewJob {
   caption?: string;
   /** The view's name for the caption. */
   viewName: string;
+  /** `--annotate`: measuring lines and names drawn onto the picture (render/annotate.ts). */
+  annotate?: AnnotateJob;
   /** What the picture this one replaces measured, by its receipt: the strip's second line says
    *  what changed since ("since the last render: +120 tris · height +2 cm"). */
   before?: { facts: { size: [number, number, number]; triangles: number } };
@@ -79,6 +82,8 @@ export interface ViewResult extends Framed {
   notes: string[];
   /** Where the picture was taken from, for its receipt: metres, and the vertical field of view in degrees. */
   camera: ShotFrom;
+  /** What `--annotate` drew, or left out and why, each with its place in the scene and in the picture. */
+  annotations?: Annotation[];
   /** What changed since `before`, if anything did: the triangles, and the size in metres. */
   change?: { triangles: number; size: [number, number, number] } | null;
 }
@@ -165,6 +170,8 @@ export interface RenderPage {
   /** `geumul test`'s checks that need shapes, on the studio's own scene (web/src/checks/run.ts). */
   runChecks(job: ChecksJob): Promise<ChecksFound>;
   fitLayout(job: LayoutJob): Promise<LayoutFit>;
+  /** `geumul measure`, on the studio's own scene (web/src/checks/run.ts). */
+  measure(job: MeasureJob): Promise<MeasureFound>;
 }
 
 /** A scene with every copy a layout would place in it, and which those copies are, in order. */
@@ -172,6 +179,13 @@ export interface LayoutJob extends ViewJob {
   copies: string[];
   /** The least space to anything else on the floor, meters. */
   gap: number;
+}
+
+/** Things to measure: loaded as a view job is; `a` and `b` are ids, `fronts` a model's meta.front. */
+export interface MeasureJob extends ViewJob {
+  a: string[];
+  b: string[];
+  fronts: Record<string, string>;
 }
 
 /** A scene to check: loaded as a view job is, plus what the server knows from the size table. */

@@ -6,6 +6,7 @@
     "result": {
       "key": "server.public_url",
       "value": "https://geumul.example",
+      "scope": "project",
       "file": "<project>/.geumul/config.toml"
     },
     "warnings": [],

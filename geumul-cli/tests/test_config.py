@@ -55,6 +55,19 @@ def test_sources_lists_every_key_and_who_the_cli_writes_as(
     assert list(got["settings"])[0] == "user.name"
     assert got["settings"]["update.channel"] == {"value": "stable", "source": "default"}
     assert got["writesAs"] == {"value": "agent:coder", "source": "env GEUMUL_AGENT"}
+    # which project's settings were read with the user's
+    assert got["project"] == str(project)
+
+
+def test_set_says_where_it_wrote(geumul: Run, home: Path, project: Path) -> None:
+    code, out, _ = geumul("config", "set", "mycelium.room", "geumul", "--scope", "project")
+    assert code == 0
+    assert json.loads(out) == {
+        "key": "mycelium.room",
+        "value": "geumul",
+        "scope": "project",
+        "file": f"{project}/.geumul/config.toml",
+    }
 
 
 def test_a_bad_value_or_key_is_a_usage_error(geumul: Run, project: Path) -> None:

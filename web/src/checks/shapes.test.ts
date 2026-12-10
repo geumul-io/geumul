@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { checkScene } from "@/scene/validate.ts";
 import { SceneView } from "@/studio/scene-view";
-import { runChecks } from "./run.ts";
+import { measure, runChecks } from "./run.ts";
 import { floorGap, Shapes } from "./shapes.ts";
 
 /** The studio's scene, as the render page builds it (no WebGL here: the renderer and environment stood in for). */
@@ -164,5 +164,30 @@ describe("shapes", () => {
     expect(by.open.blockedBy).toEqual([]);
     expect(by.behind.seen).toBeLessThan(by.open.seen);
     expect(by.behind.blockedBy).toEqual(["pillar"]);
+  });
+
+  it("measure: each thing's box and front, and the closest points between two sets", () => {
+    const { v, scene } = studio({
+      chair: box(0.5, [0, 0.25, 0], { rotate: [0, 180, 0] }), // +Z turned to -Z
+      stage: box([4, 0.6, 2], [0, 0.3, -6]),
+      far: box(0.5, [10, 0.25, 0]),
+      under: box([1, 0.1, 1], [0, 0.65, -6]), // sits on the stage
+    });
+    const m = measure(v, scene, ["chair", "far"], ["stage"], { far: "-x" });
+    expect(m.things.chair.min[1]).toBeCloseTo(0, 6);
+    expect(m.things.chair.max[1]).toBeCloseTo(0.5, 6);
+    expect(m.things.chair.front[2]).toBeCloseTo(-1, 6);
+    expect(m.things.far.front[0]).toBeCloseTo(-1, 6);
+    // the chair's front face is at z -0.25, the stage's back at z -5: 4.75 m apart
+    expect(m.closest).toMatchObject({ a: "chair", b: "stage" });
+    expect(m.closest!.distance).toBeCloseTo(4.75, 4);
+    expect(m.closest!.onA[2]).toBeCloseTo(-0.25, 4);
+    expect(m.closest!.onB[2]).toBeCloseTo(-5, 4);
+    // touching is 0 apart
+    const touching = measure(v, scene, ["under"], ["stage"]).closest!;
+    expect(touching.distance).toBe(0);
+    expect(touching.onA[1]).toBeCloseTo(0.6, 6); // on the stage's top, where they meet, not a tolerance above it
+    expect(touching.onA[2]).toBeCloseTo(-6, 4);
+    expect(measure(v, scene, ["chair"], ["nothing"]).shapeless).toEqual(["nothing"]);
   });
 });
