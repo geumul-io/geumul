@@ -165,3 +165,50 @@ export function runChecks(view: SceneView, scene: Scene, options: ChecksOptions 
     tolerance: { overlap: OVERLAP_TOLERANCE, touch: TOUCH_TOLERANCE },
   };
 }
+
+
+/** `geumul measure`: what each thing is in the world, and how close two sets come. */
+export interface MeasureFound {
+  /** Each thing with a shape: its box in the world, and which way its front points there. */
+  things: Record<string, { min: Vec3; max: Vec3; front: Vec3 }>;
+  /** The closest pair between `a` and `b`, on their real shapes; null with nothing to pair. */
+  closest: { a: string; b: string; distance: number; onA: Vec3; onB: Vec3 } | null;
+  shapeless: string[];
+  ms: number;
+}
+
+/** How far apart two boxes are, 0 when they meet: never more than their shapes are. */
+function boxGap(a: THREE.Box3, b: THREE.Box3): number {
+  const along = (k: "x" | "y" | "z") => Math.max(0, a.min[k] - b.max[k], b.min[k] - a.max[k]);
+  return Math.hypot(along("x"), along("y"), along("z"));
+}
+
+export function measure(view: SceneView, scene: Scene, a: string[], b: string[], fronts: Record<string, string> = {}): MeasureFound {
+  const t = performance.now();
+  const shapes = Shapes.of(view, scene);
+  const things: MeasureFound["things"] = {};
+  const shapeless: string[] = [];
+  for (const id of new Set([...a, ...b])) {
+    const p = shapes.get(id);
+    if (!p) {
+      shapeless.push(id);
+      continue;
+    }
+    const front = (AXES[fronts[id]] ?? AXES["+z"]).clone().transformDirection(p.matrix);
+    things[id] = { min: p.box.min.toArray() as Vec3, max: p.box.max.toArray() as Vec3, front: front.toArray() as Vec3 };
+  }
+  let closest: MeasureFound["closest"] = null;
+  for (const x of a) {
+    const pa = shapes.get(x);
+    if (!pa) continue;
+    for (const y of b) {
+      const pb = shapes.get(y);
+      if (!pb || x === y) continue;
+      // two shapes are no closer than their boxes: skip a pair that can't beat the best
+      if (closest && boxGap(pa.box, pb.box) > closest.distance) continue;
+      const c = shapes.closest(pa, pb);
+      if (!closest || c.distance < closest.distance) closest = { a: x, b: y, ...c };
+    }
+  }
+  return { things, closest, shapeless, ms: Math.round(performance.now() - t) };
+}

@@ -201,6 +201,7 @@ def test_inspect_reads_an_stl_and_an_obj(project: Path, geumul: Any) -> None:
     data = json.loads(out)
     assert (data["file"], data["format"], data["bytes"]) == (str(project / "box.stl"), "stl", 684)
     assert data["size"] == [1, 3, 2]  # z-up, stood y-up
+    assert data["read"] == {"by": "geumul", "up": "z", "units": "m"}
     objects = sum(1 for n in data["nodes"] if n["triangles"] is not None)
     assert (data["triangles"], data["vertices"], objects) == (12, 36, 1)
     code, out, err = geumul("--json", "inspect", "parts.obj")

@@ -104,7 +104,7 @@ def test_the_cli_shows_sets_and_resets(project: Path, geumul: Run) -> None:
     code, out, _ = geumul("lighting", "models/chair.glb")
     assert code == 0
     shown = json.loads(out)
-    assert (shown["path"], shown["asset"], shown["own"]) == ("models/chair.glb", aid, False)
+    assert (shown["path"], shown["asset"], shown["own"], shown["file"]) == ("models/chair.glb", aid, False, None)  # fmt: skip
     assert "rim" in shown["lighting"]["lights"]
 
     code, out, _ = geumul(
@@ -113,6 +113,7 @@ def test_the_cli_shows_sets_and_resets(project: Path, geumul: Run) -> None:
     assert code == 0
     shown = json.loads(out)
     assert (shown["path"], shown["asset"], shown["own"]) == ("models/chair.glb", aid, True)
+    assert project / shown["file"] == lighting_path(project, aid)
     saved = json.loads(lighting_path(project, aid).read_text())
     assert saved["lights"] == {"key": {**DEFAULT["lights"]["key"], "intensity": 4}}
 

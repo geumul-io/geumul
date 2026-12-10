@@ -15,7 +15,7 @@ import { GIFEncoder, applyPalette, quantize } from "gifenc";
 import { BufferTarget, canEncodeVideo, Mp4OutputFormat, Output, QUALITY_HIGH, VideoSample, VideoSampleSource } from "mediabunny";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import type { ChecksJob, ComposeJob, LayoutJob, Framed, GifJob, RenderPage, StripJob, StripResult, StudioCamera, VideoJob, VideoResult, ViewJob, ViewResult } from "@/scene/render-types.ts";
+import type { ChecksJob, ComposeJob, LayoutJob, MeasureJob, Framed, GifJob, RenderPage, StripJob, StripResult, StudioCamera, VideoJob, VideoResult, ViewJob, ViewResult } from "@/scene/render-types.ts";
 
 import { changeSince, sinceText } from "./since.ts";
 import { fitPoints, placeCamera, viewDirection, worldPoints } from "@/studio/framing";
@@ -25,7 +25,7 @@ import { poseAt, tracks } from "@/scene/feed.ts";
 import { readViewportColors, type Rgba } from "@/studio/viewport-colors";
 import { exportScene, type ExportResult } from "./export-glb.ts";
 import { fitLayout as fitCopies, type LayoutFit } from "@/checks/layout.ts";
-import { runChecks as checkScene, type ChecksFound } from "@/checks/run.ts";
+import { runChecks as checkScene, measure as measureScene, type ChecksFound, type MeasureFound } from "@/checks/run.ts";
 
 const SANS = '"IBM Plex Sans Variable", sans-serif';
 const MONO = '"Geist Mono", monospace';
@@ -587,6 +587,12 @@ async function fitLayout(job: LayoutJob): Promise<LayoutFit> {
   return fitCopies(v, job.data, job.copies, job.gap);
 }
 
-const page: RenderPage = { frame, render, compose, gif, strip, videoStart, videoEnd, studioEnvironment, exportGlb, runChecks, fitLayout };
+/** `geumul measure`, on the studio's own scene: in meters; the server words it. */
+async function measure(job: MeasureJob): Promise<MeasureFound> {
+  const v = await load(job);
+  return measureScene(v, job.data, job.a, job.b, job.fronts);
+}
+
+const page: RenderPage = { frame, render, compose, gif, strip, videoStart, videoEnd, studioEnvironment, exportGlb, runChecks, fitLayout, measure };
 (window as unknown as { geumul: RenderPage }).geumul = page;
 document.body.dataset.ready = "true";

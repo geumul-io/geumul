@@ -470,6 +470,51 @@ async def fit_layout(engine: RenderEngine, target: Target, name: str) -> dict[st
     return {**value, "cold": cold}
 
 
+async def measure_scene(
+    engine: RenderEngine, target: Target, a: str, b: str | None
+) -> dict[str, Any]:
+    """``geumul measure``: how big the things ``a`` picks are, and with ``b`` how far from what
+    it picks and which way (scene/spatial.py), on the studio's own shapes in the render page."""
+    from geumul.scene.select import select
+    from geumul.scene.spatial import fronts, measured
+
+    assert target.ref is not None
+    loaded = load_scene(target.root, target.ref)
+    if not loaded.scene:
+        raise SceneError(target.ref, [p for p in loaded.problems if p["level"] == "error"])
+    scene = loaded.scene
+    picked: list[list[str]] = []
+    for word in [a] if b is None else [a, b]:
+        ids, err = select(word, scene)
+        if err is not None:
+            raise RenderInputError(f"{err} in {target.ref.name}")
+        picked.append(ids)
+    ids_a, ids_b = picked[0], picked[1] if b is not None else []
+    cam = scene["camera"]
+    value, cold, _ms = await engine.run(
+        lambda p: p.measure({
+            "key": f"measure/{target.slug}/{target.ref.rel if target.ref else ''}",
+            "data": scene,
+            "files": _file_map(target.root, target.slug, loaded.files),
+            "theme": "dark",
+            "size": cam["size"],
+            "view": _own_camera(cam) or angles(cam["view"]),
+            "fit": cam["fit"],
+            "fov": cam["fov"],
+            "clean": True,
+            "background": "transparent",
+            "viewName": "measure",
+            "units": scene["units"],
+            "a": ids_a,
+            "b": ids_b,
+            "fronts": fronts(scene, [*ids_a, *ids_b]),
+        })
+    )  # fmt: skip
+    result = measured(target.root, scene, loaded.files, ids_a, ids_b, value)
+    warnings = [problem_line(target.ref, p) for p in loaded.problems if p["level"] == "warn"]
+    return {**result, "shapeless": value.get("shapeless", []), "warnings": warnings, "cold": cold}
+
+
 async def render_strip(
     engine: RenderEngine,
     *,
