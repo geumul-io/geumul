@@ -23,9 +23,10 @@ import shutil
 import sys
 import time
 import urllib.request
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import typer
 
@@ -33,7 +34,7 @@ from geumul import __version__
 from geumul.cli_options import emits_json, in_project
 from geumul.config import GeumulConfig, short
 from geumul.home import geumul_home
-from geumul.output import CHECK, OK, out, out_json, timing
+from geumul.output import CHECK, OK, out_json, timing
 from geumul.setup.blender import choose_blender
 from geumul.setup.browser import NoBrowserError, candidates, try_launch
 from geumul.setup.layout import (
@@ -55,15 +56,23 @@ DEFAULT_PORT = 5180
 class Check:
     name: str
     ok: bool
-    detail: str
+    #: What it found, one sentence.
+    says: str
+    #: What to do about it, when there's something to do.
+    fix: str | None = None
     #: Worth fixing, but nothing fails for it.
     warn: bool = False
+    #: The facts behind ``says``, each its own field: version, path, port, ms…
+    facts: dict[str, Any] = field(default_factory=dict)
 
-    def as_json(self) -> dict:
-        d = asdict(self)
-        if not self.warn:
-            del d["warn"]
-        return d
+    def as_json(self) -> dict[str, Any]:
+        d: dict[str, Any] = {"name": self.name, "ok": self.ok}
+        if self.warn:
+            d["warn"] = True
+        d["says"] = self.says
+        if self.fix:
+            d["fix"] = self.fix
+        return {**d, **{k: v for k, v in self.facts.items() if v is not None}}
 
 
 def server_port() -> int:
@@ -107,6 +116,12 @@ def _check_install() -> list[Check]:
             "geumul",
             True,
             f"{__version__}, {where}{f', {channel} channel' if channel and channel != 'stable' else ''}",
+            facts={
+                "version": __version__,
+                "method": method,
+                "path": short(root),
+                "channel": channel,
+            },
         )
     )
     if (info or {}).get("method") == "standalone":
@@ -116,7 +131,9 @@ def _check_install() -> list[Check]:
                 Check(
                     "install",
                     False,
-                    f"{short(current_link())} is missing or broken; run install.sh again",
+                    f"{short(current_link())} is missing or broken",
+                    fix="run install.sh again",
+                    facts={"path": short(current_link())},
                 )
             )
         first = shutil.which("geumul")
@@ -126,8 +143,10 @@ def _check_install() -> list[Check]:
                 Check(
                     "PATH",
                     True,
-                    f'{short(bin_)} isn\'t on PATH; open a new terminal, or add: export PATH="{bin_}:$PATH"',
+                    f"{short(bin_)} isn't on PATH",
+                    fix=f'open a new terminal, or add: export PATH="{bin_}:$PATH"',
                     warn=True,
+                    facts={"path": short(bin_)},
                 )
             )
         elif Path(first).resolve() != shim_path().resolve():
@@ -135,12 +154,21 @@ def _check_install() -> list[Check]:
                 Check(
                     "PATH",
                     True,
-                    f"{short(first)} comes first on PATH, not {short(shim_path())}; remove it, or put {short(bin_)} earlier",
+                    f"{short(first)} comes first on PATH, not {short(shim_path())}",
+                    fix=f"remove it, or put {short(bin_)} earlier",
                     warn=True,
+                    facts={"path": short(first)},
                 )
             )
         else:
-            checks.append(Check("PATH", True, f"geumul is {short(shim_path())} → {cur or '?'}"))
+            checks.append(
+                Check(
+                    "PATH",
+                    True,
+                    f"geumul is {short(shim_path())} → {cur or '?'}",
+                    facts={"path": short(shim_path()), "version": cur},
+                )
+            )
     return checks
 
 
@@ -151,15 +179,19 @@ def _check_skill() -> list[Check]:
         return [Check("skill", True, "no agent skill folders here (~/.claude)")]
     checks = []
     for s in states:
+        facts = {"agent": s.agent, "path": short(s.link)}
         if s.linked:
-            checks.append(Check("skill", True, f"{s.agent}: {short(s.link)} → {short(source)}"))
+            checks.append(
+                Check("skill", True, f"{s.agent}: {short(s.link)} → {short(source)}", facts=facts)
+            )
         elif s.present and s.points is None:
             checks.append(
                 Check(
                     "skill",
                     True,
-                    f"{s.agent}: {short(s.link)} is a folder of its own, not Geumul's link; it may be out of date",
+                    f"{s.agent}: {short(s.link)} is a folder of its own, not Geumul's link, so it may be out of date",
                     warn=True,
+                    facts=facts,
                 )
             )
         else:
@@ -168,8 +200,10 @@ def _check_skill() -> list[Check]:
                 Check(
                     "skill",
                     True,
-                    f"{s.agent}: Geumul's skill isn't linked{was}; `geumul install` links it",
+                    f"{s.agent}: Geumul's skill isn't linked{was}",
+                    fix="`geumul install` links it",
                     warn=True,
+                    facts=facts,
                 )
             )
     return checks
@@ -177,21 +211,22 @@ def _check_skill() -> list[Check]:
 
 def _check_python() -> Check:
     ok = sys.version_info >= (3, 12)
+    version = sys.version.split()[0]
     return Check(
         "python",
         ok,
-        f"{sys.version.split()[0]} (needs 3.12 or later)"
-        + (", bundled" if getattr(sys, "frozen", False) else ""),
+        f"{version} (needs 3.12 or later)" + (", bundled" if getattr(sys, "frozen", False) else ""),
+        fix=None if ok else "install Python 3.12 or later",
+        facts={"version": version},
     )
 
 
 def _check_web() -> Check:
     d = web_dir()
-    built = (d / "index.html").is_file()
+    if (d / "index.html").is_file():
+        return Check("web app", True, f"built, in {d}", facts={"path": str(d)})
     return Check(
-        "web app",
-        built,
-        f"built, in {d}" if built else "not built; run `npm run build` (a release has it built in)",
+        "web app", False, "not built", fix="run `npm run build` (a release has it built in)"
     )
 
 
@@ -200,11 +235,12 @@ def _check_browser() -> Check:
         b = try_launch()
     except NoBrowserError as e:
         found = candidates()
-        lead = f"found {found[0]} but it didn't start" if found else "none found"
         return Check(
             "browser",
             False,
-            f"{lead}; `geumul install` fetches one, or set GEUMUL_CHROMIUM ({str(e)[:160]})",
+            f"found {found[0]} but it didn't start" if found else "none found",
+            fix="`geumul install` fetches one, or set GEUMUL_CHROMIUM",
+            facts={"path": str(found[0]) if found else None, "error": str(e)[:160]},
         )
     except Exception as e:  # noqa: BLE001 - Playwright itself didn't start
         return Check(
@@ -215,7 +251,12 @@ def _check_browser() -> Check:
     label = (
         f"Playwright's {b.which}" if b.which in ("chromium-headless-shell", "chromium") else b.which
     )
-    return Check("browser", True, f"{label} {b.version}, starts in {b.ms}ms")
+    return Check(
+        "browser",
+        True,
+        f"{label} {b.version}, starts in {b.ms}ms",
+        facts={"browser": b.which, "version": b.version, "ms": b.ms},
+    )
 
 
 def _check_blender() -> Check:
@@ -225,24 +266,37 @@ def _check_blender() -> Check:
         return Check(
             "Blender",
             True,
-            f"tools.blender is {setting}, which doesn't run{using}; `geumul config set tools.blender <path>`",
+            f"tools.blender is {setting}, which doesn't run{using}",
+            fix="`geumul config set tools.blender <path>`",
             warn=True,
+            facts={"setting": str(setting)},
         )
     if not chosen:
         return Check(
             "Blender",
             True,
-            "not found (optional: only final renders and modelling need it); `geumul install --blender`",
+            "not found (optional: only final renders and modelling need it)",
+            fix="`geumul install --blender`",
             warn=True,
         )
-    return Check("Blender", True, f"{chosen.version} at {short(chosen.path)} ({chosen.source})")
+    return Check(
+        "Blender",
+        True,
+        f"{chosen.version} at {short(chosen.path)} ({chosen.source})",
+        facts={"version": chosen.version, "path": short(chosen.path), "source": chosen.source},
+    )
 
 
 def _check_server() -> Check:
     port = server_port()
     running = running_server(port)
     if not running:
-        return Check("server", True, f"not running on port {port} (Geumul starts it when needed)")
+        return Check(
+            "server",
+            True,
+            f"not running on port {port} (Geumul starts it when needed)",
+            facts={"port": port, "running": False},
+        )
     v = running.get("version")
     if v and v != __version__:
         return Check(
@@ -250,14 +304,20 @@ def _check_server() -> Check:
             True,
             f"port {port} runs Geumul {v}, this is {__version__}; it restarts for the next command that writes",
             warn=True,
+            facts={"port": port, "running": True, "version": v},
         )
-    return Check("server", True, f"running on port {port}, {v or __version__}")
+    return Check(
+        "server",
+        True,
+        f"running on port {port}, {v or __version__}",
+        facts={"port": port, "running": True, "version": v or __version__},
+    )
 
 
 def _check_settings(project: Path | None) -> list[Check]:
     c = GeumulConfig.load(project)
     checks = [
-        Check("settings", True, "; ".join(c.problems), warn=True)
+        Check("settings", True, "; ".join(c.problems), warn=True, facts={"problems": c.problems})
         if c.problems
         else Check("settings", True, "config.toml reads (`geumul config --sources`)")
     ]
@@ -268,12 +328,14 @@ def _check_settings(project: Path | None) -> list[Check]:
     except OSError:
         writable = False
     checks.append(
-        Check("home", True, f"{short(home)} is writable")
+        Check("home", True, f"{short(home)} is writable", facts={"path": short(home)})
         if writable
         else Check(
             "home",
             False,
-            f"{short(home)} isn't writable. Geumul stores its settings and project list there",
+            f"{short(home)} isn't writable, and Geumul stores its settings and project list there",
+            fix="make it writable, or set GEUMUL_HOME to a folder that is",
+            facts={"path": short(home)},
         )
     )
     return checks
@@ -286,10 +348,18 @@ def _check_update() -> Check | None:
         return None  # never checked: no line
     have = current_version() or __version__
     latest = last.get("latest", "")
-    if latest and latest != "nightly" and compare_versions(latest, have) > 0:
-        return Check("update", True, f"{latest} is out (you have {have}): geumul update", warn=True)
     day = datetime.fromtimestamp(last.get("checkedAt", 0) / 1000, UTC).date().isoformat()
-    return Check("update", True, f"{have} is the newest as of {day}")
+    facts = {"version": have, "latest": latest or None, "checked": day}
+    if latest and latest != "nightly" and compare_versions(latest, have) > 0:
+        return Check(
+            "update",
+            True,
+            f"{latest} is out (you have {have})",
+            fix="geumul update",
+            warn=True,
+            facts=facts,
+        )
+    return Check("update", True, f"{have} is the newest as of {day}", facts=facts)
 
 
 def doctor_checks(project: Path | None) -> list[Check]:
@@ -309,13 +379,6 @@ def doctor_checks(project: Path | None) -> list[Check]:
     return checks
 
 
-def print_checks(checks: list[Check]) -> None:
-    width = max(len(c.name) for c in checks)
-    for c in checks:
-        label = "FAIL" if not c.ok else "warn" if c.warn else "ok  "
-        out(f"{label}  {c.name.ljust(width)}  {c.detail}")
-
-
 @in_project()
 @emits_json()
 def doctor(ctx: typer.Context, project: Path | None = None) -> None:
@@ -327,16 +390,14 @@ def doctor(ctx: typer.Context, project: Path | None = None) -> None:
     checks = doctor_checks(project)
     failed = sum(not c.ok for c in checks)
     warned = sum(c.ok and c.warn for c in checks)
-    if ctx.obj.get("json"):
-        out_json({"ok": failed == 0, "checks": [c.as_json() for c in checks]})
-    else:
-        print_checks(checks)
-    timing(
-        "doctor",
-        started,
-        # "all ok" only when nothing needs a look
-        *([f"{failed} failed"] if failed else []),
-        *([f"{warned} to look at"] if warned else []),
-        *([] if failed or warned else ["all ok"]),
+    out_json(
+        {
+            "ok": failed == 0,
+            # how many failed, and how many are worth a look though nothing fails for them
+            "failed": failed,
+            "warned": warned,
+            "checks": [c.as_json() for c in checks],
+        }
     )
+    timing("doctor", started)
     raise typer.Exit(CHECK if failed else OK)

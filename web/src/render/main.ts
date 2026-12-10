@@ -15,9 +15,10 @@ import { GIFEncoder, applyPalette, quantize } from "gifenc";
 import { BufferTarget, canEncodeVideo, Mp4OutputFormat, Output, QUALITY_HIGH, VideoSample, VideoSampleSource } from "mediabunny";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import type { ChecksJob, ComposeJob, LayoutJob, Framed, GifJob, RenderPage, StripJob, StripResult, StudioCamera, VideoJob, VideoResult, ViewJob, ViewResult } from "@/scene/render-types.ts";
+import type { ChecksJob, ComposeJob, LayoutJob, MeasureJob, Framed, GifJob, RenderPage, StripJob, StripResult, StudioCamera, VideoJob, VideoResult, ViewJob, ViewResult } from "@/scene/render-types.ts";
 
 import { changeSince, sinceText } from "./since.ts";
+import { annotate, type Annotation } from "./annotate.ts";
 import { fitPoints, placeCamera, viewDirection, worldPoints } from "@/studio/framing";
 import { FloorGrid } from "@/studio/grid";
 import { SceneView } from "@/studio/scene-view";
@@ -25,7 +26,7 @@ import { poseAt, tracks } from "@/scene/feed.ts";
 import { readViewportColors, type Rgba } from "@/studio/viewport-colors";
 import { exportScene, type ExportResult } from "./export-glb.ts";
 import { fitLayout as fitCopies, type LayoutFit } from "@/checks/layout.ts";
-import { runChecks as checkScene, type ChecksFound } from "@/checks/run.ts";
+import { runChecks as checkScene, measure as measureScene, type ChecksFound, type MeasureFound } from "@/checks/run.ts";
 
 const SANS = '"IBM Plex Sans Variable", sans-serif';
 const MONO = '"Geist Mono", monospace';
@@ -155,6 +156,15 @@ async function renderView(job: ViewJob, pose?: (v: SceneView) => void): Promise<
   const ms = Math.round(performance.now() - t0);
   const shotFrom = { position: camera.position.toArray() as [number, number, number], target: framed.target, fov: camera.fov };
   const change = job.before ? changeSince(job.before, size, triangles) : null;
+  // --annotate: drawn over the scene and under the strip
+  let annotations: Annotation[] | undefined;
+  if (job.annotate) {
+    const scale = Math.max(1, Math.min(w, h) / 600);
+    ctx.font = `400 ${11 * scale}px ${MONO}`;
+    const made = annotate(job.annotate, v, job.data, { camera, w, h }, job.units, scale, (t) => ctx.measureText(t).width);
+    made.draw(ctx, { fg: cssVar("--text"), bg: cssVar("--bg"), bad: cssVar("--red") });
+    annotations = made.annotations;
+  }
   if (!job.clean) {
     const scale = Math.max(1, Math.min(w, h) / 600);
     const since = job.caption !== undefined && change ? sinceText(change, job.units) : "";
@@ -173,10 +183,10 @@ async function renderView(job: ViewJob, pose?: (v: SceneView) => void): Promise<
   }
   if (job.video) {
     await addFrame(out);
-    return { png: "", ms, triangles, size, notes: [...v.notes], camera: shotFrom, change, ...framed };
+    return { png: "", ms, triangles, size, notes: [...v.notes], camera: shotFrom, change, annotations, ...framed };
   }
   const encoded = job.format === "webp" ? out.toDataURL("image/webp", 0.85) : out.toDataURL("image/png");
-  return { png: encoded.split(",")[1], ms, triangles, size, notes: [...v.notes], camera: shotFrom, change, ...framed };
+  return { png: encoded.split(",")[1], ms, triangles, size, notes: [...v.notes], camera: shotFrom, change, annotations, ...framed };
 }
 
 function countTriangles(root: THREE.Object3D): number {
@@ -604,6 +614,12 @@ async function fitLayout(job: LayoutJob): Promise<LayoutFit> {
   return fitCopies(v, job.data, job.copies, job.gap);
 }
 
-const page: RenderPage = { frame, render, compose, gif, strip, videoStart, videoEnd, studioEnvironment, exportGlb, runChecks, fitLayout };
+/** `geumul measure`, on the studio's own scene: in meters; the server words it. */
+async function measure(job: MeasureJob): Promise<MeasureFound> {
+  const v = await load(job);
+  return measureScene(v, job.data, job.a, job.b, job.fronts);
+}
+
+const page: RenderPage = { frame, render, compose, gif, strip, videoStart, videoEnd, studioEnvironment, exportGlb, runChecks, fitLayout, measure };
 (window as unknown as { geumul: RenderPage }).geumul = page;
 document.body.dataset.ready = "true";
