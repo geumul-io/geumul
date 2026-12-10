@@ -103,9 +103,11 @@ def search(words: list[str], everything: dict[str, Any]) -> list[dict[str, Any]]
         if not all(_hit(w, m, kind) for w in words):
             continue
         dims = m.get("dimensions")
-        size = (
-            # millimeters, as Blender has them (Z up): width, depth, height. Its glTF agrees
-            [round(float(dims[i]) / 1000, 6) for i in (0, 2, 1)]
+        # millimeters, but in no one order: most models give the height last (Blender's
+        # Z up), some second. So its box, largest side first, and no claim which is up;
+        # find --get measures the file itself
+        box = (
+            sorted((round(float(v) / 1000, 6) for v in dims), reverse=True)
             if isinstance(dims, list) and len(dims) == 3
             else None
         )
@@ -115,7 +117,7 @@ def search(words: list[str], everything: dict[str, Any]) -> list[dict[str, Any]]
                 "id": id_,
                 "name": m.get("name") or id_,
                 "category": kind,
-                "size": size,
+                "box": box,
                 "polygons": m.get("polycount"),
                 "license": "CC0",
                 "authors": list((m.get("authors") or {}).keys()),

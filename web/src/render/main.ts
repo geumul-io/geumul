@@ -18,6 +18,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import type { ChecksJob, ComposeJob, LayoutJob, MeasureJob, Framed, GifJob, RenderPage, StripJob, StripResult, StudioCamera, VideoJob, VideoResult, ViewJob, ViewResult } from "@/scene/render-types.ts";
 
 import { changeSince, sinceText } from "./since.ts";
+import { annotate, type Annotation } from "./annotate.ts";
 import { fitPoints, placeCamera, viewDirection, worldPoints } from "@/studio/framing";
 import { FloorGrid } from "@/studio/grid";
 import { SceneView } from "@/studio/scene-view";
@@ -138,6 +139,15 @@ async function renderView(job: ViewJob, pose?: (v: SceneView) => void): Promise<
   const ms = Math.round(performance.now() - t0);
   const shotFrom = { position: camera.position.toArray() as [number, number, number], target: framed.target, fov: camera.fov };
   const change = job.before ? changeSince(job.before, size, triangles) : null;
+  // --annotate: drawn over the scene and under the strip
+  let annotations: Annotation[] | undefined;
+  if (job.annotate) {
+    const scale = Math.max(1, Math.min(w, h) / 600);
+    ctx.font = `400 ${11 * scale}px ${MONO}`;
+    const made = annotate(job.annotate, v, job.data, { camera, w, h }, job.units, scale, (t) => ctx.measureText(t).width);
+    made.draw(ctx, { fg: cssVar("--text"), bg: cssVar("--bg"), bad: cssVar("--red") });
+    annotations = made.annotations;
+  }
   if (!job.clean) {
     const scale = Math.max(1, Math.min(w, h) / 600);
     const since = job.caption !== undefined && change ? sinceText(change, job.units) : "";
@@ -156,10 +166,10 @@ async function renderView(job: ViewJob, pose?: (v: SceneView) => void): Promise<
   }
   if (job.video) {
     await addFrame(out);
-    return { png: "", ms, triangles, size, notes: [...v.notes], camera: shotFrom, change, ...framed };
+    return { png: "", ms, triangles, size, notes: [...v.notes], camera: shotFrom, change, annotations, ...framed };
   }
   const encoded = job.format === "webp" ? out.toDataURL("image/webp", 0.85) : out.toDataURL("image/png");
-  return { png: encoded.split(",")[1], ms, triangles, size, notes: [...v.notes], camera: shotFrom, change, ...framed };
+  return { png: encoded.split(",")[1], ms, triangles, size, notes: [...v.notes], camera: shotFrom, change, annotations, ...framed };
 }
 
 function countTriangles(root: THREE.Object3D): number {

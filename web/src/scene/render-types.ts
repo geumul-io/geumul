@@ -3,6 +3,7 @@
 // agent's PNG and Julia's viewport come from the same code. The server's side
 // is geumul-cli's render/engine.py.
 
+import type { AnnotateJob, Annotation } from "@/render/annotate.ts";
 import type { ExportResult } from "@/render/export-glb.ts";
 import type { ChecksFound, DeclaredJob, MeasureFound } from "@/checks/run.ts";
 import type { LayoutFit } from "@/checks/layout.ts";
@@ -48,6 +49,8 @@ export interface ViewJob {
   caption?: string;
   /** The view's name for the caption. */
   viewName: string;
+  /** `--annotate`: measuring lines and names drawn onto the picture (render/annotate.ts). */
+  annotate?: AnnotateJob;
   /** What the picture this one replaces measured, by its receipt: the strip's second line says
    *  what changed since ("since the last render: +120 tris · height +2 cm"). */
   before?: { facts: { size: [number, number, number]; triangles: number } };
@@ -79,6 +82,8 @@ export interface ViewResult extends Framed {
   notes: string[];
   /** Where the picture was taken from, for its receipt: metres, and the vertical field of view in degrees. */
   camera: ShotFrom;
+  /** What `--annotate` drew, or left out and why, each with its place in the scene and in the picture. */
+  annotations?: Annotation[];
   /** What changed since `before`, if anything did: the triangles, and the size in metres. */
   change?: { triangles: number; size: [number, number, number] } | null;
 }

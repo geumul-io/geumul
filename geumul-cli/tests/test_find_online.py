@@ -60,7 +60,9 @@ def test_poly_havens_models_are_found_by_what_they_are(online: list[str]) -> Non
     assert ids("spaceship") == []
     green = polyhaven.search(["green"], everything)[0]
     # Poly Haven's dimensions are millimeters, Z up: width, depth, height
-    assert green["size"] == pytest.approx([0.67309, 1.05851, 0.66439])
+    # Poly Haven's dimensions are millimeters, in no one order: its box, largest first
+    assert green["box"] == pytest.approx([1.05851, 0.67309, 0.66439])
+    assert "size" not in green
     assert green["category"] == "chair" and green["license"] == "CC0"
     assert green["page"] == "https://polyhaven.com/a/GreenChair_01"
 
@@ -112,7 +114,7 @@ def test_find_online_lists_them_after_the_projects(project, geumul, online: list
             ["Jorge Camacho"],
         ),
     ]
-    assert got["online"][0]["size"] == pytest.approx([0.673, 1.0585, 0.6644], abs=1e-3)
+    assert got["online"][0]["box"] == pytest.approx([1.0585, 0.673, 0.6644], abs=1e-3)
     code, out, _ = geumul("--json", "find", "stool", "--online")
     got = json.loads(out)
     assert got["matches"] == [] and [o["id"] for o in got["online"]] == ["wooden_stool_01"]
