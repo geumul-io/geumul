@@ -100,7 +100,8 @@ export class SceneView {
     this.shadowCatcher.receiveShadow = true;
     this.shadowCatcher.renderOrder = -1;
     scene.add(this.shadowCatcher);
-    // Three calls this before it draws the shadow maps, so a frame never shows shadows fitted to the scene before.
+    // Three calls this before it draws the shadow maps, so a frame never shows shadows fitted to the scene before. It
+    // calls it after updating the world matrices, though: what fitShadows moves, it updates itself.
     scene.onBeforeRender = () => {
       if (!this.shadowsStale) return;
       this.shadowsStale = false;
@@ -198,6 +199,10 @@ export class SceneView {
     const side = Math.max(40, reach * 4);
     catcher.scale.set(side / 40, 1, side / 40);
     catcher.position.set(centre.x, -Math.max(reach * 1e-3, 0.002), centre.z);
+    // This runs in scene.onBeforeRender, after three has updated the world matrices for the frame: without this the
+    // catcher draws its first frame where it was before (at 0, level with the scene's floor), so a scene's first
+    // picture differed from the next along every edge on the ground.
+    catcher.updateMatrixWorld();
 
     this.root.updateMatrixWorld(true);
     for (const node of this.nodes.values()) {

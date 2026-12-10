@@ -352,13 +352,6 @@ CASES = [
     cli("unknown-flag", ["assets", "--colour", "--json"], exit=2),
     # ── renders, through the server ────────────────────────────────────────
     server("start"),
-    # The first render after the browser starts draws the axis labels before
-    # its font is ready (a TS quirk); warm the renderer up first.
-    cli(
-        "render-warm-up",
-        ["render", "example", "--size", "64", "--clean", "--json"],
-        record_only=True,
-    ),
     cli(
         "render-iso",
         ["render", "example", "--size", "400x300", "--clean", "--json"],

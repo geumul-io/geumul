@@ -80,11 +80,28 @@ function cssVar(name: string): string {
 
 const css = (c: Rgba) => `rgba(${c.r}, ${c.g}, ${c.b}, ${c.a})`;
 
+/** The faces the page draws with: the triad's and the caption's (SANS), the strip's and the scale bar's (MONO). */
+const FACES = [`500 11px ${SANS}`, `600 11px ${SANS}`, `400 11px ${MONO}`, `500 11px ${MONO}`];
+/** Characters the strip uses beyond plain letters, so each face's files for them load too. */
+const SAMPLE = "Aa0 ×·…✓✗°";
+let fonts: Promise<unknown> | null = null;
+
+/**
+ * Loads the fonts before the first picture. A browser loads a font when the page first uses it, and drawing on a
+ * canvas doesn't count, so `document.fonts.ready` resolved with nothing loaded and a fresh page's first picture
+ * was drawn in a stand-in font: its strip differed from every later one's.
+ */
+async function fontsLoaded(): Promise<void> {
+  fonts ??= Promise.all(FACES.map((f) => document.fonts.load(f, SAMPLE)));
+  await fonts;
+  await document.fonts.ready;
+}
+
 /** `pose` runs after the scene is loaded and before it's framed and drawn (a strip's clip time). */
 async function renderView(job: ViewJob, pose?: (v: SceneView) => void): Promise<ViewResult> {
   const t0 = performance.now();
   applyTheme(job.theme);
-  await document.fonts.ready;
+  await fontsLoaded();
   const v = await load(job);
   pose?.(v);
   const colors = readViewportColors(document.documentElement);
