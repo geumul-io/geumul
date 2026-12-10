@@ -352,13 +352,6 @@ CASES = [
     cli("unknown-flag", ["assets", "--colour", "--json"], exit=2),
     # ── renders, through the server ────────────────────────────────────────
     server("start"),
-    # The first render after the browser starts draws the axis labels before
-    # its font is ready (a TS quirk); warm the renderer up first.
-    cli(
-        "render-warm-up",
-        ["render", "example", "--size", "64", "--clean", "--json"],
-        record_only=True,
-    ),
     cli(
         "render-iso",
         ["render", "example", "--size", "400x300", "--clean", "--json"],
@@ -403,9 +396,7 @@ CASES = [
     ),
     cli(
         # #215: measuring lines, names and failing checks drawn on, each in the result with its pixel;
-        # afloat's block floats and its tile is sunk into the plinth, on purpose. Here, before the
-        # lineup's renders, which load a scene of their own anyway: the page holds one scene, and
-        # the example drawn again after another scene differs a little from it drawn warm
+        # afloat's block floats and its tile is sunk into the plinth, on purpose
         "render-annotate",
         ["render", "afloat", "--size", "600x450", "--annotate", "dims,names", "--annotate", "checks", "--json"],
         images=True,
