@@ -557,7 +557,9 @@ def _write_locked(
 
         parts = list(
             {
-                json.dumps(p): p for p in (usd.part_of(parse_path(c["path"])) for c in changes)
+                json.dumps(p): p
+                for c in changes
+                for p in usd.parts_of(parse_path(c["path"]), before_raw, after.raw)
             }.values()
         )
         usd.write_scene_raw(ref.file, before_raw, after.raw, parts, project=root)

@@ -100,7 +100,7 @@ def export(
 ) -> None:
     """Export a model as GLB, USDZ or STL, made in Blender.
 
-    Prints the file's path; with --add, the asset's line, as add prints it.
+    Its result names the file it wrote; with --add, also the version's `asset`.
     """
     started = time.perf_counter()
     assert project is not None

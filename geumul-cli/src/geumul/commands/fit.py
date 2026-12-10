@@ -26,11 +26,11 @@ from geumul.commands.assets import THREAD_OPTION, _store, _write, thread_arg
 from geumul.commands.scenes import ScenesProblems, _scene_arg, write_edits
 from geumul.commands.toolkit import _refuse_unrecorded, _tracked
 from geumul.exceptions import UsageError
-from geumul.output import OK, out_json, timing
+from geumul.output import OK, out_json, timing, warn
 from geumul.output import note as note_
 from geumul.scene.edit import Edit
 from geumul.scene.files import load_scene, problem_line
-from geumul.scene.fit import SIDES, like_factor, new_scale, parse_size, side_length, tidy
+from geumul.scene.fit import SIDES, like_factor, new_scale, parse_size, side_length, tidy, unlike
 from geumul.scene.gltf import GltfError, read_gltf
 from geumul.scene.gltf_scale import scale_model
 from geumul.scene.inspect import length, size_of
@@ -99,8 +99,10 @@ def _fit_model(
     made_in: dict[str, str] | None,
     port: str | None,
     started: float,
+    like: str | None = None,
 ) -> None:
-    """A model's own file, scaled so the model has the size wanted."""
+    """A model's own file, scaled so the model has the size wanted; ``like``, the kind of
+    thing it was fitted like, keeping its proportions."""
     file = Path(given) if Path(given).is_absolute() else Path.cwd() / given
     rel = os.path.relpath(file, project).replace(os.sep, "/")
     if not given.lower().endswith(SCALED_IN_FILE):
@@ -129,6 +131,8 @@ def _fit_model(
         raise UsageError(f"{given}: {factor}")
     after = [b * f for b, f in zip(before, factor, strict=True)]
     same = all(abs(f - 1) < 1e-6 for f in factor)  # what's left of fitting it before
+    if like is not None and (off := unlike(after, like)):
+        warn(f"{rel}: no one scale makes it a usual {like}: {off}. --stretch fits each side on its own")  # fmt: skip
     shown = tidy(factor, None)
     line = f"{rel}: {_dims(before, 'm')} → {_dims(after, 'm')} m" + (
         " (already)" if same else f" (scale {shown})"
@@ -319,6 +323,7 @@ def fit(
             made_in,
             port,
             started,
+            None if stretch else like,
         )
     name, patterns = args[0], args[1:]
     ref = _scene_arg(project, name, "fit")
@@ -373,6 +378,8 @@ def fit(
             f"{n}: {_dims(before, units)} → {_dims(after, units)} {units}"
             + (" (already)" if same else f" (scale {value}{surface})")
         )
+        if like is not None and not stretch and (off := unlike(after, like)):
+            warn(f"{n}: no one scale makes it a usual {like}: {off}. --stretch fits each side on its own")  # fmt: skip
         if not same:
             edits.append(Edit(["objects", n, "scale"], value))
             at = _stays(project, loaded, n, as_list, units)

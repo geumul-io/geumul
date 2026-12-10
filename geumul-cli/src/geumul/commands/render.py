@@ -548,7 +548,7 @@ def render(
 ) -> None:
     """Render a scene or model to a PNG.
 
-    Prints the PNG's path. Given a message's id, or the context block it carries
+    Its result lists the PNGs' `paths`, with each one's `receipts`. Given a message's id, or the context block it carries
     (or an older message's ↳ geumul:… line), renders what it names from its view:
     a model at the linked version, posed at the clip and time it gives.
     """

@@ -94,6 +94,43 @@ def test_set_changes_only_what_it_names_and_undo_gives_the_file_back(
     assert base.read_text() == before
 
 
+def test_the_first_layouts_and_checks_a_scene_gets_are_written(lineup: Path, geumul) -> None:
+    # a scene with none yet: the change is the whole section, written entry by entry
+    grid = {"kind": "grid", "of": "ball", "at": [0, 0, 0], "rows": 2, "columns": 2, "rowPitch": 1, "columnPitch": 1}  # fmt: skip
+    code, out, err = geumul(
+        "set",
+        "lineup",
+        f"layouts.a={json.dumps(grid)}",
+        f"layouts.b={json.dumps({**grid, 'at': [0, 0, 5]})}",
+        'checks.balls={"count": "ball*", "min": 1}',
+    )
+    assert code == 0, err
+    assert [c["path"] for c in json.loads(out)["changes"]] == ["layouts", "checks"]
+    got = usd.read(lineup)
+    assert got["layouts"] == {"a": grid, "b": {**grid, "at": [0, 0, 5]}}
+    assert got["checks"] == {"balls": {"count": "ball*", "min": 1}}
+
+
+def test_set_null_takes_an_object_out(lineup: Path, geumul) -> None:
+    assert "ball" in usd.read(lineup)["objects"]
+    code, out, err = geumul("set", "lineup", "objects.ball=null", "objects.nothing=null")
+    assert code == 0, err
+    assert [(c["path"], "from" in c, "to" in c) for c in json.loads(out)["changes"]] == [("objects.ball", True, False)]  # fmt: skip
+    assert "ball" not in usd.read(lineup)["objects"]
+
+
+def test_a_new_scene_switched_to_cm_keeps_its_cube_20_cm(project: Path, geumul) -> None:
+    assert geumul("new", "office")[0] == 0
+    file = project / "scenes/office.scene.usda"
+    assert geumul("set", "office", "units=cm")[0] == 0
+    got = usd.read(file)
+    assert (got["units"], got["objects"]["cube"]["build"]["size"], got["objects"]["cube"]["at"]) == ("cm", "20cm", [0, "10cm", 0])  # fmt: skip
+    stage = Usd.Stage.Open(str(file))
+    assert (
+        stage.GetPrimAtPath("/World/Objects/cube").GetAttribute("xformOp:translate").Get()[1] == 10
+    )
+
+
 def test_a_shot_key_is_a_time_sample(lineup: Path, geumul) -> None:
     assert geumul("shot", "lineup", "add", "orbit", "--duration", "4")[0] == 0
     assert geumul("shot", "lineup", "orbit", "key", "lights.key.intensity", "2", "1")[0] == 0

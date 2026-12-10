@@ -244,7 +244,7 @@ def convert(
 
     Leaves the .scene.json as it is; geumul then reads the USD one. A JSON scene is
     also converted on its first change.
-    Prints the two paths."""
+    Its result lists the two `paths`."""
     from geumul.scene import usd
     from geumul.scene.files import load_scene
     from geumul.scene.jsonc import count_comments
@@ -288,7 +288,7 @@ def open_(
     """Make a scene of a USD file from another tool, leaving the file as it is.
 
     Writes scenes/<name>.scene.usda: the file as one object, with its lights and camera
-    as the scene's own, so `geumul set` changes them. Prints the scene's path."""
+    as the scene's own, so `geumul set` changes them. Its result is the scene's `path` and `name`."""
     from geumul.scene import usd, usd_foreign
 
     started = time.perf_counter()
@@ -335,7 +335,11 @@ def set(  # noqa: A001 - the command's name
 ) -> None:
     """Change values in a scene, leaving the rest of its file as it was.
 
-    Each set is one version of the scene (`geumul versions <scene>` lists them).
+    Each edit is path=value: the path is dotted (objects.chair.at, or objects.chair.at.1 for
+    one number) and the value is JSON, or plain text such as 44cm or #fff4e8. An object is
+    objects.<name>={"source":"models/chair.glb","at":[0,0,"2m"]}, or a shape such as
+    {"build":{"primitive":"box","size":[1,1,1]}}. null takes a value, an object or a layout
+    out. Each set is one version of the scene (`geumul versions <scene>` lists them).
     """
     started = time.perf_counter()
     made_in = thread_arg(thread)
@@ -348,9 +352,10 @@ def set(  # noqa: A001 - the command's name
     edits = []
     for a in assignments:
         try:
-            edits.append(parse_assignment(a))
-        except ValueError as e:
-            raise UsageError(str(e)) from None
+            e = parse_assignment(a)
+        except ValueError as err:
+            raise UsageError(str(err)) from None
+        edits.append(Edit(e.path, None, remove=True) if e.value is None else e)
     write_edits(
         ctx, project, name, edits, port, made_in, started, "set", version=said_of({"note": note})
     )

@@ -1560,6 +1560,20 @@ def part_of(path: KeyPath) -> KeyPath:
     return []
 
 
+def parts_of(path: KeyPath, before: dict[str, Any], after: dict[str, Any]) -> list[KeyPath]:
+    """The parts an edit at ``path`` rewrites. A whole section (``layouts``, as an edit to
+    a scene with none yet becomes) is each of its entries, before and after."""
+    if len(path) == 1 and path[0] in (*SECTIONS, *LAYERED, *DATA):
+        entries = {
+            str(k): None
+            for side in (before, after)
+            if isinstance(side.get(path[0]), dict)
+            for k in side[path[0]]
+        }
+        return [[path[0], k] for k in entries]
+    return [part_of(path)]
+
+
 def write_scene_raw(
     scene_file: Path,
     before: dict[str, Any],
@@ -1575,6 +1589,12 @@ def write_scene_raw(
     base_file = base_path(scene_file)
     base = Sdf.Layer.FindOrOpen(str(base_file))
     stage = Usd.Stage.Open(base, Usd.Stage.LoadNone)
+    if before.get("units") != after.get("units"):
+        # every length in the layers is in the file's units: each part is written again in the new ones
+        whole: list[KeyPath] = [[]]
+        whole += [p for s in (*SECTIONS, *DATA, *LAYERED) for p in parts_of([s], before, after)]
+        whole += [[k] for k in ("environment", "camera") if k in before or k in after]
+        parts = whole
     layered = False
     for part in parts:
         if part and part[0] in LAYERED:

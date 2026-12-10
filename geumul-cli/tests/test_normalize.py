@@ -95,6 +95,18 @@ def test_add_normalize_keeps_the_model_as_it_was_one_version_back(project: Path,
     assert [(a["v"], a["result"]) for a in json.loads(out)["assets"]] == [(2, "same")]
 
 
+def test_less_than_half_a_millimeter_off_is_already_normalized(tmp_path: Path) -> None:
+    from geumul.scene.normalize import normalize
+
+    near = made_wrong(tmp_path / "chair.glb", move=(0.0002, 0, -0.0004))
+    before = near.read_bytes()
+    assert normalize(near) == []
+    assert near.read_bytes() == before  # not written, so no version
+    off = made_wrong(tmp_path / "chair2.glb", move=(0.0002, 0, -0.003))
+    said = normalize(off)
+    assert said == ["its origin moved to its bottom center (+0, +0, +3 mm)"]
+
+
 def test_add_normalize_says_what_it_leaves(project: Path, geumul) -> None:
     (project / "models").mkdir()
     (project / "models/part.stl").write_bytes(b"solid x\nendsolid x\n")
