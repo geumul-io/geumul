@@ -59,6 +59,11 @@ geumul render <picture.png>   that picture again from its receipt, and the two s
                            with --shot, the shot's time, and a run plays under it only with --run
   --lighting default       a model lit by the default, not its own (`geumul lighting`)
   --clean                  no grid, triad, scale bar or caption
+  --annotate dims|names|checks|pins
+                           drawn onto the picture, each said in the result with its pixel;
+                           dims=table-1,chair: measuring lines for those (else the whole scene);
+                           checks: each failing check where it happens;
+                           pins: a message's ①, ② where they were put (render its id or line)
   --unique                 a timestamp in the file name, so nothing is overwritten
   --json"""
 
@@ -84,6 +89,40 @@ def _js_number(text: str) -> float:
         )
     except ValueError:
         return float("nan")
+
+
+#: What --annotate draws (#215).
+ANNOTATE = ("dims", "names", "checks", "pins")
+
+
+def annotate_options(values: list[str]) -> dict[str, Any]:
+    """``--annotate dims=table-1,chair --annotate names`` (or ``names,dims``) as the render page
+    takes it: {"dims": [what to measure, none for the whole scene], "names": True}. A word after
+    ``dims=`` that isn't a kind is one more thing to measure."""
+    got: dict[str, Any] = {}
+    for value in values:
+        last = None
+        for word in (w.strip() for w in value.split(",")):
+            if not word:
+                continue
+            kind, _, first = word.partition("=")
+            if kind in ANNOTATE:
+                last = kind
+                if kind == "dims":
+                    got.setdefault("dims", [])
+                    if first:
+                        got["dims"].append(first)
+                elif first:
+                    raise UsageError(f'--annotate {kind} takes no things, not "{word}"')
+                else:
+                    got[kind] = True
+            elif last == "dims" and "=" not in word:
+                got["dims"].append(word)
+            else:
+                raise UsageError(
+                    f'--annotate takes dims, names, checks or pins (dims=table-1 measures one thing), not "{word}"'
+                )
+    return got
 
 
 def render_options(flags: dict[str, Any], views_given: list[str]) -> dict[str, Any]:
@@ -264,6 +303,8 @@ def render_options(flags: dict[str, Any], views_given: list[str]) -> dict[str, A
         opts["fit"] = fit
     if size is not None:
         opts["size"] = size
+    if flags.get("annotate"):
+        opts["annotate"] = annotate_options(flags["annotate"])
     opts |= {
         "background": background,
         "theme": theme,
@@ -352,11 +393,41 @@ def _again(
             options[key] = r[key]
     if r.get("clean"):
         options["clean"] = True
+    if r.get("annotate") and not flags.get("annotate"):
+        options["annotate"] = r["annotate"]
     if r.get("variant") and flags.get("variant") is None:
         options["variant"] = r["variant"]
     if r.get("shot") and r.get("at") is not None:
         options["shot"], options["at"] = r["shot"], r["at"]
     return target
+
+
+def _pins(line: dict[str, Any] | None, png: str | None) -> list[dict[str, Any]]:
+    """--annotate pins: the message's pins, in order (① first), each with its spot in the scene
+    (metres, as the line's view) or null where the line doesn't say; given a picture, the pins its
+    receipt drew."""
+    if line:
+        pins = line.get("pins") or []
+        if not pins:
+            raise UsageError("the message has no pins, so --annotate pins has nothing to draw")
+    elif png:
+        from geumul.render.receipt import read_file
+
+        pins = ((read_file(Path(png)) or {}).get("annotate") or {}).get("pins") or []
+        if not isinstance(pins, list) or not pins:
+            raise UsageError(f"{png} was rendered without pins, so there are none to draw again")
+    else:
+        raise UsageError(
+            "--annotate pins draws a message's pins: render the message's id or its ↳ geumul: line"
+        )
+    out: list[dict[str, Any]] = []
+    for p in pins:
+        point = p.get("point") if isinstance(p, dict) else None
+        whole = isinstance(point, list) and len(point) == 3
+        whole = whole and all(isinstance(n, int | float) for n in point or [])
+        label = p.get("label") if isinstance(p, dict) else None
+        out.append({"label": str(label or ""), "point": point if whole else None})
+    return out
 
 
 def _line_options(line: dict[str, Any]) -> dict[str, Any]:
@@ -464,6 +535,11 @@ def render(
         help="default: light a model by the default, not its own lighting (`geumul lighting`).",
     ),
     clean: bool = typer.Option(False, "--clean", help="No grid, triad, scale bar or caption."),
+    annotate: list[str] | None = typer.Option(
+        None,
+        "--annotate",
+        help="dims[=things], names, checks, pins: drawn onto the picture; repeatable.",
+    ),
     unique: bool = typer.Option(
         False, "--unique", help="A timestamp in the file name, so nothing is overwritten."
     ),
@@ -482,7 +558,7 @@ def render(
         "fit": fit, "camera": camera, "size": size, "background": background, "theme": theme,
         "variant": variant, "swing": swing, "gif": gif, "video": video, "clean": clean, "unique": unique,
         "at": at, "run": run, "lighting": lighting, "shot": shot,
-        "from": from_, "to": to, "draft": draft,
+        "from": from_, "to": to, "draft": draft, "annotate": annotate,
     }  # fmt: skip
     for flag, on in (("--sheet", sheet), ("--variants", variants), ("--turntable", turntable)):
         if not on:
@@ -501,6 +577,7 @@ def render(
     target = positional[0]
     options = render_options(flags, view or [])
     root = project
+    png = target if not line and target.lower().endswith(".png") else None
     if not line and target.lower().endswith(".png"):
         if remote.ACTIVE:
             raise UsageError("render <png> renders on this machine, not on a remote")
@@ -512,6 +589,8 @@ def render(
 
         assert project is not None
         root = locate(line, project).root or project
+    if (options.get("annotate") or {}).get("pins") is True:
+        options["annotate"]["pins"] = _pins(line, png)
     if root is not None:
         from geumul import cli_options as raw
         from geumul.render.receipt import command_text
@@ -538,7 +617,7 @@ def render(
     ask = {"root": str(root), "target": target, "cwd": os.getcwd(), "options": options}
     try:
         if movie:
-            # each frame as it's drawn: "frame 12/96 · 0.08 s a frame"
+            # each frame as it's drawn: "frame 12 of 96, 0.08 s a frame"
             ask["progress"] = True
             status, body = call_lines(server.port, "/api/render", ask, _progress())
         else:
@@ -590,7 +669,7 @@ def _progress() -> Any:
         i, n, ms = line.get("frame"), line.get("of"), line.get("ms")
         if not isinstance(i, int) or not isinstance(n, int) or not isinstance(ms, int | float):
             return
-        words = f"frame {i}/{n} · {ms / 1000:.2f} s a frame"
+        words = f"frame {i} of {n}, {ms / 1000:.2f} s a frame"
         if tty:
             sys.stderr.write(f"\r{words}" + ("\n" if i == n else ""))
             sys.stderr.flush()

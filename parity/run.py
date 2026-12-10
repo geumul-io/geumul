@@ -586,6 +586,8 @@ class Run:
     def run_cli(self, case: dict) -> None:
         part = "render" if case["images"] or case["argv"][0] == "render" else "cli"
         argv = self.fill(case["argv"])
+        # each case's answer as on a first call: a note geumul gives once (home.said_first) is in each golden
+        (self.home / "told.json").unlink(missing_ok=True)
         r = self.geumul_run(argv, cwd=self.project / case["cwd"], own=case.get("env"))
         if case["record_only"]:
             if r.returncode != 0:

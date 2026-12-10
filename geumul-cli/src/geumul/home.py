@@ -23,6 +23,30 @@ def geumul_home() -> Path:
     return Path(os.environ.get("GEUMUL_HOME") or Path.home() / ".geumul")
 
 
+def said_first(key: str, said: str) -> bool:
+    """Whether ``said`` is news for ``key``: true the first time, and again when it
+    changes (a project added to the list, say). Remembered in ``told.json``, so a
+    note that would be the same on every call is given once."""
+    file = geumul_home() / "told.json"
+    try:
+        told = json.loads(file.read_text())
+    except (OSError, ValueError):
+        told = {}
+    if not isinstance(told, dict):
+        told = {}
+    if told.get(key) == said:
+        return False
+    told[key] = said
+    try:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        tmp = file.with_name(f"told.{os.getpid()}.tmp")
+        tmp.write_text(json.dumps(told, indent=2) + "\n")
+        os.replace(tmp, file)
+    except OSError:
+        pass
+    return True
+
+
 def registry_path() -> Path:
     return geumul_home() / "projects.json"
 
