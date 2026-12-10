@@ -64,7 +64,7 @@ def test_mv_in_a_new_worktree_leaves_the_list_as_it_is(
     (studio["agent"] / "props").mkdir()
     code, _, err = geumul("mv", "models/chair.glb", "props/")
     assert code == 0, err
-    assert f"records written to {studio['agent']}, a worktree of studio" in err
+    assert "records written" not in err  # said once a project, not on every write
     assert registry_path().read_bytes() == before
     # its records are the worktree's own: the main checkout's are untouched
     assert (studio["agent"] / ".geumul" / "assets.jsonl").is_file()
@@ -111,6 +111,14 @@ def test_the_main_checkout_and_an_unlisted_project_say_so(
     monkeypatch.chdir(loose)
     code, _, err = geumul("add", "a.glb")
     assert code == 0 and "a project that isn't on the project list" in err
+    (loose / "b.glb").write_bytes(GLB)
+    code, _, err = geumul("add", "b.glb")
+    assert code == 0 and "records written" not in err  # once is enough
+    # and again when what it would say changes: the project on the list now
+    register_project(loose)
+    (loose / "c.glb").write_bytes(GLB)
+    code, _, err = geumul("add", "c.glb")
+    assert code == 0 and f"records written to {loose}, the project loose" in err
     # a read says nothing of where: only writes do
     code, _, err = geumul("meta", "a.glb")
     assert code == 0 and "records written" not in err
