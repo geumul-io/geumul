@@ -19,14 +19,14 @@ and keeps what is the user's: settings, the project list, and every project's
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import sys
 import time
 import urllib.request
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import typer
 
@@ -34,7 +34,6 @@ from geumul import __version__
 from geumul.cli_options import confirms, emits_json
 from geumul.commands.doctor import (
     doctor_checks,
-    print_checks,
     running_server,
     server_port,
     skill_source,
@@ -42,7 +41,7 @@ from geumul.commands.doctor import (
 from geumul.config import GeumulConfig, drop_value, set_value, user_config_path
 from geumul.exceptions import UsageError
 from geumul.home import geumul_home, project_root, register_project
-from geumul.output import CHECK, OK, out, out_json, timing
+from geumul.output import CHECK, OK, out_json, timing
 from geumul.setup.blender import (
     BLENDER_LTS,
     BLENDER_PAGE,
@@ -79,11 +78,26 @@ def ask(question: str) -> bool | None:
     return typer.confirm(question, default=True, err=True)
 
 
+#: Said by a step that needed to ask and couldn't.
+NO_TTY_SAYS, NO_TTY_FIX = "there's no terminal to ask on", "rerun with --yes"
+
+
 @dataclass
 class Step:
     step: str
     status: str  # ok | done | skipped | failed
-    detail: str
+    #: What happened, one sentence.
+    says: str
+    #: What to do about it, when there's something to do.
+    fix: str | None = None
+    #: The facts behind ``says``, each its own field: path, version…
+    facts: dict[str, Any] = field(default_factory=dict)
+
+    def as_json(self) -> dict[str, Any]:
+        d: dict[str, Any] = {"step": self.step, "status": self.status, "says": self.says}
+        if self.fix:
+            d["fix"] = self.fix
+        return {**d, **{k: v for k, v in self.facts.items() if v is not None}}
 
 
 def _settings_step() -> Step:
@@ -109,13 +123,23 @@ def _settings_step() -> Step:
     if not file.exists():
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text("")
-    return Step("settings", "ok" if had and info else "done", f"{file}, user.name = {name.value}")
+    return Step(
+        "settings",
+        "ok" if had and info else "done",
+        f"{file}, user.name = {name.value}",
+        facts={"path": str(file), "user": name.value},
+    )
 
 
 def _browser_step(yes: bool) -> Step:
     try:
         b = try_launch()
-        return Step("browser", "ok", f"{b.which} {b.version} starts")
+        return Step(
+            "browser",
+            "ok",
+            f"{b.which} {b.version} starts",
+            facts={"browser": b.which, "version": b.version},
+        )
     except NoBrowserError:
         pass
     answer = (
@@ -126,47 +150,65 @@ def _browser_step(yes: bool) -> Step:
         )
     )
     if answer is None:
-        return Step("browser", "skipped", f"none starts; {NO_TTY}")
+        return Step("browser", "skipped", f"none starts, and {NO_TTY_SAYS}", fix=NO_TTY_FIX)
     if not answer:
-        return Step("browser", "skipped", "none starts; `geumul install` again when you want it")
+        return Step(
+            "browser", "skipped", "none starts", fix="`geumul install` again when you want it"
+        )
     code = install_headless_shell()
     if code != 0:
-        return Step("browser", "failed", f"the download failed (exit {code})")
+        return Step("browser", "failed", f"the download failed (exit {code})", facts={"exit": code})
     try:
         b = try_launch()
-        return Step("browser", "done", f"{b.which} {b.version} starts")
-    except NoBrowserError as e:
-        deps = (
-            f"; it needs system libraries: {install_deps_command()}"
-            if sys.platform == "linux"
-            else ""
+        return Step(
+            "browser",
+            "done",
+            f"{b.which} {b.version} starts",
+            facts={"browser": b.which, "version": b.version},
         )
-        return Step("browser", "failed", f"downloaded, but it doesn't start{deps} ({str(e)[:120]})")
+    except NoBrowserError as e:
+        return Step(
+            "browser",
+            "failed",
+            "downloaded, but it doesn't start",
+            fix=f"install the system libraries it needs: {install_deps_command()}"
+            if sys.platform == "linux"
+            else None,
+            facts={"error": str(e)[:120]},
+        )
 
 
 def _blender_step(want: bool, yes: bool) -> Step:
     chosen, setting, _ = choose_blender()
     if chosen:
         if chosen.source == "settings":
-            return Step("Blender", "ok", f"{chosen.version} at {chosen.path} (tools.blender)")
+            return Step(
+                "Blender",
+                "ok",
+                f"{chosen.version} at {chosen.path} (tools.blender)",
+                facts={"version": chosen.version, "path": str(chosen.path)},
+            )
         set_value(user_config_path(), "tools.blender", chosen.path)
         status = "ok" if setting == chosen.path else "done"
         return Step(
             "Blender",
             status,
             f"{chosen.version} at {chosen.path}, found ({chosen.source}); recorded as tools.blender",
+            facts={"version": chosen.version, "path": str(chosen.path), "source": chosen.source},
         )
     if not can_download_blender():
         return Step(
             "Blender",
             "skipped",
-            f"not found; it's optional. Install it from {BLENDER_PAGE}, then `geumul config set tools.blender <path to its binary>`",
+            "not found, and it's optional",
+            fix=f"install it from {BLENDER_PAGE}, then `geumul config set tools.blender <path to its binary>`",
         )
     if not want:
         return Step(
             "Blender",
             "skipped",
-            f"not found; it's optional. `geumul install --blender` downloads Blender {BLENDER_LTS['version']} LTS ({BLENDER_LTS['mb']} MB) into {tools_dir()}",
+            "not found, and it's optional",
+            fix=f"`geumul install --blender` downloads Blender {BLENDER_LTS['version']} LTS ({BLENDER_LTS['mb']} MB) into {tools_dir()}",
         )
     answer = (
         True
@@ -176,13 +218,16 @@ def _blender_step(want: bool, yes: bool) -> Step:
         )
     )
     if answer is None:
-        return Step("Blender", "skipped", f"not found; {NO_TTY}")
+        return Step("Blender", "skipped", f"not found, and {NO_TTY_SAYS}", fix=NO_TTY_FIX)
     if not answer:
         return Step("Blender", "skipped", "not found; not now")
     binary = download_blender()
     set_value(user_config_path(), "tools.blender", binary)
     return Step(
-        "Blender", "done", f"{BLENDER_LTS['version']} at {binary}; recorded as tools.blender"
+        "Blender",
+        "done",
+        f"{BLENDER_LTS['version']} at {binary}; recorded as tools.blender",
+        facts={"version": BLENDER_LTS["version"], "path": str(binary)},
     )
 
 
@@ -190,19 +235,28 @@ def _project_step(cwd: Path) -> Step:
     root = project_root(cwd)
     if root is None:
         return Step(
-            "project", "skipped", f"{cwd} isn't in a project (no git repository or .geumul folder)"
+            "project",
+            "skipped",
+            f"{cwd} isn't in a project (no git repository or .geumul folder)",
+            facts={"path": str(cwd)},
         )
     entry = register_project(cwd)
     if entry is None:
-        return Step("project", "skipped", f"{root} couldn't be added")
+        return Step("project", "skipped", f"{root} couldn't be added", facts={"path": str(root)})
     if entry["path"] != str(root):
         # a worktree of a listed repository: one of that project's checkouts, not a project (#201)
         return Step(
             "project",
             "ok",
             f"{root} is a worktree of {entry['slug']}, which is in the project list",
+            facts={"path": str(root), "slug": entry["slug"]},
         )
-    return Step("project", "ok", f"{root} is in the project list as {entry['slug']}")
+    return Step(
+        "project",
+        "ok",
+        f"{root} is in the project list as {entry['slug']}",
+        facts={"path": str(root), "slug": entry["slug"]},
+    )
 
 
 def _skill_steps(skip: bool, yes: bool) -> list[Step]:
@@ -215,12 +269,16 @@ def _skill_steps(skip: bool, yes: bool) -> list[Step]:
     if pending and not yes:
         answer = ask(f"Link geumul's agent skill into {', '.join(str(s.link) for s in pending)}?")
         if not answer:
-            return [Step("skill", "skipped", NO_TTY if answer is None else "not now")]
+            if answer is None:
+                return [Step("skill", "skipped", NO_TTY_SAYS, fix=NO_TTY_FIX)]
+            return [Step("skill", "skipped", "not now")]
     results = link_skill(source)
     if not results:
         hint = OTHER_AGENTS_HINT.format(skill=source / "SKILL.md")
-        return [Step("skill", "skipped", f"no agent skill folders here (~/.claude); {hint}")]
-    return [Step("skill", r.status, f"{r.agent}: {r.detail}") for r in results]
+        return [Step("skill", "skipped", "no agent skill folders here (~/.claude)", fix=hint)]
+    return [
+        Step("skill", r.status, f"{r.agent}: {r.detail}", facts={"agent": r.agent}) for r in results
+    ]
 
 
 @confirms()
@@ -237,7 +295,6 @@ def install(
 ) -> None:
     """Set up geumul on this machine."""
     started = time.perf_counter()
-    as_json = bool(ctx.obj.get("json"))
     steps: list[Step] = []
 
     def run(name: str, fn) -> None:
@@ -245,10 +302,7 @@ def install(
             got = fn()
         except Exception as e:  # noqa: BLE001 - one step failing doesn't stop the rest
             got = Step(name, "failed", str(e) or type(e).__name__)
-        for s in got if isinstance(got, list) else [got]:
-            steps.append(s)
-            if not as_json:
-                out(f"{s.status.ljust(7)}  {s.step.ljust(8)}  {s.detail}")
+        steps.extend(got if isinstance(got, list) else [got])
 
     run("settings", _settings_step)
     run(
@@ -260,20 +314,18 @@ def install(
     run("skill", lambda: _skill_steps(no_skill, yes))
 
     checks = [] if no_doctor else doctor_checks(project_root(Path.cwd()))
-    if checks and not as_json:
-        out()
-        print_checks(checks)
     failed = sum(s.status == "failed" for s in steps) + sum(not c.ok for c in checks)
-    if as_json:
-        out_json(
-            {
-                "ok": failed == 0,
-                "steps": [asdict(s) for s in steps],
-                "checks": [c.as_json() for c in checks],
-            }
-        )
-    done = sum(s.status == "done" for s in steps)
-    timing("install", started, f"{done} done", f"{failed} failed" if failed else "all ok")
+    out_json(
+        {
+            "ok": failed == 0,
+            # the steps that did something, and every step or check that failed
+            "done": sum(s.status == "done" for s in steps),
+            "failed": failed,
+            "steps": [s.as_json() for s in steps],
+            "checks": [c.as_json() for c in checks],
+        }
+    )
+    timing("install", started)
     raise typer.Exit(CHECK if failed else OK)
 
 
@@ -309,7 +361,6 @@ def uninstall(
 ) -> None:
     """Remove geumul. Your projects stay. --purge also removes your settings and project list."""
     started = time.perf_counter()
-    as_json = bool(ctx.obj.get("json"))
     home = geumul_home()
     info = read_install()
     if not yes:
@@ -319,9 +370,9 @@ def uninstall(
         if answer is None:
             raise UsageError(f"uninstall asks first; {NO_TTY}")
         if not answer:
-            if as_json:
-                out_json({"removed": [], "kept": []})
-            timing("uninstall", started, "nothing removed")
+            # asked, and the answer was no: nothing removed because nothing was to be
+            out_json({"removed": [], "kept": [], "declined": True})
+            timing("uninstall", started)
             raise typer.Exit(OK)
     removed: list[str] = []
     kept: list[str] = []
@@ -382,12 +433,6 @@ def uninstall(
     kept.append("every project's .geumul/ folder: its assets and their versions")
     kept.append("Playwright's browser cache (shared with other tools)")
 
-    if as_json:
-        out(json.dumps({"removed": removed, "kept": kept}, ensure_ascii=False))
-    else:
-        for r in removed:
-            out(f"removed      {r}")
-        for k in kept:
-            out(f"not removed  {k}")
-    timing("uninstall", started, f"{len(removed)} removed")
+    out_json({"removed": removed, "kept": kept, "declined": False})
+    timing("uninstall", started)
     raise typer.Exit(OK)

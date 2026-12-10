@@ -470,6 +470,51 @@ async def fit_layout(engine: RenderEngine, target: Target, name: str) -> dict[st
     return {**value, "cold": cold}
 
 
+async def measure_scene(
+    engine: RenderEngine, target: Target, a: str, b: str | None
+) -> dict[str, Any]:
+    """``geumul measure``: how big the things ``a`` picks are, and with ``b`` how far from what
+    it picks and which way (scene/spatial.py), on the studio's own shapes in the render page."""
+    from geumul.scene.select import select
+    from geumul.scene.spatial import fronts, measured
+
+    assert target.ref is not None
+    loaded = load_scene(target.root, target.ref)
+    if not loaded.scene:
+        raise SceneError(target.ref, [p for p in loaded.problems if p["level"] == "error"])
+    scene = loaded.scene
+    picked: list[list[str]] = []
+    for word in [a] if b is None else [a, b]:
+        ids, err = select(word, scene)
+        if err is not None:
+            raise RenderInputError(f"{err} in {target.ref.name}")
+        picked.append(ids)
+    ids_a, ids_b = picked[0], picked[1] if b is not None else []
+    cam = scene["camera"]
+    value, cold, _ms = await engine.run(
+        lambda p: p.measure({
+            "key": f"measure/{target.slug}/{target.ref.rel if target.ref else ''}",
+            "data": scene,
+            "files": _file_map(target.root, target.slug, loaded.files),
+            "theme": "dark",
+            "size": cam["size"],
+            "view": _own_camera(cam) or angles(cam["view"]),
+            "fit": cam["fit"],
+            "fov": cam["fov"],
+            "clean": True,
+            "background": "transparent",
+            "viewName": "measure",
+            "units": scene["units"],
+            "a": ids_a,
+            "b": ids_b,
+            "fronts": fronts(scene, [*ids_a, *ids_b]),
+        })
+    )  # fmt: skip
+    result = measured(target.root, scene, loaded.files, ids_a, ids_b, value)
+    warnings = [problem_line(target.ref, p) for p in loaded.problems if p["level"] == "warn"]
+    return {**result, "shapeless": value.get("shapeless", []), "warnings": warnings, "cold": cold}
+
+
 async def render_strip(
     engine: RenderEngine,
     *,
@@ -514,6 +559,48 @@ def _drop_none(d: dict[str, Any]) -> dict[str, Any]:
 def _tenth_mm(v: list[Any]) -> list[Any]:
     """Metres to a tenth of a millimetre: as exact as a picture needs, and short."""
     return [round(x, 4) if isinstance(x, float) else x for x in v]
+
+
+def checks_found(tested: dict[str, Any]) -> list[dict[str, Any]]:
+    """``geumul test``'s failures, one per thing found, for --annotate checks to draw: the
+    check's name, its sentence, the objects it's about and its spot (scene units; null for
+    one with no spot, as a count). A failing check with nothing found is one entry of its own."""
+    out: list[dict[str, Any]] = []
+    for c in tested.get("checks") or []:
+        if c.get("ok") is not False:
+            continue
+        found = [f for f in c.get("found") or [] if isinstance(f, dict)]
+        for f in found or [c]:
+            ids = [f[k] for k in ("id", "a", "b") if isinstance(f.get(k), str)]
+            ids += [o for o in f.get("objects") or [] if isinstance(o, str) and o not in ids]
+            at = f.get("at")
+            out.append({
+                "check": c["name"],
+                "says": f.get("says") or c.get("says") or "",
+                "of": ids,
+                "at": at if isinstance(at, list) and len(at) == 3 else None,
+            })  # fmt: skip
+    return out
+
+
+def _page_annotate(opts: dict[str, Any], failing: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """--annotate as the render page takes it: checks: True becomes the failures to draw."""
+    ask = opts.get("annotate")
+    if not ask or not ask.get("checks"):
+        return ask
+    return {**ask, "checks": failing}
+
+
+def _check_annotate(ask: dict[str, Any] | None, base: Loaded) -> None:
+    """--annotate dims=<thing>: each an object's id or a group's name (render/annotate.ts's membersOf)."""
+    objects: dict[str, Any] = base.data.get("objects") or {}
+    groups = {o.get("group") for o in objects.values() if isinstance(o, dict)} - {None}
+    for name in (ask or {}).get("dims") or []:
+        if name in objects or any(g == name or g.startswith(f"{name} / ") for g in groups):
+            continue
+        raise RenderInputError(
+            f'--annotate dims: no object or group "{name}" in {base.file}; `geumul inspect` lists them'
+        )
 
 
 def check_mark(found: dict[str, Any]) -> str:
@@ -565,6 +652,8 @@ def receipt_base(
             "background": opts.get("background", "theme"),
             "lighting": opts.get("lighting"),
             "clean": True if opts.get("clean") else None,
+            # what --annotate asked for, so `render <png>` draws the same again
+            "annotate": opts.get("annotate"),
             "quality": "preview",
             "command": opts.get("command"),
         }
@@ -586,6 +675,8 @@ def receipt_base(
                 r["link"] = context_line(
                     {"token": token(project, scene=target.ref.name), "camera": r["camera"]}
                 )
+        if shot_from and shot_from.get("annotations") is not None:
+            r["annotations"] = shot_from["annotations"]
         if shot_from and "triangles" in shot_from:
             r["facts"] = {
                 "size": _tenth_mm(shot_from.get("size") or []),
@@ -623,6 +714,17 @@ async def render(
         base, then, said = _as_at_change(base, target, opts["seen"], opts.get("version"))
         at_words = at_words or then
         at_warnings = [*at_warnings, *said]
+    _check_annotate(opts.get("annotate"), base)
+    marks_checks = bool((opts.get("annotate") or {}).get("checks"))
+    # --annotate checks: what failed, filled in once the checks have run on the page
+    failing: list[dict[str, Any]] = []
+    if marks_checks:
+        if target.kind != "scene":
+            raise RenderInputError("--annotate checks is for a scene; a model has no checks")
+        if isinstance(opts.get("seen"), int) or opts.get("version"):
+            raise RenderInputError(
+                "--annotate checks draws the scene as it is now, not an older one"
+            )
     out_dir = target.root / ".geumul" / "renders"
     out_dir.mkdir(parents=True, exist_ok=True)
     git = git_state(target.root, list(base.disk))
@@ -711,6 +813,7 @@ async def render(
             "units": base.data["units"],
             "pose": pose,
             "clip": opts.get("clip"),
+            "annotate": _page_annotate(opts, failing),
             **extra,
         }
         return _drop_none(j)
@@ -739,14 +842,17 @@ async def render(
         nonlocal ref
         # the strip's ✓: the scene's checks, saved until its files change (scene/checks.py)
         stripped = not (opts.get("clean") or movie or turn or sheet or variants_opt is not None)
-        if target.kind == "scene" and stripped:
+        # and --annotate checks draws what failed, from the same run
+        if target.kind == "scene" and (stripped or marks_checks):
             try:
                 found = await scene_checks(page.run_checks, target)
             except Exception as e:  # a check that can't run doesn't stop the picture
                 notes.append(f"couldn't run the scene's checks: {e}")
             else:
-                checked.update(_checks_in_receipt(found))
-                ref = f"{ref}  ·  {check_mark(found)}"
+                failing[:] = checks_found(found)
+                if stripped:
+                    checked.update(_checks_in_receipt(found))
+                    ref = f"{ref}  ·  {check_mark(found)}"
         if shot is not None and movie:
             assert movie_file is not None
             movie_file.parent.mkdir(parents=True, exist_ok=True)
@@ -887,6 +993,12 @@ async def render(
         "warnings": [*scene.warnings, *at_warnings, *(f"the render page {n}" for n in notes)],
         # each picture's receipt, as its PNG carries it (null for a GIF or a video)
         "receipts": [receipts.get(p) for p in paths],
+        # --annotate: what each picture had drawn on it, or left out and why (null without)
+        **(
+            {"annotations": [(receipts.get(p) or {}).get("annotations") for p in paths]}
+            if opts.get("annotate")
+            else {}
+        ),
     }
     if movie_file is not None:
         assert shot is not None and target.ref is not None

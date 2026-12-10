@@ -57,6 +57,8 @@ def test_check_says_a_newer_release_is_out_and_exits_1(
         "current": "0.1.0",
         "channel": "stable",
         "update": True,
+        # where it asked: the releases GEUMUL_DOWNLOAD_BASE points at
+        "source": os.environ["GEUMUL_DOWNLOAD_BASE"].rstrip("/"),
     }
 
 
@@ -67,6 +69,7 @@ def test_update_then_rollback(geumul: Run, releases: Path, installed: Path) -> N
     assert json.loads(out) == {
         "version": "0.1.1",
         "previous": "0.1.0",
+        "channel": "stable",
         "updated": True,
         "removed": [],
     }

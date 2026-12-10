@@ -11,10 +11,8 @@
 
 from __future__ import annotations
 
-import json
 import time
 from pathlib import Path
-from typing import Any
 
 import typer
 
@@ -29,7 +27,7 @@ from geumul.config import (
     user_config_path,
 )
 from geumul.exceptions import UsageError
-from geumul.output import out, out_json, timing, warn
+from geumul.output import out_json, timing, warn
 
 app = typer.Typer(
     help=(
@@ -41,40 +39,23 @@ app = typer.Typer(
     no_args_is_help=False,
 )
 
-SOURCES_HELP = "Say where each value came from."
+SOURCES_HELP = "Taken, and changes nothing: each value always says where it came from."
 
 
-def _show(v: Any) -> str:
-    if v is None:
-        return "(not set)"
-    return (
-        json.dumps(v, ensure_ascii=False)
-        if isinstance(v, str)
-        else str(v).lower()
-        if isinstance(v, bool)
-        else str(v)
-    )
-
-
-def _list(project: Path | None, sources: bool, as_json: bool, started: float, command: str) -> None:
+def _list(project: Path | None, started: float, command: str) -> None:
     c = GeumulConfig.load(project)
     answers = c.all()
-    if as_json:
-        w = caller.writes_as(c)
-        out_json(
-            {
-                "settings": {k: a.as_json() for k, a in answers.items()},
-                "writesAs": w.as_json(),
-                "problems": c.problems,
-            }
-        )
-    else:
-        for k, a in answers.items():
-            out(f"{k} = {_show(a.value)}{f'   # {a.source}' if sources else ''}")
-        if sources:
-            w = caller.writes_as(c)
-            out(f"# the CLI writes as {w.value} ({w.source})")
-    timing(command, started, f"project {project}" if project else "no project")
+    w = caller.writes_as(c)
+    out_json(
+        {
+            # the project whose settings were read with the user's, or null outside one
+            "project": str(project) if project else None,
+            "settings": {k: a.as_json() for k, a in answers.items()},
+            "writesAs": w.as_json(),
+            "problems": c.problems,
+        }
+    )
+    timing(command, started)
     for p in c.problems:
         warn(p)
 
@@ -90,7 +71,7 @@ def config(
     """List every setting and its value."""
     if ctx.invoked_subcommand is not None:
         return
-    _list(project, sources, bool(ctx.obj.get("json")), time.perf_counter(), "config")
+    _list(project, time.perf_counter(), "config")
 
 
 @app.command("show")
@@ -102,7 +83,7 @@ def show(
     sources: bool = typer.Option(False, "--sources", help=SOURCES_HELP),
 ) -> None:
     """List every setting and its value."""
-    _list(project, sources, bool(ctx.obj.get("json")), time.perf_counter(), "config show")
+    _list(project, time.perf_counter(), "config show")
 
 
 @app.command("get")
@@ -121,15 +102,8 @@ def get(
         a = c.get(key)
     except ConfigError as e:
         raise UsageError(str(e)) from None
-    if ctx.obj.get("json"):
-        out_json({"key": key, **a.as_json()})
-    else:
-        out(
-            ""
-            if a.value is None
-            else _show(a.value).strip('"') + (f"   # {a.source}" if sources else "")
-        )
-    timing("config get", started, key, a.source)
+    out_json({"key": key, **a.as_json()})
+    timing("config get", started)
     for p in c.problems:
         warn(p)
 
@@ -163,8 +137,5 @@ def set_(
         v = set_value(file, key, value)
     except ConfigError as e:
         raise UsageError(str(e)) from None
-    if ctx.obj.get("json"):
-        out_json({"key": key, "value": v, "file": str(file)})
-    else:
-        out(str(file))
-    timing("config set", started, f"{key} = {_show(v)}", scope)
+    out_json({"key": key, "value": v, "scope": scope, "file": str(file)})
+    timing("config set", started)

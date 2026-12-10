@@ -38,6 +38,7 @@ geumul inspect .geumul/renders/shelf.iso.png  # how a picture was made: its comm
 geumul render .geumul/renders/shelf.iso.png   # that picture again, as the scene is now, beside the old one
 geumul test shelf                             # checks: real-world sizes, nothing floating, nothing overlapping; exits 1 on a failure
 geumul fit shelf 'chair-*' --height 90cm      # give things a size (their scale); --dry-run says what would change
+geumul measure hall chair-F12 stage           # sizes, how far apart (on the real shapes) and which way, in the scene's units
 geumul changes shelf --since 10m              # who changed what (you, or the person in the studio)
 geumul open models/kitchen.usda               # make a scene of an external USD file without modifying it
 geumul export shelf --format glb              # export a whole scene as glb, usdz, or usd (--usdz is a short form)
@@ -77,6 +78,13 @@ A scene declares its own checks under `checks`, each by name; they run after tho
 }
 ```
 
+**Measure instead of judging from a picture (`geumul measure`).** `geumul measure hall
+chair-F12 stage` gives each thing's size, bottom and top, and between the two: center to
+center, apart at the closest (on the real shapes, 0 when they touch, with the two closest
+points in `at`), and where the second is from the first as the first faces (`from`: ahead,
+right, up). Give one thing for its size alone. A word picks as checks do, so `Seating
+pillar-2` measures the closest pair.
+
 A word picks objects by id, by ids with `*`, by a group (with the groups inside it) or by a
 category (`chair`). A check that can't run (nothing matches, a bad field) says why and counts
 as failing. Overlaps give the move that clears them ("moving 17.5 cm apart along x"), so move
@@ -94,7 +102,10 @@ height it was (its top, for a thing that hangs, such as a pendant lamp), moving
 its `at` when its origin isn't at its feet. When `test` says a thing is the wrong size, fit it rather than
 working out a scale by hand: `--like chair` (or table, lectern…) gives it the usual
 size of that kind of thing from the table `test` judges by, and leaves one that
-already is as it was.
+already is as it was. `--seat 45cm` and `--tabletop 75cm` fit the height that's used:
+its highest flat surface facing up that covers a quarter of its footprint (a chair's
+or sofa's seat, not its arms or back; a table's top), read from a .glb or .gltf's
+triangles, or a built box's or cylinder's top.
 `geumul fit models/chair.glb --height 90cm` fits the model itself, in its file, so
 every scene that uses it changes; a bare number is meters there. It works on
 .glb and .gltf (`geumul toolkit convert` others first), keeps the meshes,

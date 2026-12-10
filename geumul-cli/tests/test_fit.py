@@ -360,7 +360,7 @@ def test_fit_like_makes_a_model_file_the_usual_size(models: Path, geumul) -> Non
     [
         (
             ["fit", "hall", "chair-A1", "--like", "chair", "--height", "1m"],
-            "--like, or a size, not both",
+            "give one of: a size, --like, --seat or --tabletop",
         ),
         (
             ["fit", "hall", "chair-A1", "--like", "spaceship"],

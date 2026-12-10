@@ -36,11 +36,45 @@ from geumul.scene.gltf_scale import scale_model
 from geumul.scene.inspect import length, size_of
 from geumul.scene.measure import own_box, own_size
 from geumul.scene.sizes import _guess, category_of, usual
+from geumul.scene.surfaces import top_surface
 from geumul.scene.units import LENGTH_UNITS, is_number
 from geumul.scene.versions import said_of
 
 #: A thing's new scale from its size in meters and its scale, or why it can't have one.
-Scaler = Callable[[list[float], list[float]], "list[float] | str"]
+Scaler = Callable[[list[float], list[float], "Top"], "list[float] | str"]
+#: Its working surface's height (meters, at its scale), or why it has none; asked only by
+#: --seat and --tabletop, since it reads every triangle.
+Top = Callable[[], "float | str"]
+
+#: --seat and --tabletop: one measure, named for what's fitted (scene/surfaces.py).
+NAMED = ("seat", "tabletop")
+
+
+def _object_top(project: Path, files: list[dict[str, Any]], obj: dict[str, Any]) -> float | str:
+    """A scene object's working surface height above its bottom, at its scale (meters)."""
+    sy = abs(obj["scale"][1])
+    build = obj.get("build")
+    if build:
+        kind = build["primitive"]
+        if kind == "box":
+            return build["size"][1] * sy
+        if kind == "cylinder":
+            return build["height"] * sy
+        return f"a {kind} has no flat top to stand at a height"
+    rot = obj.get("rotate") or [0, 0, 0]
+    if abs(rot[0]) % 360 > 1e-6 or abs(rot[2]) % 360 > 1e-6:
+        return "it's turned about x or z, so what was its top doesn't face up"
+    source = obj.get("source") or ""
+    if not source.lower().endswith(SCALED_IN_FILE):
+        return f"only .glb and .gltf models are measured for this; {source or 'it'} isn't one"
+    file = next((f["file"] for f in files if f["ref"] == source), None)
+    if file is None:
+        return f"{source} didn't read"
+    try:
+        top = top_surface(Path(file))
+    except (GltfError, OSError, ValueError, KeyError, IndexError) as e:
+        return f"{source}: {e}"
+    return top if isinstance(top, str) else top[0] * sy
 
 
 def _times(scale: list[float], factor: list[float] | str) -> list[float] | str:
@@ -84,7 +118,15 @@ def _fit_model(
         before = size_of(info)
     except (GltfError, OSError, ValueError) as e:
         raise UsageError(f"{given}: can't measure it: {e}") from None
-    factor = scale_of(before, [1.0, 1.0, 1.0])
+
+    def top() -> float | str:
+        try:
+            got = top_surface(file)
+        except (GltfError, OSError, ValueError, KeyError, IndexError) as e:
+            return str(e)
+        return got if isinstance(got, str) else got[0]
+
+    factor = scale_of(before, [1.0, 1.0, 1.0], top)
     if isinstance(factor, str):
         raise UsageError(f"{given}: {factor}")
     after = [b * f for b, f in zip(before, factor, strict=True)]
@@ -176,6 +218,12 @@ def fit(
         "--like",
         help="The usual size of a kind of thing, such as chair or table: `geumul test`'s sizes.",
     ),
+    seat: str | None = typer.Option(
+        None, "--seat", help="Its seat's height, such as 45cm: the top of a chair's, a sofa's."
+    ),
+    tabletop: str | None = typer.Option(
+        None, "--tabletop", help="Its top's height, such as 75cm: a table's, a desk's, a counter's."
+    ),
     stretch: bool = typer.Option(
         False, "--stretch", help="Set each given side on its own, changing its proportions."
     ),
@@ -213,21 +261,38 @@ def fit(
     if size is not None and any(v is not None for v in (height, width, depth)):
         raise UsageError("give --size, or --height, --width and --depth, not both")
     sized = size is not None or any(v is not None for v in (height, width, depth))
-    if like is not None and sized:
-        raise UsageError("give --like, or a size, not both")
-    if like is None and not sized:
+    named = [(k, v) for k, v in zip(NAMED, (seat, tabletop), strict=True) if v is not None]
+    if sum((sized, like is not None, bool(named))) > 1 or len(named) > 1:
+        raise UsageError("give one of: a size, --like, --seat or --tabletop")
+    if like is None and not sized and not named:
         raise UsageError(
             "fit needs a size: --height, --width, --depth or --size, such as --height 90cm,"
-            " or --like chair"
+            " --like chair, or --seat 45cm"
         )
     assert project is not None
 
     def scaler(units: str) -> Scaler:
         """How to scale a thing measured in meters, by the sizes asked for or --like."""
         if like is not None:
-            return lambda before, scale: _times(scale, like_factor(before, like, stretch))
+            return lambda before, scale, _top: _times(scale, like_factor(before, like, stretch))
+        if named:
+            what, given = named[0]
+            target = side_length(given, units)
+            if isinstance(target, str):
+                raise UsageError(f"--{what} {target}")
+            if target <= 0:
+                raise UsageError(f"--{what} must be more than 0")
+
+            def to_surface(before: list[float], scale: list[float], top: Top) -> list[float] | str:
+                h = top()
+                if isinstance(h, str):
+                    return f"can't find its {what}: {h}"
+                f = target / h
+                return [scale[0], scale[1] * f, scale[2]] if stretch else [v * f for v in scale]
+
+            return to_surface
         want = wanted(units)
-        return lambda before, scale: new_scale(before, scale, want, stretch)
+        return lambda before, scale, _top: new_scale(before, scale, want, stretch)
 
     def wanted(units: str) -> dict[int, float]:
         want: dict[int, float] = {}
@@ -291,7 +356,8 @@ def fit(
         if before is None:
             what = obj.get("source") or "it"
             raise UsageError(f"objects.{n}: can't measure it: {what} didn't read")
-        scale = scale_of(before, obj["scale"])
+        top = _object_top(project, loaded.files, obj) if named else 0.0
+        scale = scale_of(before, obj["scale"], lambda top=top: top)
         if isinstance(scale, str):
             raise UsageError(f"objects.{n}: {scale}")
         written = ((loaded.raw or {}).get("objects") or {}).get(n, {}).get("scale")
@@ -302,11 +368,16 @@ def fit(
             for b, s, v in zip(before, obj["scale"], as_list, strict=True)
         ]
         same = all(abs(a - b) < 1e-9 for a, b in zip(as_list, obj["scale"], strict=True))
+        surface = ""
+        entry = {"name": n, "before": before, "after": after, "scale": value, "changed": not same}
+        if named and isinstance(top, float):
+            now = top * abs(as_list[1]) / abs(obj["scale"][1])
+            surface = f", its {named[0][0]} {_dims([top], units)} → {_dims([now], units)} {units}"
+            entry[named[0][0]] = {"before": top, "after": now}
         lines.append(
             f"{n}: {_dims(before, units)} → {_dims(after, units)} {units}"
-            + (" (already)" if same else f" (scale {value})")
+            + (" (already)" if same else f" (scale {value}{surface})")
         )
-        entry = {"name": n, "before": before, "after": after, "scale": value, "changed": not same}
         if like is not None and not stretch and (off := unlike(after, like)):
             warn(f"{n}: no one scale makes it a usual {like}: {off}. --stretch fits each side on its own")  # fmt: skip
         if not same:

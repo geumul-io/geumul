@@ -402,6 +402,16 @@ CASES = [
         tolerance="text",
     ),
     cli(
+        # #215: measuring lines, names and failing checks drawn on, each in the result with its pixel;
+        # afloat's block floats and its tile is sunk into the plinth, on purpose. Here, before the
+        # lineup's renders, which load a scene of their own anyway: the page holds one scene, and
+        # the example drawn again after another scene differs a little from it drawn warm
+        "render-annotate",
+        ["render", "afloat", "--size", "600x450", "--annotate", "dims,names", "--annotate", "checks", "--json"],
+        images=True,
+        tolerance="text",
+    ),
+    cli(
         "render-variants",
         ["render", "lineup", "--variants", "--size", "320x180", "--clean", "--json"],
         images=True,
@@ -460,6 +470,21 @@ CASES = [
             "--json",
         ],
         images=True,
+    ),
+    cli(
+        # #215: a message's pins where it put them; ③ has no spot, so it's listed and not drawn
+        "render-annotate-pins",
+        [
+            "render",
+            "↳ geumul:{slug}/scene/lineup · pins: ① the block's top, ② the ball, ③ somewhere · view from 0.9,0.7,1.1 to 0,0.1,0 at 40° · pinned ① 0.26,0.14,0 ② 0,0.06,0",
+            "--size",
+            "600x450",
+            "--annotate",
+            "pins",
+            "--json",
+        ],
+        images=True,
+        tolerance="text",
     ),
     # a scene as the message saw it: rebuilt at its change, from its log
     cli(
