@@ -23,7 +23,7 @@ import typer
 from geumul.cli_options import emits_json
 from geumul.exceptions import UsageError
 from geumul.home import project_root, read_registry
-from geumul.output import OK, note, out, out_json, timing, warn
+from geumul.output import OK, note, out_json, timing, warn
 
 #: What scenes place, and so what find says more about.
 MODELS = (
@@ -143,30 +143,6 @@ def _matches(root: Path, slug: str, listed: bool, words: list[str]) -> list[dict
     return found
 
 
-#: How many of a source's models the text lists.
-SHOWN = 10
-
-
-def _about_online(o: dict[str, Any]) -> str:
-    """An online model's line's end: what it is, the box it fits in, its license and who
-    made it."""
-    parts = [o["category"] or ""]
-    if o["box"]:
-        parts.append("in a " + " × ".join(f"{v:.3g}" for v in o["box"]) + " m box")
-    parts.append(o["license"] + (f", {', '.join(o['authors'])}" if o["authors"] else ""))
-    return "  · " + " · ".join(p for p in parts if p)
-
-
-def _about(model: dict[str, Any]) -> str:
-    """A model's line's end: what it is, its size, its use."""
-    parts = [model["category"] or ""]
-    if model["size"]:
-        parts.append(" × ".join(f"{v:.3g}" for v in model["size"]) + " m")
-    n = model["uses"]
-    parts.append("in no scene" if not n else f"in {n} scene" + ("" if n == 1 else "s"))
-    return "  · " + " · ".join(p for p in parts if p)
-
-
 @emits_json()
 def find(
     ctx: typer.Context,
@@ -212,17 +188,7 @@ def find(
             if old:
                 note(old)
             found_online = polyhaven.search(words, everything)
-    if (ctx.obj or {}).get("json"):
-        out_json({"matches": matches, **({"online": found_online} if online else {})})
-    else:
-        for m in matches:
-            mark = "" if m["listed"] else "  (this folder, not on the list)"
-            about = _about(m["model"]) if "model" in m else ""
-            out(f"{m['project']}  {m['kind']}  {m['path']}  {m['file']}{about}{mark}")
-        for o in found_online[:SHOWN]:
-            out(f"{o['source']}  model  {o['id']}  {o['page']}{_about_online(o)}")
-        if len(found_online) > SHOWN:
-            note(f"and {len(found_online) - SHOWN} more on Poly Haven (--json lists every one)")
+    out_json({"matches": matches, **({"online": found_online} if online else {})})
     if not matches and not found_online:
         note(f'nothing found named like "{" ".join(args or []).strip()}"')
     said = f"{len(matches)} found"

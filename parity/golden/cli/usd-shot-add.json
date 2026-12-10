@@ -5,6 +5,9 @@
     "command": "shot",
     "result": {
       "path": "<project>/scenes/lineup.scene.usda",
+      "shot": "orbit",
+      "duration": 4,
+      "fps": 24,
       "changes": [
         {
           "path": "shots",
