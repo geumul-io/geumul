@@ -5,6 +5,12 @@
     "command": "shot",
     "result": {
       "path": "<project>/scenes/dolly.scene.usda",
+      "shot": "push-in",
+      "t": 0,
+      "keyed": [
+        "camera.at"
+      ],
+      "from": null,
       "changes": [
         {
           "path": "shots.push-in.tracks[\"camera.at\"]",

@@ -20,7 +20,7 @@ import typer
 from geumul.assets.derived import MODEL, ROBOT
 from geumul.cli_options import emits_json, in_project
 from geumul.exceptions import UsageError
-from geumul.output import OK, USAGE, fail, failed, out, out_json, timing
+from geumul.output import OK, USAGE, fail, failed, out_json, timing
 from geumul.scene.files import is_scene_file, resolve_scene
 from geumul.scene.gltf import GltfError
 from geumul.scene.inspect import inspect_model, inspect_robot, inspect_scene
@@ -29,7 +29,7 @@ from geumul.scene.robot import RobotError
 
 def _inspect_picture(ctx: typer.Context, target: str, started: float) -> NoReturn:
     """A rendered picture: the receipt it carries (#215), how it was made."""
-    from geumul.render.receipt import read_file, receipt_text
+    from geumul.render.receipt import read_file
 
     file = Path(target)
     if not file.is_file():
@@ -39,7 +39,7 @@ def _inspect_picture(ctx: typer.Context, target: str, started: float) -> NoRetur
         raise UsageError(
             f"{target} carries no receipt: Geumul didn't render it, or rendered it before pictures carried one"
         )
-    out_json(receipt) if ctx.obj.get("json") else out(receipt_text(receipt))
+    out_json(receipt)
     timing("inspect", started, file.name)
     raise typer.Exit(OK)
 
@@ -94,7 +94,7 @@ def inspect(
         if not ref:
             raise UsageError(f'no scene "{target}" in {project}')
         report = inspect_scene(project, ref)
-    out_json(report.data) if ctx.obj.get("json") else out(report.text)
+    out_json(report.data)
     timing("inspect", started, os.path.basename(target))
     if report.errors:
         fail(failed(report.errors[0], problems=list(report.errors)))

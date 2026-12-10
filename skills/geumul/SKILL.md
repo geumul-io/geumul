@@ -99,7 +99,10 @@ height it was (its top, for a thing that hangs, such as a pendant lamp), moving
 its `at` when its origin isn't at its feet. When `test` says a thing is the wrong size, fit it rather than
 working out a scale by hand: `--like chair` (or table, lectern…) gives it the usual
 size of that kind of thing from the table `test` judges by, and leaves one that
-already is as it was.
+already is as it was. `--seat 45cm` and `--tabletop 75cm` fit the height that's used:
+its highest flat surface facing up that covers a quarter of its footprint (a chair's
+or sofa's seat, not its arms or back; a table's top), read from a .glb or .gltf's
+triangles, or a built box's or cylinder's top.
 `geumul fit models/chair.glb --height 90cm` fits the model itself, in its file, so
 every scene that uses it changes; a bare number is meters there. It works on
 .glb and .gltf (`geumul toolkit convert` others first), keeps the meshes,

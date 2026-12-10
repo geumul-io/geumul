@@ -58,6 +58,7 @@ def test_adds_keys_lists_and_removes_each_as_a_scene_change(geumul: Any, demo: P
     assert code == 0, err
     added = json.loads(out)
     assert added["path"] == str(demo)
+    assert (added["shot"], added["duration"], added["fps"]) == ("push-in", 8, 24)
     assert added["changes"] == [{"path": "shots", "to": {"push-in": {"duration": 8, "tracks": {}}}}]
     assert LAST["command"] == "shot"
     assert shots(demo) == {"push-in": {"duration": 8, "tracks": {}}}
@@ -117,6 +118,9 @@ def test_keys_a_messages_view_in_the_files_units(geumul: Any, demo: Path) -> Non
     line = "↳ geumul:proj/scene/demo · change 3 · view from 0.5,1,3 to 0,0.4,0 at 40°"
     code, out, err = geumul("shot", "demo", "move", "key", "camera", "2.5", "--from", line)
     assert code == 0, err
+    got = json.loads(out)
+    assert (got["shot"], got["t"], got["from"]) == ("move", 2.5, "message")
+    assert got["keyed"] == ["camera.at", "camera.target", "camera.fov"]
     assert [c["path"] for c in json.loads(out)["changes"]] == [
         'shots.move.tracks["camera.at"]',
         'shots.move.tracks["camera.target"]',

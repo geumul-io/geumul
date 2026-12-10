@@ -30,7 +30,7 @@ from geumul.commands.scenes import _scene_arg, write_edits
 from geumul.exceptions import UsageError
 from geumul.js import js_str
 from geumul.linked import read_link
-from geumul.output import OK, out, out_json, timing
+from geumul.output import OK, out_json, timing
 from geumul.scene.edit import Edit, json_parse
 from geumul.scene.files import SCENE_SUFFIX, is_usd
 from geumul.scene.paths import MISSING, format_path, get_at, js_keys, parse_path
@@ -214,11 +214,7 @@ def shot(
             tracks = _tracks(s)
             keys = sum(len(v) for v in tracks.values() if isinstance(v, list))
             rows.append({"name": n, "duration": s.get("duration"), "fps": s.get("fps", 24), "tracks": len(tracks), "keys": keys})  # fmt: skip
-        if ctx.obj.get("json"):
-            out_json({"path": shown, "shots": rows})
-        else:
-            for r in rows:
-                out(f"{r['name']}  {js_str(r['duration'])} s  {r['fps']} fps  {_n(r['tracks'], 'track')}  {_n(r['keys'], 'key')}")  # fmt: skip
+        out_json({"path": shown, "shots": rows})
         timing("shot", started, f"{len(rows)} shot{'' if len(rows) == 1 else 's'}", name)
         raise typer.Exit(OK)
 
@@ -232,7 +228,8 @@ def shot(
         if new in shots:
             raise UsageError(f'{name} has a shot "{new}" already')
         body: dict[str, Any] = {"duration": duration, **({"fps": fps} if fps is not None else {}), "tracks": {}}  # fmt: skip
-        write_edits(ctx, project, name, [Edit(["shots", new], body)], port, made_in, started, "shot", f"added {new}, {js_str(duration)} s")  # fmt: skip
+        added = {"shot": new, "duration": duration, "fps": fps if fps is not None else 24}
+        write_edits(ctx, project, name, [Edit(["shots", new], body)], port, made_in, started, "shot", f"added {new}, {js_str(duration)} s", report=added)  # fmt: skip
     if word == "rm":
         if len(rest) != 2:
             raise _usage("rm takes the shot's name")
@@ -243,18 +240,7 @@ def shot(
     s = _the_shot(raw, name, shot_name)
     verb = rest[1] if len(rest) > 1 else None
     if verb is None:
-        if ctx.obj.get("json"):
-            out_json({"path": shown, "name": shot_name, **s})
-        else:
-            out(f"{shot_name}: {js_str(s.get('duration'))} s at {s.get('fps', 24)} fps")
-            for m in s.get("markers") or []:
-                if isinstance(m, dict):
-                    out(f"marker {js_str(m.get('t'))} s  {m.get('label')}")
-            for path in js_keys(_tracks(s)):
-                out(path)
-                for k in _tracks(s)[path] if isinstance(_tracks(s)[path], list) else []:
-                    if isinstance(k, dict):
-                        out(f"  {js_str(k.get('t'))} s  {json_dumps(k.get('value'))}")
+        out_json({"path": shown, "name": shot_name, **s})
         timing("shot", started, _n(len(_tracks(s)), "track"), f"{name} {shot_name}")
         raise typer.Exit(OK)
 
@@ -296,7 +282,8 @@ def shot(
                 Edit(["shots", shot_name, "tracks", key], _with_key(_tracks(s).get(key), t, value))
             )
         said = f"keyed {', '.join(str(e.path[-1]) for e in edits)} at {js_str(t)} s in {shot_name}"
-        write_edits(ctx, project, name, edits, port, made_in, started, "shot", f"{said}, from {said_from}" if said_from else said)  # fmt: skip
+        keyed = {"shot": shot_name, "t": t, "keyed": [str(e.path[-1]) for e in edits], "from": None if from_ is None else "studio" if from_ == "studio" else "message"}  # fmt: skip
+        write_edits(ctx, project, name, edits, port, made_in, started, "shot", f"{said}, from {said_from}" if said_from else said, report=keyed)  # fmt: skip
 
     if verb == "unkey":
         if len(rest) not in (3, 4):
@@ -347,9 +334,3 @@ def _own_value(raw: dict[str, Any], checked: dict[str, Any] | None, path: str, s
     if field[-1] in ("at", "target") and isinstance(got, list):
         return [_from_metres(x, _units(raw)) for x in got]
     return got
-
-
-def json_dumps(v: Any) -> str:
-    import json
-
-    return json.dumps(v, ensure_ascii=False)
