@@ -168,3 +168,60 @@ def scale_model(file: Path, factor: list[float], hold: float | None = None) -> N
     doc, bin_ = read_doc(file)
     scale_doc(doc, factor, hold)
     write_doc(file, doc, bin_)
+
+
+#: An image's type by its file's ending, for an image packed into a GLB.
+_MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
+
+
+def pack(gltf: Path) -> tuple[dict[str, Any], bytes]:
+    """A .gltf and the files it names (buffers, images) as one GLB's JSON and binary
+    chunk: every buffer's bytes in one, each image as a buffer view of its own. Only files
+    beside it or below it are read."""
+    import base64
+    import urllib.parse
+
+    doc = json.loads(gltf.read_text())
+    home = gltf.parent.resolve()
+
+    def read(uri: str) -> bytes:
+        if uri.startswith("data:"):
+            return base64.b64decode(uri.split(",", 1)[1])
+        f = (home / urllib.parse.unquote(uri)).resolve()
+        if not f.is_relative_to(home):
+            raise GltfError(f"{gltf.name} names {uri}, outside its folder")
+        return f.read_bytes()
+
+    out = bytearray()
+    starts: list[int] = []
+    for b in doc.get("buffers") or []:
+        out += b"\0" * (-len(out) % 4)
+        starts.append(len(out))
+        out += read(b["uri"]) if "uri" in b else b""
+    for v in doc.get("bufferViews") or []:
+        v["byteOffset"] = starts[v.get("buffer", 0)] + v.get("byteOffset", 0)
+        v["buffer"] = 0
+    views = doc.setdefault("bufferViews", [])
+    for img in doc.get("images") or []:
+        uri = img.pop("uri", None)
+        if uri is None:
+            continue
+        data = read(uri)
+        out += b"\0" * (-len(out) % 4)
+        views.append({"buffer": 0, "byteOffset": len(out), "byteLength": len(data)})
+        out += data
+        img["bufferView"] = len(views) - 1
+        img.setdefault("mimeType", _MIME.get(Path(uri).suffix.lower(), "image/png"))
+    doc["buffers"] = [{"byteLength": len(out)}] if out else []
+    return doc, bytes(out)
+
+
+def write_glb(file: Path, doc: dict[str, Any], bin_: bytes | None) -> None:
+    """``doc`` and ``bin_`` as a new GLB at ``file``, written aside and renamed."""
+    tmp = file.with_name(f".{file.name}.{os.getpid()}.tmp")
+    try:
+        tmp.write_bytes(_glb(doc, bin_))
+        tmp.replace(file)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
