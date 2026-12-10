@@ -5,7 +5,7 @@
 
 import type { AnnotateJob, Annotation } from "@/render/annotate.ts";
 import type { ExportResult } from "@/render/export-glb.ts";
-import type { ChecksFound, DeclaredJob } from "@/checks/run.ts";
+import type { ChecksFound, DeclaredJob, MeasureFound } from "@/checks/run.ts";
 import type { LayoutFit } from "@/checks/layout.ts";
 import type { FeedFrame } from "./feed.ts";
 import type { Scene } from "./types.ts";
@@ -170,6 +170,8 @@ export interface RenderPage {
   /** `geumul test`'s checks that need shapes, on the studio's own scene (web/src/checks/run.ts). */
   runChecks(job: ChecksJob): Promise<ChecksFound>;
   fitLayout(job: LayoutJob): Promise<LayoutFit>;
+  /** `geumul measure`, on the studio's own scene (web/src/checks/run.ts). */
+  measure(job: MeasureJob): Promise<MeasureFound>;
 }
 
 /** A scene with every copy a layout would place in it, and which those copies are, in order. */
@@ -177,6 +179,13 @@ export interface LayoutJob extends ViewJob {
   copies: string[];
   /** The least space to anything else on the floor, meters. */
   gap: number;
+}
+
+/** Things to measure: loaded as a view job is; `a` and `b` are ids, `fronts` a model's meta.front. */
+export interface MeasureJob extends ViewJob {
+  a: string[];
+  b: string[];
+  fronts: Record<string, string>;
 }
 
 /** A scene to check: loaded as a view job is, plus what the server knows from the size table. */

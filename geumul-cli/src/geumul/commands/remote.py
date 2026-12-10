@@ -12,7 +12,7 @@ import typer
 
 from geumul.cli_options import emits_json
 from geumul.exceptions import UsageError
-from geumul.output import OK, out, out_json, timing
+from geumul.output import OK, out_json, timing
 from geumul.remote import Remote, check_name, read_remotes, save_remotes
 
 app = typer.Typer(
@@ -48,11 +48,7 @@ def remote_add(
     remotes[name] = r
     save_remotes(remotes)
     projects = hello.get("projects") or []
-    if (ctx.obj or {}).get("json"):
-        out_json({"name": name, "url": url, "as": hello.get("by"), "projects": projects})
-    else:
-        for p in projects:
-            out(f"{p['slug']}  {', '.join(p.get('scenes') or []) or 'no scenes yet'}")
+    out_json({"name": name, "url": url, "as": hello.get("by"), "projects": projects})
     timing(
         "remote add",
         started,
@@ -73,21 +69,15 @@ def remote_ls(
     from geumul import remote
 
     started = time.perf_counter()
-    as_json = bool((ctx.obj or {}).get("json"))
     remotes = read_remotes()
     if not name:
-        if as_json:
-            out_json(
-                {
-                    "remotes": [
-                        {"name": r.name, "url": r.url, "project": r.project}
-                        for r in remotes.values()
-                    ]
-                }
-            )
-        else:
-            for r in remotes.values():
-                out(f"{r.name}  {r.url}{'  ' + r.project if r.project else ''}")
+        out_json(
+            {
+                "remotes": [
+                    {"name": r.name, "url": r.url, "project": r.project} for r in remotes.values()
+                ]
+            }
+        )
         timing(
             "remote ls", started, f"{len(remotes)} {'remote' if len(remotes) == 1 else 'remotes'}"
         )
@@ -96,11 +86,7 @@ def remote_ls(
     assert r is not None
     hello = remote.Client(r).hello()
     projects = hello.get("projects") or []
-    if as_json:
-        out_json({"name": name, "as": hello.get("by"), "projects": projects})
-    else:
-        for p in projects:
-            out(f"{p['slug']}  {', '.join(p.get('scenes') or []) or 'no scenes yet'}")
+    out_json({"name": name, "as": hello.get("by"), "projects": projects})
     timing(
         "remote ls",
         started,
@@ -127,10 +113,7 @@ def remote_show(
     remote.PROJECT = project
     c = remote.Client(r)
     text, _ = c.text(scene)
-    if (ctx.obj or {}).get("json"):
-        out_json({"remote": name, "project": c.project(), "scene": scene, "text": text})
-    else:
-        typer.echo(text, nl=not text.endswith("\n"))
+    out_json({"remote": name, "project": c.project(), "scene": scene, "text": text})
     timing("remote show", started, name, c.project(), scene)
     raise typer.Exit(OK)
 
@@ -145,9 +128,6 @@ def remote_rm(ctx: typer.Context, name: str = typer.Argument(..., help="The remo
         raise UsageError(f'no remote "{name}"')
     del remotes[name]
     save_remotes(remotes)
-    if (ctx.obj or {}).get("json"):
-        out_json({"forgot": name})
-    else:
-        out(f"forgot {name}")
+    out_json({"forgot": name})
     timing("remote rm", started, name)
     raise typer.Exit(OK)

@@ -29,6 +29,7 @@ to hear about scene and asset changes.
   POST /api/export-scene                      `geumul export <scene> --format glb`: the GLB, made in the render page
   POST /api/test                              `geumul test <scene>`: its checks, the shape ones in the render page
   POST /api/layout                            `geumul layout <scene> <name>`: which copies fit, tried in the render page
+  POST /api/measure                           `geumul measure <scene> a [b]`: sizes, distances and direction
   WS   /api/live                              hello; watch / camera / unwatch / watch-assets / unwatch-assets /
                                               watch-room / unwatch-room (who is working: room_activity.py);
                                               projects, to every page, when the list changes (see projects.py)
@@ -113,6 +114,7 @@ from geumul.render.jobs import (
     Target,
     export_scene_glb,
     fit_layout,
+    measure_scene,
     render_robot_thumb,
     render_scene_thumb,
     render_strip,
@@ -711,6 +713,12 @@ async def start_app_server(
             if not is_json(req):
                 return json_reply(415, {"error": "send JSON"})
             return await test_route(req)
+        if route == "POST /api/measure":
+            if not local_ok(req):
+                return json_reply(403, {"error": "measures are asked for by the Geumul CLI only"})
+            if not is_json(req):
+                return json_reply(415, {"error": "send JSON"})
+            return await measure_route(req)
         if route == "POST /api/layout":
             if not local_ok(req):
                 return json_reply(403, {"error": "layouts are tried for the Geumul CLI only"})
@@ -1166,6 +1174,64 @@ async def start_app_server(
         if said:
             done = {**done, "warnings": [*said, *(done.get("warnings") or [])]}
         return json_reply(200, {**done, "ms": ms, "browser": engine().which})
+
+    async def measure_route(req: web.BaseRequest) -> Reply:
+        """``{ root, target, cwd, a, b? }``: things in a scene measured (render/jobs.py's
+        measure_scene), as ``geumul measure`` gives them."""
+        try:
+            body = json.loads(await read_body(req))
+        except BadRequest as e:
+            return json_reply(400, {"error": str(e)})
+        except ValueError:
+            return json_reply(400, {"error": "the body isn't JSON"})
+        b = body if isinstance(body, dict) else {}
+        root_, target, cwd, a, other = (
+            b.get("root"),
+            b.get("target"),
+            b.get("cwd"),
+            b.get("a"),
+            b.get("b"),
+        )
+        if (
+            not isinstance(root_, str)
+            or not isinstance(target, str)
+            or not isinstance(cwd, str)
+            or not isinstance(a, str)
+            or not (other is None or isinstance(other, str))
+        ):
+            return json_reply(400, {"error": "send { root, target, cwd, a, b? }"})
+        project = unlisted_project(root_)
+        if not project:
+            return json_reply(
+                422, {"error": f"{root_} isn't in a project (no git repository above it)"}
+            )
+        proot = Path(project["path"])
+        ref = resolve_scene(proot, target, Path(cwd))
+        if not ref:
+            return json_reply(422, {"error": f'no scene "{target}" in {project["slug"]}'})
+        t0 = time.perf_counter()
+        try:
+            done = await measure_scene(
+                engine(), Target("scene", proot, project["slug"], ref=ref), a, other
+            )
+        except SceneError as e:
+            return json_reply(422, {"errors": str(e).split("\n")})
+        except RenderInputError as e:
+            return json_reply(422, {"error": str(e)})
+        except NoBrowserError as e:
+            return json_reply(503, {"error": str(e)})
+        except Exception as e:  # noqa: BLE001
+            return json_reply(500, {"error": f"the measure failed: {str(e).splitlines()[0] if str(e) else type(e).__name__}"})  # fmt: skip
+        return json_reply(
+            200,
+            {
+                "scene": ref.name,
+                "file": ref.rel,
+                **done,
+                "ms": js_round((time.perf_counter() - t0) * 1000),
+                "browser": engine().which,
+            },
+        )
 
     async def layout_route(req: web.BaseRequest) -> Reply:
         """``{ root, target, cwd, layout }``: which of a layout's copies fit (render/jobs.py's

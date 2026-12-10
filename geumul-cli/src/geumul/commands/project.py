@@ -17,7 +17,7 @@ import typer
 from geumul.cli_options import emits_json
 from geumul.exceptions import UsageError
 from geumul.home import FolderRefused, add_folder, forget_project, project_root, read_registry
-from geumul.output import OK, out, out_json, timing
+from geumul.output import OK, out_json, timing
 
 app = typer.Typer(help="List, add and remove the projects the studio shows.", no_args_is_help=True)
 
@@ -37,11 +37,7 @@ def project_ls(ctx: typer.Context) -> None:
     """List the projects. One whose folder is gone is marked; the studio doesn't show it."""
     started = time.perf_counter()
     rows = [_row(p) for p in read_registry()]
-    if (ctx.obj or {}).get("json"):
-        out_json({"projects": rows})
-    else:
-        for r in rows:
-            out(f"{r['slug']}  {r['path']}{'  (gone)' if r['gone'] else ''}")
+    out_json({"projects": rows})
     gone = sum(r["gone"] for r in rows)
     timing(
         "project ls",
@@ -68,10 +64,7 @@ def project_add(
     except FolderRefused as e:
         raise UsageError(str(e)) from None
     added = (str(root) if root else entry["path"]) not in before
-    if (ctx.obj or {}).get("json"):
-        out_json({**_row(entry), "added": added})
-    else:
-        out(f"{entry['slug']}  {entry['path']}")
+    out_json({**_row(entry), "added": added})
     timing("project add", started, entry["slug"], *([] if added else ["already on the list"]))
     raise typer.Exit(OK)
 
@@ -97,10 +90,6 @@ def project_rm(
         *(s for s, p in listed.items() if gone and not Path(p["path"]).is_dir() and s not in names),
     ]
     removed = [s for s in chosen if forget_project(s)]
-    if (ctx.obj or {}).get("json"):
-        out_json({"removed": removed})
-    else:
-        for s in removed:
-            out(s)
+    out_json({"removed": removed})
     timing("project rm", started, f"{len(removed)} removed")
     raise typer.Exit(OK)

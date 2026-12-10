@@ -6,6 +6,7 @@
     "result": {
       "key": "user.name",
       "value": "parity",
+      "scope": "user",
       "file": "<home>/config.toml"
     },
     "warnings": [],

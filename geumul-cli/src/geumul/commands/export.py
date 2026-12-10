@@ -29,7 +29,7 @@ import typer
 from geumul.cli_options import emits_json, in_project
 from geumul.commands.assets import PORT_OPTION, THREAD_OPTION, _asset_arg, _done, _write, thread_arg
 from geumul.exceptions import UsageError
-from geumul.output import out, out_json, timing
+from geumul.output import out_json, timing
 from geumul.toolkit.export import FORMATS, UP, usdz_of
 
 #: What a scene exports as (issue #179): one GLB, a USDZ package, or one plain USD layer.
@@ -167,10 +167,7 @@ def export(
         raise
     said = f"{done['format']}, {done['up'].upper()} up, {_size(done.get('size'), done['scale'])}"
     if not add:
-        if ctx.obj.get("json"):
-            out_json({"export": done})
-        else:
-            out(done["file"])
+        out_json({"export": done})
         timing("export", started, done["path"], said)
         _done()
     src = done["from"]
@@ -182,16 +179,7 @@ def export(
     if made_in:
         added["thread"] = made_in
     a = _write("add", added, project, port=port)["assets"][0]
-    if ctx.obj.get("json"):
-        out_json({"export": done, "asset": a})
-    else:
-        words = {
-            "same": "unchanged",
-            "version": "new version",
-            "readded": "added again",
-            "added": "added",
-        }
-        out(f"{a['id']}  v{a['v']}  {a['path']}  {words[a['result']]}")
+    out_json({"export": done, "asset": a})
     timing("export", started, done["path"], said)
     _done()
 
@@ -329,10 +317,7 @@ def _scene_usdz(
         if packed:
             packed.cleanup()
     rel_out = os.path.relpath(dest)
-    if ctx.obj.get("json"):
-        out_json({"usd" if flat else "usdz": str(dest), **{k: v for k, v in built.__dict__.items() if k != "file"}, "file": str(dest), "problems": problems, **({"beside": [str(p) for p in beside]} if flat else {})})  # fmt: skip
-    else:
-        out(str(dest))
+    out_json({"usd" if flat else "usdz": str(dest), **{k: v for k, v in built.__dict__.items() if k != "file"}, "file": str(dest), "problems": problems, **({"beside": [str(p) for p in beside]} if flat else {})})  # fmt: skip
     for line in built.left_out:
         warn(f"not in it: {line}")
     for line in problems:
@@ -423,19 +408,16 @@ def _scene_glb(
         part.unlink(missing_ok=True)
         raise
     left_out: list[str] = body.get("leftOut") or []
-    if ctx.obj.get("json"):
-        out_json({
-            "glb": str(dest),
-            "file": str(dest),
-            "bytes": len(glb),
-            "objects": body.get("objects"),
-            "groups": body.get("groups"),
-            "lights": body.get("lights"),
-            "leftOut": left_out,
-            "warnings": body.get("warnings") or [],
-        })  # fmt: skip
-    else:
-        out(str(dest))
+    out_json({
+        "glb": str(dest),
+        "file": str(dest),
+        "bytes": len(glb),
+        "objects": body.get("objects"),
+        "groups": body.get("groups"),
+        "lights": body.get("lights"),
+        "leftOut": left_out,
+        "warnings": body.get("warnings") or [],
+    })  # fmt: skip
     for line in body.get("warnings") or []:
         warn(line)
     for line in left_out:

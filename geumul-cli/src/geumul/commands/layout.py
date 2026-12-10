@@ -27,7 +27,7 @@ from geumul.commands.assets import THREAD_OPTION, thread_arg
 from geumul.commands.scenes import write_edits
 from geumul.commands.shots import _read
 from geumul.exceptions import CheckFailed, GeumulError, UsageError
-from geumul.output import OK, note, out, out_json, timing, warn
+from geumul.output import OK, note, out_json, timing, warn
 from geumul.scene.edit import Edit
 from geumul.scene.inspect import length
 from geumul.scene.layout import LayoutError, Plan, leave_out, plan, where
@@ -46,73 +46,28 @@ def _some(names: list[str], most: int = 6) -> str:
     return f"{shown} and {len(names) - most} more" if len(names) > most else shown
 
 
-def _len(metres: float, units: str) -> str:
-    return f"{length(metres, units)} {units}"
-
-
-def _rule(layout: dict[str, Any], units: str) -> list[str]:
-    """The layout's rule in words: its rows, spacing and aisles, and what it faces."""
-    f = layout.get("facing")
-    facing = f"each faces {f}" if isinstance(f, str) else "each faces the point given" if f else ""
-    if layout["kind"] == "along-path":
-        n = len(layout["path"])
-        return [f"along a path of {n} points, one every {_len(layout['pitch'], units)}, of {layout['of']}", *([facing] if facing else [])]  # fmt: skip
-    if layout["kind"] == "scatter":
-        w, d = layout["area"]
-        return [
-            f"{layout['copies']} scattered over {_len(w, units)} × {_len(d, units)}, of {layout['of']}",
-            f"at least {_len(layout['spacing'], units)} apart, seed {layout['seed']}",
-            *([facing] if facing else []),
-        ]
-    grid = layout["kind"] == "grid"
-    one = "column" if grid else "seat"
-    rows, across = layout["rows"], layout["columns" if grid else "seats"]
-    curved = "curved " if layout["kind"] == "arc" else ""
-    first = f"{curved}rows A–{_letter(rows)}, {_n(across, one)} each, of {layout['of']}"
-    spacing = f"rows {_len(layout['rowPitch'], units)} apart, {one}s {_len(layout['columnPitch' if grid else 'seatPitch'], units)} apart"  # fmt: skip
-    aisles = layout.get("aisles") or []
-    if aisles:
-        after = ", ".join(str(a) for a in aisles)
-        spacing += f", {'an aisle' if len(aisles) == 1 else 'aisles'} {_len(layout['aisleWidth'], units)} wide after {one} {after}"  # fmt: skip
-    if layout["kind"] == "arc" and layout.get("radius"):
-        spacing += f", row A {_len(layout['radius'], units)} from the middle of the curve"
-    return [first, spacing, *([facing] if facing else [])]
-
-
-def _letter(rows: int) -> str:
-    from geumul.scene.layout import row_letter
-
-    return row_letter(rows - 1)
-
-
 def _blocked(hits: list[dict[str, Any]], units: str) -> str:
     def one(h: dict[str, Any]) -> str:
         if h.get("depth", 0) > 0 or "gap" not in h:
             return h["id"]
-        away = _len(h["gap"], units)
-        return f"{h['id']}, touching" if float(away.split()[0]) == 0 else f"{h['id']}, {away} away"
+        away = length(h["gap"], units)
+        return f"{h['id']}, touching" if float(away) == 0 else f"{h['id']}, {away} {units} away"
 
     return ", ".join(one(h) for h in hits)
 
 
-def _said(p: Plan, units: str) -> list[str]:
-    out_: list[str] = []
-    if full := p.total - len(p.spots) - len(p.skipped):
-        out_.append(f"no room for {full} more at that spacing")
-    if p.skipped:
-        out_.append(
-            f"skipped {len(p.skipped)} that would hit something: "
-            + _some([f"{k} ({_blocked(v, units)})" for k, v in p.skipped.items()], 4)
-        )
-    if p.added:
-        out_.append(f"added {len(p.added)}")
-    if p.changed:
-        out_.append(f"put back {len(p.changed)} moved or changed since it last ran: {_some(p.changed)}")  # fmt: skip
-    if p.removed:
-        out_.append(f"removed {len(p.removed)} it no longer places: {_some(p.removed)}")
-    if not out_:
-        out_.append("every one already where it says")
-    return out_
+def _no_room(p: Plan) -> int:
+    """How many copies the layout has no room for (a scatter's spacing), apart from those skipped."""
+    return p.total - len(p.spots) - len(p.skipped)
+
+
+def _short(p: Plan, units: str) -> str:
+    """Why a layout places fewer than its total: no room, or copies that would hit something."""
+    if full := _no_room(p):
+        return f"no room for {full} more at that spacing"
+    return f"skipped {len(p.skipped)} that would hit something: " + _some(
+        [f"{k} ({_blocked(v, units)})" for k, v in p.skipped.items()], 4
+    )
 
 
 def _fit(project: Path, scene_name: str, which: str, port: str | None) -> dict[str, Any]:
@@ -155,6 +110,7 @@ def _report(name: str, layout: dict[str, Any], p: Plan, units: str) -> dict[str,
             for s in p.spots
         ],
         "skipped": [{"name": k, "by": v} for k, v in p.skipped.items()],
+        "noRoom": _no_room(p),
     }
 
 
@@ -209,20 +165,7 @@ def layout(
                 differ = len(p.added) + len(p.changed) + len(p.removed)
                 row |= {"places": len(p.spots), "placed": len(p.spots) - len(p.added), "differ": differ}  # fmt: skip
             rows.append(row)
-        if ctx.obj.get("json"):
-            out_json({"path": shown, "layouts": rows})
-        else:
-            width = max((len(r["name"]) for r in rows), default=0)
-            for r in rows:
-                if r["places"] is None:
-                    state = f"can't be placed: {r['problem']}"
-                elif r["placed"] == 0:
-                    state = f"{r['places']} to place; not placed yet"
-                elif r["differ"]:
-                    state = f"{r['places']} to place; {r['differ']} differ from it"
-                else:
-                    state = f"{r['places']} placed"
-                out(f"{r['name'].ljust(width)}  {r['kind'].ljust(4)}  {state}")
+        out_json({"path": shown, "layouts": rows})
         timing("layout", started, _n(len(rows), "layout"), scene_name)
         raise typer.Exit(OK)
 
@@ -247,25 +190,14 @@ def layout(
     placed = len(p.spots)
     count = lay.get("count")
     if count is not None and placed < count:
-        why = f"; {_said(p, units)[0]}" if placed < p.total else ""
+        why = f"; {_short(p, units)}" if placed < p.total else ""
         raise CheckFailed(f"{which} places {placed} of {p.total}; it needs {count}{why}. Nothing was written")  # fmt: skip
-    head = (
-        f"{which}: {placed} of {p.total} placed"
-        if placed < p.total
-        else f"{which}: {placed} placed"
-    )
-    lines = [head, *(f"  {x}" for x in _rule(lay, units) + _said(p, units))]
-    report = _report(which, lay, p, units)
+    report = {**_report(which, lay, p, units), "rule": (raw.get("layouts") or {}).get(which)}
     edits = [Edit(["objects", k], p.objects[k]) for k in p.added + p.changed]
     edits += [Edit(["objects", k], None, remove=True) for k in p.removed]
     said = f"{which}: {placed} placed"
     if dry_run or not edits:
-        if ctx.obj.get("json"):
-            out_json({"path": shown, **report, "written": False, "changes": [], "warnings": []})
-        else:
-            out(shown)
-            for line in lines:
-                out(line)
+        out_json({"path": shown, **report, "written": False, "changes": [], "warnings": []})
         timing("layout", started, f"{said}, nothing written" if dry_run and edits else said if edits else f"{which}: no change", scene_name)  # fmt: skip
         raise typer.Exit(OK)
     write_edits(
@@ -278,5 +210,5 @@ def layout(
         started,
         "layout",
         said,
-        report=(lines, {**report, "written": True}),
+        report={**report, "written": True},
     )

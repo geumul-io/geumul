@@ -36,7 +36,7 @@ from geumul.cli_options import emits_json
 from geumul.config import GeumulConfig
 from geumul.exceptions import UsageError
 from geumul.home import geumul_home
-from geumul.output import CHECK, OK, note, out, out_json, timing
+from geumul.output import CHECK, OK, note, out_json, timing
 from geumul.setup.layout import (
     VERSION_NAME,
     compare_versions,
@@ -163,10 +163,6 @@ def update(
 ) -> None:
     """Update Geumul to the newest release."""
     started = time.perf_counter()
-    as_json = bool(ctx.obj.get("json"))
-
-    def say(obj: dict, line: str) -> None:
-        out_json(obj) if as_json else out(line)
 
     info = read_install()
     current = current_version()
@@ -182,7 +178,7 @@ def update(
             raise UsageError(f"there's no earlier version installed to go back to, only {current}")
         swap_current(back)
         write_install({**info, "version": back, "previous": current})
-        say({"version": back, "previous": current, "rolledBack": True}, back)
+        out_json({"version": back, "previous": current, "rolledBack": True})
         timing("update --rollback", started, f"{current} → {back}")
         raise typer.Exit(OK)
 
@@ -196,11 +192,15 @@ def update(
         write_check(latest, chan)
         have = current or __version__
         newer = latest == "nightly" or compare_versions(latest, have) > 0
-        say(
-            {"latest": latest, "current": have, "channel": chan, "update": newer},
-            f"{latest} is out (you have {have}): geumul update"
-            if newer
-            else f"{have} is the newest",
+        # where it asked: GEUMUL_DOWNLOAD_BASE when set, else the default releases
+        out_json(
+            {
+                "latest": latest,
+                "current": have,
+                "channel": chan,
+                "update": newer,
+                "source": release_base(),
+            }
         )
         timing("update --check", started, f"latest {latest}", release_base())
         raise typer.Exit(CHECK if newer else OK)
@@ -211,7 +211,9 @@ def update(
     target = host_target()
     wanted = pinned or latest_release(chan)
     if wanted == current:
-        say({"version": wanted, "previous": info.get("previous"), "updated": False}, wanted)
+        out_json(
+            {"version": wanted, "previous": info.get("previous"), "channel": chan, "updated": False}
+        )
         timing("update", started, f"{wanted} is current already")
         raise typer.Exit(OK)
 
@@ -238,7 +240,14 @@ def update(
         if not VERSION_NAME.fullmatch(real) or (wanted != "nightly" and real != wanted):
             raise ReleaseError(f"the {tag_of(wanted)} tarball says it is {real}")
         if real == current:
-            say({"version": real, "previous": info.get("previous"), "updated": False}, real)
+            out_json(
+                {
+                    "version": real,
+                    "previous": info.get("previous"),
+                    "channel": chan,
+                    "updated": False,
+                }
+            )
             timing("update", started, f"{real} is current already")
             raise typer.Exit(OK)
         if problem := try_version(root, real):
@@ -262,7 +271,9 @@ def update(
     write_install({**info, "version": real, "previous": current, "channel": chan})
     removed = _prune({real, current})
     write_check(real, chan)
-    say({"version": real, "previous": current, "updated": True, "removed": removed}, real)
+    out_json(
+        {"version": real, "previous": current, "channel": chan, "updated": True, "removed": removed}
+    )
     timing(
         "update",
         started,
