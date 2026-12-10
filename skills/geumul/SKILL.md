@@ -14,24 +14,37 @@ them.
 
 ## How every command talks
 
-- **stdout is the result and nothing else**: a path, a link, or with
-  `--json` one JSON object. Parse it; never parse stderr.
-- **stderr** has one timing line, `[geumul] <command> · 42ms · …`, then
-  `[geumul] warn: …` and `[geumul] note: …` lines. A failure is one
-  `[geumul] error: …` line, last.
-- **Exit codes:** 0 ok, 1 a check failed, 2 your input was wrong (read the
-  error and fix the command), 3 the engine failed (a browser or the server).
-- Every command takes `--json`. `--project <dir>` works on another project.
+Every command prints one JSON object on stdout, its answer, and nothing else:
+
+```json
+{"ok": true, "command": "render", "result": {"paths": ["/…/.geumul/renders/shelf.iso.png"]}, "warnings": [], "notes": [], "ms": 942}
+{"ok": false, "command": "set", "error": {"says": "no object \"lamp\" in shelf", "fix": "run geumul inspect shelf", "problems": []}, "warnings": [], "notes": [], "ms": 12}
+```
+
+- **`result`** is what the command made: a path is a field of it (`paths`, `path`,
+  `file`), a link is `token`. Read the field you need; don't search the text.
+- **`error`** is there when the command couldn't do its work: `says` what went
+  wrong, `fix` what to do (or null), and `problems` a scene's problems, one each,
+  when it doesn't read. Fix the command or the scene and run it again.
+- **`warnings`** are worth acting on (a texture that didn't load); **`notes`** say
+  what happened on the way (a scene became USD). Read both.
+- **Exit codes:** 0 ok, 1 a check failed (its `result` says which), 2 your input
+  was wrong (read `error`), 3 the engine failed (a browser or the server). `ok`
+  is the exit code being 0.
+- stderr has nothing to parse: only a video render's progress, a line every few
+  seconds. `--json` is still taken and changes nothing. `--help` is the
+  one thing printed as text, and `--version` prints the bare version.
+- `--project <dir>` works on another project.
 
 ## The loop: change, render, look
 
 ```bash
-geumul new shelf --from models/shelf.glb      # scenes/shelf.scene.usda + scenes/shelf/base.usda; prints the entry path
+geumul new shelf --from models/shelf.glb      # scenes/shelf.scene.usda + scenes/shelf/base.usda; result.path is the entry
 geumul set shelf lights.key.intensity=5 'objects.net.at.1=44cm'
-geumul render shelf                           # a PNG from the scene's camera; prints its path
+geumul render shelf                           # a PNG from the scene's camera; result.paths has it
 geumul render shelf --sheet                   # front, right, top, iso, light and dark, one scale
 geumul render models/chair.glb --view iso     # a model on its own
-geumul inspect shelf                          # the scene as text: warnings, objects, sizes, materials
+geumul inspect shelf                          # the scene: warnings, objects, sizes, materials
 geumul inspect .geumul/renders/shelf.iso.png  # how a picture was made: its commit, camera and command
 geumul render .geumul/renders/shelf.iso.png   # that picture again, as the scene is now, beside the old one
 geumul test shelf                             # checks: real-world sizes, nothing floating, nothing overlapping; exits 1 on a failure
@@ -61,7 +74,7 @@ model made in centimeters is said with the scale that fixes it), `floating` (off
 floor and touching nothing) and `overlapping` (two things passing into each other). What
 a thing is comes from its `meta.category`, else a word in its id or its model's file
 name; set `meta.category` when the guess is wrong. A ceiling lamp or a screen may hang.
-`--json` gives every check's `name`, `ok`, `says`, `objects` and `at` (the scene's units).
+Its result gives every check's `name`, `ok`, `says`, `objects` and `at` (the scene's units).
 
 A scene declares its own checks under `checks`, each by name; they run after those three:
 
@@ -91,7 +104,7 @@ by that number. `--check <name>` shows one check.
 `scale` so it has the size you ask for, measured on its own box (turning it
 doesn't change its width, as `test` measures it), and keeps its proportions:
 `--height 90cm`, `--width`, `--depth`, or `--size 50x90x50cm` (width × height ×
-depth, as `inspect` prints sizes; it fits inside). `--stretch` sets each given
+depth, as `inspect` gives sizes; it fits inside). `--stretch` sets each given
 side on its own. Objects are ids or patterns (`'chair-*'`); a bare number is in
 the scene's units. It's one version, like `set`, and says each object's size
 before and after. A thing stays standing where it stood: its bottom stays at the
@@ -127,7 +140,7 @@ writing on read-only commands (studio view, `inspect`, `changes`, `shot` reads,
 `render`). The first change (`set`, studio edit, `shot` write, or undo) converts
 to `.scene.usda`, verifies round-trip parity, moves the JSON (with its `//`
 comments intact; the USD file has none) to `.geumul/studio/<name>.scene.json`,
-and prints a one-time note. Scene history and links carry on by scene name. If
+and says so once, in `notes`. Scene history and links carry on by scene name. If
 round-trip differs, nothing converts and the change writes into the JSON.
 `geumul mv` does not convert a scene; `geumul convert <scene>` converts
 explicitly.
@@ -158,7 +171,7 @@ A turning joint (revolute, continuous) takes degrees, or a string such as
 `"0.4rad"`; a sliding one (prismatic) takes a length, like `at`. A joint left
 out rests at 0, or at its nearest limit. `set` refuses a value past a limit, a
 joint the robot doesn't have, a fixed joint and a mimic (set the joint it
-follows), one line each. Its meshes (STL, OBJ, DAE, glTF) are found from the
+follows), each a problem of its own. Its meshes (STL, OBJ, DAE, glTF) are found from the
 `.urdf`'s folder, or as `package://name/…` in a folder called `name` at or
 above it, never outside the project. A URDF is z-up; geumul stands it up y.
 
@@ -169,9 +182,9 @@ Geoms in groups 0 to 2 are drawn, as MuJoCo shows them; meshes are found from
 `<compiler meshdir>`. `inspect` warns about what it doesn't read (`<include>`,
 equality constraints, an endless plane).
 
-Open the PNG `render` prints and look at it before deciding what to change.
+Open each PNG in `render`'s `result.paths` and look at it before deciding what to change.
 `set` updates only the prims/values it names and refuses a value that would
-break the scene, with one error line per problem. `geumul render --help` lists
+break the scene, with each problem in its `error.problems`. `geumul render --help` lists
 every render option (`--variants`, `--turntable`, `--camera studio` for the
 studio's current view, `--clean`, `--size`).
 
@@ -289,7 +302,7 @@ A simulation can drive a scene's objects without changing its file. Pipe it
 into `geumul feed`, one JSON frame a line:
 
 ```sh
-my-sim | geumul feed yard --stdin            # prints the run's id when the input ends
+my-sim | geumul feed yard --stdin            # result.run is the run's id, when the input ends
 ```
 
 ```json
@@ -501,7 +514,7 @@ geumul toolkit decimate models/chair.glb --ratio 0.3     # or --triangles 5000
 - **`--format usd` (USD pipelines wanting one plain layer):** flattens the
   package into one binary `.usd` layer with models inlined (no sublayers,
   references, or payloads). Because `.usd` cannot embed images, textures and the
-  environment HDRI are written to `<name>_assets/` beside the file (`--json`
+  environment HDRI are written to `<name>_assets/` beside the file (the result
   lists them in `beside`). Supports `--shot` and `--variant`.
 
 **Groups, ids, `meta`, and `GLTFLoader` names:**
@@ -521,7 +534,7 @@ clean and decimate start from the asset's newest version, so they refuse when
 its file has changes no version holds (`geumul add` it first, or `--force`).
 The note names only what changed; when nothing did, no version is added.
 Decimating a model with only a few hundred triangles often breaks its shape:
-it warns, and `geumul render` shows you. `--json` gives the exact settings and
+it warns, and `geumul render` shows you. The result gives the exact settings and
 the triangles before and after. Toolkit commands, model export, scene USD/USDZ
 packaging, and FBX viewing need Blender: `geumul install --blender` downloads
 4.5 LTS. Blender 5 reads no DAE files. Scene GLB export needs no Blender, and
