@@ -1,0 +1,486 @@
+{
+  "exit": 0,
+  "stdout": {
+    "ok": true,
+    "command": "render",
+    "result": {
+      "paths": [
+        "<project>/.geumul/renders/afloat.iso.png"
+      ],
+      "cold": "<volatile>",
+      "startMs": "<volatile>",
+      "size": [
+        600,
+        450
+      ],
+      "what": "iso",
+      "warnings": [],
+      "receipts": [
+        {
+          "geumul": "<version>",
+          "project": "parity-project",
+          "kind": "scene",
+          "file": "scenes/afloat.scene.json",
+          "theme": "dark",
+          "background": "theme",
+          "annotate": {
+            "dims": [],
+            "names": true,
+            "checks": true
+          },
+          "quality": "preview",
+          "command": "geumul render afloat --size 600x450 --annotate dims,names --annotate checks --json",
+          "image": "afloat.iso.png",
+          "size": [
+            600,
+            450
+          ],
+          "checks": {
+            "passed": 1,
+            "failed": 2,
+            "skipped": 0,
+            "total": 3,
+            "says": [
+              "block is 18 cm up and touches nothing",
+              "plinth and tile overlap: moving 1 cm apart along y clears them"
+            ]
+          },
+          "camera": {
+            "position": [
+              0.6106,
+              0.5451,
+              0.6026
+            ],
+            "target": [
+              0.0285,
+              0.0699,
+              0.0205
+            ],
+            "fov": 30
+          },
+          "link": "↳ geumul:parity-project/scene/afloat · view from 0.611,0.545,0.603 to 0.029,0.07,0.021 at 30°",
+          "annotations": [
+            {
+              "kind": "dims",
+              "of": null,
+              "axis": "width",
+              "length": 40,
+              "units": "cm",
+              "from": [
+                -0.2,
+                0,
+                0.15
+              ],
+              "to": [
+                0.2,
+                0,
+                0.15
+              ],
+              "pixels": [
+                [
+                  97,
+                  245
+                ],
+                [
+                  331,
+                  400
+                ]
+              ],
+              "shown": true
+            },
+            {
+              "kind": "dims",
+              "of": null,
+              "axis": "depth",
+              "length": 30,
+              "units": "cm",
+              "from": [
+                0.2,
+                0,
+                -0.15
+              ],
+              "to": [
+                0.2,
+                0,
+                0.15
+              ],
+              "pixels": [
+                [
+                  506,
+                  277
+                ],
+                [
+                  331,
+                  400
+                ]
+              ],
+              "shown": true
+            },
+            {
+              "kind": "dims",
+              "of": null,
+              "axis": "height",
+              "length": 26,
+              "units": "cm",
+              "from": [
+                0.2,
+                0,
+                -0.15
+              ],
+              "to": [
+                0.2,
+                0.26,
+                -0.15
+              ],
+              "pixels": [
+                [
+                  506,
+                  277
+                ],
+                [
+                  538,
+                  64
+                ]
+              ],
+              "shown": true
+            },
+            {
+              "kind": "names",
+              "of": "plinth",
+              "at": [
+                0,
+                0.04,
+                0
+              ],
+              "pixel": [
+                295,
+                232
+              ],
+              "shown": true
+            },
+            {
+              "kind": "names",
+              "of": "tile",
+              "at": [
+                0.09,
+                0.04,
+                0.07
+              ],
+              "pixel": [
+                308,
+                286
+              ],
+              "shown": true
+            },
+            {
+              "kind": "names",
+              "of": "block",
+              "at": [
+                0.08,
+                0.22,
+                -0.04
+              ],
+              "pixel": [
+                375,
+                98
+              ],
+              "shown": true
+            },
+            {
+              "kind": "names",
+              "of": "cup",
+              "at": [
+                -0.1,
+                0.09,
+                -0.02
+              ],
+              "pixel": [
+                250,
+                163
+              ],
+              "shown": true
+            },
+            {
+              "kind": "checks",
+              "check": "floating",
+              "says": "block is 18 cm up and touches nothing",
+              "of": [
+                "block"
+              ],
+              "at": [
+                0.08,
+                0.18,
+                -0.04
+              ],
+              "boxes": {
+                "block": [
+                  325,
+                  45,
+                  427,
+                  154
+                ]
+              },
+              "pixel": [
+                374,
+                133
+              ],
+              "shown": true
+            },
+            {
+              "kind": "checks",
+              "check": "overlapping",
+              "says": "plinth and tile overlap: moving 1 cm apart along y clears them",
+              "of": [
+                "plinth",
+                "tile"
+              ],
+              "at": [
+                0.05,
+                0.04,
+                0.0375
+              ],
+              "boxes": {
+                "plinth": [
+                  93,
+                  145,
+                  510,
+                  400
+                ],
+                "tile": [
+                  228,
+                  237,
+                  388,
+                  343
+                ]
+              },
+              "pixel": [
+                303,
+                260
+              ],
+              "shown": true
+            }
+          ],
+          "facts": {
+            "size": [
+              0.4,
+              0.26,
+              0.3
+            ],
+            "units": "m",
+            "triangles": 228
+          }
+        }
+      ],
+      "annotations": [
+        [
+          {
+            "kind": "dims",
+            "of": null,
+            "axis": "width",
+            "length": 40,
+            "units": "cm",
+            "from": [
+              -0.2,
+              0,
+              0.15
+            ],
+            "to": [
+              0.2,
+              0,
+              0.15
+            ],
+            "pixels": [
+              [
+                97,
+                245
+              ],
+              [
+                331,
+                400
+              ]
+            ],
+            "shown": true
+          },
+          {
+            "kind": "dims",
+            "of": null,
+            "axis": "depth",
+            "length": 30,
+            "units": "cm",
+            "from": [
+              0.2,
+              0,
+              -0.15
+            ],
+            "to": [
+              0.2,
+              0,
+              0.15
+            ],
+            "pixels": [
+              [
+                506,
+                277
+              ],
+              [
+                331,
+                400
+              ]
+            ],
+            "shown": true
+          },
+          {
+            "kind": "dims",
+            "of": null,
+            "axis": "height",
+            "length": 26,
+            "units": "cm",
+            "from": [
+              0.2,
+              0,
+              -0.15
+            ],
+            "to": [
+              0.2,
+              0.26,
+              -0.15
+            ],
+            "pixels": [
+              [
+                506,
+                277
+              ],
+              [
+                538,
+                64
+              ]
+            ],
+            "shown": true
+          },
+          {
+            "kind": "names",
+            "of": "plinth",
+            "at": [
+              0,
+              0.04,
+              0
+            ],
+            "pixel": [
+              295,
+              232
+            ],
+            "shown": true
+          },
+          {
+            "kind": "names",
+            "of": "tile",
+            "at": [
+              0.09,
+              0.04,
+              0.07
+            ],
+            "pixel": [
+              308,
+              286
+            ],
+            "shown": true
+          },
+          {
+            "kind": "names",
+            "of": "block",
+            "at": [
+              0.08,
+              0.22,
+              -0.04
+            ],
+            "pixel": [
+              375,
+              98
+            ],
+            "shown": true
+          },
+          {
+            "kind": "names",
+            "of": "cup",
+            "at": [
+              -0.1,
+              0.09,
+              -0.02
+            ],
+            "pixel": [
+              250,
+              163
+            ],
+            "shown": true
+          },
+          {
+            "kind": "checks",
+            "check": "floating",
+            "says": "block is 18 cm up and touches nothing",
+            "of": [
+              "block"
+            ],
+            "at": [
+              0.08,
+              0.18,
+              -0.04
+            ],
+            "boxes": {
+              "block": [
+                325,
+                45,
+                427,
+                154
+              ]
+            },
+            "pixel": [
+              374,
+              133
+            ],
+            "shown": true
+          },
+          {
+            "kind": "checks",
+            "check": "overlapping",
+            "says": "plinth and tile overlap: moving 1 cm apart along y clears them",
+            "of": [
+              "plinth",
+              "tile"
+            ],
+            "at": [
+              0.05,
+              0.04,
+              0.0375
+            ],
+            "boxes": {
+              "plinth": [
+                93,
+                145,
+                510,
+                400
+              ],
+              "tile": [
+                228,
+                237,
+                388,
+                343
+              ]
+            },
+            "pixel": [
+              303,
+              260
+            ],
+            "shown": true
+          }
+        ]
+      ],
+      "ms": "<volatile>",
+      "browser": "<volatile>",
+      "serverStarted": "<volatile>"
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
+  },
+  "stderr": []
+}

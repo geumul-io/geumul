@@ -174,3 +174,81 @@ def test_a_shots_range_and_its_versions_note(tmp_path: Any) -> None:
         movie_note(target, base, "push-in", {"seen": 14, "from": 1, "to": 3, "draft": True})
         == "Rendered at change 14 · 1 to 3 s of 8 s · draft, half size"
     )
+
+
+def test_annotate_takes_dims_and_names() -> None:
+    from geumul.commands.render import annotate_options
+
+    assert annotate_options(["dims"]) == {"dims": []}
+    assert annotate_options(["names,dims"]) == {"names": True, "dims": []}
+    assert annotate_options(["dims=table-1,chair-A01", "names"]) == {
+        "dims": ["table-1", "chair-A01"],
+        "names": True,
+    }
+    # a group's name, spaces and all
+    assert annotate_options(["dims=Seating / Left"]) == {"dims": ["Seating / Left"]}
+    assert annotate_options(["checks,names"]) == {"checks": True, "names": True}
+    assert annotate_options(["pins"]) == {"pins": True}
+    with pytest.raises(
+        UsageError, match='--annotate takes dims, names, checks or pins .* not "arrows"'
+    ):
+        annotate_options(["arrows"])
+    with pytest.raises(UsageError, match='--annotate checks takes no things, not "checks=x"'):
+        annotate_options(["checks=x"])
+    with pytest.raises(UsageError, match='--annotate names takes no things, not "names=x"'):
+        annotate_options(["names=x"])
+    assert opts(annotate=["dims=stage"])["annotate"] == {"dims": ["stage"]}
+
+
+def test_annotate_checks_draws_each_thing_a_failing_check_found() -> None:
+    from geumul.render.jobs import checks_found
+
+    tested = {
+        "checks": [
+            {"name": "sizes", "ok": True, "says": "fine", "found": []},
+            {
+                "name": "overlapping",
+                "ok": False,
+                "says": "ball and ring overlap … and 1 more",
+                "found": [
+                    {"a": "ball", "b": "ring", "at": [1, 2, 3], "says": "ball and ring overlap"},
+                    {"a": "ring", "b": "block", "at": [4, 5, 6], "says": "ring and block overlap"},
+                ],
+            },
+            {"name": "chairs", "ok": False, "says": "3 match 4 (exactly)", "objects": [], "at": []},
+            {"name": "aisle", "ok": None, "says": "couldn't run", "found": []},
+        ]
+    }
+    assert checks_found(tested) == [
+        {
+            "check": "overlapping",
+            "says": "ball and ring overlap",
+            "of": ["ball", "ring"],
+            "at": [1, 2, 3],
+        },
+        {
+            "check": "overlapping",
+            "says": "ring and block overlap",
+            "of": ["ring", "block"],
+            "at": [4, 5, 6],
+        },
+        # a failure with no place: drawn in the picture's corner
+        {"check": "chairs", "says": "3 match 4 (exactly)", "of": [], "at": None},
+    ]
+
+
+def test_annotate_pins_are_the_messages_own(tmp_path: Any) -> None:
+    from geumul.commands.render import _pins
+
+    line = {"pins": [{"label": "top rail", "point": [0.4, 0.8, 0]}, {"label": "leg"}]}
+    assert _pins(line, None) == [
+        {"label": "top rail", "point": [0.4, 0.8, 0]},
+        # the line didn't say where: listed, not drawn
+        {"label": "leg", "point": None},
+    ]
+    with pytest.raises(UsageError, match="the message has no pins"):
+        _pins({"pins": []}, None)
+    with pytest.raises(UsageError, match="render the message's id"):
+        _pins(None, None)
+    with pytest.raises(UsageError, match="was rendered without pins"):
+        _pins(None, str(tmp_path / "old.png"))
