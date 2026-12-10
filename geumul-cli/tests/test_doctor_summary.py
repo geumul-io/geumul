@@ -33,13 +33,47 @@ def test_the_summary_says_what_needs_a_look(
     monkeypatch.setattr(doctor, "doctor_checks", lambda project: checks)
     got, out, _ = geumul("doctor")
     assert got == code and LAST["command"] == "doctor"
-    # the summary, from the answer's checks: "all ok" only when nothing needs a look
+    # the summary, as the result gives it: "all ok" only when nothing needs a look
     result = json.loads(out)
-    failed = sum(not c["ok"] for c in result["checks"])
-    warned = sum(c["ok"] and c.get("warn", False) for c in result["checks"])
+    failed, warned = result["failed"], result["warned"]
+    assert failed == sum(not c["ok"] for c in result["checks"])
+    assert warned == sum(c["ok"] and c.get("warn", False) for c in result["checks"])
     said = [
         *([f"{failed} failed"] if failed else []),
         *([f"{warned} to look at"] if warned else []),
     ]
     assert " · ".join(said or ["all ok"]) == summary
     assert result["ok"] is (failed == 0)
+
+
+def test_a_check_says_what_it_found_then_the_fix_then_its_facts(
+    geumul: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checks = [
+        Check(
+            "browser",
+            True,
+            "chromium 131, starts in 640ms",
+            facts={"version": "131", "ms": 640, "path": None},
+        ),
+        Check("Blender", True, "not found", fix="`geumul install --blender`", warn=True),
+    ]
+    monkeypatch.setattr(doctor, "doctor_checks", lambda project: checks)
+    _, out, _ = geumul("doctor")
+    assert json.loads(out)["checks"] == [
+        # a fact that's unknown is left out, not null
+        {
+            "name": "browser",
+            "ok": True,
+            "says": "chromium 131, starts in 640ms",
+            "version": "131",
+            "ms": 640,
+        },
+        {
+            "name": "Blender",
+            "ok": True,
+            "warn": True,
+            "says": "not found",
+            "fix": "`geumul install --blender`",
+        },
+    ]

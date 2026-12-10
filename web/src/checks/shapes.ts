@@ -218,6 +218,15 @@ export function floorGap(a: THREE.Vector2[], b: THREE.Vector2[]): number {
   return best;
 }
 
+/**
+ * Where two boxes meet: on each axis, the middle of where they overlap, or of the gap
+ * between them when a touch tolerance lets them be a little apart.
+ */
+function meeting(a: THREE.Box3, b: THREE.Box3): Vec3 {
+  const mid = (k: "x" | "y" | "z") => (Math.max(a.min[k], b.min[k]) + Math.min(a.max[k], b.max[k])) / 2;
+  return [mid("x"), mid("y"), mid("z")];
+}
+
 export class Shapes {
   private placed = new Map<string, Placed>();
 
@@ -261,6 +270,29 @@ export class Shapes {
     const deeper = !one ? two : !two ? one : one.depth >= two.depth ? one : two;
     if (!deeper || deeper.depth <= OVERLAP_TOLERANCE) return null;
     return { depth: deeper.depth, at: deeper.at.toArray() as Vec3, push: pushApart(a.box, b.box) };
+  }
+
+  /**
+   * The closest points of two placed shapes, in the world, and how far apart they
+   * are in meters: 0 when they touch or pass into each other.
+   */
+  closest(a: Placed, b: Placed): { distance: number; onA: Vec3; onB: Vec3 } {
+    if (this.depth(a, b) !== null) {
+      const at = meeting(a.box, b.box);
+      return { distance: 0, onA: at, onB: at };
+    }
+    const bToA = a.matrix.clone().invert().multiply(b.matrix);
+    const onA = { point: new THREE.Vector3(), distance: 0, faceIndex: 0 };
+    const onB = { point: new THREE.Vector3(), distance: 0, faceIndex: 0 };
+    a.core.bvh.closestPointToGeometry(b.core.geometry, bToA, onA, onB);
+    // each point in its own object's space; measured in the world, so a scaled object's distance is in meters
+    const pa = onA.point.applyMatrix4(a.matrix);
+    const pb = onB.point.applyMatrix4(b.matrix);
+    const d = pa.distanceTo(pb);
+    if (d > TOUCH_TOLERANCE) return { distance: d, onA: pa.toArray() as Vec3, onB: pb.toArray() as Vec3 };
+    // touching: where they meet, the middle of their boxes' shared face (the closest points of two touching shapes can be anywhere on it)
+    const at = meeting(a.box, b.box);
+    return { distance: 0, onA: at, onB: at };
   }
 
   /** Whether two placed shapes touch: no further apart than TOUCH_TOLERANCE. */

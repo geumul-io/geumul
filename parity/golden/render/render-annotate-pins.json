@@ -1,0 +1,182 @@
+{
+  "exit": 0,
+  "stdout": {
+    "ok": true,
+    "command": "render",
+    "result": {
+      "paths": [
+        "<project>/.geumul/renders/lineup.view.png"
+      ],
+      "cold": "<volatile>",
+      "startMs": "<volatile>",
+      "size": [
+        600,
+        450
+      ],
+      "what": "the message's view",
+      "warnings": [],
+      "receipts": [
+        {
+          "geumul": "<version>",
+          "project": "parity-project",
+          "kind": "scene",
+          "file": "scenes/lineup.scene.json",
+          "theme": "dark",
+          "background": "theme",
+          "annotate": {
+            "pins": [
+              {
+                "label": "the block's top",
+                "point": [
+                  0.26,
+                  0.14,
+                  0
+                ]
+              },
+              {
+                "label": "the ball",
+                "point": [
+                  0,
+                  0.06,
+                  0
+                ]
+              },
+              {
+                "label": "somewhere",
+                "point": null
+              }
+            ]
+          },
+          "quality": "preview",
+          "command": "geumul render '↳ geumul:parity-project/scene/lineup · pins: ① the block'\"'\"'s top, ② the ball, ③ somewhere · view from 0.9,0.7,1.1 to 0,0.1,0 at 40° · pinned ① 0.26,0.14,0 ② 0,0.06,0' --size 600x450 --annotate pins --json",
+          "image": "lineup.view.png",
+          "size": [
+            600,
+            450
+          ],
+          "checks": {
+            "passed": 3,
+            "failed": 0,
+            "skipped": 0,
+            "total": 3,
+            "says": []
+          },
+          "camera": {
+            "position": [
+              0.9,
+              0.7,
+              1.1
+            ],
+            "target": [
+              0,
+              0.1,
+              0
+            ],
+            "fov": 40
+          },
+          "link": "↳ geumul:parity-project/scene/lineup · view from 0.9,0.7,1.1 to 0,0.1,0 at 40°",
+          "annotations": [
+            {
+              "kind": "pins",
+              "mark": "①",
+              "label": "the block's top",
+              "at": [
+                0.26,
+                0.14,
+                0
+              ],
+              "pixel": [
+                390,
+                237
+              ],
+              "shown": true
+            },
+            {
+              "kind": "pins",
+              "mark": "②",
+              "label": "the ball",
+              "at": [
+                0,
+                0.06,
+                0
+              ],
+              "pixel": [
+                300,
+                240
+              ],
+              "shown": true
+            },
+            {
+              "kind": "pins",
+              "mark": "③",
+              "label": "somewhere",
+              "at": null,
+              "pixel": null,
+              "shown": false,
+              "why": "nowhere"
+            }
+          ],
+          "facts": {
+            "size": [
+              1.4,
+              0.68,
+              0.98
+            ],
+            "units": "m",
+            "triangles": 1874
+          }
+        }
+      ],
+      "annotations": [
+        [
+          {
+            "kind": "pins",
+            "mark": "①",
+            "label": "the block's top",
+            "at": [
+              0.26,
+              0.14,
+              0
+            ],
+            "pixel": [
+              390,
+              237
+            ],
+            "shown": true
+          },
+          {
+            "kind": "pins",
+            "mark": "②",
+            "label": "the ball",
+            "at": [
+              0,
+              0.06,
+              0
+            ],
+            "pixel": [
+              300,
+              240
+            ],
+            "shown": true
+          },
+          {
+            "kind": "pins",
+            "mark": "③",
+            "label": "somewhere",
+            "at": null,
+            "pixel": null,
+            "shown": false,
+            "why": "nowhere"
+          }
+        ]
+      ],
+      "ms": "<volatile>",
+      "browser": "<volatile>",
+      "serverStarted": "<volatile>"
+    },
+    "warnings": [],
+    "notes": [],
+    "ms": "<volatile>"
+  },
+  "stderr": []
+}

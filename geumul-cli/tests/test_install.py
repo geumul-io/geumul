@@ -38,9 +38,7 @@ def test_yes_sets_everything_up(
     assert code == 0, err
     steps = {s["step"]: s for s in json.loads(out)["steps"]}
     assert steps["settings"]["status"] == "done"
-    assert (
-        steps["Blender"]["status"] == "done" and str(blender_on_path) in steps["Blender"]["detail"]
-    )
+    assert steps["Blender"]["status"] == "done" and steps["Blender"]["path"] == str(blender_on_path)
     assert steps["project"]["status"] == "ok"
     assert steps["skill"]["status"] == "done"
     config = (home / ".geumul/config.toml").read_text()
@@ -63,7 +61,7 @@ def test_without_yes_and_no_terminal_to_ask_on_it_skips(
     (home / ".claude").mkdir()
     code, out, _ = geumul("install", "--no-browser", "--no-doctor", "--blender", "--json")
     steps = {s["step"]: s for s in json.loads(out)["steps"]}
-    assert steps["skill"]["status"] == "skipped" and "--yes" in steps["skill"]["detail"]
+    assert steps["skill"]["status"] == "skipped" and "--yes" in steps["skill"]["fix"]
     assert not (home / ".claude/skills/geumul").exists()
 
 
