@@ -237,7 +237,11 @@ class Checker {
 
   private number(v: unknown, path: Path, min = -Infinity, max = Infinity): number | undefined {
     if (typeof v !== "number" || !Number.isFinite(v)) return void this.error(path, "must be a number");
-    if (v < min || v > max) return void this.error(path, max === Infinity ? `must be at least ${min}` : `must be between ${min} and ${max}`);
+    if (v < min || v > max) {
+      // Number.MIN_VALUE stands for the schema's exclusiveMinimum 0
+      const words = max !== Infinity ? `must be between ${min} and ${max}` : min === Number.MIN_VALUE ? "must be more than 0" : `must be at least ${min}`;
+      return void this.error(path, words);
+    }
     return v;
   }
 
