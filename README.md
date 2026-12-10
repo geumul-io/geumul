@@ -41,7 +41,7 @@
 terminals. **Geumul** bridges both: scenes are OpenUSD text files
 (`.scene.usda`) an agent can read and edit, models stay in open formats (GLB,
 glTF, USD, STL, OBJ, URDF, MJCF, plus FBX with Blender), each command does one
-step and prints the output path, assets and scenes are versioned on disk with no
+step and answers in one JSON object with the output path, assets and scenes are versioned on disk with no
 database, and the local studio opens the same stage live so you can orbit,
 inspect, and edit together.
 
@@ -153,12 +153,12 @@ geumul app
   `scenes/arm/base.usda`. (With no model handy, `geumul new demo` starts from a
   built-in clay box.)
 - `geumul render arm` renders the scene with the studio's own Three.js renderer
-  in headless Chromium and prints the PNG path (e.g.
-  `.geumul/renders/arm.iso.png`) to stdout, ready for an agent or viewer to
-  open. The first render starts the headless browser in the background; later
+  in headless Chromium and answers with the PNG's path (`result.paths`, e.g.
+  `.geumul/renders/arm.iso.png`), ready for an agent or viewer to open. The first render starts the headless browser in the background; later
   renders reuse it.
 - `geumul app` starts the local studio server (or reuses the background server
-  `geumul render` just started) and prints `http://127.0.0.1:5180/`. Run in a
+  `geumul render` just started) and answers with its address (`result.url`,
+  `http://127.0.0.1:5180/`). Run in a
   project, it also adds that project to the studio's project list. Open the
   address in a browser to see `my-3d` with its versioned asset in **Library**
   and the live `arm` scene in the studio.
@@ -169,7 +169,9 @@ geumul app
   them. `geumul find <words>` says which project a scene or asset is in, and
   where its file is. A model is found by what it is as well as its name, tags
   and metadata (`geumul find seat` finds chairs), and says its size and how many
-  scenes use it. `--online` adds Poly Haven's models (CC0, no account) that match.
+  scenes use it. `--online` adds Poly Haven's models (CC0, no account) that match,
+  and `geumul find --get polyhaven:<id>` brings one in: one GLB in `models/`,
+  its license and source written in the file, added and then normalized.
 - A project's page notices scenes in another checkout of its repository (an
   agent's git worktree, say) and offers to add it. In the studio, click a
   scene's name in the title bar for its full path, to copy it or show it in
@@ -213,7 +215,7 @@ geumul convert legacy                         # convert a 0.1.3 .scene.json on p
 ```
 
 `geumul set` updates only the prims and values it names, and rejects invalid
-edits with one line per problem. Keys with dots or spaces go in brackets:
+edits with each problem in its error's `problems`. Keys with dots or spaces go in brackets:
 `materials["wire.red"].roughness=0.3`. Because `usd-core` rewrites USD text
 without comments, `#` comments in a `.scene.usda` file are not preserved on
 save.
@@ -252,8 +254,8 @@ segments so external USD prims look as smooth as Geumul's own and
 reads, `render`) never write a file. The first change (`set`, a studio edit, a
 `shot` write, or undo) writes the change to a new `<name>.scene.usda`, verifies
 that it reads back the same, moves the JSON (retaining its `//` comments, while
-the USD file has none) to `.geumul/studio/<name>.scene.json`, and prints a
-one-time note (noting when git ignores `.geumul`). Scene change history and
+the USD file has none) to `.geumul/studio/<name>.scene.json`, and says so
+once in the answer's `notes` (noting when git ignores `.geumul`). Scene change history and
 links carry on by scene name. If the USD would not read back the same, nothing
 is converted and the change goes into the JSON. `geumul mv` does not convert a
 scene; `geumul convert <scene>` converts explicitly on demand.
@@ -330,7 +332,7 @@ geumul export models/chair.glb --format stl --scale 1000          # single model
   Flattens the package into a single binary `<scene>.usd` layer with all models
   inlined (no sublayers, references, or payloads left). Because `.usd` cannot
   embed images, textures and the environment HDRI are written into
-  `<name>_assets/` beside the file (`--json` lists them under `beside`).
+  `<name>_assets/` beside the file (the result lists them under `beside`).
   Supports `--shot` and `--variant`.
 - **Groups, ids, and `meta`.** Scene groups export as named parent nodes (for
   example, `group: "Room / Table"` becomes `Room` › `Table` › the objects). In
@@ -341,7 +343,7 @@ geumul export models/chair.glb --format stl --scale 1000          # single model
 - **What's left out of a GLB.** Hidden objects (`visible: false`, because glTF
   core has no visibility flag), the environment image (HDRI, because glTF has
   none), and any object whose source file failed to load are omitted, with one
-  `not in it: …` warning each on stderr. Studio helpers (grid, light markers,
+  `not in it: …` warning each in the answer's `warnings`. Studio helpers (grid, light markers,
   shadow catcher) stay out automatically.
 - **Three.js `GLTFLoader` node names.** Three.js's `GLTFLoader` sanitizes node
   names via `PropertyBinding.sanitizeNodeName` (turning `"Table top"` into
@@ -365,10 +367,21 @@ geumul render yard --at 12.5               # the newest run at 12.5 s, as the st
 The studio replays a recorded run with a timeline. `geumul runs yard --rm <id>`
 or `--all` removes runs; nothing removes them on its own.
 
+### How geumul answers
+
+Every command prints one JSON object on stdout: `ok`, the `command`, its
+`result` (or an `error` with what went wrong, `says`, and what to do, `fix`),
+`warnings`, `notes`, and how long it took in `ms`. Exit codes say the same: 0
+ok, 1 a check failed, 2 the input was wrong, 3 the engine failed. stderr has
+only a video render's progress; `--help` is text, and `--version` prints the bare version.
+
+```json
+{"ok": true, "command": "render", "result": {"paths": ["/…/my-3d/.geumul/renders/arm.iso.png"]}, "warnings": [], "notes": [], "ms": 942}
+```
+
 ### Render and inspect
 
-An agent can verify its work from the command line: one line in, a file path or
-summary out:
+An agent can verify its work from the command line: one line in, one answer out:
 
 ```bash
 geumul render arm                         # from the scene's camera: .geumul/renders/arm.iso.png
@@ -385,7 +398,7 @@ geumul render arm --shot push-in --video --draft   # the shot as an MP4, half si
 geumul render 28853885                    # what a message's sender saw (by its id, or its context block):
                                           # that version, from that camera
 geumul ref 28853885                       # what a message names: the asset, its version and who made it
-geumul inspect arm                        # the scene as text: warnings, objects, sizes, materials, lights
+geumul inspect arm                        # the scene: warnings, objects, sizes, materials, lights
 geumul inspect robot-arm.glb              # a model, the same way
 geumul inspect arm.urdf                   # a robot (URDF or MuJoCo .xml): joints, limits, end links at rest
 ```
@@ -397,8 +410,7 @@ background and stops it after 15 quiet minutes. If another version of Geumul is
 already listening on port `5180`, `geumul render` leaves it alone and uses a
 private background server on a free port.
 
-The first render pays for browser startup (the stderr timing line says `cold` or
-`warm`). Working renders include a floor grid, axis triad, scale bar, and
+The first render pays for browser startup (the result's `cold` is true for it). Working renders include a floor grid, axis triad, scale bar, and
 caption; `--clean` leaves them out. Background colors are composited after tone
 mapping so hex colors come out exact.
 
@@ -457,7 +469,7 @@ geumul gc                                  # delete stored bytes that no version
   `.mtl`, `fbx`, `urdf`, `blend`), images/textures (`png`, `jpg`/`jpeg`, `webp`,
   `avif`, `gif`, `exr`, `hdr`, `tga`, `tif`/`tiff`, `ktx2`, `dds`), and video
   (`mp4`, `mov`, `webm`, `m4v`). Build scripts and notes alongside them are
-  skipped with a count on stderr; `--all` includes them. A file named directly
+  skipped with a count in the answer's `notes`; `--all` includes them. A file named directly
   is always added.
 - **USD as a versioned asset (known limit).** A USD file saved as an asset
   version shows only what is inside that single file: if it references other

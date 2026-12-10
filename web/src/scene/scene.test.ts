@@ -152,6 +152,11 @@ describe("reading a scene", () => {
       "variants.C → lights.l.intensity: must be at least 0",
     ]);
   });
+
+  it("says a scale must be more than 0, not at least the least number above it", () => {
+    expect(errors(`{ "geumul": 1, "objects": { "a": { "build": { "primitive": "box" }, "scale": 0 } } }`)).toEqual(["objects.a.scale: must be more than 0"]);
+    expect(errors(`{ "geumul": 1, "objects": { "a": { "build": { "primitive": "box" }, "scale": [1, -2, 1] } } }`)).toEqual(["objects.a.scale.1: must be more than 0"]);
+  });
 });
 
 describe("writing a scene", () => {

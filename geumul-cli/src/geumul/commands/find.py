@@ -21,6 +21,7 @@ from typing import Any
 import typer
 
 from geumul.cli_options import emits_json
+from geumul.commands.assets import PORT_OPTION, THREAD_OPTION, thread_arg
 from geumul.exceptions import UsageError
 from geumul.home import project_root, read_registry
 from geumul.output import OK, note, out_json, timing, warn
@@ -143,6 +144,86 @@ def _matches(root: Path, slug: str, listed: bool, words: list[str]) -> list[dict
     return found
 
 
+def _get(
+    ctx: typer.Context,
+    named: str,
+    res: str,
+    to: str,
+    force: bool,
+    note_: str | None,
+    made_in: dict[str, str] | None,
+    port: str | None,
+    started: float,
+) -> None:
+    """find --get: a Poly Haven model downloaded, packed into one GLB with its license and
+    source in the file (glTF's asset.copyright and asset.extras), added, then normalized
+    (add --normalize) as its second version."""
+    import tempfile
+
+    from geumul.commands.assets import _done, _normalized, _record
+    from geumul.scene.gltf_scale import pack, write_glb
+    from geumul.sources import polyhaven
+
+    source, colon, id_ = named.partition(":")
+    if not colon or source != "polyhaven" or not id_:
+        raise UsageError(
+            f"--get {named}: give it as --online names it, such as polyhaven:GreenChair_01"
+        )
+    if res not in polyhaven.RESOLUTIONS:
+        raise UsageError(f"--res {res}: give 1k, 2k or 4k")
+    project = project_root(os.getcwd())
+    if project is None:
+        raise UsageError("--get brings a model into a project; run it in one")
+    folder = (Path.cwd() / to).resolve()
+    if not folder.is_relative_to(project):
+        raise UsageError(f"--to {to} is outside the project, {project}")
+    dest = folder / f"{id_}.glb"
+    rel = os.path.relpath(dest, project).replace(os.sep, "/")
+    if dest.exists() and not force:
+        raise UsageError(f"{rel} is there already; --force makes this its new version")
+    try:
+        everything, _old = polyhaven.models()
+    except polyhaven.SourceError:
+        everything = {}
+    about = everything.get(id_) or {}
+    authors = list((about.get("authors") or {}).keys())
+    page = f"https://polyhaven.com/a/{id_}"
+    with tempfile.TemporaryDirectory(prefix="geumul-get-") as tmp:
+        try:
+            gltf = polyhaven.download(id_, res, Path(tmp))
+        except polyhaven.SourceError as e:
+            raise UsageError(str(e)) from None
+        doc, bin_ = pack(gltf)
+    by = f" by {', '.join(authors)}" if authors else ""
+    asset = doc.setdefault("asset", {"version": "2.0"})
+    asset["copyright"] = f"CC0 1.0 Universal (public domain){by}, from Poly Haven: {page}"
+    asset.setdefault("extras", {})["geumul"] = {
+        "source": {"from": "polyhaven", "id": id_, "page": page, "license": "CC0-1.0",
+                   "authors": authors, "resolution": res},
+    }  # fmt: skip
+    folder.mkdir(parents=True, exist_ok=True)
+    write_glb(dest, doc, bin_)
+    kind = polyhaven._kind(str(about.get("name") or id_), [str(t) for t in about.get("tags") or []])
+    meta = {
+        "license": "CC0-1.0",
+        "source": page,
+        **({"author": ", ".join(authors)} if authors else {}),
+    }
+    if kind:
+        meta["category"] = kind
+
+    def record(paths: list[str], words: str | None) -> list[dict[str, Any]]:
+        return _record(paths, words, [], None, made_in, project, port)
+
+    said = note_ or f"from Poly Haven: {page}"
+    assets = _record([str(dest)], said, [], meta, made_in, project, port)
+    assets += _normalized([str(dest)], "+z", note_, record)
+    out_json({"got": {"source": "polyhaven", "id": id_, "path": rel, "file": str(dest)},
+              "assets": assets})  # fmt: skip
+    timing("find", started, f"got {named} → {rel}")
+    _done()
+
+
 @emits_json()
 def find(
     ctx: typer.Context,
@@ -152,6 +233,20 @@ def find(
     online: bool = typer.Option(
         False, "--online", help="Poly Haven's models too (CC0): what's there to bring in."
     ),
+    get: str | None = typer.Option(
+        None,
+        "--get",
+        help="Bring one in, as --online names it (polyhaven:GreenChair_01): a GLB in models/,"
+        " normalized, its license and source in the file.",
+    ),
+    res: str = typer.Option("1k", "--res", help="With --get: its textures' size, 1k, 2k or 4k."),
+    to: str = typer.Option("models", "--to", help="With --get: the folder it goes in."),
+    force: bool = typer.Option(
+        False, "--force", help="With --get: write over a file there, as a new version."
+    ),
+    note_: str | None = typer.Option(None, "--note", help="With --get: a note for its version."),
+    thread: str | None = THREAD_OPTION,
+    port: str | None = PORT_OPTION,
 ) -> None:
     """Find a scene or asset in every project: its project and its file.
 
@@ -159,6 +254,10 @@ def find(
     finds chairs). A model also says what it is, its size and how many scenes use it.
     """
     started = time.perf_counter()
+    if get is not None:
+        if args:
+            raise UsageError("--get takes what --online named, without words")
+        _get(ctx, get, res, to, force, note_, thread_arg(thread), port, started)
     words = [w.casefold() for a in args or [] for w in a.split()]
     if not words:
         raise UsageError(
