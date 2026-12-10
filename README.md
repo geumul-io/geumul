@@ -169,7 +169,9 @@ geumul app
   them. `geumul find <words>` says which project a scene or asset is in, and
   where its file is. A model is found by what it is as well as its name, tags
   and metadata (`geumul find seat` finds chairs), and says its size and how many
-  scenes use it. `--online` adds Poly Haven's models (CC0, no account) that match.
+  scenes use it. `--online` adds Poly Haven's models (CC0, no account) that match,
+  and `geumul find --get polyhaven:<id>` brings one in: one GLB in `models/`,
+  its license and source written in the file, added and then normalized.
 - A project's page notices scenes in another checkout of its repository (an
   agent's git worktree, say) and offers to add it. In the studio, click a
   scene's name in the title bar for its full path, to copy it or show it in
