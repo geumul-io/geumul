@@ -11,6 +11,7 @@ scene/measure.py measures it) is the one asked for, keeping its proportions unle
 from __future__ import annotations
 
 import fnmatch
+import math
 import os
 import re
 import time
@@ -35,7 +36,7 @@ from geumul.scene.gltf import GltfError, read_gltf
 from geumul.scene.gltf_scale import scale_model
 from geumul.scene.inspect import length, size_of
 from geumul.scene.measure import own_box, own_size
-from geumul.scene.sizes import _guess, category_of, usual
+from geumul.scene.sizes import _guess, category_of, judge, usual
 from geumul.scene.surfaces import top_surface
 from geumul.scene.units import LENGTH_UNITS, is_number
 from geumul.scene.versions import said_of
@@ -48,6 +49,23 @@ Top = Callable[[], "float | str"]
 
 #: --seat and --tabletop: one measure, named for what's fitted (scene/surfaces.py).
 NAMED = ("seat", "tabletop")
+#: What each is for, in the size table's words: a thing known to be something else is
+#: refused (a plant's soil isn't a seat). A thing of no known kind is fitted.
+FOR = {
+    "seat": ("things you sit on", {"chair", "armchair", "office chair", "stool", "bench", "sofa"}),
+    "tabletop": (
+        "tables, desks and counters",
+        {"table", "coffee table", "desk", "standing desk", "counter"},
+    ),
+}
+
+
+def _not_for(what: str, kind: str | None, how: str) -> str | None:
+    """Why --seat or --tabletop isn't for a thing of this kind, or None."""
+    words, kinds = FOR[what]
+    if kind is None or kind in kinds or usual(kind) is None:
+        return None
+    return f"--{what} is for {words}, and this is a {kind} (by its {how})"
 
 
 def _object_top(project: Path, files: list[dict[str, Any]], obj: dict[str, Any]) -> float | str:
@@ -93,16 +111,19 @@ def _fit_model(
     project: Path,
     given: str,
     scale_of: Scaler,
+    measured: str,
+    like: str | None,
     dry_run: bool,
     force: bool,
     note: str | None,
     made_in: dict[str, str] | None,
     port: str | None,
     started: float,
-    like: str | None = None,
+    judged_as: str | None = None,
 ) -> None:
     """A model's own file, scaled so the model has the size wanted; ``like``, the kind of
-    thing it was fitted like, keeping its proportions."""
+    thing it was fitted like; ``judged_as``, that kind when its proportions were kept, so a
+    size no one scale reaches is said."""
     file = Path(given) if Path(given).is_absolute() else Path.cwd() / given
     rel = os.path.relpath(file, project).replace(os.sep, "/")
     if not given.lower().endswith(SCALED_IN_FILE):
@@ -119,25 +140,36 @@ def _fit_model(
     except (GltfError, OSError, ValueError) as e:
         raise UsageError(f"{given}: can't measure it: {e}") from None
 
+    surface: list[float] = []
+
     def top() -> float | str:
         try:
             got = top_surface(file)
         except (GltfError, OSError, ValueError, KeyError, IndexError) as e:
             return str(e)
-        return got if isinstance(got, str) else got[0]
+        if isinstance(got, str):
+            return got
+        surface.append(got[0])
+        return got[0]
 
     factor = scale_of(before, [1.0, 1.0, 1.0], top)
     if isinstance(factor, str):
         raise UsageError(f"{given}: {factor}")
     after = [b * f for b, f in zip(before, factor, strict=True)]
     same = all(abs(f - 1) < 1e-6 for f in factor)  # what's left of fitting it before
-    if like is not None and (off := unlike(after, like)):
-        warn(f"{rel}: no one scale makes it a usual {like}: {off}. --stretch fits each side on its own")  # fmt: skip
+    if judged_as is not None and (off := unlike(after, judged_as)):
+        warn(f"{rel}: no one scale makes it a usual {judged_as}: {off}. --stretch fits each side on its own")  # fmt: skip
     shown = tidy(factor, None)
     line = f"{rel}: {_dims(before, 'm')} → {_dims(after, 'm')} m" + (
         " (already)" if same else f" (scale {shown})"
     )
-    fitted = {"path": rel, "before": before, "after": after, "scale": shown, "changed": not same}
+    fitted = _entry(
+        {"path": rel}, measured, "m", before, after, shown, same,
+        (surface[0], surface[0] * factor[1]) if surface else None,
+    )  # fmt: skip
+    far = _far(like, before, after)
+    if far and not same:
+        note_(f"{rel}: {far}")
     if dry_run or same:
         out_json({"path": str(file), "fitted": [fitted], "dryRun": dry_run})
         timing("fit", started, ("would change " if dry_run else "nothing to change: ") + line)
@@ -198,6 +230,58 @@ def _short(v: float) -> float:
 
 def _dims(size: list[float], unit: str) -> str:
     return " × ".join(length(m, unit) for m in size)
+
+
+def _in(units: str, meters: float) -> float:
+    return _short(meters / LENGTH_UNITS[units])
+
+
+def _entry(
+    head: dict[str, Any],
+    measured: str,
+    units: str,
+    before: list[float],
+    after: list[float],
+    value: Any,
+    same: bool,
+    surface: tuple[float, float] | None,
+) -> dict[str, Any]:
+    """What `fitted` says of one thing: what was measured, and its box (and surface) before
+    and after, in the scene's units (meters for a model file)."""
+    entry = {
+        **head, "measured": measured, "units": units,
+        "before": [_in(units, v) for v in before], "after": [_in(units, v) for v in after],
+        "scale": value, "changed": not same,
+    }  # fmt: skip
+    if surface is not None:
+        entry[measured] = {"before": _in(units, surface[0]), "after": _in(units, surface[1])}
+    return entry
+
+
+#: --like scaling by more than this either way, not a units slip: a note that it may be
+#: another kind of thing (a wardrobe fitted like a cabinet).
+LIKE_FAR = 2.0
+
+
+def _far(like: str | None, before: list[float], after: list[float]) -> str | None:
+    """A note when --like changed a thing a lot, and not because it was made in other units."""
+    u = (usual(like) or usual(_guess(like) or "")) if like is not None else None
+    if u is None:
+        return None
+    v = judge(u.category, before)
+    if v is not None and v.units:
+        return None
+    f = max(
+        (a / b for a, b in zip(after, before, strict=True) if a > 0 and b > 0),
+        key=lambda r: abs(math.log(r)),
+        default=1.0,
+    )
+    if 1 / LIKE_FAR <= f <= LIKE_FAR:
+        return None
+    return (
+        f"scaled by {f:.3g} to a usual {u.category}; if it really is"
+        " this size, it may be another kind of thing"
+    )
 
 
 @in_project(folder=True)
@@ -262,6 +346,8 @@ def fit(
         raise UsageError("give --size, or --height, --width and --depth, not both")
     sized = size is not None or any(v is not None for v in (height, width, depth))
     named = [(k, v) for k, v in zip(NAMED, (seat, tabletop), strict=True) if v is not None]
+    sides = [k for k, v in zip(SIDES, (width, height, depth), strict=True) if v is not None]
+    measured = named[0][0] if named else sides[0] if len(sides) == 1 else "box"
     if sum((sized, like is not None, bool(named))) > 1 or len(named) > 1:
         raise UsageError("give one of: a size, --like, --seat or --tabletop")
     if like is None and not sized and not named:
@@ -312,11 +398,17 @@ def fit(
     if is_model:
         if len(args) > 1:
             raise UsageError(f"a model file is fitted as a whole; {args[1]} isn't needed")
+        if named:
+            why = _not_for(named[0][0], _guess(Path(args[0]).stem), "file name")
+            if why:
+                raise UsageError(f"{args[0]}: {why}")
         _fit_model(
             ctx,
             project,
             args[0],
             scaler("m"),
+            measured,
+            like,
             dry_run,
             force,
             note,
@@ -356,6 +448,11 @@ def fit(
         if before is None:
             what = obj.get("source") or "it"
             raise UsageError(f"objects.{n}: can't measure it: {what} didn't read")
+        if named:
+            kind, how = category_of(n, obj)
+            why = _not_for(named[0][0], kind, how)
+            if why:
+                raise UsageError(f"objects.{n}: {why}")
         top = _object_top(project, loaded.files, obj) if named else 0.0
         scale = scale_of(before, obj["scale"], lambda top=top: top)
         if isinstance(scale, str):
@@ -369,11 +466,15 @@ def fit(
         ]
         same = all(abs(a - b) < 1e-9 for a, b in zip(as_list, obj["scale"], strict=True))
         surface = ""
-        entry = {"name": n, "before": before, "after": after, "scale": value, "changed": not same}
+        heights = None
         if named and isinstance(top, float):
             now = top * abs(as_list[1]) / abs(obj["scale"][1])
             surface = f", its {named[0][0]} {_dims([top], units)} → {_dims([now], units)} {units}"
-            entry[named[0][0]] = {"before": top, "after": now}
+            heights = (top, now)
+        entry = _entry({"name": n}, measured, units, before, after, value, same, heights)
+        far = _far(like, before, after)
+        if far and not same:
+            note_(f"objects.{n}: {far}")
         lines.append(
             f"{n}: {_dims(before, units)} → {_dims(after, units)} {units}"
             + (" (already)" if same else f" (scale {value}{surface})")
@@ -391,7 +492,7 @@ def fit(
     changed = sum(1 for f in fitted if f["changed"])
     said = lines[0] if len(lines) == 1 else f"{changed} of {len(lines)} objects"
     if dry_run or not edits:
-        out_json({"path": str(ref.file), "units": "m", "fitted": fitted, "dryRun": dry_run})
+        out_json({"path": str(ref.file), "units": units, "fitted": fitted, "dryRun": dry_run})
         timing(
             "fit", started, ("would change " if dry_run else "nothing to change: ") + said, ref.rel
         )
@@ -399,5 +500,5 @@ def fit(
     write_edits(
         ctx, project, name, edits, port, made_in, started, "fit",
         said=said, version=said_of({"note": note}),
-        report={"units": "m", "fitted": fitted},
+        report={"units": units, "fitted": fitted},
     )  # fmt: skip

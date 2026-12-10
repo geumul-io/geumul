@@ -28,9 +28,13 @@ LIST = {
         "dimensions": [400, 400, 650], "download_count": 900,
     },
     "Rockingchair_01": {
-        "name": "Rockingchair 01", "categories": ["furniture"],
+        "name": "Rocking Chair 01", "categories": ["furniture"],
         "tags": ["chair", "wood", "vintage"], "authors": {"Jorge Camacho": "All"},
         "dimensions": [708.13, 833.48, 994.93], "download_count": 100,
+    },
+    "decorative_book_set_01": {
+        "name": "Decorative Book Set 01", "categories": ["decorative"],
+        "tags": ["books", "bookshelf"], "authors": {}, "download_count": 50,
     },
     "boulder_01": {"name": "Boulder 01", "categories": ["rocks"], "tags": ["rock"], "authors": {}},
 }  # fmt: skip
@@ -58,6 +62,9 @@ def test_poly_havens_models_are_found_by_what_they_are(online: list[str]) -> Non
     assert ids("wood", "chair") == ["Rockingchair_01"]
     assert ids("seating") == ["wooden_stool_01", "GreenChair_01"]  # a category
     assert ids("spaceship") == []
+    # what it is comes from its name: a set of books tagged "bookshelf" isn't one
+    books = polyhaven.search(["books"], everything)[0]
+    assert books["id"] == "decorative_book_set_01" and books["category"] is None
     green = polyhaven.search(["green"], everything)[0]
     # Poly Haven's dimensions are millimeters, Z up: width, depth, height
     # Poly Haven's dimensions are millimeters, in no one order: its box, largest first

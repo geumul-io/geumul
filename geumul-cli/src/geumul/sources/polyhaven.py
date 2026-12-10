@@ -76,13 +76,11 @@ def models() -> tuple[dict[str, Any], str | None]:
 
 
 def _kind(name: str, tags: list[str]) -> str | None:
-    """What it is, in the size table's words: by its name, else its first tag that says."""
-    found = _guess(name)
-    for t in tags:
-        if found:
-            break
-        found = _guess(t)
-    return found
+    """What it is, in the size table's words, by its name. Not by its tags: they say what
+    goes with it as well ("bookshelf" on a set of books, "table" on a coffee cart), and
+    they still match a search word."""
+    del tags
+    return _guess(name)
 
 
 def _hit(word: str, m: dict[str, Any], kind: str | None) -> bool:
