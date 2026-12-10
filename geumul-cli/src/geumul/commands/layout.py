@@ -138,9 +138,13 @@ def layout(
     only what differs and removes the ones it no longer places. One placing is
     one version of the scene.
 
-    With a scene alone, lists its layouts. Prints the scene file's path, then
-    what it placed. --json gives the placed objects, what was added, changed
-    and removed, and the changes. Exits 1 when fewer fit than the layout's count.
+    With a scene alone, its result lists its `layouts`: each one's name, kind, how
+    many it `places` and how many are `placed`. Placing one, its result is the
+    layout's `kind`, `rule` (as written), how many `placed` `of` how many, `noRoom`
+    (a scatter's that didn't fit), `skipped` (each with what it would hit, `by`),
+    `objects` (each copy's name, row and seat or n, at and rotate), what was
+    `added`, `changed` and `removed`, and the `changes`. Exits 1, writing nothing,
+    when fewer fit than the layout's count.
     """
     started = time.perf_counter()
     args = args or []

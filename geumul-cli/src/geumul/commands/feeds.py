@@ -95,7 +95,7 @@ def feed(
     Both are in the scene's own frame (Y-up), with no conversion.
     The studio shows the objects move; the scene file doesn't change.
     The run is recorded for `geumul render --at` and the studio's timeline.
-    Prints the run's id.
+    Its result is the `run`'s id, the `scene`, how many `frames` and the last `t`.
     """
     started = time.perf_counter()
     if not scene:

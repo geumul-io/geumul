@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 import sys
 from collections.abc import Callable
+from inspect import cleandoc
 from typing import Any
 
 import typer
@@ -166,6 +167,36 @@ app.command(name="open")(scenes.open_)
 app.add_typer(project_command.app, name="project")
 app.add_typer(remote_command.app, name="remote")
 app.add_typer(toolkit_command.app, name="toolkit")
+
+
+def _unwrapped(doc: str) -> str:
+    """A help text with each paragraph's lines joined: rich help keeps a docstring's line
+    breaks, which then fall mid-sentence at the terminal's width. A list item ("- ") or an
+    indented line keeps its own line."""
+    lines = cleandoc(doc).splitlines()
+    out: list[str] = []
+    for line in lines:
+        joins = out and out[-1] and line and not line.startswith((" ", "- ", "* ", "• "))
+        if joins:
+            out[-1] += " " + line
+        else:
+            out.append(line)
+    return "\n".join(out)
+
+
+def _unwrap_help(t: typer.Typer) -> None:
+    for c in t.registered_commands:
+        doc = c.help or (c.callback.__doc__ if c.callback else None)
+        if doc:
+            c.help = _unwrapped(doc)
+    for g in t.registered_groups:
+        if g.typer_instance is not None:
+            if g.typer_instance.info.help:
+                g.typer_instance.info.help = _unwrapped(str(g.typer_instance.info.help))
+            _unwrap_help(g.typer_instance)
+
+
+_unwrap_help(app)
 
 
 def run(argv: list[str] | None = None) -> int:

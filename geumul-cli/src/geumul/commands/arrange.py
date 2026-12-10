@@ -114,8 +114,9 @@ def face(
 
     Each object's front (+z) is turned toward the object or point about y, on its own, so
     a row of chairs all look at the stage. Their x and z turns stay as they are. Patterns
-    such as 'chair-*' choose many. One version of the scene. Prints the scene file's path,
-    then how far each turned; --json gives each object's turn, and the changes.
+    such as 'chair-*' choose many. One version of the scene. Its result is what they're
+    `facing`, how many (`of`), each object's turn about y in degrees (`objects`: name,
+    from, to) and the `changes`.
     """
     started = time.perf_counter()
     args = args or []
@@ -165,8 +166,9 @@ def snap(
     other object under its middle (whose top is below its own middle), or on the floor (y = 0)
     when nothing is. --onto names what to set it on. --grid also moves x and z to the nearest
     multiple of a length. Patterns such as 'chair-*' choose many, and those don't count as under
-    one another. One version of the scene. Runs in the project, not on a remote. Prints the
-    scene file's path, then what each was set on; --json gives each one's move, and the changes.
+    one another. One version of the scene. Runs in the project, not on a remote. Its result
+    is how many (`of`), each one moved (`objects`: name, what it's `onto`, whether it's
+    `over` it, from, to) and the `changes`.
     """
     started = time.perf_counter()
     _local("snap")
@@ -283,8 +285,9 @@ def align(
     their middles on the middle of them all; --z front is +z, as a thing's front is.
     --to lines them up on another object instead. Give one or more of --x, --z and --y.
     Each object's box is measured as it stands. Patterns such as 'table-*' choose many.
-    One version of the scene. Runs in the project, not on a remote. Prints the scene
-    file's path, then how far each moved; --json gives each one's move, and the changes.
+    One version of the scene. Runs in the project, not on a remote. Its result is the
+    `sides` lined up, what `to`, how many (`of`), each one moved (`objects`: name, from, to)
+    and the `changes`.
     """
     started = time.perf_counter()
     _local("align")
@@ -357,8 +360,9 @@ def distribute(
     same. --gap sets that space: the first stays, and each after it follows at that gap.
     Spaces are between their boxes, so things of different sizes still look even. Each
     object's box is measured as it stands. Patterns such as 'table-*' choose many. One
-    version of the scene. Runs in the project, not on a remote. Prints the scene file's
-    path, then how far each moved; --json gives each one's move, and the changes.
+    version of the scene. Runs in the project, not on a remote. Its result is the axis
+    (`along`), the `gap` in the scene's units, how many (`of`), each one moved (`objects`:
+    name, from, to) and the `changes`.
     """
     started = time.perf_counter()
     _local("distribute")
