@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import json
+import shutil
 import struct
 from pathlib import Path
 
@@ -95,21 +96,23 @@ def test_fit_seat_scales_each_so_its_seat_is_at_the_height(room: Path, geumul) -
     assert code == 0, err
     got = {f["name"]: f for f in json.loads(out)["fitted"]}
     assert got["sofa"]["scale"] == pytest.approx(0.4 / 0.45, rel=1e-5)
-    assert got["sofa"]["seat"] == pytest.approx({"before": 0.45, "after": 0.4})
+    assert got["sofa"]["seat"] == pytest.approx({"before": 45, "after": 40})
     assert got["crate"]["changed"] is False  # its top is already at 40 cm
     code, out, err = geumul("--json", "fit", "room", "sofa", "--seat", "45cm", "--stretch")
     assert code == 0, err
     sofa = json.loads(out)["fitted"][0]
     assert sofa["scale"] == pytest.approx([0.888889, 1, 0.888889])  # only its height changed
-    assert sofa["seat"] == pytest.approx({"before": 0.4, "after": 0.45})
+    assert sofa["seat"] == pytest.approx({"before": 40, "after": 45})
 
 
 def test_fit_tabletop_on_a_model_file(room: Path, geumul) -> None:
-    code, out, err = geumul("fit", "models/sofa.gltf", "--tabletop", "0.9")
+    table = room / "models/side-table.gltf"  # the made-up sofa's shape, named as a table
+    shutil.copy(room / "models/sofa.gltf", table)
+    code, out, err = geumul("fit", "models/side-table.gltf", "--tabletop", "0.9")
     assert code == 0, err
-    info = read_gltf(room / "models/sofa.gltf")
+    info = read_gltf(table)
     assert info["max"][1] - info["min"][1] == pytest.approx(0.9 * 0.9 / 0.45, rel=1e-5)
-    assert top_surface(room / "models/sofa.gltf")[0] == pytest.approx(0.9, rel=1e-5)  # type: ignore[index]
+    assert top_surface(table)[0] == pytest.approx(0.9, rel=1e-5)  # type: ignore[index]
 
 
 @pytest.mark.parametrize(
@@ -132,3 +135,19 @@ def test_fit_seat_refuses(room: Path, geumul, argv: list[str], says: str) -> Non
     code, _, err = geumul(*argv)
     assert code == 2
     assert says in err
+
+
+def test_seat_is_for_things_you_sit_on(room: Path, geumul) -> None:
+    scene = json.loads((room / "scenes/room.scene.json").read_text())
+    scene["objects"]["plant-1"] = {"build": {"primitive": "cylinder", "radius": 15, "height": 15}}
+    (room / "scenes/room.scene.json").write_text(json.dumps(scene))
+    code, _, err = geumul("fit", "room", "sofa", "plant-1", "--seat", "45cm")
+    assert code == 2
+    assert (
+        "objects.plant-1: --seat is for things you sit on, and this is a plant (by its id)" in err
+    )
+    # a thing of no known kind is fitted: the crate
+    assert geumul("fit", "room", "crate", "--seat", "45cm")[0] == 0
+    shutil.copy(room / "models/sofa.gltf", room / "models/potted-plant.gltf")
+    code, _, err = geumul("fit", "models/potted-plant.gltf", "--tabletop", "75cm")
+    assert code == 2 and "--tabletop is for tables, desks and counters, and this is a plant" in err

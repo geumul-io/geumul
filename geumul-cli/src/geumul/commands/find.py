@@ -218,6 +218,12 @@ def _get(
     said = note_ or f"from Poly Haven: {page}"
     assets = _record([str(dest)], said, [], meta, made_in, project, port)
     assets += _normalized([str(dest)], "+z", note_, record)
+    # Poly Haven doesn't say which way a model faces, and Geumul takes +Z as its front
+    note(
+        f"{rel}: which way it faces isn't known; Geumul takes +Z as its front. Look with"
+        f" `geumul render {rel} --view front`, and if it faces away,"
+        f" `geumul add {rel} --normalize --front -z` turns it"
+    )
     out_json({"got": {"source": "polyhaven", "id": id_, "path": rel, "file": str(dest)},
               "assets": assets})  # fmt: skip
     timing("find", started, f"got {named} → {rel}")

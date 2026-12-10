@@ -106,16 +106,20 @@ doesn't change its width, as `test` measures it), and keeps its proportions:
 `--height 90cm`, `--width`, `--depth`, or `--size 50x90x50cm` (width × height ×
 depth, as `inspect` gives sizes; it fits inside). `--stretch` sets each given
 side on its own. Objects are ids or patterns (`'chair-*'`); a bare number is in
-the scene's units. It's one version, like `set`, and says each object's size
-before and after. A thing stays standing where it stood: its bottom stays at the
+the scene's units. It's one version, like `set`. Each entry in `fitted` says what
+was measured (`height`, `width`, `depth`, `box`, `seat` or `tabletop`) and its
+size before and after, in the scene's `units` (meters for a model file). A thing stays standing where it stood: its bottom stays at the
 height it was (its top, for a thing that hangs, such as a pendant lamp), moving
 its `at` when its origin isn't at its feet. When `test` says a thing is the wrong size, fit it rather than
 working out a scale by hand: `--like chair` (or table, lectern…) gives it the usual
 size of that kind of thing from the table `test` judges by, and leaves one that
-already is as it was. `--seat 45cm` and `--tabletop 75cm` fit the height that's used:
+already is as it was; it notes a change of more than 2 times, which may mean it's
+another kind of thing (a wardrobe isn't a cabinet). `--seat 45cm` and `--tabletop 75cm` fit the height that's used:
 its highest flat surface facing up that covers a quarter of its footprint (a chair's
 or sofa's seat, not its arms or back; a table's top), read from a .glb or .gltf's
-triangles, or a built box's or cylinder's top.
+triangles, or a built box's or cylinder's top. `--seat` is for things you sit on and
+`--tabletop` for tables, desks and counters: a thing known to be something else (a
+plant) is refused.
 `geumul fit models/chair.glb --height 90cm` fits the model itself, in its file, so
 every scene that uses it changes; a bare number is meters there. It works on
 .glb and .gltf (`geumul toolkit convert` others first), keeps the meshes,
@@ -572,7 +576,7 @@ geumul project ls                             # the projects the studio shows; a
 geumul find kitchen                           # which project a scene or asset is in, and its file
 geumul find wooden chair                      # models by what they are, tags, metadata: size, scenes using each
 geumul find wooden chair --online             # and Poly Haven's (CC0): the box it fits in, license, who made it, its page
-geumul find --get polyhaven:GreenChair_01     # bring one in: models/GreenChair_01.glb, license in the file, normalized (v2)
+geumul find --get polyhaven:GreenChair_01     # bring one in: models/GreenChair_01.glb, license in the file, normalized (v2); check which way it faces
 ```
 
 Commands work in any project folder without putting it on the studio's

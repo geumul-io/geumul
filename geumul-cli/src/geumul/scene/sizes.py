@@ -152,13 +152,17 @@ def _tokens(text: str) -> list[str]:
 
 def _guess(text: str) -> str | None:
     words = _tokens(text)
+    parts: set[int] = set()  # words a part's name took ("chair leg"), so "chair" alone can't
     for phrase, name in _words():
         n = len(phrase)
         for i in range(len(words) - n + 1):
             if tuple(words[i : i + n]) == phrase:
-                # "chair leg", "table top": a part of one
+                if parts & set(range(i, i + n)):
+                    continue
+                # "chair leg", "table top": a part of one; and "desk lamp arm" isn't a desk
                 after = words[i + n] if i + n < len(words) else None
                 if after in PARTS:
+                    parts.update(range(i, i + n + 1))
                     continue
                 return name
     return None

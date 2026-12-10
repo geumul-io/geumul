@@ -116,3 +116,11 @@ def test_add_normalize_refuses(project: Path, geumul, argv: list[str], says: str
     code, _, err = geumul(*argv)
     assert code == 2
     assert says in err
+
+
+def test_a_thing_that_hangs_gets_its_origin_at_its_top(tmp_path: Path) -> None:
+    f = made_wrong(tmp_path / "ceiling-lamp.glb", move=(0.003, 0.4, 0))
+    said = normalize(f)
+    assert said == ["its origin moved to its top center (-3, -905, +0 mm)"]  # no "-0"
+    lo, hi = box(f)
+    assert hi[1] == pytest.approx(0, abs=1e-6) and lo[1] == pytest.approx(-0.505, abs=1e-6)

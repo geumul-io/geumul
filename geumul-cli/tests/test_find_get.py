@@ -85,6 +85,7 @@ def test_get_brings_a_model_in_as_one_glb_with_its_source(project: Path, geumul,
         (2, f"models/{ID}.glb", "version"),
     ]
     assert "its origin moved to its bottom center (+0, +100, +0 mm)" in err
+    assert f"`geumul add models/{ID}.glb --normalize --front -z` turns it" in err
     glb = project / f"models/{ID}.glb"
     doc, bin_ = read_doc(glb)
     # one file: the bin and the texture inside it
