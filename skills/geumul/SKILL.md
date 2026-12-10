@@ -184,7 +184,7 @@ equality constraints, an endless plane).
 
 Open each PNG in `render`'s `result.paths` and look at it before deciding what to change.
 `set` updates only the prims/values it names and refuses a value that would
-break the scene, with one error line per problem. `geumul render --help` lists
+break the scene, with each problem in its `error.problems`. `geumul render --help` lists
 every render option (`--variants`, `--turntable`, `--camera studio` for the
 studio's current view, `--clean`, `--size`).
 

@@ -538,7 +538,7 @@ def render(
     ask = {"root": str(root), "target": target, "cwd": os.getcwd(), "options": options}
     try:
         if movie:
-            # each frame as it's drawn: "frame 12/96 · 0.08 s a frame"
+            # each frame as it's drawn: "frame 12 of 96, 0.08 s a frame"
             ask["progress"] = True
             status, body = call_lines(server.port, "/api/render", ask, _progress())
         else:
@@ -590,7 +590,7 @@ def _progress() -> Any:
         i, n, ms = line.get("frame"), line.get("of"), line.get("ms")
         if not isinstance(i, int) or not isinstance(n, int) or not isinstance(ms, int | float):
             return
-        words = f"frame {i}/{n} · {ms / 1000:.2f} s a frame"
+        words = f"frame {i} of {n}, {ms / 1000:.2f} s a frame"
         if tty:
             sys.stderr.write(f"\r{words}" + ("\n" if i == n else ""))
             sys.stderr.flush()
