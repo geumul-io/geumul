@@ -326,13 +326,13 @@
  },
  "invalid-scale-negative.scene.json": {
   "errors": [
-   "invalid-scale-negative.scene.json objects.a.scale.1: must be at least 5e-324"
+   "invalid-scale-negative.scene.json objects.a.scale.1: must be more than 0"
   ],
   "warnings": null
  },
  "invalid-scale-zero.scene.json": {
   "errors": [
-   "invalid-scale-zero.scene.json objects.a.scale: must be at least 5e-324"
+   "invalid-scale-zero.scene.json objects.a.scale: must be more than 0"
   ],
   "warnings": null
  },
