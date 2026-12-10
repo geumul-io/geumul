@@ -1589,6 +1589,12 @@ def write_scene_raw(
     base_file = base_path(scene_file)
     base = Sdf.Layer.FindOrOpen(str(base_file))
     stage = Usd.Stage.Open(base, Usd.Stage.LoadNone)
+    if before.get("units") != after.get("units"):
+        # every length in the layers is in the file's units: each part is written again in the new ones
+        whole: list[KeyPath] = [[]]
+        whole += [p for s in (*SECTIONS, *DATA, *LAYERED) for p in parts_of([s], before, after)]
+        whole += [[k] for k in ("environment", "camera") if k in before or k in after]
+        parts = whole
     layered = False
     for part in parts:
         if part and part[0] in LAYERED:

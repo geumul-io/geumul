@@ -119,6 +119,18 @@ def test_set_null_takes_an_object_out(lineup: Path, geumul) -> None:
     assert "ball" not in usd.read(lineup)["objects"]
 
 
+def test_a_new_scene_switched_to_cm_keeps_its_cube_20_cm(project: Path, geumul) -> None:
+    assert geumul("new", "office")[0] == 0
+    file = project / "scenes/office.scene.usda"
+    assert geumul("set", "office", "units=cm")[0] == 0
+    got = usd.read(file)
+    assert (got["units"], got["objects"]["cube"]["build"]["size"], got["objects"]["cube"]["at"]) == ("cm", "20cm", [0, "10cm", 0])  # fmt: skip
+    stage = Usd.Stage.Open(str(file))
+    assert (
+        stage.GetPrimAtPath("/World/Objects/cube").GetAttribute("xformOp:translate").Get()[1] == 10
+    )
+
+
 def test_a_shot_key_is_a_time_sample(lineup: Path, geumul) -> None:
     assert geumul("shot", "lineup", "add", "orbit", "--duration", "4")[0] == 0
     assert geumul("shot", "lineup", "orbit", "key", "lights.key.intensity", "2", "1")[0] == 0
