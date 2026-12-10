@@ -195,8 +195,8 @@ def shot(
     A shot is keys on scene fields over time: camera.at, camera.target, camera.fov, an object's
     at, rotate, scale, visible or material, a light's or a material's values. Each write is a
     scene change, as `geumul set` makes. A length may carry its unit ("44cm"). Rotations are
-    plain degrees: 350 to 10 turns the long way. Prints the scene file's path after a write;
-    --json gives the shots, or the write's changes and warnings.
+    plain degrees: 350 to 10 turns the long way. Its result is the scene's
+    `path` and its `shots`, or one shot's tracks; after a write, its `changes` and `warnings`.
     """
     started = time.perf_counter()
     args = args or []

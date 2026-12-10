@@ -41,6 +41,8 @@ Every command prints one JSON object on stdout, its answer, and nothing else:
 ```bash
 geumul new shelf --from models/shelf.glb      # scenes/shelf.scene.usda + scenes/shelf/base.usda; result.path is the entry
 geumul set shelf lights.key.intensity=5 'objects.net.at.1=44cm'
+geumul set shelf 'objects.lamp={"source":"models/lamp.glb","at":[0,0,"1m"]}'  # a new object; or {"build":{"primitive":"box","size":[1,1,1]}}
+geumul set shelf objects.cube=null            # null takes an object, a layout or a value out
 geumul render shelf                           # a PNG from the scene's camera; result.paths has it
 geumul render shelf --sheet                   # front, right, top, iso, light and dark, one scale
 geumul render models/chair.glb --view iso     # a model on its own
@@ -73,7 +75,8 @@ check passes and 1 when one fails, so run it after each change and fix what it l
 model made in centimeters is said with the scale that fixes it), `floating` (off the
 floor and touching nothing) and `overlapping` (two things passing into each other). What
 a thing is comes from its `meta.category`, else a word in its id or its model's file
-name; set `meta.category` when the guess is wrong. A ceiling lamp or a screen may hang.
+name; set `meta.category` when the guess is wrong. A ceiling lamp, a projector screen or a
+whiteboard may hang; a TV passes on a wall it touches.
 Its result gives every check's `name`, `ok`, `says`, `objects` and `at` (the scene's units).
 
 A scene declares its own checks under `checks`, each by name; they run after those three:

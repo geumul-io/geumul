@@ -295,7 +295,7 @@ def test_fit_refuses_a_model_it_can_not_fit(
 
 # ── --like: the usual size of a kind of thing ────────────────────────────────
 
-from geumul.scene.fit import like_factor  # noqa: E402
+from geumul.scene.fit import like_factor, unlike  # noqa: E402
 from geumul.scene.sizes import judge  # noqa: E402
 
 
@@ -328,6 +328,29 @@ def test_fit_like_makes_scene_objects_the_usual_size(hall: Path, geumul) -> None
     # again: nothing to change, nothing written
     code, out, err = geumul("fit", "hall", "chair-*", "--like", "chair")
     assert code == 0 and not any(f["changed"] for f in json.loads(out)["fitted"])
+
+
+def test_like_says_what_no_one_scale_can_fix() -> None:
+    desk = [1.6, 1.12, 0.8]  # a desk, fitted like a lectern: too wide for its height
+    f = like_factor(desk, "lectern", stretch=False)
+    assert isinstance(f, list)
+    off = unlike([s * f[0] for s in desk], "lectern")
+    assert off == "it'd be 0.75 m tall; a lectern is usually 0.95–1.35 m"
+    assert unlike([0.6, 1.1, 0.5], "lectern") is None
+    assert unlike([0.5, 0.7, 0.45], "chair") is None  # as test judges it: a little short is fine
+    assert unlike([1, 1, 1], "spaceship") is None
+
+
+def test_fit_like_warns_when_no_one_scale_makes_it_the_usual_size(hall: Path, geumul) -> None:
+    # a chair is far too deep for a wall of any height
+    code, _, err = geumul("fit", "hall", "chair-A1", "--like", "wall", "--dry-run")
+    assert code == 0, err
+    assert "chair-A1: no one scale makes it a usual wall: it'd be " in err
+    assert "--stretch fits each side on its own" in err
+    code, _, err = geumul("fit", "hall", "chair-A1", "--like", "chair", "--dry-run")
+    assert code == 0 and "no one scale" not in err
+    code, out, err = geumul("fit", "hall", "chair-A1", "--like", "wall", "--stretch", "--dry-run")
+    assert code == 0 and "no one scale" not in err
 
 
 def test_fit_like_makes_a_model_file_the_usual_size(models: Path, geumul) -> None:

@@ -49,7 +49,7 @@ def plan(info: dict[str, Any], name: str, front: str = "+z") -> dict[str, Any]:
     hangs = u is not None and u.hangs
     end = -hi[1] if hangs else -lo[1]
     move = [_short(-(lo[0] + hi[0]) / 2), _short(end), _short(-(lo[2] + hi[2]) / 2)]
-    if any(abs(m) > 1e-9 for m in move):
+    if any(round(m * 1000) for m in move):  # less than half a millimeter isn't worth a version
         said.append(
             f"its origin moved to its {'top' if hangs else 'bottom'} center ("
             + ", ".join(f"{round(m * 1000) + 0:+d}" for m in move)  # + 0: no "-0"

@@ -134,7 +134,8 @@ def convert(
 ) -> None:
     """Convert a file to .glb and add it.
 
-    Prints the asset's line, as add does, with its triangles.
+    Its result is the version's `asset`, `toolkit` (the triangles, and the exact settings)
+    and the version's `note`.
     """
     started = time.perf_counter()
     assert project is not None
@@ -261,7 +262,8 @@ def clean(
     """Clean a model's mesh and add it as a version.
 
     Merges points, fixes normals, removes loose bits and applies scale; each can be switched off.
-    Prints the asset's line, as add does, with its triangles.
+    Its result is the version's `asset`, `toolkit` (the triangles, and the exact settings)
+    and the version's `note`.
     """
     if no_merge and no_normals and no_loose and no_scale:
         raise UsageError("every step is switched off, so there's nothing to clean")
@@ -296,7 +298,8 @@ def decimate(
 ) -> None:
     """Decimate a model to fewer triangles and add it as a version.
 
-    Prints the asset's line, as add does, with its triangles before and after.
+    Its result is the version's `asset`, `toolkit` (the triangles before and after, and the
+    exact settings) and the version's `note`.
     """
     if (ratio is None) == (triangles is None):
         raise UsageError(

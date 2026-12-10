@@ -111,3 +111,15 @@ def like_factor(size: list[float], category: str, stretch: bool) -> list[float] 
     if least <= 1 <= most:
         return [1.0] * 3
     return [math.sqrt(least * most)] * 3
+
+
+def unlike(size: list[float], category: str) -> str | None:
+    """What ``test`` would still say of a thing of ``size`` ([w, h, d] meters) as a
+    ``category`` (its worst side), after --like scaled it as near as one scale comes; None
+    when it passes, or the category isn't in the table."""
+    name = category if sizes.usual(category) else sizes._guess(category) or category
+    v = sizes.judge(name, size)
+    if v is None or v.ok:
+        return None
+    lo, hi = v.usual
+    return f"it'd be {v.size:.2f} m {v.what}; a {name} is usually {lo:g}–{hi:g} m"
