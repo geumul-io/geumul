@@ -3,7 +3,7 @@
 
 """`geumul app`: starts the geumul server and runs until stopped (Ctrl-C), or
 prints its URL if one is already running on the port. --port 0 picks any free
-port; --json prints { url, port, reused, ms } as the first line."""
+port. Prints its answer, { url, port, reused, ms } as its result, once it's listening."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ import typer
 from geumul import __version__
 from geumul.cli_options import emits_json
 from geumul.exceptions import UsageError
-from geumul.output import OK, out, out_json, print_answer, timing, warn
+from geumul.output import OK, out_json, print_answer, timing, warn
 from geumul.server.base import HOST, find_running_server, source_stamp
 from geumul.server.client import port_from, stop_background
 
@@ -42,7 +42,6 @@ def app(
     Runs until stopped.
     """
     t0 = time.perf_counter()
-    json_out = bool((ctx.obj or {}).get("json"))
     if args:
         raise UsageError(f'app takes no arguments, got "{args[0]}"')
     p = port_from(port)
@@ -51,17 +50,14 @@ def app(
 
     def report(url: str, reused: bool) -> None:
         ms = (time.perf_counter() - t0) * 1000
-        if json_out:
-            out_json(
-                {
-                    "url": url,
-                    "port": int(url.rsplit(":", 1)[1].rstrip("/")),
-                    "reused": reused,
-                    "ms": round(ms),
-                }
-            )
-        else:
-            out(url)
+        out_json(
+            {
+                "url": url,
+                "port": int(url.rsplit(":", 1)[1].rstrip("/")),
+                "reused": reused,
+                "ms": round(ms),
+            }
+        )
         timing("app", t0, *(["already running"] if reused else []), url)
         print_answer()  # now, not when it stops: it runs on
 

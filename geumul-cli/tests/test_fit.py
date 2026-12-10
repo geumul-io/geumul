@@ -140,7 +140,7 @@ def test_a_dry_run_changes_nothing(hall: Path, geumul) -> None:
     assert (chair["name"], chair["scale"], chair["changed"]) == ("chair-A1", 1.25, True)
     assert chair["before"] == pytest.approx([0.48, 0.505, 0.48])
     assert chair["after"] == pytest.approx([0.6, 0.631, 0.6], abs=5e-4)
-    assert got["dryRun"] is True
+    assert (got["dryRun"], got["units"]) == (True, "m")
     assert (hall / "scenes/hall.scene.json").read_text() == before
     assert not (hall / "scenes/hall.scene.usda").exists()
 
@@ -337,7 +337,7 @@ def test_fit_like_makes_a_model_file_the_usual_size(models: Path, geumul) -> Non
     [
         (
             ["fit", "hall", "chair-A1", "--like", "chair", "--height", "1m"],
-            "--like, or a size, not both",
+            "give one of: a size, --like, --seat or --tabletop",
         ),
         (
             ["fit", "hall", "chair-A1", "--like", "spaceship"],

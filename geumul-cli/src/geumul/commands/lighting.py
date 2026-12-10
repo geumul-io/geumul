@@ -6,9 +6,7 @@ its pictures and `geumul render`; and changing it (assets/lighting.py)."""
 
 from __future__ import annotations
 
-import json
 import os
-import time
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +18,7 @@ from geumul.assets.lighting import DEFAULT, fingerprint, lighting_path, read_lig
 from geumul.cli_options import emits_json, in_project
 from geumul.commands.assets import PORT_OPTION, _asset_arg, _done, _store, _write
 from geumul.exceptions import UsageError
-from geumul.output import out, out_json, timing, warn
+from geumul.output import out_json, warn
 
 
 @in_project(folder=True)
@@ -40,7 +38,6 @@ def lighting(
     project: Path | None = None,
 ) -> None:
     """Show or change how a model on its own is lit: in the viewer, its thumbnail and `geumul render`."""
-    started = time.perf_counter()
     args = args or []
     if len(args) != 1:
         raise UsageError(
@@ -76,51 +73,18 @@ def lighting(
         )
         own = got["lighting"]
 
-    shown = _shown(aid, path, own)
-    if ctx.obj.get("json"):
-        out_json(shown)
-    else:
-        for line in _lines(project, shown):
-            out(line)
-        timing("lighting", started)
+    out_json(_shown(project, aid, path, own))
     _done()
 
 
-def _shown(aid: str, path: str, own: dict[str, Any] | None) -> dict[str, Any]:
+def _shown(project: Path, aid: str, path: str, own: dict[str, Any] | None) -> dict[str, Any]:
     setup = own if own is not None else DEFAULT
+    file = os.path.relpath(lighting_path(project, aid), project).replace(os.sep, "/")
     return {
         "asset": aid,
         "path": path,
         "own": own is not None,
+        "file": file if own is not None else None,
         "lighting": setup,
         "fingerprint": fingerprint(own) if own is not None else None,
     }
-
-
-def _value(v: Any) -> str:
-    return json.dumps(v) if not isinstance(v, str) else v
-
-
-def _lines(project: Path, shown: dict[str, Any]) -> list[str]:
-    file = os.path.relpath(lighting_path(project, shown["asset"]), project).replace(os.sep, "/")
-    head = (
-        f"{shown['path']} is lit by its own lighting ({file})"
-        if shown["own"]
-        else f"{shown['path']} is lit by the default"
-    )
-    setup = shown["lighting"]
-    lights = setup.get("lights") or {}
-    width = max([len(n) for n in lights] + [len("environment")])
-    rows = [head]
-    for name, light in lights.items():
-        rest = "  ".join(f"{k} {_value(v)}" for k, v in light.items() if k != "type")
-        rows.append(f"  {name.ljust(width)}  {light.get('type', '?')}  {rest}".rstrip())
-    if not lights:
-        rows.append(f"  {'lights'.ljust(width)}  none")
-    for block in ("environment", "look"):
-        if block in setup:
-            rows.append(
-                f"  {block.ljust(width)}  "
-                + "  ".join(f"{k} {_value(v)}" for k, v in setup[block].items())
-            )
-    return rows

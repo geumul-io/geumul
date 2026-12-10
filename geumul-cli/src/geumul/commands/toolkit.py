@@ -40,7 +40,7 @@ from geumul.commands.assets import (
     thread_arg,
 )
 from geumul.exceptions import UsageError
-from geumul.output import out, out_json, timing, warn
+from geumul.output import out_json, timing, warn
 
 app = typer.Typer(
     help=(
@@ -112,16 +112,7 @@ def _added(
         if command == "convert"
         else f"{before.get('triangles', 0)} → {after.get('triangles', 0)} triangles"
     )
-    if ctx.obj.get("json"):
-        out_json({"asset": a, "toolkit": {**result, "settings": settings}, "note": note})
-    else:
-        words = {
-            "same": "unchanged",
-            "version": "new version",
-            "readded": "added again",
-            "added": "added",
-        }
-        out(f"{a['id']}  v{a['v']}  {a['path']}  {words[a['result']]}  ({tris})")
+    out_json({"asset": a, "toolkit": {**result, "settings": settings}, "note": note})
     timing(f"toolkit {command}", started, a["path"], tris)
     _done()
 
@@ -222,11 +213,7 @@ def _rework(
         said = toolkit.describe(result)
         if said is None:
             # nothing changed: no version, and the file stays as it was (design, e8ae6942)
-            if ctx.obj.get("json"):
-                out_json({"asset": None, "toolkit": {**result, "settings": job}, "note": None})
-            else:
-                # "unchanged" is add's word, which agents match on
-                out(f"Nothing to {command} in {a.path}. It's unchanged, still v{a.versions}.")
+            out_json({"asset": None, "toolkit": {**result, "settings": job}, "note": None})
             timing(f"toolkit {command}", started, a.path, "nothing to change")
             _done()
         _replace(store.abs(a.path), made)

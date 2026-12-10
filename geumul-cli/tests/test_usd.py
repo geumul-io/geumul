@@ -353,7 +353,7 @@ def test_inspect_reads_a_usd_with_usd_core(project: Path, geumul) -> None:
     code, out, err = geumul("inspect", "models/kitchen.usda")
     assert code == 0, err
     data = json.loads(out)
-    assert data["format"] == "usda"
+    assert (data["format"], data["read"]["by"]) == ("usda", "usd-core")
     assert data["triangles"] == 12  # the Cube prim, as the mesh the browser gets
     assert data["size"] == [2, 2, 2]
 
