@@ -34,13 +34,15 @@ from geumul.setup.release import ReleaseError, download
 SCULTA_VERSION = "0.4.7"
 SCULTA_PAGE = "https://github.com/wrong-nebula/sculta"
 _URL = "https://github.com/wrong-nebula/sculta/releases/download/v{version}/{file}"
-#: (sys.platform, machine) -> sculta's archive for it, and its SHA-256.
+#: (sys.platform, machine) -> sculta's archive for it, and its SHA-256. The machine is
+#: platform.machine() lowercased and put through _MACHINES, so a Mac's "arm64" is
+#: "aarch64" here and Windows's "AMD64" is "x86_64".
 SCULTA_FILES: dict[tuple[str, str], tuple[str, str]] = {
     ("linux", "x86_64"): ("sculta-linux-x86_64-musl.tar.gz", "6372c368ff2fd2c5525d400ef1746ea8765617c0c0f701809933027d6d107f29"),
     ("linux", "aarch64"): ("sculta-linux-aarch64-musl.tar.gz", "214a9b47ebfdcca1d7e2f16b012c8f73300663c81f85b783384d12f1ae4e532d"),
-    ("darwin", "arm64"): ("sculta-macos-aarch64.tar.gz", "5dad2c36edd2341759995ee164d1462e0f54d67aeedbf73d1cc2a4467e7ae554"),
+    ("darwin", "aarch64"): ("sculta-macos-aarch64.tar.gz", "5dad2c36edd2341759995ee164d1462e0f54d67aeedbf73d1cc2a4467e7ae554"),
     ("darwin", "x86_64"): ("sculta-macos-x86_64.tar.gz", "df10df3d161469af1540b35d14dcd3450871097845d17a4dda5904c4a93af9cc"),
-    ("win32", "amd64"): ("sculta-windows-x86_64.zip", "e3219806d314595138a8cba5ab9cbee6c8dc3f2d212ceaa5bbff75808eb30eea"),
+    ("win32", "x86_64"): ("sculta-windows-x86_64.zip", "e3219806d314595138a8cba5ab9cbee6c8dc3f2d212ceaa5bbff75808eb30eea"),
 }  # fmt: skip
 #: What the archive weighs, about, for the question install asks.
 SCULTA_MB = 4
@@ -89,8 +91,6 @@ def find_sculta() -> Sculta | None:
 def release_file() -> tuple[str, str] | None:
     """sculta's archive for this machine and its pinned SHA-256; None where it has none."""
     machine = platform.machine().lower()
-    if sys.platform == "win32":
-        return SCULTA_FILES.get((sys.platform, machine))
     return SCULTA_FILES.get((sys.platform, _MACHINES.get(machine, machine)))
 
 

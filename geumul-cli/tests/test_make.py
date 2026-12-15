@@ -222,3 +222,23 @@ def test_a_download_whose_sha_isnt_the_pinned_one_isnt_installed(
 def test_every_pinned_release_is_a_sha256() -> None:
     for name, sha in setup_sculta.SCULTA_FILES.values():
         assert name.startswith("sculta-") and len(sha) == 64 and int(sha, 16) >= 0
+
+
+@pytest.mark.parametrize(
+    ("plat", "machine", "archive"),
+    [
+        ("darwin", "arm64", "sculta-macos-aarch64.tar.gz"),
+        ("darwin", "x86_64", "sculta-macos-x86_64.tar.gz"),
+        ("linux", "x86_64", "sculta-linux-x86_64-musl.tar.gz"),
+        ("linux", "aarch64", "sculta-linux-aarch64-musl.tar.gz"),
+        ("win32", "AMD64", "sculta-windows-x86_64.zip"),
+        ("win32", "amd64", "sculta-windows-x86_64.zip"),
+    ],
+)
+def test_each_machine_finds_its_release(
+    plat: str, machine: str, archive: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(setup_sculta.sys, "platform", plat)
+    monkeypatch.setattr(setup_sculta.platform, "machine", lambda: machine)
+    pinned = dict(setup_sculta.SCULTA_FILES.values())
+    assert setup_sculta.release_file() == (archive, pinned[archive])
