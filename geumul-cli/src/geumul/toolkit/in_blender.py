@@ -10,7 +10,8 @@ down), so this file imports nothing from geumul. The job is one JSON object:
 
     convert   in: FBX, OBJ, STL, PLY, USD, DAE (Blender 4.x only), Alembic or glTF
     clean     merge (a distance, or null for off), normals, loose, scale: true or false each
-    decimate  ratio (0..1), or triangles (a target count, made a ratio here)
+    decimate  ratio (0..1), or triangles (a target count, made a ratio here); each part is
+              welded first, and the smallest are left whole (WHOLE)
     export    format: "glb" | "usdz" | "stl", scale (times every length), up: "y" | "z";
               out is that format's file, not a .glb. The result adds size: [width, height,
               depth] in meters, as the file holds it (height along its up axis)
@@ -24,6 +25,7 @@ mesh.remove_doubles, and Collada's importer is gone in 5.x.
 from __future__ import annotations
 
 import json
+import math
 import os
 import sys
 from typing import Any
@@ -168,23 +170,70 @@ def clean(job: dict[str, Any]) -> dict[str, Any]:
     return done
 
 
+#: A part this small is left whole: a box is 12 triangles, and no fewer keep it a box.
+WHOLE = 24
+#: Faces meeting at more than this are a hard edge, kept sharp where they were smooth.
+SHARP_DEGREES = 30
+#: The least share of its triangles a part keeps, however low the target.
+LEAST = 0.02
+
+
+def weld(o: Any) -> int:
+    """A part's points joined where its faces meet, and its triangles. The glTF importer
+    splits a point wherever shading differs (a flat box comes in as six loose squares), and
+    collapsing those tears the faces apart. Each face keeps its shading: flat stays flat,
+    smooth faces get a sharp edge where they meet at more than SHARP_DEGREES. The file's own
+    normals go, since a collapsed face has none; the exporter writes them again."""
+    if o.data.users > 1:
+        o.data = o.data.copy()
+    me = o.data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    lo = [min(v.co[i] for v in bm.verts) for i in range(3)] if bm.verts else [0, 0, 0]
+    hi = [max(v.co[i] for v in bm.verts) for i in range(3)] if bm.verts else [0, 0, 0]
+    across = math.dist(lo, hi)
+    bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=max(across * 1e-6, 1e-9))
+    bm.normal_update()
+    sharp = math.radians(SHARP_DEGREES)
+    for e in bm.edges:
+        if len(e.link_faces) == 2:
+            e.smooth = e.calc_face_angle(0) <= sharp
+    bm.to_mesh(me)
+    bm.free()
+    if me.has_custom_normals:
+        with bpy.context.temp_override(object=o, active_object=o, selected_objects=[o]):
+            bpy.ops.mesh.customdata_custom_splitnormals_clear()
+    me.update()
+    return sum(len(p.vertices) - 2 for p in me.polygons)
+
+
 def decimate(job: dict[str, Any]) -> dict[str, Any]:
-    ratio = job.get("ratio")
+    """Fewer triangles across the whole model: the share asked for, or the count. Each part is
+    welded first, and a part of WHOLE triangles or fewer is left as it is, so the rest go
+    down a little further to make up for it."""
+    parts = {o.name: weld(o) for o in meshes()}
+    total = sum(parts.values())
     if job.get("triangles") is not None:
-        now = counts()["triangles"]
-        if now == 0:
+        if total == 0:
             raise Refused("it has no triangles to decimate")
-        ratio = min(1.0, int(job["triangles"]) / now)
-    ratio = float(ratio if ratio is not None else 0.5)
+        target = min(float(total), float(int(job["triangles"])))
+    else:
+        target = total * float(job["ratio"] if job.get("ratio") is not None else 0.5)
+    whole = {n for n, t in parts.items() if t <= WHOLE}
+    kept = sum(parts[n] for n in whole)
+    rest = total - kept
+    ratio = max(LEAST, min(1.0, (target - kept) / rest)) if rest else 1.0
     for o in meshes():
-        if o.data.users > 1:
-            o.data = o.data.copy()
+        if o.name in whole or ratio >= 1:
+            continue
         m = o.modifiers.new("geumul decimate", "DECIMATE")
         m.decimate_type = "COLLAPSE"
         m.ratio = ratio
     return {
-        "ratio": round(ratio, 6),
+        "ratio": round(target / total, 6) if total else 1.0,
         **({"triangles": int(job["triangles"])} if job.get("triangles") is not None else {}),
+        "parts": len(parts),
+        "whole": len(whole),
     }
 
 

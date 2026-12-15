@@ -1,0 +1,151 @@
+# Sunflower (Helianthus annuus). Z-up, meters: head ~0.30 m across, stem ~1.6 m tall.
+# Everything heavy is written out inline: sculta caps macro calls (2048), comprehension
+# iterations (8192 per script) and list lengths (512).
+
+# ---------------------------------------------------------------- head frame
+# The face normal N points toward the iso camera and nods down a little.
+AZ = -38 * pi / 180
+EL = 8 * pi / 180
+CX = 0.20 * cos(AZ)
+CY = 0.20 * sin(AZ)
+CZ = 1.60
+NX = cos(EL) * cos(AZ)
+NY = cos(EL) * sin(AZ)
+NZ = sin(EL)
+XX = sin(EL) * cos(AZ)
+XY = sin(EL) * sin(AZ)
+XZ = 0 - cos(EL)
+YX = 0 - sin(AZ)
+YY = cos(AZ)
+# head-local (x, y, z) -> world: same mapping as rot(0, 90-EL, 0) | rot(0, 0, AZ) | move(C)
+def headpose(m) = m | rot(0, 90 - EL * 180 / pi, 0) | rot(0, 0, AZ * 180 / pi) | move(CX, CY, CZ)
+
+# ---------------------------------------------------------------- seed disk
+# Floret i sits at radius CF*sqrt(i) and angle i*golden-angle (Vogel's model).
+# Even and odd florets alternate along the 34 spirals, so two shades per zone draw them.
+GA = pi * (3 - sqrt(5))
+NF = 1500
+RD = 0.092
+CF = RD / sqrt(NF)
+def florets(a, b, s) = [(
+  CX + CF * sqrt(i + 0.5) * cos(i * GA) * XX + CF * sqrt(i + 0.5) * sin(i * GA) * YX + (0.024 + 0.012 * (1 - (i + 0.5) / NF) + 0.0012 * rand(i, 3)) * NX,
+  CY + CF * sqrt(i + 0.5) * cos(i * GA) * XY + CF * sqrt(i + 0.5) * sin(i * GA) * YY + (0.024 + 0.012 * (1 - (i + 0.5) / NF) + 0.0012 * rand(i, 3)) * NY,
+  CZ + CF * sqrt(i + 0.5) * cos(i * GA) * XZ + (0.024 + 0.012 * (1 - (i + 0.5) / NF) + 0.0012 * rand(i, 3)) * NZ) for i in range(a, b, s)]
+def bud(n, c, r) = icosphere(CF * r, subdiv=1) | mat("floret_" + n, color=c, roughness=0.8)
+
+_fg1 = bud("green_a", (0.50, 0.55, 0.14), 1.05)
+_fg2 = bud("green_b", (0.36, 0.42, 0.10), 1.05)
+_fb1 = bud("brown_a", (0.36, 0.17, 0.05), 1.08)
+_fb2 = bud("brown_b", (0.24, 0.10, 0.04), 1.08)
+_fd1 = bud("dark_a", (0.15, 0.06, 0.03), 1.1)
+_fd2 = bud("dark_b", (0.07, 0.03, 0.02), 1.1)
+_fo1 = bud("gold_a", (0.95, 0.60, 0.10), 1.15)
+_fo2 = bud("gold_b", (0.70, 0.36, 0.06), 1.15)
+seeds_green_a = inst(_fg1, at=florets(0, 120, 2), name="green_a")
+seeds_green_b = inst(_fg2, at=florets(1, 120, 2), name="green_b")
+seeds_brown_a = inst(_fb1, at=florets(120, 700, 2), name="brown_a")
+seeds_brown_b = inst(_fb2, at=florets(121, 700, 2), name="brown_b")
+seeds_dark_a = inst(_fd1, at=florets(700, 1300, 2), name="dark_a")
+seeds_dark_b = inst(_fd2, at=florets(701, 1300, 2), name="dark_b")
+seeds_gold_a = inst(_fo1, at=florets(1300, NF, 2), name="gold_a")
+seeds_gold_b = inst(_fo2, at=florets(1301, NF, 2), name="gold_b")
+
+# receptacle: the cushion the florets sit in; green behind, near-black face
+receptacle = headpose(revolve([(0, -0.04), (0.035, -0.037), (0.075, -0.022), (0.098, 0.0), (0.101, 0.016), (0.094, 0.024), (0.05, 0.033), (0.0, 0.035)], segs=72))
+  | smooth(60) | mat("receptacle", color=(0.10, 0.05, 0.03), roughness=0.9)
+calyx = headpose(revolve([(0, -0.052), (0.04, -0.048), (0.08, -0.03), (0.099, -0.008), (0.06, -0.01), (0.0, -0.02)], segs=72))
+  | smooth(60) | mat("calyx", color=(0.26, 0.42, 0.13), roughness=0.75)
+
+# ---------------------------------------------------------------- ray petals
+# 34 petals on golden-angle spokes in two layers; every one has its own length,
+# width, lift, droop, twist and shade. Two shallow grooves run down each petal.
+NP = 34
+def petal(j, L, Wd, lift, dr, tw, a, z0) = sheet([[
+    ((0.092 + u * L * cos(lift)) * cos(a) - v * Wd * ws * cos(tw * u) * sin(a),
+     (0.092 + u * L * cos(lift)) * sin(a) + v * Wd * ws * cos(tw * u) * cos(a),
+     z0 + u * L * sin(lift) - dr * u * u * L * L + v * Wd * ws * sin(tw * u) + 0.30 * Wd * ws * v * v * (1 - u) - 0.0012 * cos(v * pi * 2) * sin(pi * u))
+    for v in [-1, -0.7, -0.4, 0, 0.4, 0.7, 1]]
+  for (u, ws) in [(0, 0.1400), (0.1, 0.3930), (0.2, 0.5010), (0.3, 0.5463), (0.4, 0.5444), (0.5, 0.5057), (0.6, 0.4386), (0.7, 0.3509), (0.8, 0.2495), (0.9, 0.1407), (1, 0.0300)]], t=0.0012)
+  | mat("petal_" + j, color=(1.0, 0.62 + 0.16 * rand(j, 8), 0.02 + 0.08 * rand(j, 9)), roughness=0.5, double_sided=true)
+petals = headpose(union([petal(j,
+  0.105 + 0.04 * rand(j, 1),
+  0.030 + 0.012 * rand(j, 2),
+  0.10 + 0.30 * rand(j, 3) - 0.22 * (j % 2),
+  0.4 + 6.0 * pow(rand(j, 4), 3),
+  (rand(j, 5) - 0.5) * 1.4,
+  j * GA + 0.06 * rand(j, 6),
+  0.014 - 0.005 * (j % 2)) for j in range(NP)]))
+
+# ---------------------------------------------------------------- bracts (phyllaries)
+NB = 30
+def bract(L, a, k) = sheet([[
+    ((0.085 + u * L * 0.75) * cos(a) - v * 0.013 * (1.2 - u) * sin(a),
+     (0.085 + u * L * 0.75) * sin(a) + v * 0.013 * (1.2 - u) * cos(a),
+     -0.010 - 0.006 * k - u * L * 0.45 + 9 * u * u * u * L * L * (k - 0.5) + 0.004 * v * v)
+    for v in [-1, -0.5, 0, 0.5, 1]] for u in [0, 0.2, 0.4, 0.6, 0.8, 1]], t=0.0012)
+bracts = headpose(union([bract(0.05 + 0.025 * rand(j, 11), j * GA + 0.3, j % 2) for j in range(NB)]))
+  | mat("bract", color=(0.22, 0.40, 0.11), roughness=0.7, double_sided=true)
+
+# ---------------------------------------------------------------- stem
+# Straight and upright, then it arches over into the back of the heavy head.
+BKX = CX - 0.045 * NX
+BKY = CY - 0.045 * NY
+BKZ = CZ - 0.045 * NZ
+_path = bezier([(0, 0, 0), (0.0, 0.0, 0.95), (-0.05 * cos(AZ), -0.05 * sin(AZ), CZ + 0.06), (BKX - 0.14 * NX, BKY - 0.14 * NY, BKZ - 0.14 * NZ + 0.02), (BKX, BKY, BKZ)], segs=72)
+stem = sweep([(0.019 * cos(k * pi / 10) * (1 + 0.06 * cos(k * pi * 3 / 10)), 0.019 * sin(k * pi / 10) * (1 + 0.06 * cos(k * pi * 3 / 10))) for k in range(20)], _path, scale_end=0.6)
+  | smooth(70) | mat("stem", color=(0.32, 0.47, 0.17), roughness=0.75)
+
+# ---------------------------------------------------------------- leaves
+# Heart-shaped blade on a petiole: folded up at the midrib, wavy at the edge, drooping
+# with its weight; side veins run out from the midrib. Lower leaves are older and bigger.
+def blade(h, phi, L, dr) = sheet([[
+    ((0.18 * L + u * L * 0.85 - 0.10 * L * v * v * (1 - u) * (1 - u)) * cos(phi) - v * L * ws * sin(phi),
+     (0.18 * L + u * L * 0.85 - 0.10 * L * v * v * (1 - u) * (1 - u)) * sin(phi) + v * L * ws * cos(phi),
+     h + 0.12 * L + u * L * 0.55 - dr * u * u * L + 0.16 * L * ws * v * v + 0.018 * L * sin(u * pi * 7 + 2 * v) * v * v * v * v)
+    for v in [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]]
+  for (u, ws) in [(0.0000, 0.1048), (0.0667, 0.2738), (0.1333, 0.3574), (0.2000, 0.4093), (0.2667, 0.4376), (0.3333, 0.4466), (0.4000, 0.4394), (0.4667, 0.4185), (0.5333, 0.3863), (0.6000, 0.3449), (0.6667, 0.2962), (0.7333, 0.2421), (0.8000, 0.1843), (0.8667, 0.1246), (0.9333, 0.0643), (1.0000, 0.0048)]], t=0.0015)
+def lpt(h, phi, L, dr, u, v, w) = (
+  (0.18 * L + u * L * 0.85 - 0.10 * L * v * v * (1 - u) * (1 - u)) * cos(phi) - v * w * sin(phi),
+  (0.18 * L + u * L * 0.85 - 0.10 * L * v * v * (1 - u) * (1 - u)) * sin(phi) + v * w * cos(phi),
+  h + 0.12 * L + u * L * 0.55 - dr * u * u * L + 0.16 * w * v * v + 0.018 * L * sin(u * pi * 7 + 2 * v) * v * v * v * v + 0.0016)
+def lw(L, u) = 0.40 * L * (0.012 + 0.25 * (1 - u) * (1 - u) + sin(pi * pow(u, 0.7)))
+def rib(h, phi, L, dr) = tube([lpt(h, phi, L, dr, u, 0, 0) for u in [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]], r=0.0028)
+def vein(h, phi, L, dr, u0, sg) = tube([lpt(h, phi, L, dr, u0 + 0.22 * t, sg * 0.8 * t, lw(L, u0 + 0.22 * t)) for t in [0, 0.33, 0.66, 1]], r=0.0013)
+def petiole(h, phi, L) = tube([(0, 0, h - 0.015), (0.08 * L * cos(phi), 0.08 * L * sin(phi), h + 0.07 * L), (0.18 * L * cos(phi), 0.18 * L * sin(phi), h + 0.125 * L)], r=0.0055)
+def leaf(h, phi, L, dr) = union([blade(h, phi, L, dr), rib(h, phi, L, dr), petiole(h, phi, L),
+  vein(h, phi, L, dr, 0.12, 1), vein(h, phi, L, dr, 0.12, -1), vein(h, phi, L, dr, 0.35, 1), vein(h, phi, L, dr, 0.35, -1), vein(h, phi, L, dr, 0.55, 1), vein(h, phi, L, dr, 0.55, -1)])
+
+leaf1 = leaf(0.26, 0.9, 0.40, 1.15) | mat("leaf_old", color=(0.62, 0.58, 0.18), roughness=0.85, double_sided=true)
+leaf2 = leaf(0.42, 0.9 + 2.4, 0.42, 0.95) | mat("leaf_1", color=(0.20, 0.38, 0.11), roughness=0.7, double_sided=true)
+leaf3 = leaf(0.62, 0.9 + 4.8, 0.38, 0.65) | mat("leaf_2", color=(0.21, 0.41, 0.12), roughness=0.7, double_sided=true)
+leaf4 = leaf(0.82, 0.9 + 7.2, 0.34, 0.55) | mat("leaf_3", color=(0.23, 0.44, 0.13), roughness=0.7, double_sided=true)
+leaf5 = leaf(1.00, 0.9 + 9.6, 0.30, 0.45) | mat("leaf_4", color=(0.25, 0.47, 0.14), roughness=0.7, double_sided=true)
+leaf6 = leaf(1.16, 0.9 + 12.0, 0.25, 0.35) | mat("leaf_5", color=(0.27, 0.50, 0.15), roughness=0.7, double_sided=true)
+leaf7 = leaf(1.30, 0.9 + 14.4, 0.19, 0.25) | mat("leaf_6", color=(0.30, 0.53, 0.16), roughness=0.7, double_sided=true)
+
+# ---------------------------------------------------------------- side bud
+# A closed bud on a short branch, its green bracts curling open at the tips.
+BAZ = -140 * pi / 180
+BEL = 50 * pi / 180
+BX = 0.17 * cos(BAZ)
+BY = 0.17 * sin(BAZ)
+BZ = 1.27
+def budpose(m) = m | rot(0, 90 - BEL * 180 / pi, 0) | rot(0, 0, BAZ * 180 / pi) | move(BX, BY, BZ)
+bud_body = budpose(revolve([(0, -0.03), (0.018, -0.026), (0.03, -0.01), (0.032, 0.008), (0.024, 0.026), (0.010, 0.036), (0, 0.038)], segs=48))
+  | smooth(60) | mat("bud", color=(0.28, 0.45, 0.14), roughness=0.7)
+bud_peek = budpose(icosphere(0.014, subdiv=2) | scale(1, 1, 0.7) | move(0, 0, 0.034)) | smooth(60)
+  | mat("bud_yellow", color=(0.98, 0.72, 0.08), roughness=0.5)
+def bbract(L, a, k) = sheet([[
+    ((0.030 + 0.006 * sin(pi * u) - 0.012 * u + 0.030 * u * u * u * k) * cos(a) - v * 0.010 * (1.2 - u) * sin(a),
+     (0.030 + 0.006 * sin(pi * u) - 0.012 * u + 0.030 * u * u * u * k) * sin(a) + v * 0.010 * (1.2 - u) * cos(a),
+     -0.022 + u * L)
+    for v in [-1, -0.5, 0, 0.5, 1]] for u in [0, 0.2, 0.4, 0.6, 0.8, 1]], t=0.001)
+bud_bracts = budpose(union([bbract(0.045 + 0.02 * rand(j, 21), j * GA, 0.3 + 0.9 * rand(j, 22)) for j in range(16)]))
+  | mat("bud_bract", color=(0.22, 0.40, 0.11), roughness=0.7, double_sided=true)
+_bpath = bezier([(0, 0, 1.08), (0.03 * cos(BAZ), 0.03 * sin(BAZ), 1.15), (BX - 0.08 * cos(BEL) * cos(BAZ), BY - 0.08 * cos(BEL) * sin(BAZ), BZ - 0.08 * sin(BEL)), (BX - 0.02 * cos(BEL) * cos(BAZ), BY - 0.02 * cos(BEL) * sin(BAZ), BZ - 0.02 * sin(BEL))], segs=32)
+branch = sweep([(0.008 * cos(k * pi / 6), 0.008 * sin(k * pi / 6)) for k in range(12)], _bpath, scale_end=0.8)
+  | smooth(70) | mat("stem", color=(0.32, 0.47, 0.17), roughness=0.75)
+
+# ---------------------------------------------------------------- ground
+soil = revolve([(0, 0), (0.20, 0), (0.15, 0.02), (0.06, 0.04), (0, 0.045)], segs=48) | move(0, 0, -0.035) | smooth(60)
+  | mat("soil", color=(0.24, 0.16, 0.10), roughness=1.0)

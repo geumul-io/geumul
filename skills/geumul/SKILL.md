@@ -540,9 +540,13 @@ geumul toolkit decimate models/chair.glb --ratio 0.3     # or --triangles 5000
 clean and decimate start from the asset's newest version, so they refuse when
 its file has changes no version holds (`geumul add` it first, or `--force`).
 The note names only what changed; when nothing did, no version is added.
-Decimating a model with only a few hundred triangles often breaks its shape:
-it warns, and `geumul render` shows you. The result gives the exact settings and
-the triangles before and after. Toolkit commands, model export, scene USD/USDZ
+decimate takes the share or count across the whole model: each part is joined up
+first, so a flat-shaded part doesn't come apart, and a part of 24 triangles or fewer
+(a box) is left as it is while the rest go a little further (`done` says how many
+`parts` and how many were left `whole`). A model of only a few hundred triangles
+still loses its shape fast: it warns, and `geumul render` shows you. The result
+gives the exact settings and the triangles and points before and after, as the
+files hold them. Toolkit commands, model export, scene USD/USDZ
 packaging, and FBX viewing need Blender: `geumul install --blender` downloads
 4.5 LTS. Blender 5 reads no DAE files. Scene GLB export needs no Blender, and
 USD models show without Blender via `usd-core` (with Blender as fallback).

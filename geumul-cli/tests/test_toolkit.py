@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -21,10 +22,13 @@ from typing import Any
 import pytest
 
 from conftest import LAST
+from geumul.scene.gltf import read_gltf
+from geumul.scene.inspect import size_of
 from geumul.setup.blender import Blender, find_blenders
 
 #: The real Blenders here, found before each test's own HOME hides them.
 REAL: list[Blender] = find_blenders()
+REPO = Path(__file__).resolve().parents[2]
 
 FAKE = """#!{python}
 import json, shutil, sys, os
@@ -320,6 +324,49 @@ def test_in_blender_convert_clean_and_decimate(project: Path, geumul: Any, b: Bl
         (models / "old.dae").write_text("<COLLADA/>")
         code, _, err = geumul("toolkit", "convert", "models/old.dae")
         assert code == 2 and "Collada was removed in Blender 5" in err
+
+
+def _open_edges(file: Path) -> int:
+    """Edges only one triangle uses, its points joined where they meet: a closed part has
+    none, and a torn one has many."""
+    from collections import Counter
+
+    from geumul.scene.surfaces import triangles
+
+    edges: Counter[tuple[tuple[float, ...], ...]] = Counter()
+    for t in triangles(file):
+        a, b, c = (tuple(round(v, 5) for v in p) for p in t)
+        for e in ((a, b), (b, c), (c, a)):
+            if e[0] != e[1]:
+                edges[tuple(sorted(e))] += 1
+    return sum(1 for n in edges.values() if n == 1)
+
+
+@pytest.mark.skipif(not REAL, reason="no Blender on this machine")
+@pytest.mark.parametrize("b", REAL, ids=[f"blender-{b.version}" for b in REAL])
+def test_decimating_keeps_each_part_whole(project: Path, geumul: Any, b: Blender) -> None:
+    # the robot arm: flat-shaded parts, five of them 12-triangle boxes, and three clips.
+    # Decimated to half, its boxes tore into loose triangles and spikes (research, 15 Dec)
+    cfg = Path(os.environ["GEUMUL_HOME"])
+    cfg.mkdir(parents=True, exist_ok=True)
+    (cfg / "config.toml").write_text(f"[tools]\nblender = {json.dumps(b.path)}\n")
+    arm = project / "models/robot-arm.glb"
+    arm.parent.mkdir()
+    shutil.copy(REPO / "parity/project/models/robot-arm.glb", arm)
+    assert _open_edges(arm) == 0
+    assert geumul("add", "models/robot-arm.glb")[0] == 0
+    code, out, err = geumul("toolkit", "decimate", "models/robot-arm.glb", "--ratio", "0.5")
+    assert code == 0, err
+    assert _open_edges(arm) == 0  # torn, it had 410
+    done = json.loads(out)["toolkit"]
+    assert (done["done"]["parts"], done["done"]["whole"]) == (11, 5)  # the boxes, as they were
+    info = read_gltf(arm)
+    # the counts are the files': the original holds 900 triangles
+    assert done["before"]["triangles"] == 900
+    assert done["after"] == {"triangles": info["triangles"], "points": info["vertices"]}
+    assert 400 <= info["triangles"] <= 500
+    assert [c["name"] for c in info["clips"]] == ["Idle", "Pick", "Wave"]
+    assert size_of(info) == pytest.approx([0.32, 0.68, 0.74], abs=0.01)
 
 
 def test_the_note_names_only_the_steps_that_ran() -> None:

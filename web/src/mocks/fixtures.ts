@@ -295,11 +295,12 @@ const NOUNS: Record<(typeof MODELS)[number] | (typeof ANIMATED)[number], string[
   gear: ["gear", "sprocket", "flange", "pulley"],
   crate: ["crate", "box", "pallet", "bin"],
   rock: ["rock", "boulder", "pebble", "cliff-chunk"],
+  sunflower: ["sunflower", "bloom", "flower", "plant"],
   "robot-arm": ["robot-arm", "manipulator", "gantry", "picker"],
   ball: ["ball", "mascot", "blob", "bouncer"],
 };
 const TAGS: Record<string, string[]> = {
-  chair: ["furniture"], lamp: ["lighting"], vase: ["ceramics"], gear: ["mechanical"], crate: ["props"], rock: ["nature", "scan"],
+  chair: ["furniture"], lamp: ["lighting"], vase: ["ceramics"], gear: ["mechanical"], crate: ["props"], rock: ["nature", "scan"], sunflower: ["nature", "plant"],
   "robot-arm": ["rig", "mechanical"], ball: ["toy", "props"],
 };
 const EXTRA_TAGS = ["lod0", "lod1", "needs-review", "approved", "pbr", "baked", "draft", "photoscan", "kitbash"];
@@ -308,7 +309,7 @@ const NOTES = [
   "new material", "rotated to +Y up", "merged the meshes", "LOD for the far view", "cleaned up stray vertices", "lighter wood",
 ];
 const OTHER_FORMATS = ["fbx", "obj", "usdz", "stl"] as const;
-const RENDER_OF: Partial<Record<SampleName, SampleName>> = { chair: "chair-render", lamp: "lamp-render", vase: "vase-render", "robot-arm": "arm-render" };
+const RENDER_OF: Partial<Record<SampleName, SampleName>> = { chair: "chair-render", lamp: "lamp-render", vase: "vase-render", "robot-arm": "arm-render", sunflower: "sunflower-render" };
 
 /** The 100 project names, two words each, none twice. */
 function loadNames(): string[] {
