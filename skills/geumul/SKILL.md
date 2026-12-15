@@ -410,6 +410,28 @@ If git stops a merge on `.geumul/assets.jsonl`, run `geumul sync`: it takes
 both sides, as every line from both sides belongs in the log. Then
 `git add .geumul/assets.jsonl` and finish the merge.
 
+## Making a model with sculta
+
+When nothing `geumul find` turns up fits (a bracket of exact measurements, a
+sign, a plant, a part of your own), write it as a sculta script and make it.
+sculta (github.com/wrong-nebula/sculta) builds a model from a short script of
+shapes and operations; `sculta spec` describes its language.
+
+```bash
+geumul install --sculta                       # once: sculta's own release, about 4 MB
+geumul make models/bracket.sculta             # runs it: models/bracket.glb, and both files added as versions
+geumul make models/bracket.sculta --into shelf --as bracket --at '[0.2,0,"1m"]'   # and into a scene
+geumul make models/bracket.sculta --normalize # in meters, on its bottom center, facing +Z
+```
+
+Its result gives `script` and `model` (each as add lists it), `sculta` (its
+version, ms, parts, instances, warnings), and the model's `size` and
+`triangles`. Edit the script and make again: both get a new version, and the
+model's `meta` says which script version made it (`tool=sculta`,
+`inputs=models/bracket.sculta@v2`). A script that fails adds nothing, and the
+error is sculta's own, with its line. A scene the model went `--into` points
+at its file, so it shows each new version.
+
 ## How a model on its own is lit
 
 A model or robot on its own (the viewer, its thumbnail, `geumul render models/chair.glb`)

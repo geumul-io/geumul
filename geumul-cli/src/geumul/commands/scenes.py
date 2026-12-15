@@ -396,7 +396,28 @@ def write_edits(
             warn(w)
         raise typer.Exit(OK)
     assert project is not None
-    ref = _scene_arg(project, name, command)
+    ref, changes, warnings, notes = apply_edits(
+        project, _scene_arg(project, name, command), edits, port, made_in, version
+    )
+    out_json({"path": str(ref.file), **extra, "changes": changes, "warnings": warnings})
+    timing(command, started, said or _said(changes), ref.rel)
+    for n in notes:
+        note(n)
+    for w in warnings:
+        warn(w)
+    raise typer.Exit(OK)
+
+
+def apply_edits(
+    project: Path,
+    ref: SceneRef,
+    edits: list[Edit],
+    port: str | None,
+    made_in: dict[str, str] | None,
+    version: dict[str, str] | None = None,
+) -> tuple[SceneRef, list[dict[str, Any]], list[str], list[str]]:
+    """Writes edits to a scene on this machine: through the geumul server here, or into
+    the file under the lock. (the scene, its changes, its warnings, notes to say)."""
     said_note, answer = _set_through_server(project, ref, edits, port, made_in, version)
     converted = None
     if answer is not None:
@@ -415,15 +436,7 @@ def write_edits(
             raise UsageError(f"{ref.rel}: {e}") from None
         changes, warnings, converted = result.changes, result.warnings, result.note
         ref = result.ref or ref
-    out_json({"path": str(ref.file), **extra, "changes": changes, "warnings": warnings})
-    timing(command, started, said or _said(changes), ref.rel)
-    if said_note:
-        note(said_note)
-    if converted:
-        note(converted)
-    for w in warnings:
-        warn(w)
-    raise typer.Exit(OK)
+    return ref, changes, warnings, [n for n in (said_note, converted) if n]
 
 
 def _wire(e: Edit) -> dict[str, Any]:

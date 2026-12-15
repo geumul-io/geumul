@@ -76,6 +76,10 @@ inspect, and edit together.
   `versions`, `restore`, `tag`, `mv`, `mv --undo`, `rm`, `gc`, `sync`, `find`)
   stored in `.geumul/assets.jsonl` and `.geumul/objects/` with no database, plus
   folder management and Undo in the Library.
+- **Models from a script** (`geumul make`): write a
+  [sculta](https://github.com/wrong-nebula/sculta) script, and make runs it,
+  adds the script and the model it made as versions, and can put the model in
+  a scene (`geumul install --sculta` fetches sculta, about 4 MB).
 - **Optional Blender toolkit** (`geumul toolkit`, `geumul export`): convert,
   clean, and decimate meshes, export models as GLB/USDZ/STL, package GLB scenes
   as `.usdz` or `.usd`, and show FBX models (`geumul install --blender`).
@@ -120,7 +124,9 @@ What this does:
   ~290 MB on disk)** for `geumul render` and `geumul export <scene> --format glb`,
   checks for an optional Blender install (`geumul install --blender` fetches
   Blender 4.5.17 LTS, ~360 MB, used for `geumul toolkit`, model `geumul export`,
-  scene USD/USDZ packaging, and showing FBX models), and **asks to link the
+  scene USD/USDZ packaging, and showing FBX models) and for sculta
+  (`geumul install --sculta` fetches its own release, ~4 MB, for `geumul make`),
+  and **asks to link the
   agent skill** into `~/.claude/skills/geumul` when `~/.claude` exists.
 - For non-interactive or agent installs, pass `--yes`:
   `curl -fsSL https://raw.githubusercontent.com/geumul-io/geumul/main/install.sh | bash -s -- --yes`

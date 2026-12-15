@@ -47,6 +47,7 @@ from geumul.setup.layout import (
     this_install,
     web_dir,
 )
+from geumul.setup.sculta import find_sculta
 from geumul.setup.skill import skill_links
 
 DEFAULT_PORT = 5180
@@ -287,6 +288,24 @@ def _check_blender() -> Check:
     )
 
 
+def _check_sculta() -> Check:
+    found = find_sculta()
+    if not found:
+        return Check(
+            "sculta",
+            True,
+            "not found (optional: only `geumul make` needs it)",
+            fix="`geumul install --sculta`",
+            warn=True,
+        )
+    return Check(
+        "sculta",
+        True,
+        f"{found.version} at {short(found.path)} ({found.source})",
+        facts={"version": found.version, "path": short(found.path), "source": found.source},
+    )
+
+
 def _check_server() -> Check:
     port = server_port()
     running = running_server(port)
@@ -371,6 +390,7 @@ def doctor_checks(project: Path | None) -> list[Check]:
         _check_web(),
         _check_browser(),
         _check_blender(),
+        _check_sculta(),
         _check_server(),
         *_check_settings(project),
     ]
