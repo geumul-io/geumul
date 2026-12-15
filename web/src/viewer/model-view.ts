@@ -2,6 +2,11 @@
 // model (glTF, STL or OBJ; an FBX or USD as the GLB the server makes), frames it, and can draw it four ways (shaded, wireframe, normals,
 // UVs). It also measures between two clicked points, and reports what the
 // inspect panel shows: size, triangles, materials and a few checks.
+//
+// It draws only when something changes: the camera moves (a drag, the wheel,
+// the keys, a glide, the controls' easing), a clip plays, a setting changes, the
+// model or a light's environment loads, or the canvas is resized. A still model
+// costs nothing to show. Each frame it only asks the camera whether it moved.
 
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -55,6 +60,16 @@ export class ModelView {
   follow(leader: ModelView | null) {
     this.leader = leader ?? undefined;
     this.controls.enabled = !this.leader;
+    this.invalidate();
+  }
+
+  /** How many frames it has drawn: for tests and timing (also on the canvas, as `data-drawn`). */
+  draws = 0;
+  /** Something changed: draw on the next frame. */
+  private dirty = true;
+  /** The view needs drawing again: call after changing what it shows. */
+  invalidate() {
+    this.dirty = true;
   }
   private model?: THREE.Object3D;
   private reach?: THREE.Box3;
@@ -67,7 +82,8 @@ export class ModelView {
   private raf = 0;
   private ro: ResizeObserver;
   private style: ViewStyle = "shaded";
-  private checker = makeChecker();
+  /** The UVs style's checker texture: made the first time that style is picked. */
+  private checker?: THREE.Texture;
   measuring = false;
   onMeasure?: (m: Measure) => void;
 
@@ -84,13 +100,18 @@ export class ModelView {
 
   private unwatch: () => void;
 
-  constructor(private canvas: HTMLCanvasElement) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, alpha: true });
+  constructor(
+    private canvas: HTMLCanvasElement,
+    /** Its renderer: WebGL's, or a stand-in in a test. */
+    makeRenderer: (canvas: HTMLCanvasElement) => THREE.WebGLRenderer = (canvas) => new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, alpha: true }),
+  ) {
+    this.renderer = makeRenderer(canvas);
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
     // lit as its pictures are: the model's own lighting, or the default (setLighting)
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.lights = new LightRig(this.scene, this.renderer, () => {});
+    // an environment's picture arrives later than the lighting asking for it
+    this.lights = new LightRig(this.scene, this.renderer, () => this.invalidate());
     this.lights.apply(defaultLighting());
     // the floor takes the model's shadow and is otherwise invisible, as in the studio
     this.catcher = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.22, depthWrite: false }));
@@ -105,6 +126,8 @@ export class ModelView {
     this.unwatch = watchTheme(() => this.applyTheme());
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
+    // a drag, the wheel, or the rig's own orbit about a part
+    this.controls.addEventListener("change", () => this.invalidate());
     this.rig = new CameraRig(this.camera, this.controls, { bounds: () => this.bounds() });
     this.frameStats = new FrameStats(this.renderer);
     // a drag turns about the part under the pointer; over empty space, about the target as ever
@@ -117,16 +140,22 @@ export class ModelView {
     this.resize();
     const loop = () => {
       this.raf = requestAnimationFrame(loop);
-      const dt = this.clock.getDelta();
-      if (this.leader) this.mirrorClip(this.leader);
-      else if (this.mixer && this.action && this.playing) {
-        this.mixer.update(dt * this.speed);
-        if (!this.loop && this.action.time >= this.action.getClip().duration - 1e-3) {
-          this.playing = false;
-          this.onEnded?.();
-        }
-      }
-      if (this.leader) {
+      this.step(this.clock.getDelta());
+    };
+    loop();
+  }
+
+  /** The leader's draws this view last drew at, in a compare. */
+  private leaderDraws = -1;
+
+  /** One frame: advance what moves, and draw if anything changed. */
+  step(dt: number) {
+    let changed = this.dirty;
+    if (this.leader) {
+      // in a compare, draw when the leader does: its camera, its clip
+      if (this.leader.draws !== this.leaderDraws) {
+        this.leaderDraws = this.leader.draws;
+        this.mirrorClip(this.leader);
         const l = this.leader.camera;
         this.camera.position.copy(l.position);
         this.camera.quaternion.copy(l.quaternion);
@@ -137,14 +166,27 @@ export class ModelView {
           this.camera.far = l.far;
           this.camera.updateProjectionMatrix();
         }
-      } else {
-        this.rig.tick(dt);
-        this.controls.update();
+        changed = true;
       }
-      this.frameStats.draw(this.scene, this.camera);
-      this.reportMeasure();
-    };
-    loop();
+    } else {
+      if (this.mixer && this.action && this.playing) {
+        this.mixer.update(dt * this.speed);
+        changed = true;
+        if (!this.loop && this.action.time >= this.action.getClip().duration - 1e-3) {
+          this.playing = false;
+          this.onEnded?.();
+        }
+      }
+      if (this.rig.tick(dt)) changed = true;
+      // true while it eases after a drag; a change also comes as its "change" event
+      if (this.controls.update()) changed = true;
+      changed ||= this.dirty;
+    }
+    if (!changed) return;
+    this.dirty = false;
+    this.frameStats.draw(this.scene, this.camera);
+    this.canvas.dataset.drawn = String(++this.draws);
+    this.reportMeasure();
   }
 
   /**
@@ -219,6 +261,7 @@ export class ModelView {
       this.mixer = new THREE.AnimationMixer(model);
       this.setClip(this.clipList[0].name);
     }
+    this.invalidate();
     return this.stats(fileBytes, size);
   }
 
@@ -226,6 +269,7 @@ export class ModelView {
   setLighting(lighting: Lighting, files: Record<string, { url: string; mtime: number }> = {}) {
     this.lights.apply(lighting, files);
     this.fitShadows();
+    this.invalidate();
   }
 
   /** Each directional light's shadow, and the floor that takes it, fitted to what the model reaches. */
@@ -262,6 +306,7 @@ export class ModelView {
     this.camera.far = d * 100;
     this.camera.updateProjectionMatrix();
     this.controls.target.copy(b.center);
+    this.invalidate();
   }
 
   /** F: glide to frame the model from the side you're looking at it from. */
@@ -281,6 +326,7 @@ export class ModelView {
 
   setGrid(on: boolean) {
     this.grid.visible = on;
+    this.invalidate();
   }
 
   /** Where the camera is and looks, in metres, and its vertical field of view. */
@@ -310,6 +356,7 @@ export class ModelView {
     this.action.clampWhenFinished = true;
     this.action.reset().play();
     this.mixer.update(0);
+    this.invalidate();
   }
 
   setLoop(on: boolean) {
@@ -324,6 +371,7 @@ export class ModelView {
     this.action.paused = false;
     this.action.time = Math.max(0, Math.min(t, this.action.getClip().duration));
     this.mixer.update(0);
+    this.invalidate();
   }
 
   play(on: boolean) {
@@ -353,9 +401,10 @@ export class ModelView {
         style === "shaded" ? orig
         : style === "wireframe" ? new THREE.MeshBasicMaterial({ color: first.color ?? 0x888888, wireframe: true })
         : style === "normals" ? new THREE.MeshNormalMaterial()
-        : o.geometry.attributes.uv ? new THREE.MeshBasicMaterial({ map: this.checker }) : new THREE.MeshBasicMaterial({ color: 0xff3df0 });
+        : o.geometry.attributes.uv ? new THREE.MeshBasicMaterial({ map: (this.checker ??= makeChecker()) }) : new THREE.MeshBasicMaterial({ color: 0xff3df0 });
     });
     if (this.model && this.xray) setXray(this.model, true);
+    this.invalidate();
   }
 
   /** X: see through the model's surfaces. */
@@ -363,6 +412,7 @@ export class ModelView {
   setXray(on: boolean) {
     this.xray = on;
     if (this.model) setXray(this.model, on);
+    this.invalidate();
   }
 
   /** The 3D colours again, after the viewport's background changes (B). */
@@ -380,6 +430,7 @@ export class ModelView {
     this.measurePts = [];
     this.measureGroup.clear();
     this.onMeasure?.({ points: 0 });
+    this.invalidate();
   }
 
   private applyTheme() {
@@ -396,6 +447,7 @@ export class ModelView {
       colors.setXYZ(i, col.r, col.g, col.b);
     }
     colors.needsUpdate = true;
+    this.invalidate();
   }
 
   dispose() {
@@ -461,6 +513,7 @@ export class ModelView {
       line.renderOrder = 10;
       this.measureGroup.add(line);
     }
+    this.invalidate();
     this.reportMeasure(true);
   };
 
@@ -487,6 +540,7 @@ export class ModelView {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.invalidate();
   }
 
   private stats(bytes: number, size: THREE.Vector3): ModelStats {
