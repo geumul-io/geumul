@@ -14,13 +14,14 @@
   },
   "scripts": {
     "dev": "vite --config web/vite.config.ts",
-    "dev:mock": "GEUMUL_UI_MOCK=1 vite --config web/vite.config.ts",
+    "dev:mock": "node web/samples/samples.ts --soft && GEUMUL_UI_MOCK=1 vite --config web/vite.config.ts",
     "build": "vite build --config web/vite.config.ts",
     "app": "bin/geumul app",
     "lint": "tsc -p tsconfig.json && tsc -p web/tsconfig.json && eslint .",
     "test": "vitest run",
     "screenshots": "node web/screenshots/capture.ts",
-    "optimize-png": "node web/screenshots/optimize.ts"
+    "optimize-png": "node web/screenshots/optimize.ts",
+    "samples": "node web/samples/samples.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

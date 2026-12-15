@@ -1,0 +1,11 @@
+{
+  "sculta": "0.4.7",
+  "samples": {
+    "espresso-machine": {"area":"corporate","names":["espresso-machine","coffee-machine","grinder","kettle"],"tags":["appliance","product"],"sha256":"85b78f10b667a44a76c76bdc193e224f53e5efeb07273a034405d7a47f9a3add","bytes":453336,"triangles":24894,"vertices":19266,"size":[0.3524,0.425,0.421717],"materials":11,"textures":0,"renderBytes":26687},
+    "pavilion": {"area":"architecture","names":["pavilion","jeongja","gazebo","gatehouse"],"tags":["architecture","exterior"],"view":"25,8","sha256":"a99aa2e29ae097332a2138b1af2fc3e4de1bb98acfb4a23bc2e6ecadfc271c54","bytes":737800,"triangles":42026,"vertices":50393,"size":[7.9,5.466089,7.945444],"materials":22,"textures":0,"renderBytes":23718},
+    "floating-island": {"area":"video games","names":["floating-island","sky-island","watchtower","level-chunk"],"tags":["game","environment"],"view":"10,12","sha256":"c0c3c01f7736a4a93f2696e4c6187de5719f7940c489abf98b51aea89afe5af7","bytes":681860,"triangles":22584,"vertices":38044,"size":[12.693062,14.6192,11.473847],"materials":40,"textures":0,"renderBytes":20453},
+    "knot-sculpture": {"area":"art","names":["knot-sculpture","bronze-knot","trefoil","plinth-piece"],"tags":["sculpture","bronze"],"sha256":"befdcb674bebe5b7ee18cf9ca5d75431d6609964517d98f9355954547a2d7b61","bytes":558044,"triangles":26628,"vertices":16384,"size":[0.814005,1.900252,0.777452],"materials":9,"textures":0,"renderBytes":15925},
+    "dna-helix": {"area":"science","names":["dna-helix","double-helix","molecule","display-model"],"tags":["science","display"],"portrait":true,"sha256":"90ca9b2d0599fa618f792e26a26b52bbf9ffa2190da71cbc7dc5f78b2f5260ff","bytes":242520,"triangles":41440,"vertices":28098,"size":[0.1856,0.6,0.1856],"materials":11,"textures":0,"renderBytes":18863},
+    "sunflower": {"area":"nature","names":["sunflower","bloom","flower","plant"],"tags":["nature","plant"],"sha256":"2e545cc8a9e1cea7326863274e907a6c29bb9903263f8e61068a3db43792bf10","bytes":1264036,"triangles":157928,"vertices":392114,"size":[0.756319,1.850644,0.640343],"materials":57,"textures":0,"renderBytes":12373}
+  }
+}

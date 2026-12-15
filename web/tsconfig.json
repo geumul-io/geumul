@@ -18,5 +18,5 @@
     "paths": { "@/*": ["./src/*"] }
   },
   // ../test/api-contract.test.ts holds the mocks and the server to one spec.
-  "include": ["src", "screenshots", "vite.config.ts", "../test/api-contract.test.ts"]
+  "include": ["src", "screenshots", "samples", "vite.config.ts", "../test/api-contract.test.ts"]
 }
