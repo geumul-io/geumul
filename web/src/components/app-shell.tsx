@@ -43,6 +43,7 @@ import {
 } from "@/lib/panel-layout";
 import { parseRef, refOf } from "@/lib/context-line";
 import { usePlaces } from "@/lib/places";
+import { useProjects } from "@/lib/projects";
 import { THREADS_LAST, THREADS_OPEN } from "@/lib/threads";
 import { readScreenContext, useScreenContextVersion } from "@/lib/room-context";
 import { useStoredState } from "@/lib/stored-state";
@@ -117,7 +118,7 @@ function Frame() {
     setWasStudio(studio);
     if (!studio) setReopened(false);
   }
-  const studioFold = studio && tight && !!threads.shown && !reopened;
+  const studioFold = studio && tight && (!!threads.shown || threads.pending) && !reopened;
   const railOpen = railChosen && !studioFold;
   const setRailOpen = useCallback(
     (next: boolean | ((open: boolean) => boolean)) => {
@@ -216,6 +217,7 @@ function Frame() {
           </ResizablePanel>
         </ResizablePanelGroup>
         {threads.shown && !sheetLayout && <ThreadsDock {...threads.shown} onClose={threads.close} />}
+        {threads.pending && !sheetLayout && <ThreadsSpace />}
         <RailSheet open={sheetLayout && !!threads.shown} onClose={threads.close} side="right" label="Threads">
           {threads.shown && <ThreadsBody {...threads.shown} onClose={threads.close} />}
         </RailSheet>
@@ -279,6 +281,9 @@ function UpdateAppButton() {
 function useThreadPanel(): {
   /** There's a project to talk in. */
   here: boolean;
+  /** Open, but the projects haven't come yet: the panel's room is held, so the
+   *  page beside it starts at the width it will keep rather than shrinking. */
+  pending: boolean;
   /** room is null until the project has one: the panel asks which. */
   shown: { project: string; room: string | null; subject: string | null; versions: string; versionOf?: (hash: string) => number | undefined } | null;
   toggle: () => void;
@@ -289,6 +294,7 @@ function useThreadPanel(): {
   useScreenContextVersion();
   const [open, setOpen] = useStoredState(THREADS_OPEN, true);
   const { places, active } = usePlaces();
+  const loaded = useProjects().projects !== null;
   const ctx = readScreenContext();
   const ref = ctx ? parseRef(ctx.token) : null;
   // what the page is about, else the project it's in, else the last one you were in, else the
@@ -322,7 +328,8 @@ function useThreadPanel(): {
     [here, open, toggle],
   );
   usePaletteCommands(commands);
-  return { here, shown: here && open ? { project: project!.slug, room, subject, versions, versionOf } : null, toggle, close: () => setOpen(false), working };
+  const shown = here && open ? { project: project!.slug, room, subject, versions, versionOf } : null;
+  return { here, pending: open && !loaded, shown, toggle, close: () => setOpen(false), working };
 }
 
 const DOCK = THREADS_DOCK;
@@ -348,6 +355,12 @@ function ThreadsDock({ onClose, project, room, ...panel }: ThreadsProps) {
       </div>
     </aside>
   );
+}
+
+/** The thread panel's room while the projects load: as wide as the panel, empty. */
+function ThreadsSpace() {
+  const [width] = useStoredState("geumul:threads-width", DOCK.default);
+  return <aside aria-hidden className="flex-none border-l border-border" style={{ width }} />;
 }
 
 type ThreadsProps = { project: string; room: string | null; subject: string | null; versions: string; versionOf?: (hash: string) => number | undefined; onClose: () => void };
