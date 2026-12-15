@@ -1,0 +1,152 @@
+# Diamond solitaire ring in an open ring box: 6.5 mm round brilliant, platinum band, box 52 mm wide.
+# Z-up, meters. The front of the box faces -y.
+
+# ---------------------------------------------------------------- round brilliant cut
+# Unit stone: girdle radius 1, girdle plane at z = 0. Table 57 %, crown 34 deg, pavilion 40.75 deg,
+# total depth 60 %. 58 flat facets: table, 8 star, 8 kite, 16 upper girdle, 16 girdle flats,
+# 16 lower girdle, 8 pavilion mains and the culet.
+T = 0.57
+G = 0.03
+CA = 34 * pi / 180
+PA = 40.75 * pi / 180
+E = pi / 8
+CX = cos(E)
+CY = sin(E)
+ZT = G + (1 - T) * tan(CA)
+# star tips sit halfway from the table edge to the girdle, on the kite planes
+RS = T * CX + 0.5 * (1 - T * CX)
+ZS = G + (1 - RS * CX) * tan(CA)
+# lower-girdle facets run 77 % of the way to the culet
+RL = 0.23
+ZL = 0 - G - (1 - RL * CX) * tan(PA)
+RK = 0.02
+ZK = 0 - G - (1 - RK * CX) * tan(PA)
+BX = RS * CX
+BY = RS * CY
+LX = RL * CX
+LY = RL * CY
+KX = RK * CX
+KY = RK * CY
+# A ring is three points per 45-degree sector, given in the first sector's frame. Where a facet
+# comes to a point the ring repeats that point, so every loft face is a flat triangle or a flat quad.
+# Rings halfway up each tier keep the loft from re-indexing the rings that repeat points.
+def ring(x0, y0, x1, y1, x2, y2) = [(
+  (x0 * (1 - min(1, i % 3)) + x1 * (min(1, i % 3) - (i % 3) // 2) + x2 * ((i % 3) // 2)) * cos(2 * E * (i // 3)) - (y0 * (1 - min(1, i % 3)) + y1 * (min(1, i % 3) - (i % 3) // 2) + y2 * ((i % 3) // 2)) * sin(2 * E * (i // 3)),
+  (x0 * (1 - min(1, i % 3)) + x1 * (min(1, i % 3) - (i % 3) // 2) + x2 * ((i % 3) // 2)) * sin(2 * E * (i // 3)) + (y0 * (1 - min(1, i % 3)) + y1 * (min(1, i % 3) - (i % 3) // 2) + y2 * ((i % 3) // 2)) * cos(2 * E * (i // 3))) for i in range(24)]
+_girdle = ring(1, 0, 1, 0, CX, CY)
+_cut = loft([
+  (ZK, ring(KX, 0 - KY / 3, KX, KY, (5 * KX + RK * cos(3 * E)) / 6, (5 * KY + RK * sin(3 * E)) / 6)),
+  (ZL, ring(LX, 0 - LY, LX, LY, LX, LY)),
+  ((ZL - G) / 2, ring((LX + 1) / 2, 0 - LY / 2, (LX + 1) / 2, LY / 2, (LX + CX) / 2, (LY + CY) / 2)),
+  (0 - G, _girdle),
+  (0, ring((1 + CX) / 2, 0 - CY / 2, 1, 0, CX, CY)),
+  (G, _girdle),
+  ((ZS + G) / 2, ring((BX + 1) / 2, 0 - BY / 2, (BX + 1) / 2, BY / 2, (BX + CX) / 2, (BY + CY) / 2)),
+  (ZS, ring(BX, 0 - BY, BX, BY, BX, BY)),
+  ((ZS + ZT) / 2, ring((T + BX) / 2, 0 - BY / 2, (T + BX) / 2, BY / 2, (T + 2 * BX + T * cos(2 * E)) / 4, (2 * BY + T * sin(2 * E)) / 4)),
+  (ZT, ring(T, 0, T, 0, T * CX * CX, T * CX * CY))]) | flat()
+
+# ---------------------------------------------------------------- layout
+# Box: 52 x 48 mm, base 24 mm tall, lid 18 mm, hinged at the back and open 100 degrees.
+BW = 0.052
+BD = 0.048
+HB = 0.024
+HL = 0.018
+CR = 0.006
+WALL = 0.0028
+OPEN = 100
+SHIFT = -0.010
+# Ring: 17 mm inside, standing in the cushion slot and leaning back.
+RI = 0.0085
+RG = 0.00325
+ZG = 0.0134
+TILT = 8
+ZR = HB + 0.0078
+def place(m) = m | move(0, SHIFT, 0)
+def pose(m) = m | rot(0 - TILT, 0, 0) | move(0, SHIFT, ZR)
+def lidpose(m) = m | rot(180, 0, 0) | move(0, 0 - BD / 2, HL) | rot(0 - OPEN, 0, 0) | move(0, BD / 2 + SHIFT, HB)
+
+# ---------------------------------------------------------------- stone
+# A clear shell over a mirrored core turned half a facet: the core shows through as the
+# light-and-dark mosaic a brilliant returns.
+stone = pose(_cut | scale(RG, RG, RG) | move(0, 0, ZG))
+  | mat("diamond", color=(0.97, 0.98, 1.0), roughness=0.02, transmission=1)
+stone_fire = pose(_cut | rot(0, 0, 22.5) | scale(0.92 * RG, 0.92 * RG, 0.92 * RG) | move(0, 0, ZG))
+  | mat("diamond_fire", color=(1.0, 1.0, 1.0), roughness=0.1, emissive=(0.75, 0.8, 0.9))
+stone_dark = pose(_cut | rot(0, 0, 11.25) | scale(0.92 * RG, 0.92 * RG, 0.90 * RG) | move(0, 0, ZG))
+  | mat("diamond_mirror", color=(1.0, 1.0, 1.0), metallic=1, roughness=0.03)
+
+# ---------------------------------------------------------------- band
+# Court (comfort-fit) section: an ellipse, 2.4 x 1.6 mm at the back, slimmer toward the head.
+# The loop starts and ends at the back of the band, down in the cushion slot.
+_band = sheet([[
+    ((RI + (0.0007 + 0.00005 * (1 - cos(a))) * (1 + sin(2 * pi * j / 16))) * sin(a),
+     (0.00095 + 0.000125 * (1 - cos(a))) * cos(2 * pi * j / 16),
+     (RI + (0.0007 + 0.00005 * (1 - cos(a))) * (1 + sin(2 * pi * j / 16))) * cos(a))
+    for j in range(16)] for a in [pi + 0.002 + (2 * pi - 0.004) * i / 119 for i in range(120)]], t=0.0001, closed=true)
+band = pose(_band) | smooth(60) | mat("platinum", color=(0.90, 0.90, 0.92), metallic=1, roughness=0.17)
+
+# ---------------------------------------------------------------- head
+# Six tapered claws rise from a collet on the band, pass the girdle and curl over the crown.
+_claw = sweep([(0.0004 * cos(k * pi / 5), 0.0004 * sin(k * pi / 5)) for k in range(10)],
+  nurbs([(0.0010, 0, 0.0099), (0.0014, 0, 0.0108), (0.0021, 0, 0.0117), (0.0029, 0, 0.0126), (0.0034, 0, 0.01315), (0.00353, 0, 0.0135), (0.00348, 0, 0.01377), (0.00326, 0, 0.01392), (0.00298, 0, 0.01390)], degree=3, segs=20), scale_end=0.55)
+_tip = sphere(0.000225, segs=12) | move(0.00298, 0, 0.01390)
+claws = pose(union([union([_claw, _tip]) | rot(0, 0, 60 * k) for k in range(6)])) | smooth(60)
+  | mat("platinum", color=(0.90, 0.90, 0.92), metallic=1, roughness=0.17)
+gallery = pose(torus(0.00232, 0.00021, segs=48, rings=10) | move(0, 0, 0.01195)) | smooth(60)
+  | mat("platinum", color=(0.90, 0.90, 0.92), metallic=1, roughness=0.17)
+collet = pose(revolve([(0, 0.0095), (0.0011, 0.0096), (0.00155, 0.01), (0.00125, 0.0104), (0.0006, 0.0105), (0, 0.0104)], segs=32)) | smooth(50)
+  | mat("platinum", color=(0.90, 0.90, 0.92), metallic=1, roughness=0.17)
+
+# ---------------------------------------------------------------- shoulder stones
+# Five 1.25 mm brilliants down each shoulder, with a bead of metal at each corner.
+_small = _cut | scale(0.00062, 0.00062, 0.00062)
+pave = pose(union([_small | move(0, 0, RI + 0.0014 + 0.0001 * (1 - cos(a * pi / 180)) - 0.00003) | rot(0, a, 0)
+  for a in [-57.6, -49.2, -40.8, -32.4, -24, 24, 32.4, 40.8, 49.2, 57.6]]))
+  | mat("diamond_small", color=(1.0, 1.0, 1.0), metallic=1, roughness=0.03, emissive=(0.42, 0.46, 0.54))
+beads = pose(union([icosphere(0.00016, subdiv=1) | move(0, sy * 0.00058, RI + 0.00145) | rot(0, a, 0)
+  for (a, sy) in [((1 - 2 * ((i // 6) % 2)) * (19.8 + 8.4 * (i % 6)), 1 - 2 * (i // 12)) for i in range(24)]])) | smooth(60)
+  | mat("platinum", color=(0.90, 0.90, 0.92), metallic=1, roughness=0.17)
+
+# ---------------------------------------------------------------- box shells
+# Rounded rectangle, 8 points per corner.
+def rr(w, d, r) = [(
+  (1 - 2 * ((((i // 8) + 1) % 4) // 2)) * (w / 2 - r) + r * cos((i // 8 + (i % 8) / 7) * pi / 2),
+  (1 - 2 * ((i // 8) // 2)) * (d / 2 - r) + r * sin((i // 8 + (i % 8) / 7) * pi / 2)) for i in range(32)]
+# A tray with a rounded bottom edge: solid floor below, wall ring above.
+def floorpan(h) = loft([(0, rr(BW - 0.005, BD - 0.005, CR - 0.0025)), (0.0004, rr(BW - 0.0026, BD - 0.0026, CR - 0.0013)),
+  (0.0012, rr(BW - 0.0008, BD - 0.0008, CR - 0.0004)), (0.0025, rr(BW, BD, CR)), (h, rr(BW, BD, CR))])
+def wallring(z0, z1) = extrude2d(rr(BW, BD, CR), z0, z1, holes=[rr(BW - 2 * WALL, BD - 2 * WALL, CR - WALL)])
+def goldline(z0) = extrude2d(rr(BW + 0.0005, BD + 0.0005, CR + 0.00025), z0, z0 + 0.0009, holes=[rr(BW - 0.001, BD - 0.001, CR - 0.0005)])
+
+base = place(union([floorpan(HB - 0.010), wallring(HB - 0.010, HB)])) | smooth(40)
+  | mat("leatherette", color=(0.06, 0.10, 0.26), roughness=0.5)
+base_line = place(goldline(HB - 0.0022)) | smooth(40)
+  | mat("gold", color=(1.0, 0.80, 0.45), metallic=1, roughness=0.3)
+lid = place(lidpose(union([floorpan(HL - 0.012), wallring(HL - 0.012, HL)]))) | smooth(40)
+  | mat("leatherette", color=(0.06, 0.10, 0.26), roughness=0.5)
+lid_line = place(lidpose(goldline(HL - 0.0022))) | smooth(40)
+  | mat("gold", color=(1.0, 0.80, 0.45), metallic=1, roughness=0.3)
+# push-button catch on the front, hinge barrel at the back
+catch = place(union([cyl(0.0024, 0.0012, segs=32, axis=y), cyl(0.0017, 0.0022, segs=32, axis=y)]) | move(0, 0 - BD / 2, HB - 0.0065)) | smooth(40)
+  | mat("gold", color=(1.0, 0.80, 0.45), metallic=1, roughness=0.3)
+hinge = place(cyl(0.0011, 0.030, segs=20, axis=x) | move(0, BD / 2 + 0.0004, HB)) | smooth(40)
+  | mat("gold", color=(1.0, 0.80, 0.45), metallic=1, roughness=0.3)
+
+# ---------------------------------------------------------------- interior
+# Two velvet rolls fill the base; the ring stands in the slot between them.
+IW = BW - 2 * WALL - 0.0005
+ID = BD - 2 * WALL - 0.0005
+SLOT = 0.0011
+_roll = box(IW, ID / 2 - SLOT / 2, 0.011) | bevel(all, 0.0042, segs=6)
+cushion = place(union([_roll | move(0, 0 - ID / 4 - SLOT / 4, HB - 0.004), _roll | move(0, ID / 4 + SLOT / 4, HB - 0.004)])) | smooth(50)
+  | mat("velvet", color=(0.07, 0.10, 0.24), roughness=0.95)
+slot_floor = place(box(IW, ID, 0.001, z0=HB - 0.0101))
+  | mat("velvet_shadow", color=(0.02, 0.03, 0.07), roughness=1.0)
+# Satin lining in the lid: a padded panel inside a lined rim.
+lining = place(lidpose(loft([(HL - 0.0118, rr(IW - 0.001, ID - 0.001, 0.0024)), (HL - 0.0086, rr(IW - 0.001, ID - 0.001, 0.0024)),
+  (HL - 0.0073, rr(IW - 0.0022, ID - 0.0022, 0.0022)), (HL - 0.0064, rr(IW - 0.0046, ID - 0.0046, 0.0019)),
+  (HL - 0.0059, rr(IW - 0.008, ID - 0.008, 0.0016)), (HL - 0.0057, rr(IW - 0.012, ID - 0.012, 0.0012))]))) | smooth(50)
+  | mat("satin", color=(0.90, 0.85, 0.74), roughness=0.38)
+lining_rim = place(lidpose(extrude2d(rr(IW + 0.0006, ID + 0.0006, CR - WALL), HL - 0.0118, HL - 0.0006, holes=[rr(IW - 0.0006, ID - 0.0006, CR - WALL - 0.0006)]))) | smooth(40)
+  | mat("satin", color=(0.90, 0.85, 0.74), roughness=0.38)

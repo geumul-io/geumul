@@ -6,11 +6,11 @@ Sample models, each written as one [sculta](https://github.com/wrong-nebula/scul
 |---|---|---|---|---|
 | `espresso-machine.sculta` | corporate | A countertop espresso machine in enamel green, with a steel fascia, a pressure gauge, a walnut-handled portafilter, a steam wand and a cup on its saucer | 0.35 × 0.43 × 0.42 | 24,894 |
 | `pavilion.sculta` | architecture | A Korean garden pavilion (jeongja) on a granite platform, with red columns, teal painted woodwork and a tiled roof whose eaves sweep up at the corners | 7.90 × 5.47 × 7.95 | 42,026 |
-| `floating-island.sculta` | video games | A floating island with a crooked stone watchtower, trees, a pond and a waterfall, and glowing crystals in the rock | 12.69 × 14.62 × 11.47 | 22,584 |
+| `floating-island.sculta` | video games | A floating island with a crooked stone watchtower, trees, a pond and a waterfall, and glowing crystals in the rock | 12.53 × 14.62 × 11.33 | 22,584 |
 | `knot-sculpture.sculta` | art | A bronze trefoil knot with a green patina inner face, on a pale stone plinth | 0.81 × 1.90 × 0.78 | 26,628 |
 | `dna-helix.sculta` | science | A display model of B-DNA with 24 color-coded base pairs, on a brass rod and a walnut base | 0.19 × 0.60 × 0.19 | 41,440 |
 | `orrery.sculta` | science | A brass orrery with eight enamel planets on arms around a gilt sun, a geared movement with a hand crank, and a scale ring on a mahogany base | 0.55 × 0.41 × 0.47 | 76,326 |
-| `bonsai.sculta` | nature | A Japanese maple bonsai in autumn color, with an S-curved trunk and eight layered leaf pads, in a celadon pot on a wood stand | 0.56 × 0.54 × 0.37 | 77,452 |
+| `bonsai.sculta` | nature | A Japanese maple bonsai in autumn color, with an S-curved trunk and eight layered leaf pads, in a celadon pot on a wood stand | 0.54 × 0.54 × 0.36 | 77,452 |
 | `grand-piano.sculta` | instruments | A concert grand piano with its lid raised, a gold plate and strings inside, 88 keys, and a tufted bench | 1.59 × 1.98 × 3.29 | 38,272 |
 | `treasure-chest.sculta` | video games | An open treasure chest with iron straps and a velvet-lined lid, heaped with gold coins, gems, pearls, a crown and a dagger | 1.20 × 0.95 × 1.21 | 60,304 |
 | `hover-bike.sculta` | video games | A sci-fi hover bike in burnt orange with an exposed engine, twin thrusters and two hover pods, on a landing pad | 2.80 × 1.06 × 1.04 | 36,084 |
@@ -25,6 +25,11 @@ Sample models, each written as one [sculta](https://github.com/wrong-nebula/scul
 | `space-probe.sculta` | space | A deep-space probe on a museum stand, with a white 3.5 m dish and its feed horn, a ten-sided body in gold foil, three RTGs on a truss, a camera platform boom, a magnetometer boom and thrusters | 6.02 × 4.07 × 5.79 | 56,030 |
 | `microscope.sculta` | science | A brass compound microscope on a walnut base, with a black enamel horseshoe foot and curved arm, a tilting joint, knurled focus knobs, three objectives on a turret, a slide in spring clips and a swinging mirror | 0.16 × 0.35 × 0.20 | 32,662 |
 | `sunflower.sculta` | nature | A sunflower 1.85 m tall: 1,500 seeds in its spiral, 34 petals in two layers, a stem that arches into the head with a bud on a side branch, and 7 veined leaves, the lowest turning yellow | 0.76 × 1.85 × 0.64 | 157,928 |
+| `wristwatch.sculta` | corporate | A mechanical wristwatch with a 40 mm steel case and fluted bezel, a midnight-blue dial open over the balance wheel, a small seconds dial, and a stitched tan leather strap | 0.050 × 0.056 × 0.065 | 33,252 |
+| `lighthouse.sculta` | architecture | A red-and-white banded lighthouse with a glazed lantern, a glowing lens and a copper-green dome, beside a slate-roofed keeper's cottage on a basalt islet with a landing stair and a jetty | 37.00 × 37.00 × 37.00 | 55,130 |
+| `ramen.sculta` | food | A bowl of shoyu ramen on a wooden tray, with noodles, two chashu slices, a halved egg, narutomaki, corn, scallions and nori, and chopsticks and a soup spoon beside it | 0.35 × 0.15 × 0.26 | 68,028 |
+| `glasshouse.sculta` | architecture | A Victorian glasshouse in white cast iron and glass on a brick plinth, with a barrel-vaulted nave, apsidal ends, a transept and a domed lantern, and palms and a pool inside | 15.40 × 7.92 × 10.80 | 73,176 |
+| `diamond-ring.sculta` | corporate | A diamond solitaire ring in an open navy ring box: a 6.5 mm round brilliant in a six-claw platinum setting with shoulder stones, under a satin-lined lid | 0.053 × 0.071 × 0.065 | 23,208 |
 
 Sizes are width × height × depth of the built model, which is upright (+Y). The scripts are written Z-up in meters.
 
@@ -44,7 +49,7 @@ The numbers above are from sculta 0.4.7. sculta is GPL-3.0 and stays a program o
 
 The mock (`npm run dev:mock`) and its screenshots show these models, built from the scripts here: no model file is committed. `npm run samples` (web/samples/samples.ts) builds each one that's missing or older than its script into `.cache/samples/`, which is gitignored. dev:mock and `npm run screenshots` run it first. It needs sculta 0.4.7, found as `geumul make` finds it; `geumul install --sculta` gets it.
 
-`samples.json` has a line for each sample: what's written by hand (its `area`, the file `names` and `tags` the mock's busy machine gives it, the render's `view`, and `portrait` for a tall one), and what `npm run samples -- --write` measures (the model's SHA-256, size and stats, and its render's size). The still (`web/public/mock/api/<name>.webp`) and the render (`web/public/mock/thumbs/<name>.png`) are committed.
+`samples.json` has a line for each sample: what's written by hand (its `area`, the file `names` and `tags` the mock's busy machine gives it, the render's `view`, a `fit` for one the frame crops, and `portrait` for a tall one), and what `npm run samples -- --write` measures (the model's SHA-256, size and stats, and its render's size). The still (`web/public/mock/api/<name>.webp`) and the render (`web/public/mock/thumbs/<name>.png`) are committed.
 
 To add a sample:
 
