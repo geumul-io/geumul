@@ -41,6 +41,7 @@ from geumul.commands.assets import (
 )
 from geumul.exceptions import UsageError
 from geumul.output import out_json, timing, warn
+from geumul.scene.gltf import GltfError, read_gltf
 
 app = typer.Typer(
     help=(
@@ -211,6 +212,14 @@ def _rework(
         shutil.copyfile(object_path(store.root, head["hash"]), src)
         made = Path(tmp) / "out.glb"
         result = toolkit.run({**job, "op": command, "in": str(src), "out": str(made)})
+        # the triangles and points the files hold: Blender's own counts are of its meshes,
+        # which split points (and drop flat triangles) differently from the exporter
+        for key, file in (("before", src), ("after", made)):
+            try:
+                info = read_gltf(file)
+            except (GltfError, OSError, ValueError):
+                continue
+            result[key] = {"triangles": info["triangles"], "points": info["vertices"]}
         said = toolkit.describe(result)
         if said is None:
             # nothing changed: no version, and the file stays as it was (design, e8ae6942)
