@@ -77,10 +77,12 @@ export const SCENES: Scene[] = [
   },
   {
     id: "viewer",
-    route: "/view/showcase?file=models/espresso-machine.glb",
+    // not the espresso machine: its glass (transmission) draws the scene twice a frame, past
+    // the capture's 30 s on CI's software renderer
+    route: "/view/showcase?file=models/orrery.glb",
     viewport: "desktop",
     actions: DRAWN,
-    caption: "The espresso machine at v2 in the viewer, its versions and the Mycelium thread that mentions it.",
+    caption: "The orrery at v2 in the viewer, its versions and the Mycelium thread that mentions it.",
   },
   {
     id: "studio",

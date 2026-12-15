@@ -525,7 +525,8 @@ describe("other pages", () => {
     await userEvent.click(compare);
     expect(router.state.location.pathname).toBe("/view/furniture-studio");
     expect(router.state.location.search).toMatch(/&v=3&compare=2$/);
-    expect(await screen.findByRole("button", { name: /End compare/ }, { timeout: 5000 })).toBeInTheDocument();
+    // the page mounts two viewers and reads the chair's versions: 8 s on a loaded CI runner (#274 with #273)
+    expect(await screen.findByRole("button", { name: /End compare/ }, { timeout: 15_000 })).toBeInTheDocument();
     await router.navigate(-1);
     await screen.findByRole("region", { name: "Today" }, { timeout: 5000 });
     // a scene's edits are a card with the change list
