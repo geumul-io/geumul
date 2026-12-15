@@ -14,6 +14,11 @@ Sample models, each written as one [sculta](https://github.com/wrong-nebula/scul
 | `grand-piano.sculta` | instruments | A concert grand piano with its lid raised, a gold plate and strings inside, 88 keys, and a tufted bench | 1.59 × 1.98 × 3.29 | 38,272 |
 | `treasure-chest.sculta` | video games | An open treasure chest with iron straps and a velvet-lined lid, heaped with gold coins, gems, pearls, a crown and a dagger | 1.20 × 0.95 × 1.21 | 60,304 |
 | `hover-bike.sculta` | video games | A sci-fi hover bike in burnt orange with an exposed engine, twin thrusters and two hover pods, on a landing pad | 2.80 × 1.06 × 1.04 | 36,084 |
+| `headphones.sculta` | corporate | Over-ear headphones in oat and graphite with champagne metal yokes and leather cushions, hung on a round desk stand with a metal post and an inlaid base, the cable curled on the desk | 0.20 × 0.28 × 0.15 | 32,448 |
+| `hillside-house.sculta` | architecture | A hillside house of stacked concrete, glass and timber volumes on a contoured site model, with a timber-slatted cantilever, glass-railed roof terraces, a pool deck, a garden path and round model trees | 22.00 × 11.05 × 16.00 | 26,128 |
+| `windmill.sculta` | architecture | A Dutch smock mill in dark green on a brick base, with a railed stage, a red-brown cap, four lattice sails (two set with canvas) and a tail pole with its winding wheel, beside a reed-fringed pond | 22.84 × 23.90 × 22.84 | 42,860 |
+| `arcade-cabinet.sculta` | video games | An upright 80s arcade cabinet with neon side art and pink edge trim, a sunset marquee, a screen showing a pixel rocket over a moonlit city, a joystick and buttons, and a coin door | 0.66 × 1.81 × 0.84 | 24,676 |
+| `sword-in-stone.sculta` | video games | A sword with a gold crossguard and a glowing blue fuller, driven into a mossy faceted boulder on a round patch of grass with tufts, white flowers and pebbles | 1.73 × 1.58 × 1.73 | 44,054 |
 
 Sizes are width × height × depth of the built model, which is upright (+Y). The scripts are written Z-up in meters.
 

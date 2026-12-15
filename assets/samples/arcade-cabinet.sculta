@@ -1,0 +1,207 @@
+# Upright arcade cabinet from the 80s, an original design: 1.80 m tall, 0.66 m wide, 0.80 m deep.
+# Z-up, meters. The front faces -Y. The side panels are drawn as one (y, z) profile.
+
+smooth(35)
+
+# ---------------------------------------------------------------- helpers
+# arc of 2D points around (cx, cy), angles in degrees
+def ca(cx, cy, r, a0, a1, n) = [(cx + r * cos((a0 + (a1 - a0) * k / n) * pi / 180), cy + r * sin((a0 + (a1 - a0) * k / n) * pi / 180)) for k in range(n + 1)]
+def rrect(w, h, r, n) = ca(w / 2 - r, h / 2 - r, r, 0, 90, n) + ca(r - w / 2, h / 2 - r, r, 90, 180, n) + ca(r - w / 2, r - h / 2, r, 180, 270, n) + ca(w / 2 - r, r - h / 2, r, 270, 360, n)
+# five-pointed star of outer radius R, turned a degrees
+def shift(L, dx, dy) = [(x + dx, y + dy) for (x, y) in L]
+def star(cy, cz, R, a) = [(cy + R * (0.71 + 0.29 * cos(k * pi)) * cos((90 + a + 36 * k) * pi / 180), cz + R * (0.71 + 0.29 * cos(k * pi)) * sin((90 + a + 36 * k) * pi / 180)) for k in range(10)]
+# local (x, y) becomes (y, z) on the side, local +Z becomes +X
+def side(m) = m | rot(90, 0, 0) | rot(0, 0, 90)
+# local +Z becomes the front (-Y)
+def front(m) = m | rot(90, 0, 0)
+
+def body(m) = m | mat("lacquer", color=(0.045, 0.035, 0.07), roughness=0.6)
+def black(m) = m | mat("black", color=(0.015, 0.015, 0.02), roughness=0.55)
+def chrome(m) = m | mat("chrome", color=(0.85, 0.86, 0.88), metallic=1, roughness=0.14)
+def steel(m) = m | mat("steel", color=(0.58, 0.59, 0.62), metallic=1, roughness=0.42)
+def pink(m) = m | mat("pink", color=(1.0, 0.08, 0.52), roughness=0.35)
+def orange(m) = m | mat("orange", color=(1.0, 0.42, 0.02), roughness=0.35)
+def yellow(m) = m | mat("yellow", color=(1.0, 0.84, 0.06), roughness=0.35)
+def cyan(m) = m | mat("cyan", color=(0.0, 0.80, 0.95), roughness=0.35)
+def violet(m) = m | mat("violet", color=(0.48, 0.16, 0.92), roughness=0.35)
+
+# ---------------------------------------------------------------- cabinet size
+W = 0.66
+T = 0.019
+WI = W - 2 * T
+# Body panels sit this far behind the side panels' edges, so the molding shows.
+REC = 0.008
+
+# Side profile, counterclockwise from the front foot: kick plate front, back, top,
+# marquee, speaker shelf, screen, control panel.
+PROFILE = [(-0.27, 0.0), (0.40, 0.0), (0.40, 1.80), (-0.19, 1.80), (-0.19, 1.52), (-0.09, 1.47), (-0.21, 1.04), (-0.21, 1.02), (-0.40, 0.95), (-0.40, 0.87), (-0.27, 0.81)]
+# The same outline moved about 3 cm inward, to clip the side graphics.
+INNER = [(-0.245, 0.03), (0.37, 0.03), (0.37, 1.77), (-0.16, 1.77), (-0.16, 1.54), (-0.055, 1.49), (-0.18, 1.06), (-0.18, 1.05), (-0.37, 0.98), (-0.37, 0.89), (-0.245, 0.84)]
+
+# ---------------------------------------------------------------- side panels
+_panel = extrude2d(PROFILE, 0, T) | bevel(vertical, 0.004, segs=2)
+side_right = body(side(_panel) | move(W / 2 - T, 0, 0))
+side_left = body(side(_panel) | move(0 - W / 2, 0, 0))
+# T-molding: a bead around each panel's edge. Along the floor it rides one radius up,
+# so it rests on z = 0 instead of sinking into it.
+RM = 0.0105
+_loop = PROFILE + [(-0.27, 0.0)]
+molding_right = pink(tube([(W / 2 - T / 2, y, max(z, RM)) for (y, z) in _loop], r=RM))
+molding_left = pink(tube([(T / 2 - W / 2, y, max(z, RM)) for (y, z) in _loop], r=RM))
+
+# ---------------------------------------------------------------- side graphics
+# Speed stripes sweep up from the back foot toward the screen. Lines y + 0.45 z = c.
+def band(c, w) = [(c + 0.045, -0.1), (c + w + 0.045, -0.1), (c + w - 0.9, 2.0), (c - 0.9, 2.0)]
+ART = 0.0016
+_clip = extrude2d(INNER, -0.01, 0.01)
+_stripe_pink = extrude2d(band(0.30, 0.075), 0, ART) | intersect(_clip)
+_stripe_orange = extrude2d(band(0.39, 0.045), 0, ART) | intersect(_clip)
+_stripe_yellow = extrude2d(band(0.45, 0.028), 0, ART) | intersect(_clip)
+_stripe_cyan = extrude2d(band(0.495, 0.014), 0, ART) | intersect(_clip)
+# A striped sun in the upper back, its bands thinning toward the top.
+SUNY = 0.17
+SUNZ = 1.40
+SR = 0.13
+def sband(v0, v1) = [(SUNY + sqrt(SR * SR - (v0 + (v1 - v0) * k / 8) * (v0 + (v1 - v0) * k / 8)), SUNZ + v0 + (v1 - v0) * k / 8) for k in range(9)] + [(SUNY - sqrt(SR * SR - (v1 - (v1 - v0) * k / 8) * (v1 - (v1 - v0) * k / 8)), SUNZ + v1 - (v1 - v0) * k / 8) for k in range(9)]
+_sun_low = extrude2d(sband(-0.128, -0.105), 0, ART) | add(extrude2d(sband(-0.094, -0.066), 0, ART)) | add(extrude2d(sband(-0.057, -0.022), 0, ART))
+_sun_high = extrude2d(sband(-0.014, 0.03), 0, ART) | add(extrude2d(sband(0.036, 0.1299), 0, ART))
+# Stars scattered over the dark upper back
+_stars_y = union([extrude2d(star(cy, cz, r, a), 0, ART) for (cy, cz, r, a) in [(0.30, 1.68, 0.035, 8), (-0.06, 1.70, 0.022, -12), (0.02, 1.58, 0.016, 20), (0.33, 1.22, 0.02, -5), (0.25, 1.06, 0.014, 15)]])
+_stars_c = union([extrude2d(star(cy, cz, r, a), 0, ART) for (cy, cz, r, a) in [(-0.02, 1.36, 0.026, 0), (0.33, 1.52, 0.013, 30), (0.12, 1.69, 0.012, -20), (0.06, 1.18, 0.012, 10)]])
+# A perspective grid in the lower front, below the stripes
+def hline(z) = [(-0.4, z), (0.5, z), (0.5, z + 0.006), (-0.4, z + 0.006)]
+_gridclip = extrude2d([(-0.4, 0.0), (0.285, 0.0), (-0.093, 0.84), (-0.4, 0.84)], -0.01, 0.01) | intersect(_clip)
+_grid_h = union([extrude2d(hline(z), 0, ART) for z in [0.06, 0.13, 0.21, 0.30, 0.40, 0.51, 0.63, 0.76, 0.90]]) | intersect(_gridclip)
+_grid_v = union([extrude2d([(y0 - 0.007, -0.05), (y0 + 0.007, -0.05), (-0.25 + 0.002, 1.3), (-0.25 - 0.002, 1.3)], 0, ART) for y0 in [-0.25, -0.10, 0.05, 0.20, 0.35, 0.50]]) | intersect(_gridclip)
+
+# a glowing horizon caps the grid
+_grid_top = extrude2d(hline(0.832), 0, ART) | intersect(_gridclip)
+
+def artr(m) = side(m) | move(W / 2, 0, 0)
+def artl(m) = side(m) | move(0 - W / 2 - ART, 0, 0)
+art_pink = pink(union([artr(_stripe_pink), artl(_stripe_pink), artr(_sun_low), artl(_sun_low)]))
+art_orange = orange(union([artr(_stripe_orange), artl(_stripe_orange)]))
+art_yellow = yellow(union([artr(_stripe_yellow), artl(_stripe_yellow), artr(_sun_high), artl(_sun_high), artr(_stars_y), artl(_stars_y)]))
+art_cyan = cyan(union([artr(_stripe_cyan), artl(_stripe_cyan), artr(_stars_c), artl(_stars_c), artr(_grid_top), artl(_grid_top)]))
+art_violet = violet(union([artr(_grid_h), artl(_grid_h), artr(_grid_v), artl(_grid_v)]))
+
+# ---------------------------------------------------------------- carcass
+# One solid between the side panels. The screen sits 3 cm back in a recess, the
+# marquee 1.5 cm, and the control panel is flush with the panels' edges.
+CARCASS = [(-0.262, 0.0), (0.394, 0.0), (0.394, 1.794), (-0.175, 1.794), (-0.175, 1.524), (-0.060, 1.466), (-0.181, 1.031), (-0.40, 0.95), (-0.40, 0.87), (-0.262, 0.806)]
+carcass = body(side(extrude2d(CARCASS, 0 - WI / 2, WI / 2)))
+# a thin chrome edge along the control panel's front lip
+panel_lip = chrome(box(WI, 0.006, 0.006) | bevel(sharp, 0.002, segs=2) | move(0, -0.401, 0.949))
+
+# ---------------------------------------------------------------- screen
+# Local frame on the recessed screen face: x across, y up the slope, +Z out of the glass.
+SA = 90 - atan(0.12 / 0.43) * 180 / pi
+def onscreen(m) = m | rot(SA, 0, 0) | move(0, -0.121, 1.247)
+SV = 0.012
+bezel = black(onscreen(extrude2d(rrect(WI, 0.448, 0.004, 2), 0, 0.008, holes=[shift(rrect(0.40, 0.31, 0.022, 6), 0, SV)]) | bevel(top_rim, 0.002)))
+bezel_line = cyan(onscreen(extrude2d(rrect(0.436, 0.346, 0.03, 6), 0.008, 0.0088, holes=[rrect(0.428, 0.338, 0.026, 6)]) | move(0, SV, 0)))
+_corner = [(0.0, 0.0), (0.07, 0.0), (0.0, 0.07)]
+bezel_corners = pink(onscreen(union([extrude2d(_corner, 0.008, 0.0088) | rot(0, 0, a) | move(x, y, 0) for (x, y, a) in [(0.0 - WI / 2 + 0.012, -0.212, 0), (WI / 2 - 0.012, -0.212, 90), (WI / 2 - 0.012, 0.212, 180), (0.0 - WI / 2 + 0.012, 0.212, 270)]])))
+crt = onscreen(box(0.41, 0.32, 0.003, z0=0) | move(0, SV, 0)) | mat("crt", color=(0.01, 0.015, 0.04), emissive=(0.004, 0.008, 0.03), roughness=0.2)
+
+# ---------------------------------------------------------------- the game on the screen
+# A 32 by 26 grid of glowing blocks: a little rocket flies over a city at night,
+# under a full moon and stars, with a plain score bar along the top.
+P = 0.0116
+PS = 0.0098
+def sprite(S, c0, r0) = [(c + c0, r + r0) for (c, r) in S]
+def pixels(L) = onscreen(union([box(PS, PS, 0.0012, z0=0.003) | move((c - 15.5) * P, (r - 12.5) * P + SV, 0) for (c, r) in L]))
+# lit windows, the rocket's porthole: one block higher, over the blocks behind them
+def pixels_up(L) = onscreen(union([box(PS, PS, 0.0012, z0=0.0042) | move((c - 15.5) * P, (r - 12.5) * P + SV, 0) for (c, r) in L]))
+def glow(m, n, c) = m | mat(n, color=c, emissive=c, roughness=0.3)
+# a building w blocks wide and h tall, standing on the ground row
+def tower(c0, w, h) = [(c0 + k % w, 1 + k // w) for k in range(w * h)]
+# The rocket points right: white hull, pink fins and nose, flame trailing behind.
+HULL = [(c, 3) for c in range(2, 7)] + [(c, 2) for c in range(1, 8)] + [(c, 1) for c in range(2, 7)]
+TRIM = [(0, 4), (1, 4), (1, 3), (0, 0), (1, 0), (1, 1), (0, 2), (8, 2), (7, 3), (7, 1)]
+FLAME = [(-1, 2), (-2, 2), (-1, 3), (-1, 1), (-3, 2)]
+SPARK = [(-2, 3), (-2, 1), (-4, 2), (-5, 2)]
+MOON = [(c, 17) for c in range(25, 28)] + [(c, 18) for c in range(24, 29)] + [(c, 19) for c in range(23, 30)] + [(c, 20) for c in range(23, 30)] + [(c, 21) for c in range(23, 30)] + [(c, 22) for c in range(24, 29)] + [(c, 23) for c in range(25, 28)]
+px_violet = glow(pixels(tower(0, 3, 7) + tower(7, 3, 5) + tower(15, 3, 12) + tower(21, 4, 10) + tower(28, 4, 11) + [(16, 13), (16, 14)]), "px_violet", (0.32, 0.10, 0.70))
+px_indigo = glow(pixels(tower(3, 4, 11) + tower(10, 5, 9) + tower(18, 3, 6) + tower(25, 3, 7)), "px_indigo", (0.12, 0.14, 0.55))
+px_yellow = glow(pixels_up([(1, 5), (1, 2), (4, 9), (5, 6), (4, 4), (8, 3), (11, 7), (13, 7), (11, 4), (13, 2), (12, 5), (16, 10), (16, 8), (16, 4), (19, 4), (22, 8), (23, 6), (22, 3), (23, 9), (26, 5), (26, 3), (29, 9), (30, 7), (29, 4), (30, 2)]) | add(pixels([(c, 25) for c in range(1, 8)] + sprite(SPARK, 8, 17))), "px_yellow", (1.0, 0.85, 0.1))
+px_white = glow(pixels(sprite(HULL, 8, 17) + [(1, 21), (3, 14), (8, 24), (12, 14), (14, 23), (18, 22), (20, 16), (21, 24), (31, 15), (30, 23), (19, 10), (24, 13), (13, 11), (6, 15)]), "px_white", (0.85, 0.88, 1.0))
+px_moon = glow(pixels(MOON), "px_moon", (1.0, 0.93, 0.68))
+px_pink = glow(pixels(sprite(TRIM, 8, 17) + [(16, 15), (27, 25), (29, 25), (31, 25)]), "px_pink", (1.0, 0.1, 0.6))
+px_orange = glow(pixels(sprite(FLAME, 8, 17)), "px_orange", (1.0, 0.45, 0.05))
+px_cyan = glow(pixels([(c, 0) for c in range(32)]) | add(pixels_up([(13, 19)])), "px_cyan", (0.1, 0.9, 1.0))
+
+# ---------------------------------------------------------------- speaker shelf
+# The slanted strip under the marquee, facing down and out, with two round grilles.
+def onshelf(m) = m | rot(153.2, 0, 0) | move(0, -0.1175, 1.495)
+_grille = union([cyl(0.040, 0.003, segs=48, z0=0), torus(0.040, 0.003, segs=48, rings=8) | move(0, 0, 0.003), torus(0.026, 0.0018, segs=40, rings=6) | move(0, 0, 0.003), torus(0.013, 0.0018, segs=32, rings=6) | move(0, 0, 0.003)])
+speakers = black(onshelf(union([_grille | move(x, 0, 0) for x in [-0.17, 0.17]])))
+
+# ---------------------------------------------------------------- marquee
+# A lightbox: a sunset over a grid, mountains, sparkles and chevrons, all glowing.
+MZ = 1.659
+def onmarquee(m, d) = front(m) | move(0, -0.175 - d, MZ)
+marquee_panel = glow(onmarquee(box(WI - 0.004, 0.262, 0.004, z0=0), 0), "marquee_sky", (0.16, 0.03, 0.30))
+MR = 0.088
+MSV = -0.040
+def mband(v0, v1) = [(sqrt(MR * MR - (v0 + (v1 - v0) * k / 8) * (v0 + (v1 - v0) * k / 8)), MSV + v0 + (v1 - v0) * k / 8) for k in range(9)] + [(0 - sqrt(MR * MR - (v1 - (v1 - v0) * k / 8) * (v1 - (v1 - v0) * k / 8)), MSV + v1 - (v1 - v0) * k / 8) for k in range(9)]
+m_sun_yellow = glow(onmarquee(union([extrude2d(mband(0.044, 0.0878), 0.004, 0.0055), extrude2d(mband(0.026, 0.038), 0.004, 0.0055)]), 0), "glow_yellow", (1.0, 0.82, 0.12))
+m_sun_orange = glow(onmarquee(union([extrude2d(mband(0.010, 0.021), 0.004, 0.0055), extrude2d(mband(-0.004, 0.005), 0.004, 0.0055)]), 0), "glow_orange", (1.0, 0.40, 0.05))
+m_horizon = glow(onmarquee(box(WI - 0.004, 0.004, 0.0015, z0=0.004) | move(0, MSV - 0.008, 0), 0), "glow_cyan", (0.1, 0.9, 1.0))
+# The ground grid below the horizon: rails that converge on the sun and crossbars.
+_mclip = box(WI - 0.006, 0.12, 0.02) | move(0, MSV - 0.072, 0)
+m_grid = glow(onmarquee(union([extrude2d([(x - 0.003, -0.135), (x + 0.003, -0.135), (x * 0.12 + 0.0008, MSV - 0.009), (x * 0.12 - 0.0008, MSV - 0.009)], 0.004, 0.0055) for x in [-0.55, -0.40, -0.26, -0.13, 0.0, 0.13, 0.26, 0.40, 0.55]] + [box(WI, 0.0028, 0.0015, z0=0.004) | move(0, v, 0) for v in [-0.056, -0.069, -0.088, -0.114]]) | intersect(_mclip), 0), "glow_pink", (1.0, 0.1, 0.6))
+m_mountains = glow(onmarquee(union([extrude2d([(x - w, MSV - 0.008), (x + w, MSV - 0.008), (x, MSV - 0.008 + h)], 0.004, 0.0052) for (x, w, h) in [(-0.17, 0.08, 0.07), (-0.24, 0.05, 0.045), (-0.10, 0.045, 0.04), (0.16, 0.075, 0.06), (0.235, 0.05, 0.04), (0.10, 0.04, 0.035)]]), 0), "glow_violet", (0.55, 0.2, 1.0))
+def sparkle(x, y, r) = [(x + r * (0.62 + 0.38 * cos(k * pi)) * cos(k * pi / 4) * (0.25 + 0.75 * (0.5 + 0.5 * cos(k * pi))), y + r * (0.62 + 0.38 * cos(k * pi)) * sin(k * pi / 4) * (0.25 + 0.75 * (0.5 + 0.5 * cos(k * pi)))) for k in range(8)]
+m_sparkles = glow(onmarquee(union([extrude2d(sparkle(x, y, r), 0.004, 0.0055) for (x, y, r) in [(-0.25, 0.085, 0.016), (-0.12, 0.105, 0.009), (0.11, 0.09, 0.011), (0.22, 0.10, 0.017), (-0.20, 0.035, 0.008), (0.27, 0.04, 0.009)]]), 0), "glow_white", (0.95, 0.95, 1.0))
+def chevron(x, s) = [(x, 0.0), (x + s * 0.018, 0.022), (x + s * 0.028, 0.022), (x + s * 0.010, 0.0), (x + s * 0.028, -0.022), (x + s * 0.018, -0.022)]
+m_chevrons = glow(onmarquee(union([extrude2d(chevron(x, 1), 0.004, 0.0055) | move(0, MSV + 0.03, 0) for x in [0.20, 0.235]] + [extrude2d(chevron(0 - x, -1), 0.004, 0.0055) | move(0, MSV + 0.03, 0) for x in [0.20, 0.235]]), 0), "glow_cyan", (0.1, 0.9, 1.0))
+marquee_trim = chrome(union([box(WI, 0.012, 0.010) | bevel(sharp, 0.003, segs=2) | move(0, -0.181, z) for z in [1.530, 1.788]]))
+
+# ---------------------------------------------------------------- control panel
+CA = atan(0.07 / 0.19) * 180 / pi
+def oncp(m) = m | rot(CA, 0, 0) | move(0, -0.305, 0.985)
+cp_overlay = black(oncp(box(WI - 0.012, 0.192, 0.0015, z0=0)))
+cp_band = pink(oncp(box(WI - 0.012, 0.016, 0.0006, z0=0.0015) | move(0, -0.082, 0)))
+cp_line = cyan(oncp(box(WI - 0.012, 0.004, 0.0006, z0=0.0015) | move(0, -0.068, 0)))
+JU = -0.17
+joystick_base = black(oncp(union([cyl(0.028, 0.002, segs=48, z0=0.0015), cyl(0.012, 0.010, segs=32, z0=0.0035) | bevel(top_rim, 0.002)])) | move(JU, 0, 0))
+joystick_shaft = chrome(oncp(cyl(0.0055, 0.066, segs=20, z0=0.006) | rot(0, -7, 0) | move(JU, 0, 0)))
+joystick_ball = oncp(sphere(0.019, segs=40, rings=20) | move(0, 0, 0.078) | rot(0, -7, 0) | move(JU, 0, 0)) | mat("ball_red", color=(0.95, 0.04, 0.08), roughness=0.18)
+_btn_ring = revolve([(0.0112, 0), (0.0168, 0), (0.0168, 0.0028), (0.0152, 0.0048), (0.0112, 0.0048), (0.0112, 0)], segs=40)
+_btn_cap = revolve([(0, 0), (0.0106, 0), (0.0106, 0.0082), (0.0098, 0.0098), (0, 0.0092)], segs=40)
+def buttons(L) = oncp(union([union([_btn_ring, _btn_cap]) | move(u, v, 0.0015) for (u, v) in L]))
+def plastic(m, n, c) = m | mat(n, color=c, roughness=0.22)
+buttons_cyan = plastic(buttons([(-0.075, -0.030), (-0.058, 0.026)]), "button_cyan", (0.0, 0.78, 0.95))
+buttons_yellow = plastic(buttons([(-0.033, -0.024), (-0.016, 0.032)]), "button_yellow", (1.0, 0.82, 0.05))
+buttons_pink = plastic(buttons([(0.009, -0.030), (0.026, 0.026)]), "button_pink", (1.0, 0.1, 0.55))
+_start = union([revolve([(0.007, 0), (0.0115, 0), (0.0115, 0.002), (0.007, 0.002), (0.007, 0)], segs=32), revolve([(0, 0), (0.0068, 0), (0.0068, 0.0055), (0.006, 0.0065), (0, 0.0062)], segs=32)])
+start_buttons = plastic(oncp(union([_start | move(u, 0.045, 0.0015) for u in [0.15, 0.19]])), "button_white", (0.92, 0.92, 0.95))
+
+# ---------------------------------------------------------------- coin door
+# Built facing out of the lower front (-Y) around the door's center.
+DZ = 0.48
+def ondoor(m) = front(m) | move(0, -0.262, DZ)
+door_frame = black(ondoor(extrude2d(rrect(0.31, 0.40, 0.014, 4), 0, 0.004) | bevel(top_rim, 0.0015)))
+door = steel(ondoor(extrude2d(rrect(0.284, 0.374, 0.01, 4), 0.004, 0.009) | bevel(top_rim, 0.002, segs=2)))
+coin_bezels = chrome(ondoor(union([extrude2d(rrect(0.074, 0.13, 0.01, 4), 0.009, 0.017) | bevel(top_rim, 0.003, segs=2) | move(x, 0.06, 0) for x in [-0.06, 0.06]])))
+coin_lamps = glow(ondoor(union([box(0.046, 0.05, 0.002, z0=0.017) | bevel(vertical, 0.004, segs=2) | move(x, 0.085, 0) for x in [-0.06, 0.06]])), "coin_lamp", (1.0, 0.25, 0.04))
+coin_slots = black(ondoor(union([box(0.004, 0.030, 0.0025, z0=0.018) | move(x, 0.085, 0) for x in [-0.06, 0.06]])))
+reject_buttons = chrome(ondoor(union([cyl(0.011, 0.008, segs=32, z0=0.017) | bevel(top_rim, 0.002, segs=2) | move(x, 0.030, 0) for x in [-0.06, 0.06]])))
+coin_returns = chrome(ondoor(union([extrude2d(rrect(0.07, 0.05, 0.008, 4), 0.009, 0.014, holes=[rrect(0.054, 0.034, 0.005, 4)]) | move(x, -0.075, 0) for x in [-0.06, 0.06]])))
+coin_pockets = black(ondoor(union([box(0.056, 0.036, 0.002, z0=0.009) | move(x, -0.075, 0) for x in [-0.06, 0.06]])))
+door_lock = chrome(ondoor(cyl(0.012, 0.009, segs=32, z0=0.009) | bevel(top_rim, 0.002, segs=2) | move(0, -0.145, 0)))
+lock_slot = black(ondoor(box(0.0025, 0.011, 0.002, z0=0.0175) | move(0, -0.145, 0)))
+
+# ---------------------------------------------------------------- kick plate
+kick_plate = steel(front(box(WI, 0.15, 0.004, z0=0) | bevel(top_rim, 0.0015)) | move(0, -0.262, 0.08))
+_screw = chrome(sphere(0.0045, segs=12, rings=6) | scale(1, 0.45, 1))
+screws = inst(_screw, at=[(x, -0.266, z) for (x, z) in [(-0.28, 0.025), (0.28, 0.025), (-0.28, 0.135), (0.28, 0.135), (-0.14, 0.135), (0.14, 0.135), (-0.14, 0.025), (0.14, 0.025)]], name="screws")
+
+# ---------------------------------------------------------------- back
+def back(m) = front(m) | rot(0, 0, 180)
+service_door = black(back(extrude2d(rrect(0.42, 0.70, 0.015, 4), 0, 0.004) | bevel(top_rim, 0.0015)) | move(0, 0.394, 0.62))
+_vent = steel(box(0.30, 0.003, 0.008) | bevel(sharp, 0.001))
+back_vents = inst(_vent, at=[(0, 0.398, 1.48 + 0.022 * i) for i in range(10)], name="back_vents")
+cam_locks = chrome(union([back(cyl(0.011, 0.006, segs=24, z0=0.004)) | move(x, 0.394, 0.92) for x in [-0.16, 0.16]]))
+power_cord = black(tube([(0.2, 0.394, 0.12), (0.2, 0.41, 0.12), (0.2, 0.425, 0.10), (0.2, 0.43, 0.03), (0.19, 0.43, 0.008), (0.14, 0.428, 0.0045), (0.0, 0.426, 0.0045)], r=0.0045))

@@ -1,0 +1,233 @@
+# Modern hillside house in concrete, glass and timber on a contoured site model, 22 m x 16 m and about 11 m tall.
+# Z-up, meters, real size. The slope falls toward -y, which is the front; the house is 19 m long.
+smooth(30)
+
+# ---------------------------------------------------------------- site
+# The slope is a stack of contour layers, as in an architect's site model.
+# Layer k starts at the curve y = CY(k, x) and runs back to the rear edge.
+# The contours also drift back toward +x, so the ground falls away under the cantilever.
+SX = 11
+SY = 8
+BASE = 0.5
+TH = 0.6
+NL = 10
+STEP = 1.45
+def CY(k, x) = 0 - SY + STEP * k + 0.24 * x + 0.38 * sin(0.31 * x + 0.22 * k) + 0.16 * sin(0.83 * x - 0.4 * k)
+def layer(k) = extrude2d([(-SX + 0.5 * i, clamp(CY(k, -SX + 0.5 * i), 0.02 - SY, SY - 0.5)) for i in range(45)] + [(SX, SY), (-SX, SY)],
+  BASE + TH * (k - 1) - 0.004, BASE + TH * k)
+
+plinth = box(2 * SX, 2 * SY, BASE) | align_z0(0) | bevel(top_rim, 0.02)
+  | mat("plinth", color=(0.27, 0.25, 0.23), roughness=0.8)
+# Two greens alternate so every contour step reads. The cuts are the dug-out pads for the lower floor and its deck,
+# and the hollow under the cantilever.
+_dig = box(12, 6, 12) | align_z0(BASE - 0.05) | move(-2, -6.3, 0)
+_dig1 = box(5.6, 6.6, 6) | align_z0(3.1) | move(6.8, 1.2, 0)
+# the lawn at the foot of the slope
+lawn = box(2 * SX - 0.04, 2 * SY - 0.04, 0.05) | align_z0(BASE - 0.03) | cut(_dig)
+  | mat("grass_light", color=(0.50, 0.61, 0.36), roughness=0.95)
+ground_a = union([layer(2 * j + 1) for j in range(5)]) | cut(_dig) | cut(_dig1)
+  | mat("grass", color=(0.43, 0.55, 0.31), roughness=0.95)
+ground_b = union([layer(2 * j + 2) for j in range(5)]) | cut(_dig) | cut(_dig1)
+  | mat("grass_light", color=(0.50, 0.61, 0.36), roughness=0.95)
+
+# ---------------------------------------------------------------- shared details
+# Board-formed concrete: every other board stands 6 mm proud in a slightly darker tone.
+BH = 0.16
+def boards_y(x0, x1, y, z0, z1, s) = union([box(x1 - x0, 0.012, BH) | move((x0 + x1) / 2, y + s * 0.002, z0 + BH * (2 * j + 0.5)) for j in range(floor((z1 - z0) / (2 * BH)))])
+def boards_x(y0, y1, x, z0, z1, s) = union([box(0.012, y1 - y0, BH) | move(x + s * 0.002, (y0 + y1) / 2, z0 + BH * (2 * j + 0.5)) for j in range(floor((z1 - z0) / (2 * BH)))])
+# A run of mullions across a glass wall, and its head and sill rails.
+def mull_y(x0, x1, n, y, z0, z1) = union([box(0.05, 0.09, z1 - z0) | align_z0(z0) | move(x0 + (x1 - x0) * i / n, y, 0) for i in range(n + 1)]
+  + [box(x1 - x0, 0.09, 0.05) | move((x0 + x1) / 2, y, z0 + 0.025), box(x1 - x0, 0.09, 0.05) | move((x0 + x1) / 2, y, z1 - 0.025)])
+def mull_x(y0, y1, n, x, z0, z1) = union([box(0.09, 0.05, z1 - z0) | align_z0(z0) | move(x, y0 + (y1 - y0) * i / n, 0) for i in range(n + 1)]
+  + [box(0.09, y1 - y0, 0.05) | move(x, (y0 + y1) / 2, z0 + 0.025), box(0.09, y1 - y0, 0.05) | move(x, (y0 + y1) / 2, z1 - 0.025)])
+# Frameless glass balustrade panels with a slim base channel.
+RAIL = 1.05
+def rail_y(x0, x1, n, y, z) = union([box((x1 - x0) / n - 0.02, 0.02, RAIL) | align_z0(z + 0.06) | move(x0 + (x1 - x0) * (i + 0.5) / n, y, 0) for i in range(n)])
+def rail_x(y0, y1, n, x, z) = union([box(0.02, (y1 - y0) / n - 0.02, RAIL) | align_z0(z + 0.06) | move(x, y0 + (y1 - y0) * (i + 0.5) / n, 0) for i in range(n)])
+
+# ---------------------------------------------------------------- lower floor
+# A board-formed concrete box dug into the slope, glazed across the front.
+# Its roof is the main terrace.
+L0X0 = -8
+L0X1 = 4
+L0Y0 = -4.5
+L0Y1 = 0.5
+F0 = 1.35
+T0 = 4.4
+lower = box(L0X1 - L0X0, L0Y1 - L0Y0, T0 - 0.9) | align_z0(0.9) | move((L0X0 + L0X1) / 2, (L0Y0 + L0Y1) / 2, 0)
+  | cut(box(11.2, 1.3, 2.65) | align_z0(F0) | move(-2, L0Y0 + 0.55, 0))
+  | mat("concrete", color=(0.63, 0.61, 0.57), roughness=0.9)
+lower_boards = union([boards_x(L0Y0, L0Y1, L0X1, F0, T0, 1), boards_x(L0Y0, L0Y1, L0X0, F0, T0, -1),
+  boards_y(L0X0, L0X0 + 0.4, L0Y0, F0, T0, -1), boards_y(L0X1 - 0.4, L0X1, L0Y0, F0, T0, -1),
+  boards_y(L0X0, L0X1, L0Y0, T0 - 0.4, T0, -1)])
+  | mat("concrete_board", color=(0.54, 0.52, 0.48), roughness=0.92)
+lower_back = box(11.2, 0.05, 2.65) | align_z0(F0) | move(-2, L0Y0 + 1.2, 0)
+  | mat("interior", color=(0.23, 0.21, 0.19), roughness=0.8)
+lower_glass = box(11.2, 0.02, 2.65) | align_z0(F0) | move(-2, L0Y0 + 0.15, 0)
+  | mat("glass", color=(0.46, 0.56, 0.64), roughness=0.05, alpha=0.38)
+lower_frames = mull_y(-7.6, 3.6, 7, L0Y0 + 0.15, F0, F0 + 2.65)
+  | mat("bronze", color=(0.30, 0.28, 0.26), metallic=0.6, roughness=0.45)
+# roof paving and the glass balustrade around the open part of the roof
+terrace_paving = union([box(3.96, 4.96, 0.04) | align_z0(T0) | move(-6, 0, 0), box(7.96, 2.46, 0.04) | align_z0(T0) | move(0, -3.25, 0)])
+  | mat("paving", color=(0.74, 0.72, 0.68), roughness=0.85)
+terrace_rail = union([rail_y(L0X0 + 0.1, L0X1 - 0.1, 8, L0Y0 + 0.08, T0), rail_x(L0Y0 + 0.1, L0Y1 - 0.1, 3, L0X0 + 0.08, T0),
+  rail_x(L0Y0 + 0.1, -2.1, 2, L0X1 - 0.08, T0)])
+  | mat("glass", color=(0.46, 0.56, 0.64), roughness=0.05, alpha=0.38)
+terrace_channel = union([box(L0X1 - L0X0 - 0.1, 0.07, 0.07) | align_z0(T0) | move(-2, L0Y0 + 0.08, 0),
+  box(0.07, L0Y1 - L0Y0 - 0.1, 0.07) | align_z0(T0) | move(L0X0 + 0.08, -2, 0),
+  box(0.07, 2.3, 0.07) | align_z0(T0) | move(L0X1 - 0.08, -3.3, 0)])
+  | mat("bronze", color=(0.30, 0.28, 0.26), metallic=0.6, roughness=0.45)
+
+# ---------------------------------------------------------------- pool deck
+# The lower floor opens onto a paved deck with a long pool along its front edge.
+deck = box(L0X1 - L0X0, 3.5, F0 - 0.45) | align_z0(0.45) | move(-2, -6.25, 0)
+  | cut(box(9.4, 1.9, 0.6) | align_z0(F0 - 0.55) | move(-2.5, -6.85, 0))
+  | mat("paving", color=(0.74, 0.72, 0.68), roughness=0.85)
+water = box(9.38, 1.88, 0.42) | align_z0(F0 - 0.53) | move(-2.5, -6.85, 0)
+  | mat("water", color=(0.30, 0.60, 0.70), roughness=0.03, alpha=0.85)
+# timber deck boards at the open end of the pool
+deck_boards = union([box(0.13, 3.4, 0.03) | align_z0(F0) | move(2.45 + 0.15 * i, -6.25, 0) for i in range(10)])
+  | mat("timber", color=(0.74, 0.52, 0.29), roughness=0.7)
+loungers = union([box(0.7, 1.9, 0.12) | bevel(all, 0.02) | align_z0(F0 + 0.28) | move(x, -5.9, 0)
+  | add(box(0.6, 0.6, 0.12) | bevel(all, 0.02) | rot(-35, 0, 0) | move(x, -5.05, F0 + 0.55)) for x in [2.75, 3.55]])
+  | mat("cushion", color=(0.88, 0.86, 0.82), roughness=0.9)
+lounger_legs = union([box(0.04, 0.04, 0.28) | align_z0(F0) | move(x + dx, y, 0) for (x, dx, y) in
+  [(2.75, -0.3, -6.7), (2.75, 0.3, -6.7), (2.75, -0.3, -5.1), (2.75, 0.3, -5.1), (3.55, -0.3, -6.7), (3.55, 0.3, -6.7), (3.55, -0.3, -5.1), (3.55, 0.3, -5.1)]])
+  | mat("bronze", color=(0.30, 0.28, 0.26), metallic=0.6, roughness=0.45)
+
+# ---------------------------------------------------------------- middle floor
+# A timber-clad box that cantilevers 5.5 m past the lower floor toward +x.
+# Concrete slabs frame it top and bottom; the corner facing the view is glass with no post.
+L1X0 = -4
+L1X1 = 9.5
+L1Y0 = -2
+L1Y1 = 4.5
+F1 = 4.7
+T1 = 7.2
+mid_slabs = union([box(L1X1 - L1X0, L1Y1 - L1Y0, 0.3) | align_z0(T0) | move((L1X0 + L1X1) / 2, (L1Y0 + L1Y1) / 2, 0),
+  box(L1X1 - L1X0 + 0.3, L1Y1 - L1Y0 + 0.3, 0.4) | align_z0(T1) | move((L1X0 + L1X1) / 2 + 0.15, (L1Y0 + L1Y1) / 2 - 0.15, 0)])
+  | bevel(sharp, 0.01) | mat("concrete_light", color=(0.70, 0.68, 0.64), roughness=0.88)
+mid_core = box(L1X1 - L1X0 - 0.1, L1Y1 - L1Y0 - 0.1, T1 - F1) | align_z0(F1) | move((L1X0 + L1X1) / 2, (L1Y0 + L1Y1) / 2, 0)
+  | cut(box(7.6, 1.3, 3) | align_z0(F1) | move(5.8, L1Y0 + 0.5, 0)) | cut(box(1.4, 4.6, 3) | align_z0(F1) | move(L1X1 - 0.5, 0.25, 0))
+  | mat("interior_wood", color=(0.30, 0.21, 0.14), roughness=0.8)
+# vertical slats over the solid walls
+SL = 0.12
+def slats_y(x0, x1, y) = [(x0 + SL * (i + 0.5), y, F1) for i in range(floor((x1 - x0) / SL))]
+def slats_x(y0, y1, x) = [(x, y0 + SL * (i + 0.5), F1) for i in range(floor((y1 - y0) / SL))]
+_slat = box(0.06, 0.06, T1 - F1) | align_z0(0) | mat("timber", color=(0.74, 0.52, 0.29), roughness=0.7)
+slats_front = inst(_slat, at=slats_y(L1X0, 2, L1Y0 - 0.02), name="slats_front")
+slats_end = inst(_slat, at=slats_x(2.5, L1Y1, L1X1 - 0.02), name="slats_end")
+slats_side = inst(_slat, at=slats_x(L1Y0, L1Y1, L1X0 + 0.02), name="slats_side")
+slats_back = inst(_slat, at=slats_y(1.5, L1X1, L1Y1 + 0.02), name="slats_back")
+mid_glass = union([box(7.5, 0.02, T1 - F1) | align_z0(F1) | move(5.75, L1Y0 + 0.15, 0), box(0.02, 4.35, T1 - F1) | align_z0(F1) | move(L1X1 - 0.15, 0.325, 0)])
+  | mat("glass", color=(0.46, 0.56, 0.64), roughness=0.05, alpha=0.38)
+mid_frames = union([mull_y(2, L1X1 - 0.15, 5, L1Y0 + 0.15, F1, T1), mull_x(L1Y0 + 0.15, 2.5, 3, L1X1 - 0.15, F1, T1)])
+  | mat("bronze", color=(0.30, 0.28, 0.26), metallic=0.6, roughness=0.45)
+mid_back = union([box(7.5, 0.05, T1 - F1) | align_z0(F1) | move(5.75, L1Y0 + 1.1, 0), box(0.05, 3.5, T1 - F1) | align_z0(F1) | move(L1X1 - 1.15, 0.8, 0)])
+  | mat("interior", color=(0.23, 0.21, 0.19), roughness=0.8)
+# timber soffit under the cantilever
+soffit = union([box(L1X1 - L0X1 - 0.1, 0.1, 0.03) | move((L0X1 + L1X1) / 2, L1Y0 + 0.1 + 0.13 * i, T0 - 0.015) for i in range(49)])
+  | mat("timber", color=(0.74, 0.52, 0.29), roughness=0.7)
+
+# board-formed retaining wall at the back of the hollow under the cantilever
+retaining = box(5.5, 0.4, T0 - 3.1) | align_z0(3.1) | move(6.75, L1Y1 - 0.2, 0)
+  | mat("concrete", color=(0.63, 0.61, 0.57), roughness=0.9)
+retaining_boards = boards_y(4, 9.5, L1Y1 - 0.4, 3.1, T0, -1)
+  | mat("concrete_board", color=(0.54, 0.52, 0.48), roughness=0.92)
+
+# ---------------------------------------------------------------- upper terrace
+# The middle floor's roof is a timber deck in front of the upper floor.
+T1R = T1 + 0.4
+_dp = [(L1X0 + 0.1 + 0.16 * i, -0.625) for i in range(86)] + [(1.6 + 0.16 * i, 2.75) for i in range(51)]
+_dl = [(1, 3.35, 1) for i in range(86)] + [(1, 3.4, 1) for i in range(51)]
+_plank = box(0.14, 1, 0.035) | align_z0(0) | mat("timber_deck", color=(0.66, 0.46, 0.27), roughness=0.75)
+upper_deck = inst(_plank, at=[(x, y, T1R) for (x, y) in _dp], scale=_dl, name="upper_deck")
+upper_rail = union([rail_y(L1X0, L1X1 + 0.25, 9, L1Y0 - 0.2, T1R), rail_x(L1Y0 - 0.2, 1, 2, L1X0 + 0.08, T1R), rail_x(L1Y0 - 0.2, L1Y1 - 0.1, 4, L1X1 + 0.2, T1R)])
+  | mat("glass", color=(0.46, 0.56, 0.64), roughness=0.05, alpha=0.38)
+upper_channel = union([box(L1X1 - L1X0 + 0.25, 0.07, 0.07) | align_z0(T1R) | move((L1X0 + L1X1 + 0.25) / 2, L1Y0 - 0.2, 0),
+  box(0.07, L1Y1 - L1Y0 + 0.1, 0.07) | align_z0(T1R) | move(L1X1 + 0.2, (L1Y0 + L1Y1) / 2 - 0.15, 0),
+  box(0.07, 3.2, 0.07) | align_z0(T1R) | move(L1X0 + 0.08, -0.6, 0)])
+  | mat("bronze", color=(0.30, 0.28, 0.26), metallic=0.6, roughness=0.45)
+
+# ---------------------------------------------------------------- upper floor
+# A second board-formed box set back on the hill, cantilevering 5.5 m toward -x,
+# under a thin roof slab with a timber soffit.
+L2X0 = -9.5
+L2X1 = 1.5
+L2Y0 = 1
+L2Y1 = 7
+F2 = T1R + 0.3
+T2 = T1R + 2.9
+upper = box(L2X1 - L2X0, L2Y1 - L2Y0, T2 - T1R) | align_z0(T1R) | move((L2X0 + L2X1) / 2, (L2Y0 + L2Y1) / 2, 0)
+  | cut(box(10.2, 1.4, T2 - F2 - 0.3) | align_z0(F2) | move(-4, L2Y0 + 0.5, 0))
+  | mat("concrete", color=(0.63, 0.61, 0.57), roughness=0.9)
+upper_boards = union([boards_x(L2Y0, L2Y1, L2X1, T1R, T2, 1), boards_x(L2Y0, L2Y1, L2X0, T1R, T2, -1), boards_y(L2X0, L2X1, L2Y1, T1R, T2, 1),
+  boards_y(L2X0, L2X0 + 0.4, L2Y0, T1R, T2, -1), boards_y(L2X1 - 0.4, L2X1, L2Y0, T1R, T2, -1)])
+  | mat("concrete_board", color=(0.54, 0.52, 0.48), roughness=0.92)
+upper_back = box(10.2, 0.05, T2 - F2 - 0.3) | align_z0(F2) | move(-4, L2Y0 + 1.15, 0)
+  | mat("interior", color=(0.23, 0.21, 0.19), roughness=0.8)
+upper_glass = box(10.2, 0.02, T2 - F2 - 0.3) | align_z0(F2) | move(-4, L2Y0 + 0.15, 0)
+  | mat("glass", color=(0.46, 0.56, 0.64), roughness=0.05, alpha=0.38)
+upper_frames = mull_y(-9.1, 1.1, 6, L2Y0 + 0.15, F2, T2 - 0.3)
+  | mat("bronze", color=(0.30, 0.28, 0.26), metallic=0.6, roughness=0.45)
+roof = box(L2X1 - L2X0 + 0.8, L2Y1 - L2Y0 + 1.0, 0.3) | align_z0(T2) | move((L2X0 + L2X1) / 2, (L2Y0 + L2Y1) / 2 - 0.3, 0)
+  | bevel(sharp, 0.01) | mat("concrete_light", color=(0.70, 0.68, 0.64), roughness=0.88)
+roof_soffit = union([box(L2X1 - L2X0 + 0.7, 0.1, 0.03) | move((L2X0 + L2X1) / 2, L2Y0 - 0.75 + 0.13 * i, T2 - 0.015) for i in range(6)])
+  | mat("timber", color=(0.74, 0.52, 0.29), roughness=0.7)
+skylight = box(2.4, 1.2, 0.25) | align_z0(T2 + 0.3) | move(-5, 4, 0)
+  | mat("glass", color=(0.46, 0.56, 0.64), roughness=0.05, alpha=0.38)
+skylight_curb = box(2.6, 1.4, 0.12) | align_z0(T2 + 0.3) | move(-5, 4, 0) | cut(box(2.4, 1.2, 1) | move(-5, 4, T2))
+  | mat("bronze", color=(0.30, 0.28, 0.26), metallic=0.6, roughness=0.45)
+
+# ---------------------------------------------------------------- back entry
+# Uphill, the upper floor stands on a board-formed wall, and a short bridge
+# from the top of the slope reaches a timber door under a concrete canopy.
+back_wall = box(L2X1 - L1X0, L2Y1 - L1Y1, T1R - T0) | align_z0(T0) | move((L1X0 + L2X1) / 2, (L1Y1 + L2Y1) / 2, 0)
+  | mat("concrete", color=(0.63, 0.61, 0.57), roughness=0.9)
+back_wall_boards = union([boards_x(L1Y1, L2Y1, L2X1, T0, T1R, 1), boards_x(L1Y1, L2Y1, L1X0, T0, T1R, -1)])
+  | mat("concrete_board", color=(0.54, 0.52, 0.48), roughness=0.92)
+bridge = box(1.8, SY - L2Y1, 0.2) | align_z0(T1R - 0.2) | move(-2, (SY + L2Y1) / 2, 0) | bevel(sharp, 0.01)
+  | mat("concrete_light", color=(0.70, 0.68, 0.64), roughness=0.88)
+back_door = box(1.4, 0.05, 2.3) | align_z0(T1R) | move(-2, L2Y1 + 0.01, 0)
+  | mat("timber", color=(0.74, 0.52, 0.29), roughness=0.7)
+back_canopy = box(2.4, 0.95, 0.15) | align_z0(T1R + 2.5) | move(-2, L2Y1 + 0.475, 0) | bevel(sharp, 0.01)
+  | mat("concrete_light", color=(0.70, 0.68, 0.64), roughness=0.88)
+door_pull = box(0.04, 0.06, 1.2) | align_z0(T1R + 0.6) | move(-1.45, L2Y1 + 0.06, 0)
+  | mat("bronze", color=(0.30, 0.28, 0.26), metallic=0.6, roughness=0.45)
+
+# ---------------------------------------------------------------- furniture
+# A few pieces behind the glass give the rooms scale.
+sofa = union([box(2.6, 0.9, 0.42) | align_z0(F0) | move(-4.2, L0Y0 + 0.95, 0), box(2.6, 0.22, 0.8) | align_z0(F0) | move(-4.2, L0Y0 + 1.3, 0),
+  box(0.22, 0.9, 0.6) | align_z0(F0) | move(-5.4, L0Y0 + 0.95, 0), box(0.22, 0.9, 0.6) | align_z0(F0) | move(-3.0, L0Y0 + 0.95, 0)])
+  | mat("cushion", color=(0.88, 0.86, 0.82), roughness=0.9)
+tables = union([box(1.2, 0.6, 0.05) | align_z0(F0 + 0.35) | move(-4.2, L0Y0 + 0.5, 0), box(2.2, 0.9, 0.05) | align_z0(F1 + 0.72) | move(6.5, L1Y0 + 0.6, 0),
+  box(1.6, 0.06, 0.04) | align_z0(F0) | move(1.2, L0Y0 + 0.7, 0)])
+  | mat("timber_dark", color=(0.42, 0.29, 0.18), roughness=0.6)
+table_legs = union([box(0.05, 0.05, 0.72) | align_z0(F1) | move(6.5 + dx, L1Y0 + 0.6 + dy, 0) for (dx, dy) in [(-1, -0.38), (1, -0.38), (-1, 0.38), (1, 0.38)]])
+  | mat("bronze", color=(0.30, 0.28, 0.26), metallic=0.6, roughness=0.45)
+# warm pendant lamps over the dining table
+lamps = union([sphere(0.16, segs=20, rings=10) | scale(1, 1, 0.55) | move(6.5 + dx, L1Y0 + 0.6, F1 + 1.75) for dx in [-0.6, 0.6]])
+  | mat("lamp", color=(1.0, 0.86, 0.62), emissive=(1.0, 0.72, 0.38), roughness=0.5)
+lamp_cords = union([cyl(0.006, T1 - F1 - 1.8, segs=6, z0=F1 + 1.8) | move(6.5 + dx, L1Y0 + 0.6, 0) for dx in [-0.6, 0.6]])
+  | mat("bronze", color=(0.30, 0.28, 0.26), metallic=0.6, roughness=0.45)
+
+# a long planter of low shrubs on the main terrace
+planter = box(0.7, 3.6, 0.5) | align_z0(T0) | move(L0X0 + 0.55, -2.2, 0) | cut(box(0.56, 3.46, 1) | align_z0(T0 + 0.42) | move(L0X0 + 0.55, -2.2, 0))
+  | mat("concrete_light", color=(0.70, 0.68, 0.64), roughness=0.88)
+planter_shrubs = union([icosphere(0.34 + 0.06 * rand(i, 9), subdiv=2) | scale(1, 1.1, 0.7) | move(L0X0 + 0.55, -3.7 + 0.6 * i, T0 + 0.55) for i in range(6)])
+  | mat("foliage_light", color=(0.36, 0.50, 0.26), roughness=0.9)
+
+# ---------------------------------------------------------------- garden path
+# Pale pavers climb the contours from the pool deck to the hollow under the cantilever.
+pavers = union([box(0.9, 0.5, 0.04) | bevel(top_rim, 0.008) | align_z0(BASE + TH * k) | move(5.3 + 0.25 * j, CY(k, 5.3) + 0.35 + 0.6 * j, 0) for (k, j) in [(1, 0), (1, 1), (2, 0), (2, 1), (3, 0), (3, 1)]])
+  | mat("paving", color=(0.74, 0.72, 0.68), roughness=0.85)
+
+# ---------------------------------------------------------------- trees
+# Round model trees: a slim trunk and a cluster of three canopy balls.
+_trees = [(8.9, -6.0, 0.5, 4.2, 1), (-9.2, -5.9, 1.1, 4.4, 2), (8.9, 5.4, 5.3, 5.0, 3), (4.8, 6.0, 5.9, 4.6, 4)]
+trunks = union([cyl(0.10 + 0.012 * h, 0.55 * h + z - max(BASE - 0.1, z - 0.6), segs=10, z0=max(BASE - 0.1, z - 0.6)) | move(x, y, 0) for (x, y, z, h, s) in _trees])
+  | mat("bark", color=(0.36, 0.28, 0.21), roughness=0.9)
+canopies = union([union([icosphere(0.30 * h, subdiv=3) | scale(1, 1, 0.9) | move(x, y, z + 0.72 * h),
+  icosphere(0.22 * h, subdiv=3) | move(x + 0.18 * h * cos(6.28 * rand(s, 7)), y + 0.18 * h * sin(6.28 * rand(s, 7)), z + 0.58 * h),
+  icosphere(0.20 * h, subdiv=3) | move(x - 0.16 * h * cos(6.28 * rand(s, 7)), y - 0.16 * h * sin(6.28 * rand(s, 7)), z + 0.88 * h)]) for (x, y, z, h, s) in _trees])
+  | mat("foliage", color=(0.27, 0.42, 0.22), roughness=0.9)

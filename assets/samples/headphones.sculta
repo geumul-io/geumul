@@ -1,0 +1,110 @@
+# Over-ear headphones hanging on a desk stand, 0.19 m across the cups and 0.28 m tall on the stand.
+# Z-up, meters. Real size. The cups face the x axis and the front of the headphones faces -y.
+
+# ---------------------------------------------------------------- sizes
+XI = 0.066     # inner face of each cup shell, where the cushion sits
+ZC = 0.115     # height of the cup centers
+SX = 1.16      # cups are ovals: taller than they are wide
+SY = 0.96
+XA = 0.078     # plane of the yokes, sliders and headband ends
+HZ = 0.205     # height where the headband arc meets its end caps
+HRX = XA
+HRZ = 0.068
+
+# ---------------------------------------------------------------- materials
+# Two tones (warm oat and graphite) with brushed champagne metal as the accent.
+def oat(m) = m | mat("oat", color=(0.80, 0.74, 0.66), roughness=0.55)
+def graphite(m) = m | mat("graphite", color=(0.13, 0.13, 0.14), roughness=0.75)
+def leather(m) = m | mat("leather", color=(0.17, 0.16, 0.16), roughness=0.62)
+def champagne(m) = m | mat("champagne", color=(0.80, 0.70, 0.56), metallic=1, roughness=0.30)
+def fabric(m) = m | mat("fabric", color=(0.07, 0.07, 0.075), roughness=0.95)
+
+# ---------------------------------------------------------------- ear cups
+# Each cup part is turned about z, stretched into an oval, then laid on its side.
+# s = 1 is the right cup (+x), s = -1 the left one.
+def cup(m, s) = m | scale(SX, SY, 1) | rot(0, s * 90, 0) | move(s * XI, 0, ZC)
+
+_shell = revolve([(0, 0), (0.0395, 0), (0.0408, 0.002), (0.0412, 0.008), (0.0405, 0.015), (0.038, 0.021),
+  (0.033, 0.026), (0.025, 0.0295), (0.016, 0.0312), (0.008, 0.0318), (0, 0.032)], segs=96) | smooth(50)
+# a slim metal band where the shell meets the cushion
+_trim = revolve([(0.034, -0.0022), (0.0412, -0.0022), (0.0418, -0.001), (0.0418, 0.001), (0.0412, 0.0022), (0.034, 0.0022), (0.034, -0.0022)], segs=96) | smooth(50)
+# a recessed metal ring on the outer face, slightly sunk into the shell
+_ring = torus(0.0255, 0.0011, segs=96, rings=10) | move(0, 0, 0.0298) | smooth(80)
+_cushion = revolve([(0.0205, -0.0015), (0.0395, -0.0015), (0.0412, -0.005), (0.0418, -0.011), (0.0408, -0.0175),
+  (0.038, -0.0215), (0.033, -0.0235), (0.027, -0.0235), (0.0225, -0.0215), (0.0198, -0.017), (0.019, -0.010),
+  (0.0193, -0.004), (0.0205, -0.0015)], segs=96) | smooth(60)
+_grille = cyl(0.0205, 0.002, segs=64, z0=-0.0015)
+
+cup_r = oat(cup(_shell, 1))
+cup_l = oat(cup(_shell, -1))
+trim_r = champagne(cup(_trim, 1))
+trim_l = champagne(cup(_trim, -1))
+ring_r = champagne(cup(_ring, 1))
+ring_l = champagne(cup(_ring, -1))
+cushion_r = leather(cup(_cushion, 1))
+cushion_l = leather(cup(_cushion, -1))
+grille_r = fabric(cup(_grille, 1))
+grille_l = fabric(cup(_grille, -1))
+
+# ---------------------------------------------------------------- yokes
+# A flattened metal fork wraps over each cup and holds it at front and back.
+YR = 0.0455
+YZ = 0.057
+def yoke_path(s) = [(s * XA, YR * cos(k * pi / 40), ZC + YZ * sin(k * pi / 40)) for k in range(0, 41)]
+yoke_r = champagne(tube(yoke_path(1), r=0.0028) | move(0 - XA, 0, 0) | scale(1.5, 1, 1) | move(XA, 0, 0) | smooth(60))
+yoke_l = champagne(tube(yoke_path(-1), r=0.0028) | move(XA, 0, 0) | scale(1.5, 1, 1) | move(0 - XA, 0, 0) | smooth(60))
+# pivot hubs where the fork meets the cup
+_hub = cyl(0.0055, 0.010, segs=32, axis=y) | bevel(outer_rim, 0.00045, segs=2) | smooth(40)
+hubs = inst(champagne(_hub), at=[(XA, 0.042, ZC), (XA, -0.042, ZC), (0 - XA, 0.042, ZC), (0 - XA, -0.042, ZC)], name="hubs")
+
+# ---------------------------------------------------------------- sliders
+# A thin strip rises from each yoke into the headband, with fine marks for the fit.
+ZY = ZC + YZ
+_block = box(0.007, 0.012, 0.007) | bevel(all, 0.0015, segs=2) | smooth(40)
+blocks = inst(champagne(_block), at=[(XA, 0, ZY + 0.002), (0 - XA, 0, ZY + 0.002)], name="blocks")
+_strip = box(0.0026, 0.010, 0.030, z0=ZY) | bevel(vertical, 0.0008)
+sliders = inst(champagne(_strip), at=[(XA, 0, 0), (0 - XA, 0, 0)], name="sliders")
+_tick = graphite(box(0.0008, 0.006, 0.0006))
+ticks = inst(_tick, at=[(XA + 0.0013, 0, ZY + 0.008 + k * 0.0028) for k in range(0, 7)]
+  + [(0 - XA - 0.0013, 0, ZY + 0.008 + k * 0.0028) for k in range(0, 7)], name="ticks")
+
+# ---------------------------------------------------------------- headband
+# An elliptical arch. The outer band is a round tube pressed wide in y; the
+# leather pad under it is a second, narrower one.
+def arch(rx, rz, k0, k1) = [(rx * cos(k * pi / 60), 0, HZ + rz * sin(k * pi / 60)) for k in range(k0, k1)]
+band = oat(tube(arch(HRX, HRZ, -1, 62), r=0.0072) | scale(1, 2.3, 1) | smooth(70))
+pad = leather(tube(arch(HRX - 0.0105, HRZ - 0.0105, 8, 53), r=0.0058) | scale(1, 1.75, 1) | smooth(70))
+# stitched seam lines along both edges of the pad
+seam_f = champagne(tube(arch(HRX - 0.0098, HRZ - 0.0098, 9, 52), r=0.0009) | move(0, -0.0088, 0) | smooth(70))
+seam_b = champagne(tube(arch(HRX - 0.0098, HRZ - 0.0098, 9, 52), r=0.0009) | move(0, 0.0088, 0) | smooth(70))
+# end caps that hold the sliders
+_cap = cyl(0.0098, 0.024, segs=48) | bevel(top_rim, 0.004, segs=3) | bevel(bottom_rim, 0.002, segs=2) | scale(1, 1.8, 1) | smooth(40)
+caps = inst(oat(_cap), at=[(XA, 0, HZ + 0.001), (0 - XA, 0, HZ + 0.001)], name="caps")
+
+# ---------------------------------------------------------------- controls and cable
+# Two pill buttons on the back of the right cup.
+_button = champagne(cyl(0.0028, 0.006, segs=24, axis=y) | bevel(outer_rim, 0.0003) | smooth(40))
+buttons = inst(_button, at=[(0.084, 0.0385, ZC - 0.010), (0.084, 0.0385, ZC - 0.020)], name="buttons")
+# The cable leaves the bottom of the left cup and curls on the desk.
+jack = champagne(cyl(0.0032, 0.010, segs=24, z0=ZC - 0.050) | move(-0.083, 0, -0.006) | bevel(bottom_rim, 0.0008) | smooth(40))
+_cp = nurbs([(-0.083, 0, ZC - 0.055), (-0.083, 0, 0.04), (-0.086, -0.01, 0.004), (-0.07, -0.06, 0.0018),
+  (-0.01, -0.085, 0.0018), (0.05, -0.07, 0.0018), (0.075, -0.035, 0.0018), (0.09, -0.01, 0.0018)], segs=80)
+cable = graphite(tube(_cp, r=0.0017) | smooth(70))
+plug = champagne(cyl(0.0034, 0.016, segs=24, axis=x) | move(0.098, -0.006, 0.0034) | bevel(all, 0.00035) | smooth(40))
+
+# ---------------------------------------------------------------- stand
+# A weighted round base, a slim metal post and a leather saddle shaped to the pad.
+base = graphite(revolve([(0, 0.002), (0.060, 0.002), (0.0635, 0.004), (0.065, 0.008), (0.0635, 0.012), (0.060, 0.014),
+  (0.020, 0.0155), (0, 0.0155)], segs=96) | smooth(45))
+# a fine metal inlay ring around the top of the base
+inlay = champagne(torus(0.0525, 0.0008, segs=96, rings=8) | move(0, 0, 0.0149) | smooth(80))
+felt = fabric(cyl(0.058, 0.002, segs=64, z0=0))
+collar = champagne(revolve([(0, 0.015), (0.013, 0.015), (0.013, 0.017), (0.009, 0.020), (0.0068, 0.026), (0, 0.026)], segs=48) | smooth(50))
+post = champagne(cyl(0.0058, 0.215, segs=40, z0=0.025) | smooth(50))
+neck = champagne(revolve([(0, 0.238), (0.0058, 0.238), (0.0075, 0.243), (0.010, 0.2482), (0, 0.2482)], segs=48) | smooth(50))
+# The saddle follows the pad's arch, one pad radius plus its own below it.
+SRX = HRX - 0.0105 - 0.0103
+SRZ = HRZ - 0.0105 - 0.0103
+saddle = leather(tube([(SRX * cos(k * pi / 40), 0, HZ + SRZ * sin(k * pi / 40)) for k in range(12, 29)], r=0.0045) | scale(1, 3.6, 1) | smooth(60))
+saddle_ends = inst(leather(sphere(0.0047, segs=24, rings=12) | scale(1, 3.5, 1) | smooth(60)),
+  at=[(SRX * cos(12 * pi / 40), 0, HZ + SRZ * sin(12 * pi / 40)), (SRX * cos(28 * pi / 40), 0, HZ + SRZ * sin(28 * pi / 40))], name="saddle_ends")

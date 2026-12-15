@@ -1,0 +1,287 @@
+# Dutch smock mill with a stage, on a brick base by a pond, 24 m to the top of the sails and 23 m across its grass.
+# Z-up, meters. The foot of the soil is at z = 0 and the grass 0.3 m above it. The sails face -y; the base door faces the 3/4 view.
+smooth(40)
+
+# ---------------------------------------------------------------- sizes
+# Parts are drawn with the grass at z = 0; the lift at the end raises them all by ZG,
+# which puts the foot of the soil at z = 0.
+ZG = 0.3
+# The body is an octagon: its corners sit at 22.5 + k * 45 degrees, so its flats face the axes.
+C8 = cos(pi / 8)
+ZS = 3.5
+RB0 = 4.35
+RB1 = 4.12
+ZT = 13.4
+R0 = 3.75
+R1 = 2.35
+def RS(z) = R0 + (R1 - R0) * (z - ZS) / (ZT - ZS)
+def AP(z) = RS(z) * C8
+def AB(z) = (RB0 + (RB1 - RB0) * z / ZS) * C8
+LEAN = deg(atan((R0 - R1) * C8 / (ZT - ZS)))
+LEANB = deg(atan((RB0 - RB1) * C8 / ZS))
+# The stage's outer corners, and the flat its railing stands on
+RG = 6.2
+RA = RG * C8 - 0.1
+SL = 2 * RA * tan(pi / 8)
+# The head: cap, windshaft and sails turn together by YAW about the mill's axis.
+YAW = 0
+TILT = 10
+ZH = ZT + 1.45
+HY = -3.4
+RSAIL = 9.1
+SA = 15
+ZL0 = 2.2
+
+def beam(x1, y1, z1, x2, y2, z2, w) = box(sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1) + (z2 - z1) * (z2 - z1)), w, w)
+  | rot(0, 0 - deg(atan2(z2 - z1, sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1)))), 0)
+  | rot(0, 0, deg(atan2(y2 - y1, x2 - x1))) | move((x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2)
+# A part built facing +x at the origin, stood on the face at angle a, at height z
+def onsmock(m, a, z) = m | rot(0, 0 - LEAN, 0) | move(AP(z) + 0.05, 0, z) | rot(0, 0, a)
+def onbase(m, a, z) = m | rot(0, 0 - LEANB, 0) | move(AB(z) + 0.02, 0, z) | rot(0, 0, a)
+def head(m) = m | rot(0, 0, YAW)
+
+# ---------------------------------------------------------------- brick base
+# A mortar core with brick courses laid over it; the gaps between courses read as joints.
+base_core = cone(RB0 - 0.005, RB1 - 0.005, ZS, z0=0, segs=8) | rot(0, 0, 22.5)
+  | mat("mortar", color=(0.62, 0.58, 0.52), roughness=0.95)
+_BC = 0.16
+base_bricks = union([cone(RB0 + 0.012 + (RB1 - RB0) * i * _BC / ZS, RB0 + 0.012 + (RB1 - RB0) * ((i + 1) * _BC - 0.025) / ZS, _BC - 0.025, z0=0, segs=8)
+  | rot(0, 0, 22.5) | move(0, 0, i * _BC + 0.5)
+  | mat("brick_" + floor(3 * rand(i, 3)), color=(0.46 + 0.04 * floor(3 * rand(i, 3)), 0.19 + 0.02 * floor(3 * rand(i, 3)), 0.13 + 0.01 * floor(3 * rand(i, 3))), roughness=0.9)
+  for i in range(18)])
+plinth = cone(RB0 + 0.09, RB0 + 0.06, 0.5, z0=0, segs=8) | rot(0, 0, 22.5) | bevel(top_rim, 0.03)
+  | mat("plinth", color=(0.30, 0.17, 0.13), roughness=0.9)
+# a whitewashed band under the stage
+string_course = cone(RB1 + 0.07, RB1 + 0.05, 0.24, z0=0, segs=8) | rot(0, 0, 22.5) | move(0, 0, ZS - 0.26)
+  | mat("trim", color=(0.90, 0.89, 0.85), roughness=0.6)
+
+# ---------------------------------------------------------------- smock body
+# Lapped boards: each course flares a little at its foot and tucks under the one above.
+_CH = 0.30
+_NC = 33
+body_core = cone(R0 - 0.02, R1 - 0.02, ZT - ZS, z0=0, segs=8) | rot(0, 0, 22.5) | move(0, 0, ZS)
+  | mat("green_deep", color=(0.05, 0.13, 0.09), roughness=0.8)
+body_boards = union([cone(RS(ZS + i * _CH) + 0.05, RS(ZS + (i + 1) * _CH + 0.04), _CH + 0.04, z0=0, segs=8) | rot(0, 0, 22.5) | move(0, 0, ZS + i * _CH)
+  for i in range(_NC)])
+  | flat() | mat("green", color=(0.09, 0.22, 0.15), roughness=0.65)
+# corner posts trimmed in a darker green
+corners = union([beam(RS(ZS) * cos(pi / 8 + k * pi / 4), RS(ZS) * sin(pi / 8 + k * pi / 4), ZS, RS(ZT) * cos(pi / 8 + k * pi / 4), RS(ZT) * sin(pi / 8 + k * pi / 4), ZT, 0.16) for k in range(8)])
+  | mat("green_deep", color=(0.05, 0.13, 0.09), roughness=0.8)
+# the curb ring the cap turns on
+curb = cyl(RS(ZT) + 0.12, 0.22, segs=48) | bevel(outer_rim, 0.03) | move(0, 0, ZT + 0.04)
+  | mat("trim", color=(0.90, 0.89, 0.85), roughness=0.6)
+
+# ---------------------------------------------------------------- windows and doors
+def wframe(w, h) = union([box(0.10, w + 0.2, 0.1) | move(0, 0, h / 2 + 0.05), box(0.10, w + 0.2, 0.1) | move(0, 0, 0 - h / 2 - 0.05),
+  box(0.10, 0.1, h) | move(0, w / 2 + 0.05, 0), box(0.10, 0.1, h) | move(0, 0 - w / 2 - 0.05, 0),
+  box(0.07, 0.04, h) | move(-0.01, 0, 0), box(0.07, w, 0.04) | move(-0.01, 0, h * 0.1),
+  box(0.18, w + 0.34, 0.06) | bevel(top_rim, 0.015) | move(0.04, 0, 0 - h / 2 - 0.12)])
+def wglass(w, h) = box(0.04, w, h) | move(-0.04, 0, 0)
+_win = [(0, 7.6), (-90, 6.4), (180, 7.6), (90, 9.4), (-90, 10.6), (0, 11.4), (-45, 9.0)]
+smock_frames = union([onsmock(wframe(0.62, 0.78), a, z) for (a, z) in _win] + [onbase(wframe(0.5, 0.62), a, 2.0) for a in [-90, 0, 90, -135]])
+  | mat("trim", color=(0.90, 0.89, 0.85), roughness=0.6)
+smock_glass = union([onsmock(wglass(0.62, 0.78), a, z) for (a, z) in _win] + [onbase(wglass(0.5, 0.62), a, 2.0) for a in [-90, 0, 90, -135]])
+  | mat("glass", color=(0.05, 0.07, 0.08), roughness=0.15, metallic=0.3)
+# Shutters stand open beside the smock windows.
+_shut = box(0.04, 0.34, 0.80) | move(0.04, 0.53, 0) | add(box(0.04, 0.34, 0.80) | move(0.04, -0.53, 0))
+shutters = union([onsmock(_shut, a, z) for (a, z) in _win])
+  | mat("shutter", color=(0.11, 0.32, 0.20), roughness=0.6)
+
+def door(w, h) = union([box(0.12, w + 0.24, 0.12) | move(0, 0, h + 0.06), box(0.12, 0.12, h) | move(0, w / 2 + 0.06, h / 2), box(0.12, 0.12, h) | move(0, 0 - w / 2 - 0.06, h / 2)])
+def leaf(w, h) = union([box(0.06, w, h) | move(0.01, 0, h / 2)] + [box(0.05, w - 0.12, 0.08) | move(0.05, 0, h * f) for f in [0.15, 0.5, 0.85]])
+door_frames = union([onbase(door(1.25, 2.3), -45, 0), onsmock(door(1.05, 2.05), 0, ZS + 0.1) | move(0, 0, 0.04), onsmock(door(1.05, 2.05), 180, ZS + 0.1)])
+  | mat("trim", color=(0.90, 0.89, 0.85), roughness=0.6)
+door_leaves = union([onbase(leaf(1.25, 2.3), -45, 0), onsmock(leaf(1.05, 2.05), 0, ZS + 0.1), onsmock(leaf(1.05, 2.05), 180, ZS + 0.1)])
+  | mat("shutter", color=(0.11, 0.32, 0.20), roughness=0.6)
+door_step = box(0.7, 1.8, 0.16) | bevel(top_rim, 0.02) | move(AB(0) + 0.3, 0, 0.08) | rot(0, 0, -45)
+  | mat("stone", color=(0.55, 0.54, 0.51), roughness=0.9)
+
+# ---------------------------------------------------------------- stage
+# Boards run along each flat; beams and raking struts carry them from the brick.
+_DB = 6
+_da = AP(ZS) - 0.05
+_dw = (RG * C8 - _da) / _DB
+_board = [extrude2d([(_da + j * _dw, 0 - (_da + j * _dw) * tan(pi / 8)), (_da + (j + 1) * _dw - 0.025, 0 - (_da + (j + 1) * _dw - 0.025) * tan(pi / 8)),
+  (_da + (j + 1) * _dw - 0.025, (_da + (j + 1) * _dw - 0.025) * tan(pi / 8)), (_da + j * _dw, (_da + j * _dw) * tan(pi / 8))], ZS + 0.02 + 0.006 * (j % 2), ZS + 0.12) for j in range(_DB)]
+deck = union(_board) | radial(8) | flat()
+  | mat("deck", color=(0.40, 0.30, 0.21), roughness=0.85)
+# The beams run out under the corners, clear of the doors and windows.
+_sb = beam(RB1 - 0.3, 0, ZS - 0.12, RG + 0.3, 0, ZS - 0.12, 0.26)
+  | add(beam(AB(ZS - 2.2) / C8 - 0.08, 0, ZS - 2.2, RG - 0.9, 0, ZS - 0.2, 0.2)) | rot(0, 0, 22.5)
+stage_beams = _sb | radial(8)
+  | mat("timber", color=(0.24, 0.18, 0.13), roughness=0.85)
+_rail = union([box(0.1, SL + 0.1, 0.09) | move(RA, 0, ZS + 1.12), box(0.08, SL, 0.07) | move(RA, 0, ZS + 0.62),
+  box(0.06, SL, 0.12) | move(RA + 0.02, 0, ZS + 0.18)]
+  + [box(0.11, 0.11, 1.05) | bevel(top_rim, 0.02) | move(RA, SL * f, ZS + 0.6) for f in [-0.5, -0.25, 0, 0.25]]
+  + [box(0.05, 0.05, 0.42) | move(RA, SL * (f + 0.0625), ZS + 0.4) for f in [-0.5, -0.375, -0.25, -0.125, 0, 0.125, 0.25, 0.375]])
+railing = _rail | radial(8)
+  | mat("trim", color=(0.90, 0.89, 0.85), roughness=0.6)
+
+# ---------------------------------------------------------------- cap
+# A boat-shaped cap: stations run from the tail (-) to the breast (+), then the length turns to -y.
+_CW = 2.6
+_CHT = 2.35
+_AR = [0, 15, 30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180]
+def arch(s, fw, fh) = (s, [(_CW * fw * cos(t * pi / 180), _CHT * fh * pow(sin(t * pi / 180), 0.75)) for t in _AR])
+_cap = loft([arch(-3.05, 0.30, 0.45), arch(-2.85, 0.55, 0.66), arch(-2.5, 0.74, 0.82), arch(-2.0, 0.88, 0.93), arch(-1.3, 0.97, 0.99), arch(-0.5, 1.0, 1.0),
+  arch(0.6, 1.0, 1.0), arch(1.6, 0.98, 0.99), arch(2.3, 0.95, 0.96), arch(2.75, 0.91, 0.93)])
+  | rot(90, 0, 0) | move(0, 0, ZT + 0.24)
+cap = head(_cap) | mat("cap_red", color=(0.40, 0.15, 0.09), roughness=0.75)
+# The breast board where the windshaft leaves the cap
+_br = extrude2d([(_CW * 0.93 * cos(t * pi / 180), _CHT * 0.94 * pow(sin(t * pi / 180), 0.75)) for t in _AR], 0, 0.08)
+  | rot(90, 0, 0) | move(0, -2.75, ZT + 0.22)
+breast = head(_br) | mat("trim", color=(0.90, 0.89, 0.85), roughness=0.6)
+ridge = head(tube([(0, 0 - s, ZT + 0.26 + _CHT * h) for (s, h) in [(-2.95, 0.47), (-2.75, 0.67), (-2.4, 0.84), (-1.9, 0.94), (-1.0, 0.995), (0, 1.0), (1.0, 1.0), (2.0, 0.99), (2.78, 0.96)]], r=0.06))
+  | mat("cap_dark", color=(0.28, 0.10, 0.06), roughness=0.8)
+
+# a white board around the foot of the cap
+_ft = [(-2.98, 0.33), (-2.85, 0.55), (-2.5, 0.74), (-2.0, 0.88), (-1.3, 0.97), (-0.5, 1.0), (0.6, 1.0), (1.6, 0.98), (2.3, 0.95), (2.72, 0.91)]
+cap_board = head(tube([(_CW * w + 0.03, 0 - st, ZT + 0.3) for (st, w) in _ft] + [(0 - _CW * w - 0.03, 0 - st, ZT + 0.3) for (st, w) in [(2.72, 0.91), (2.3, 0.95), (1.6, 0.98), (0.6, 1.0), (-0.5, 1.0), (-1.3, 0.97), (-2.0, 0.88), (-2.5, 0.74), (-2.85, 0.55), (-2.98, 0.33)]], r=0.07))
+  | mat("trim", color=(0.90, 0.89, 0.85), roughness=0.6)
+# Ribs across the cap where its boards are nailed down
+cap_ribs = head(union([tube([(_CW * 1.012 * fw * cos(t * pi / 180), 0 - st, ZT + 0.24 + _CHT * 1.012 * fh * pow(sin(t * pi / 180), 0.75)) for t in _AR], r=0.045) for (st, fw, fh) in [(-2.0, 0.88, 0.93), (-1.0, 0.985, 0.995), (0, 1.0, 1.0), (1.0, 0.995, 0.995), (2.0, 0.965, 0.975)]]))
+  | mat("cap_dark", color=(0.28, 0.10, 0.06), roughness=0.8)
+
+# ---------------------------------------------------------------- windshaft and sails
+# Sail parts are built in the hub's frame: the sail runs up +z in the x-z plane and the wind
+# comes from -y. sailpos turns a sail to angle a, tilts the shaft back and moves it to the hub.
+def sailpos(m, a, yk) = head(m | move(0, yk, 0) | rot(0, a, 0) | rot(0 - TILT, 0, 0) | move(0, HY, ZH))
+def yk(k) = -0.24 + 0.48 * (k % 2)
+# The cast head on the windshaft, with the two stocks passing through it
+_hub = cyl(0.46, 0.95, segs=32, axis=y) | bevel(outer_rim, 0.05, segs=2)
+  | add(cyl(0.34, 2.2, segs=32, axis=y) | move(0, 1.5, 0))
+  | add(sphere(0.3, segs=24) | scale(1, 0.6, 1) | move(0, -0.48, 0))
+  | add(cyl(0.40, 0.14, segs=32, axis=y) | move(0, 0.75, 0))
+hub = head(_hub | rot(0 - TILT, 0, 0) | move(0, HY, ZH))
+  | mat("iron", color=(0.38, 0.39, 0.40), metallic=0.5, roughness=0.55)
+# Each stock tapers from the hub to the tip; one stock carries two opposite sails.
+_stock = cone(0.19, 0.11, RSAIL, z0=0, segs=4) | rot(0, 0, 45)
+stocks = union([sailpos(_stock, SA + 90 * k, yk(k)) for k in range(4)])
+  | flat() | mat("sail_white", color=(0.86, 0.85, 0.81), roughness=0.6)
+# painted bands near the tips of the stocks
+_band = cone(0.125, 0.12, 0.35, z0=0, segs=4) | rot(0, 0, 45) | move(0, 0, RSAIL - 1.0)
+stock_bands = union([sailpos(_band, SA + 90 * k, yk(k)) for k in range(4)])
+  | flat() | mat("cap_red", color=(0.40, 0.15, 0.09), roughness=0.75)
+# The lattice: sail bars through the stock, laths along them, and a leading board.
+_NB = 18
+_BS = (RSAIL - 0.3 - ZL0) / (_NB - 1)
+_bars = union([box(2.62, 0.05, 0.06) | move(0.75, 0, ZL0 + i * _BS) for i in range(_NB)])
+_laths = union([box(0.08, 0.07, RSAIL - ZL0) | move(x, -0.065, (RSAIL + ZL0) / 2) for x in [1.0, 2.02]])
+  | add(box(0.10, 0.08, RSAIL - ZL0 + 0.2) | move(2.02, -0.07, (RSAIL + ZL0) / 2))
+_lead = box(0.34, 0.025, RSAIL - ZL0 - 0.4) | rot(0, 0, -12) | move(-0.38, -0.05, (RSAIL + ZL0) / 2 + 0.1)
+lattice = union([sailpos(_bars | add(_laths), SA + 90 * k, yk(k)) for k in range(4)])
+  | flat() | mat("sail_white", color=(0.86, 0.85, 0.81), roughness=0.6)
+lead_boards = union([sailpos(_lead, SA + 90 * k, yk(k)) for k in range(4)])
+  | flat() | mat("green", color=(0.09, 0.22, 0.15), roughness=0.65)
+# Two sails set with canvas, bellied a little by the wind; the other two furled along the stock.
+_U = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1]
+_V = [k / 24 for k in range(25)]
+_cloth = sheet([[(0.2 + 1.8 * u, -0.15 - 0.16 * sin(pi * u) * sin(pi * v) * (0.6 + 0.4 * v), ZL0 + 0.1 + v * (RSAIL - ZL0 - 0.55)) for u in _U] for v in _V], t=0.015)
+cloth = union([sailpos(_cloth, SA + 180 * k, yk(2 * k)) for k in range(2)])
+  | mat("canvas", color=(0.80, 0.73, 0.58), roughness=0.9, double_sided=true)
+_furl = tube([(0.32 + 0.012 * sin(k * 1.7), -0.13, ZL0 + 0.2 + k * (RSAIL - ZL0 - 0.7) / 16) for k in range(17)], r=0.11)
+_ties = union([cyl(0.125, 0.05, segs=16) | move(0.32, -0.13, ZL0 + 0.8 + k * (RSAIL - ZL0 - 1.4) / 4) for k in range(5)])
+sail_ties = union([sailpos(_ties, SA + 90 + 180 * k, yk(2 * k + 1)) for k in range(2)])
+  | mat("rope", color=(0.55, 0.44, 0.30), roughness=0.9)
+furled = union([sailpos(_furl, SA + 90 + 180 * k, yk(2 * k + 1)) for k in range(2)])
+  | mat("canvas", color=(0.80, 0.73, 0.58), roughness=0.9, double_sided=true)
+
+# ---------------------------------------------------------------- tail and winch
+# The tail pole runs from the back of the cap down past the stage, where a spoked wheel winds the cap into the wind.
+TY = 7.0
+TZ = ZS + 1.5
+tail = head(union([beam(0, 2.3, ZT + 0.45, 0, TY, TZ, 0.26),
+  beam(1.55, 1.2, ZT + 0.25, 0, 0.48 * TY + 0.52 * 2.3, TZ + 0.48 * (ZT + 0.45 - TZ), 0.16),
+  beam(-1.55, 1.2, ZT + 0.25, 0, 0.48 * TY + 0.52 * 2.3, TZ + 0.48 * (ZT + 0.45 - TZ), 0.16),
+  beam(1.3, 2.0, ZT + 0.3, 0, 0.75 * TY + 0.25 * 2.3, TZ + 0.25 * (ZT + 0.45 - TZ), 0.13),
+  beam(-1.3, 2.0, ZT + 0.3, 0, 0.75 * TY + 0.25 * 2.3, TZ + 0.25 * (ZT + 0.45 - TZ), 0.13)]))
+  | mat("timber", color=(0.24, 0.18, 0.13), roughness=0.85)
+_wheel = torus(0.85, 0.045, segs=40, rings=8) | add(union([box(2.1, 0.06, 0.06) | rot(0, 0, k * 22.5) for k in range(8)]))
+  | add(cyl(0.12, 0.3, segs=16))
+winch = head(_wheel | rot(0, 90, 0) | move(0.3, TY + 0.1, TZ - 0.1))
+  | mat("timber", color=(0.24, 0.18, 0.13), roughness=0.85)
+
+# ---------------------------------------------------------------- setting
+# A grass patch with a pond in the front left, ringed by reeds and a few stones.
+PX = -6.9
+PY = -4.6
+_pond = cyl(1, 1, segs=64) | scale(3.1, 2.1, 1) | rot(0, 0, 20) | move(PX, PY, 0.2)
+ground = revolve([(0, -0.07), (11.3, -0.07), (11.42, -0.04), (11.4, -0.01), (11.3, 0), (0, 0)], segs=96) | cut(_pond)
+  | mat("grass", color=(0.22, 0.32, 0.13), roughness=0.95)
+# drawn in place, its foot exactly at z = 0, so the lift skips it
+soil = revolve([(0, 0), (11.15, 0), (11.4, ZG - 0.07), (0, ZG - 0.07)], segs=96) | cut(_pond | move(0, 0, ZG))
+  | mat("soil", color=(0.27, 0.20, 0.13), roughness=1.0)
+# Tufts scattered over the grass, leaving out the pond and the path
+_tuft = union([cone(0.05, 0.0, 0.32, z0=0, segs=3) | rot(14, 0, 120 * k) | move(0.04 * cos(k * 2.1), 0.04 * sin(k * 2.1), 0) for k in range(3)])
+def tpos(t, r) = (r * cos(t * pi / 180), r * sin(t * pi / 180), ZG - 0.02)
+_NT = 260
+tufts = inst(_tuft | flat() | mat("grass_tuft", color=(0.30, 0.43, 0.15), roughness=0.9),
+  at=[tpos(245 + 62 * rand(i, 61), 5.0 + 6.1 * sqrt(rand(i, 62))) for i in range(_NT // 4)] + [tpos(323 + 225 * rand(i, 63), 5.0 + 6.1 * sqrt(rand(i, 64))) for i in range(_NT)],
+  rot=[(0, 0, 360 * rand(i, 65)) for i in range(_NT // 4 + _NT)],
+  scale=[(0.8 + 0.6 * rand(i, 66), 0.8 + 0.6 * rand(i, 66), 0.6 + 0.9 * rand(i, 67)) for i in range(_NT // 4 + _NT)], name="tufts")
+pond_bed = cyl(1, 0.1, segs=64) | scale(3.1, 2.1, 1) | rot(0, 0, 20) | move(PX, PY, -0.25)
+  | mat("mud", color=(0.20, 0.17, 0.12), roughness=1.0)
+water = cyl(1, 0.02, segs=64) | scale(3.08, 2.08, 1) | rot(0, 0, 20) | move(PX, PY, -0.13)
+  | mat("water", color=(0.16, 0.27, 0.30), roughness=0.06, metallic=0.1)
+_NRD = 320
+def px(t, r) = PX + r * (3.1 * cos(t) * cos(pi / 9) - 2.1 * sin(t) * sin(pi / 9))
+def py(t, r) = PY + r * (3.1 * cos(t) * sin(pi / 9) + 2.1 * sin(t) * cos(pi / 9))
+def rpos(t, r, z) = (px(t, r), py(t, r), ZG + z)
+_reed = cone(0.016, 0.004, 0.8, z0=0, segs=4) | flat() | mat("reed", color=(0.42, 0.46, 0.20), roughness=0.85)
+reeds = inst(_reed, at=[rpos(1.1 + 2.6 * rand(i, 81), 0.86 + 0.2 * rand(i, 82), -0.2) for i in range(_NRD)],
+  rot=[(18 * rand(i, 83) - 9, 18 * rand(i, 84) - 9, 90 * rand(i, 85)) for i in range(_NRD)],
+  scale=[(1, 1, 0.7 + 0.9 * rand(i, 86)) for i in range(_NRD)], name="reeds")
+_head = cyl(0.03, 0.18, segs=8) | mat("cattail", color=(0.33, 0.20, 0.11), roughness=0.9)
+cattails = inst(_head, at=[rpos(1.3 + 2.2 * rand(i, 87), 0.9 + 0.12 * rand(i, 88), 0.75 + 0.35 * rand(i, 89)) for i in range(24)], name="cattails")
+pond_stones = union([icosphere(0.22 + 0.12 * rand(i, 91), subdiv=2) | scale(1.3, 1, 0.55) | rot(0, 0, 360 * rand(i, 92))
+  | move(px(3.9 + 2.2 * i / 9, 1.02), py(3.9 + 2.2 * i / 9, 1.02), 0) for i in range(10)])
+  | mat("stone", color=(0.55, 0.54, 0.51), roughness=0.9)
+# a gravel path from the door
+path = box(6.6, 1.5, 0.05) | move(AB(0) + 3.3, 0, -0.005) | rot(0, 0, -45)
+  | mat("gravel", color=(0.66, 0.61, 0.52), roughness=1.0)
+shrubs = union([icosphere(0.7, subdiv=2) | scale(1.2, 1, 0.8) | move(3.6, 3.4, 0.35),
+  icosphere(0.55, subdiv=2) | scale(1.1, 1, 0.8) | move(4.5, 2.4, 0.3),
+  icosphere(0.6, subdiv=2) | scale(1, 1.2, 0.8) | move(-3.4, 3.8, 0.32),
+  icosphere(0.5, subdiv=2) | scale(1.2, 1, 0.8) | move(4.4, -2.6, 0.26)])
+  | mat("shrub", color=(0.17, 0.30, 0.13), roughness=0.9)
+
+# ---------------------------------------------------------------- lift
+# The instanced tufts, reeds and cattails take ZG in their positions instead.
+base_core = base_core | move(0, 0, ZG)
+base_bricks = base_bricks | move(0, 0, ZG)
+plinth = plinth | move(0, 0, ZG)
+string_course = string_course | move(0, 0, ZG)
+body_core = body_core | move(0, 0, ZG)
+body_boards = body_boards | move(0, 0, ZG)
+corners = corners | move(0, 0, ZG)
+curb = curb | move(0, 0, ZG)
+smock_frames = smock_frames | move(0, 0, ZG)
+smock_glass = smock_glass | move(0, 0, ZG)
+shutters = shutters | move(0, 0, ZG)
+door_frames = door_frames | move(0, 0, ZG)
+door_leaves = door_leaves | move(0, 0, ZG)
+door_step = door_step | move(0, 0, ZG)
+deck = deck | move(0, 0, ZG)
+stage_beams = stage_beams | move(0, 0, ZG)
+railing = railing | move(0, 0, ZG)
+cap = cap | move(0, 0, ZG)
+breast = breast | move(0, 0, ZG)
+ridge = ridge | move(0, 0, ZG)
+cap_board = cap_board | move(0, 0, ZG)
+cap_ribs = cap_ribs | move(0, 0, ZG)
+hub = hub | move(0, 0, ZG)
+stocks = stocks | move(0, 0, ZG)
+stock_bands = stock_bands | move(0, 0, ZG)
+lattice = lattice | move(0, 0, ZG)
+lead_boards = lead_boards | move(0, 0, ZG)
+cloth = cloth | move(0, 0, ZG)
+sail_ties = sail_ties | move(0, 0, ZG)
+furled = furled | move(0, 0, ZG)
+tail = tail | move(0, 0, ZG)
+winch = winch | move(0, 0, ZG)
+ground = ground | move(0, 0, ZG)
+pond_bed = pond_bed | move(0, 0, ZG)
+water = water | move(0, 0, ZG)
+pond_stones = pond_stones | move(0, 0, ZG)
+path = path | move(0, 0, ZG)
+shrubs = shrubs | move(0, 0, ZG)
