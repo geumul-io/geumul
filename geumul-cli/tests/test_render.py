@@ -290,3 +290,13 @@ def test_the_strip_names_the_scenes_camera_not_the_studios(tmp_path: Any) -> Non
     out = asyncio.run(render_jobs(Engine(), target, {"clean": True}))  # type: ignore[arg-type]
     assert [j["viewName"] for j in jobs] == ["the scene's camera"]
     assert out["what"] == "the scene's camera"
+    # a picture render exports carries geumul's mark, a clean one too
+    assert [j["mark"] for j in jobs] == [True]
+
+
+def test_the_servers_thumbnails_go_without_the_mark() -> None:
+    """The Library's 256 px pictures stay plain: only what render exports has the mark."""
+    from geumul.render.jobs import _thumb_job
+
+    job = _thumb_job("k", {"camera": {"fov": 30}, "units": "m"}, "models/a.glb", "/a.glb", 256)
+    assert "mark" not in job

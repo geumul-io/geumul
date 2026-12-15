@@ -25,6 +25,8 @@ import { SceneView } from "@/studio/scene-view";
 import { poseAt, tracks } from "@/scene/feed.ts";
 import { readViewportColors, type Rgba } from "@/studio/viewport-colors";
 import { exportScene, type ExportResult } from "./export-glb.ts";
+import markOnDark from "@/assets/brand/geumul-mark-small-dark.svg";
+import markOnLight from "@/assets/brand/geumul-mark-small-light.svg";
 import { fitLayout as fitCopies, type LayoutFit } from "@/checks/layout.ts";
 import { runChecks as checkScene, measure as measureScene, type ChecksFound, type MeasureFound } from "@/checks/run.ts";
 
@@ -103,6 +105,7 @@ async function renderView(job: ViewJob, pose?: (v: SceneView) => void): Promise<
   const t0 = performance.now();
   applyTheme(job.theme);
   await fontsLoaded();
+  const marks = job.mark ? await marksLoaded() : null;
   const v = await load(job);
   pose?.(v);
   const colors = readViewportColors(document.documentElement);
@@ -156,29 +159,41 @@ async function renderView(job: ViewJob, pose?: (v: SceneView) => void): Promise<
   const ms = Math.round(performance.now() - t0);
   const shotFrom = { position: camera.position.toArray() as [number, number, number], target: framed.target, fov: camera.fov };
   const change = job.before ? changeSince(job.before, size, triangles) : null;
+  const scale = Math.max(1, Math.min(w, h) / 600);
   // --annotate: drawn over the scene and under the strip
   let annotations: Annotation[] | undefined;
   if (job.annotate) {
-    const scale = Math.max(1, Math.min(w, h) / 600);
     ctx.font = `400 ${11 * scale}px ${MONO}`;
     const made = annotate(job.annotate, v, job.data, { camera, w, h }, job.units, scale, (t) => ctx.measureText(t).width);
     made.draw(ctx, { fg: cssVar("--text"), bg: cssVar("--bg"), bad: cssVar("--red") });
     annotations = made.annotations;
   }
+  // where the mark goes: the strip's right end when there's a strip and room in it, else the corner
+  let strip: { height: number; markFits: boolean } | null = null;
   if (!job.clean) {
-    const scale = Math.max(1, Math.min(w, h) / 600);
     const since = job.caption !== undefined && change ? sinceText(change, job.units) : "";
     // the strip's height, in units of `scale`: the triad and the scale bar stand above it
-    const strip = since ? STRIP_TWO : STRIP_ONE;
-    drawTriad(ctx, camera, colors, scale, h, strip);
-    drawScaleBar(ctx, camera, framed.distance, w, h, scale, job.units, strip);
+    const stripUnits = since ? STRIP_TWO : STRIP_ONE;
+    drawTriad(ctx, camera, colors, scale, h, stripUnits);
+    drawScaleBar(ctx, camera, framed.distance, w, h, scale, job.units, stripUnits);
     if (job.label) drawLabel(ctx, job.label, scale);
     if (job.caption !== undefined) {
       const sizeText = size.map((m) => fmtLength(m, job.units)).join(" × ") + ` ${job.units}`;
       // what the picture is first; on a narrow picture the end goes first
       const kept = [job.caption, sizeText];
       const dropped = [`${triangles.toLocaleString("en")} tris`, job.viewName, "preview"].filter(Boolean);
-      drawCaption(ctx, kept, dropped, since, w, h, scale);
+      strip = drawCaption(ctx, kept, dropped, since, w, h, scale, marks ? (MARK_IN_STRIP.width + MARK_GAP) * scale : 0);
+    }
+  }
+  if (marks) {
+    // its tone follows what's under it: the strip is the theme's, and so is a see-through background
+    const onDark = strip || job.background === "theme" || bg === "transparent" ? job.theme === "dark" : isDark(bg);
+    const img = onDark ? marks.onDark : marks.onLight;
+    if (strip) {
+      // the caption's words come first: in a strip too full for both, the mark is left out
+      if (strip.markFits) drawMark(ctx, img, MARK_IN_STRIP, w - 12 * scale, h - strip.height / 2, scale);
+    } else {
+      drawMark(ctx, img, MARK_IN_CORNER, w - 10 * scale, h - 10 * scale - (MARK_IN_CORNER.height * scale) / 2, scale);
     }
   }
   if (job.video) {
@@ -282,7 +297,7 @@ const SEP = "  ·  ";
 
 /** The strip: `kept` always (the file and its commit, the size), then as many of `dropped` as fit,
  *  so on a narrow picture the end goes first; and `since`, when there is one, on a line of its own. */
-function drawCaption(ctx: CanvasRenderingContext2D, kept: string[], dropped: string[], since: string, w: number, h: number, scale: number) {
+function drawCaption(ctx: CanvasRenderingContext2D, kept: string[], dropped: string[], since: string, w: number, h: number, scale: number, markRoom: number) {
   const strip = (since ? STRIP_TWO : STRIP_ONE) * scale;
   ctx.fillStyle = cssVar("--bg");
   ctx.globalAlpha = 0.92;
@@ -298,6 +313,48 @@ function drawCaption(ctx: CanvasRenderingContext2D, kept: string[], dropped: str
   const first = since ? h - strip + 14 * scale : h - strip / 2;
   ctx.fillText(parts.join(SEP), 12 * scale, first, room);
   if (since) ctx.fillText(since, 12 * scale, first + 18 * scale, room);
+  const widest = Math.max(ctx.measureText(parts.join(SEP)).width, since ? ctx.measureText(since).width : 0);
+  return { height: strip, markFits: widest + markRoom <= room };
+}
+
+/** The mark's size, in units of the picture's scale: in the strip, and smaller in a clean picture's corner. */
+const MARK_IN_STRIP = { width: 13, height: 13, alpha: 0.55 };
+const MARK_IN_CORNER = { width: 10, height: 10, alpha: 0.45 };
+/** The least space between the caption's last word and the mark. */
+const MARK_GAP = 16;
+
+/** The small mark (그) on a dark and on a light ground, as the app's title bar shows it. */
+let markImages: Promise<{ onDark: HTMLImageElement; onLight: HTMLImageElement }> | null = null;
+
+function marksLoaded() {
+  const one = async (src: string) => {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    return img;
+  };
+  markImages ??= Promise.all([one(markOnDark), one(markOnLight)]).then(([onDark, onLight]) => ({ onDark, onLight }));
+  return markImages;
+}
+
+/** The mark, its right edge at `right` and its middle at `middle`, faint. */
+function drawMark(ctx: CanvasRenderingContext2D, img: HTMLImageElement, size: { width: number; height: number; alpha: number }, right: number, middle: number, scale: number) {
+  const mw = size.width * scale;
+  const mh = size.height * scale;
+  ctx.save();
+  ctx.globalAlpha = size.alpha;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(img, Math.round(right - mw), Math.round(middle - mh / 2), mw, mh);
+  ctx.restore();
+}
+
+/** Whether a CSS colour is dark, by its luminance. */
+function isDark(color: string): boolean {
+  const probe = document.createElement("canvas").getContext("2d")!;
+  probe.fillStyle = color;
+  probe.fillRect(0, 0, 1, 1);
+  const [r, g, b] = probe.getImageData(0, 0, 1, 1).data;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 128;
 }
 
 

@@ -814,6 +814,8 @@ async def render(
             "pose": pose,
             "clip": opts.get("clip"),
             "annotate": _page_annotate(opts, failing),
+            # geumul's mark on what render exports; the server's thumbnails and stills go without
+            "mark": True,
             **extra,
         }
         return _drop_none(j)

@@ -45,6 +45,9 @@ export interface ViewJob {
   background: "theme" | "transparent" | string;
   /** Drawn top left, as a sheet labels its tiles. */
   label?: string;
+  /** geumul's mark, small and faint: at the strip's right end, or in the bottom right corner without one.
+   *  Exported pictures carry it; the server's own thumbnails and stills don't. */
+  mark?: boolean;
   /** The caption strip's opening words (the file); the page adds size, triangles and time. */
   caption?: string;
   /** The view's name for the caption. */
