@@ -26,10 +26,10 @@ beforeEach(() => resetMock());
 afterEach(() => resetMock());
 
 describe("the stories", () => {
-  it("are the studio, the pendant lamp, scratch and the busy machine's 100", async () => {
+  it("are the studio, the pendant lamp, scratch, the showcase and the busy machine's 100", async () => {
     const { projects } = (await (await get("/api/projects")).json()) as { projects: { slug: string; missing: boolean }[] };
-    expect(projects.map((p) => p.slug).slice(-3)).toEqual(["furniture-studio", "pendant-lamp", "scratch"]);
-    expect(projects).toHaveLength(103);
+    expect(projects.map((p) => p.slug).slice(-4)).toEqual(["furniture-studio", "showcase", "pendant-lamp", "scratch"]);
+    expect(projects).toHaveLength(104);
     expect(LOAD_PROJECTS).toHaveLength(100);
     expect(projects.filter((p) => p.missing)).toHaveLength(2);
   });
@@ -200,9 +200,10 @@ describe("Mycelium", () => {
       "furniture-kit | task | Felt colors across the kit | 1",
       "geumul | board | Showroom scene: which chair? | 2",
       "geumul | channel | #geumul | 2",
+      "showcase | channel | #showcase | 0",
     ]);
     const rooms = (await (await get("/api/mycelium/rooms")).json()) as { room: string }[];
-    expect(rooms.map((r) => r.room)).toEqual(["furniture-kit", "geumul", "factory-sim"]);
+    expect(rooms.map((r) => r.room)).toEqual(["showcase", "furniture-kit", "geumul", "factory-sim"]);
   });
 
   it("lists where a scene is discussed, by its token, and only that scene", async () => {
