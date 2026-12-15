@@ -432,6 +432,41 @@ model's `meta` says which script version made it (`tool=sculta`,
 error is sculta's own, with its line. A scene the model went `--into` points
 at its file, so it shows each new version.
 
+`sculta spec` leaves some of sculta 0.4.7's behavior out. What costs time when
+you don't know it:
+
+- **Shapes are centered on z.** `box`, `cyl`, `cone` and `sphere` sit half
+  below z = 0. Pass `z0=0` to stand one on the floor (`cyl(0.1, 1, z0=0)`), or
+  move it up. Nothing warns when a part goes through the floor: check the
+  `size` that make prints.
+- **A closed sweep has a seam.** `sweep(profile, path, closed=true)` along a
+  loop that isn't flat ends turned against its start, and the gap shows. For a
+  closed band, compute the frames yourself and build it as a `sheet`, as
+  `assets/samples/knot-sculpture.sculta` does.
+- **An open revolve gets a lid.** A `revolve` profile that never reaches r = 0
+  is closed to the axis. For a ring, repeat the profile's first point at its
+  end.
+- **Functions the spec doesn't list:** `max`, `min`, `floor`, `clamp`, `pow`,
+  `deg`, `%` and `rand(i, seed)` (the same number for the same pair, so a model
+  comes out the same every time). There is no `sign` or `exp`.
+- **What the language doesn't have:** list indexing (`xs[0]`), comparisons and
+  conditionals, an `if` in a comprehension, and a second `for` in one. Take
+  tuples apart in the `for` instead (`for (x, y, r) in [...]`), and iterate
+  over another comprehension for a nested loop. `range()` works only inside a
+  comprehension.
+- **A `def` is called, not piped:** `f(part)`, not `part | f()`. Its body goes
+  on to the next line only when that line starts with `|`.
+- **Limits per script:** 2,048 `def` calls, 8,192 comprehension iterations,
+  and 512 items in a list. For many copies of one thing use
+  `inst(proto, at=[...], rot=[...], scale=[...], name="…")`, and give each
+  `inst` its own `name`: two with the same name replace each other, with no
+  error.
+- **A `sheet` is always a solid.** Its `t` thickens it half to each side of the
+  surface, and can't be 0.
+
+The scripts in `assets/samples/` are worked examples: an espresso machine, a
+pavilion, a floating island, a knot sculpture and a DNA helix.
+
 ## How a model on its own is lit
 
 A model or robot on its own (the viewer, its thumbnail, `geumul render models/chair.glb`)
