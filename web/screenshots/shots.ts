@@ -65,7 +65,7 @@ export const SCENES: Scene[] = [
     id: "project",
     route: "/p/furniture-studio",
     viewport: "desktop",
-    caption: "A converged project's own Library: the furniture studio's chair, lamp, vase and renders.",
+    caption: "A converged project's own Library: the furniture studio's lounge chair, grand piano, ikebana, chest and renders.",
   },
   {
     id: "scenes",
@@ -77,10 +77,10 @@ export const SCENES: Scene[] = [
   },
   {
     id: "viewer",
-    route: "/view/furniture-studio?file=models/chair.glb",
+    route: "/view/showcase?file=models/espresso-machine.glb",
     viewport: "desktop",
     actions: DRAWN,
-    caption: "The chair at v3 in the viewer, its versions and the Mycelium threads that mention it.",
+    caption: "The espresso machine at v2 in the viewer, its versions and the Mycelium thread that mentions it.",
   },
   {
     id: "studio",
@@ -91,9 +91,9 @@ export const SCENES: Scene[] = [
   },
   {
     id: "in-progress",
-    route: "/p/pendant-lamp",
+    route: "/p/windmill",
     viewport: "desktop",
-    caption: "The in-progress story where it starts: @design's pendant lamp at v3.",
+    caption: "The in-progress story where it starts: @design's windmill at v3.",
   },
   {
     id: "empty",

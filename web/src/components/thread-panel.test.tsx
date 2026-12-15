@@ -8,7 +8,7 @@ import { STUDIO_FOLD_WIDTH } from "@/lib/panel-layout";
 // made in the channel, v2 in "Felt colors across the kit", v3 in "Chair: a
 // back that reads at a glance"
 const CHAIR = "/view/furniture-studio?file=models/chair.glb";
-const LAMP = "/view/furniture-studio?file=models/desk-lamp.glb";
+const LAMP = "/view/furniture-studio?file=models/grand-piano.glb";
 
 /** The viewer has drawn (its canvas; jsdom has no WebGL, so no model). */
 // dev:mock finds the asset among 103 projects' assets first: on a loaded runner that's more than waitFor's 1s
@@ -25,7 +25,7 @@ describe("the thread panel", { timeout: 15_000 }, () => {
     await viewer();
     const p = await panel();
     // the latest thread, read in place, its name in the header
-    expect(await within(p).findByText(/one wide rail, bevelled seat/)).toBeInTheDocument();
+    expect(await within(p).findByText(/green leather, buttoned, an ottoman/)).toBeInTheDocument();
     expect(within(p).getByRole("textbox", { name: "Message Chair: a back that reads at a glance" })).toBeInTheDocument();
     await userEvent.click(within(p).getByRole("button", { name: "Thread: Chair: a back that reads at a glance. Switch thread" }));
     // the model's threads first, with what was made there; the open one marked
@@ -42,7 +42,7 @@ describe("the thread panel", { timeout: 15_000 }, () => {
     expect(rows[0]).toHaveAttribute("aria-current", "true");
     // another thread it was worked on in
     await userEvent.click(rows[1]);
-    expect(await within(p).findByText(/the chair’s felt and the stool’s should match/)).toBeInTheDocument();
+    expect(await within(p).findByText(/the felt floor and the chair’s leather should sit together/)).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Filter threads" })).toBeNull();
   });
 
@@ -51,7 +51,7 @@ describe("the thread panel", { timeout: 15_000 }, () => {
     renderApp(CHAIR, { mock: true });
     await viewer();
     const p = await panel();
-    await within(p).findByText(/one wide rail, bevelled seat/);
+    await within(p).findByText(/green leather, buttoned, an ottoman/);
     // the post waits until the test answers it: first refused, then taken
     const mock = globalThis.fetch;
     const answers: ((r?: Response) => void)[] = [];
@@ -86,7 +86,7 @@ describe("the thread panel", { timeout: 15_000 }, () => {
     renderApp(CHAIR, { mock: true });
     await viewer();
     const p = await panel();
-    await within(p).findByText(/one wide rail, bevelled seat/);
+    await within(p).findByText(/green leather, buttoned, an ottoman/);
     const mock = globalThis.fetch;
     // each thread's read waits until the test lets it through, by thread
     const held: { url: string; go: () => void }[] = [];
@@ -111,20 +111,20 @@ describe("the thread panel", { timeout: 15_000 }, () => {
     // asked, not answered: the thread before is gone at once, and the rows pulse
     await open(/Felt colors across the kit/);
     await waitFor(() => expect(held.some((h) => /t_felt/.test(h.url))).toBe(true));
-    expect(within(p).queryByText(/one wide rail, bevelled seat/)).toBeNull();
+    expect(within(p).queryByText(/green leather, buttoned, an ottoman/)).toBeNull();
     expect(within(p).getByLabelText("Loading messages")).toBeInTheDocument();
     // switched again while the felt thread is still asked: the channel, read earlier on this
     // page, shows its own last read at once (never the felt thread's, never the chair's)
     await open(/#furniture-kit/);
     await waitFor(() => expect(held.some((h) => /channel/.test(h.url))).toBe(true));
     expect(within(p).getByText(/is coming in a minute/)).toBeInTheDocument();
-    expect(within(p).queryByText(/one wide rail, bevelled seat/)).toBeNull();
+    expect(within(p).queryByText(/green leather, buttoned, an ottoman/)).toBeNull();
     // the felt thread's late answer lands while the channel is open: it isn't drawn
     release(/t_felt/);
     await act(async () => {
       await new Promise((r) => setTimeout(r, 50));
     });
-    expect(within(p).queryByText(/the chair’s felt and the stool’s should match/)).toBeNull();
+    expect(within(p).queryByText(/the felt floor and the chair’s leather should sit together/)).toBeNull();
     expect(within(p).getByText(/is coming in a minute/)).toBeInTheDocument();
     // then the channel's own answer
     release(/channel/);
@@ -132,11 +132,11 @@ describe("the thread panel", { timeout: 15_000 }, () => {
       await new Promise((r) => setTimeout(r, 50));
     });
     expect(within(p).getByText(/is coming in a minute/)).toBeInTheDocument();
-    expect(within(p).queryByText(/the chair’s felt and the stool’s should match/)).toBeNull();
+    expect(within(p).queryByText(/the felt floor and the chair’s leather should sit together/)).toBeNull();
     expect(within(p).queryByLabelText("Loading messages")).toBeNull();
     // back to the first: its own last read at once, before any answer
     await open(/Chair: a back that reads at a glance/);
-    expect(within(p).getByText(/one wide rail, bevelled seat/)).toBeInTheDocument();
+    expect(within(p).getByText(/green leather, buttoned, an ottoman/)).toBeInTheDocument();
     expect(within(p).queryByText(/is coming in a minute/)).toBeNull();
     hold = false;
     act(() => held.splice(0).forEach((h) => h.go()));
@@ -157,8 +157,8 @@ describe("the thread panel", { timeout: 15_000 }, () => {
       expect(await within(long).findByRole("link", { name: "scenes/showroom.scene.json" })).toHaveAttribute("href", "/studio/furniture-studio/showroom");
       // still a code span (backticks were drawn as a mention, and **bold** as code, before)
       expect(within(long).getByRole("link", { name: "scenes/showroom.scene.json" }).closest("code")).not.toBeNull();
-      expect(within(long).getByRole("link", { name: "desk-lamp.glb" }).getAttribute("href")).toMatch(/^\/view\/furniture-studio\?asset=/);
-      expect(within(long).getByRole("link", { name: "models/vase.glb" }).getAttribute("href")).toMatch(/^\/view\/furniture-studio\?asset=/);
+      expect(within(long).getByRole("link", { name: "grand-piano.glb" }).getAttribute("href")).toMatch(/^\/view\/furniture-studio\?asset=/);
+      expect(within(long).getByRole("link", { name: "models/ikebana.glb" }).getAttribute("href")).toMatch(/^\/view\/furniture-studio\?asset=/);
       // folded, and unfolds in place
       await userEvent.click(within(long).getByRole("button", { name: /Show more/ }));
       expect(within(long).getByRole("button", { name: /Show less/ })).toBeInTheDocument();
@@ -262,11 +262,11 @@ describe("the thread panel", { timeout: 15_000 }, () => {
     await userEvent.click(await within(p).findByRole("button", { name: /Switch thread$/ }));
     const filter = await screen.findByRole("textbox", { name: "Filter threads" });
     const list = filter.parentElement!.parentElement!;
-    expect(await within(list).findByText("Desk lamp: a brass stem")).toBeInTheDocument();
+    expect(await within(list).findByText("Grand piano: brass for the pedals")).toBeInTheDocument();
     await userEvent.type(filter, "felt");
-    await waitFor(() => expect(within(list).queryByText("Desk lamp: a brass stem")).toBeNull());
+    await waitFor(() => expect(within(list).queryByText("Grand piano: brass for the pedals")).toBeNull());
     await userEvent.click(await within(list).findByRole("button", { name: /Felt colors across the kit/ }));
-    expect(await within(p).findByText(/the chair’s felt and the stool’s should match/)).toBeInTheDocument();
+    expect(await within(p).findByText(/the felt floor and the chair’s leather should sit together/)).toBeInTheDocument();
     expect(within(p).getByRole("textbox", { name: "Message Felt colors across the kit" })).toBeInTheDocument();
     // the box's "To" opens the same list, with New task at its foot
     await userEvent.click(within(p).getByRole("button", { name: /^Felt colors across the kit$/ }));

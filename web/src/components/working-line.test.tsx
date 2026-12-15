@@ -1,6 +1,6 @@
 // Who is working, in the thread panel: dev:mock's socket says furniture-kit's
 // @design is mid-turn in "Chair: a back that reads at a glance", the thread the
-// chair opens on, and @coder in "A pendant lamp for the dining set" (mocks/socket.ts).
+// chair opens on, and @coder in "Felt colors across the kit" (mocks/socket.ts).
 
 import { describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
@@ -25,8 +25,8 @@ describe("who is working", { timeout: 15_000 }, () => {
     const said = await line(p);
     await waitFor(() => expect(said).toHaveTextContent("@design is working…"));
     expect(said).toHaveTextContent("@coder is working in");
-    await userEvent.click(within(said).getByRole("button", { name: "Open A pendant lamp for the dining set" }));
-    expect(await within(p).findByRole("textbox", { name: "Message A pendant lamp for the dining set" })).toBeInTheDocument();
+    await userEvent.click(within(said).getByRole("button", { name: "Open Felt colors across the kit" }));
+    expect(await within(p).findByRole("textbox", { name: "Message Felt colors across the kit" })).toBeInTheDocument();
     // there, it's the other way around
     await waitFor(() => expect(within(p).getByTestId("working-line")).toHaveTextContent("@coder is working…"));
     expect(within(within(p).getByTestId("working-line")).getByRole("button", { name: "Open Chair: a back that reads at a glance" })).toBeInTheDocument();

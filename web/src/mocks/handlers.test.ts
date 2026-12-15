@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ApiAsset } from "@/lib/assets";
 import { play } from "./director.ts";
-import { LOAD_PROJECTS, PENDANT, STUDIO } from "./fixtures.ts";
+import { IN_PROGRESS, LOAD_PROJECTS, STUDIO } from "./fixtures.ts";
 import { handleMock, mockState, resetMock } from "./handlers.ts";
 import { mockSocket } from "./socket.ts";
 
@@ -26,9 +26,9 @@ beforeEach(() => resetMock());
 afterEach(() => resetMock());
 
 describe("the stories", () => {
-  it("are the studio, the pendant lamp, scratch, the showcase and the busy machine's 100", async () => {
+  it("are the studio, the windmill, scratch, the showcase and the busy machine's 100", async () => {
     const { projects } = (await (await get("/api/projects")).json()) as { projects: { slug: string; missing: boolean }[] };
-    expect(projects.map((p) => p.slug).slice(-4)).toEqual(["furniture-studio", "showcase", "pendant-lamp", "scratch"]);
+    expect(projects.map((p) => p.slug).slice(-4)).toEqual(["furniture-studio", "showcase", "windmill", "scratch"]);
     expect(projects).toHaveLength(104);
     expect(LOAD_PROJECTS).toHaveLength(100);
     expect(projects.filter((p) => p.missing)).toHaveLength(2);
@@ -79,16 +79,16 @@ describe("routes", () => {
     const chair = (await (await get("/api/projects/furniture-studio/assets?q=chair.glb")).json()) as { assets: ApiAsset[] };
     const row = chair.assets[0];
     expect(row).toMatchObject({ id: STUDIO.chair, path: "models/chair.glb", versions: 3, tags: ["furniture", "hero", "seating"] });
-    expect((await get(row.url)).headers.get("location")).toBe("/mock/models/chair.glb");
-    expect((await get(`/api/projects/furniture-studio/assets/${row.id}/v/1`)).headers.get("location")).toBe("/mock/models/chair-v1.glb");
-    expect((await get(row.thumb!)).headers.get("location")).toBe("/mock/api/chair.webp");
+    expect((await get(row.url)).headers.get("location")).toBe("/mock/samples/lounge-chair.glb");
+    expect((await get(`/api/projects/furniture-studio/assets/${row.id}/v/1`)).headers.get("location")).toBe("/mock/samples/lounge-chair.glb");
+    expect((await get(row.thumb!)).headers.get("location")).toBe("/mock/api/lounge-chair.webp");
     const anim = (await (await get("/api/projects/furniture-studio/assets?animated=1")).json()) as { assets: ApiAsset[] };
     expect(anim.assets).toEqual([]);
   });
 
   it("filters as the server does", async () => {
     const tagged = (await (await get("/api/projects/furniture-studio/assets?tag=render")).json()) as { assets: ApiAsset[] };
-    expect(tagged.assets.map((a) => a.path)).toEqual(["renders/chair-hero.png", "renders/desk-lamp.png", "renders/vase.png"]);
+    expect(tagged.assets.map((a) => a.path)).toEqual(["renders/chair-hero.png", "renders/grand-piano.png", "renders/ikebana.png"]);
     expect(tagged.assets[0].thumb).toBe(`/api/projects/furniture-studio/assets/${STUDIO.hero}/v/2`);
     expect((await get("/api/projects/furniture-studio/assets?animated=maybe")).status).toBe(400);
   });
@@ -103,12 +103,12 @@ describe("writes, and what the page hears", () => {
   it("pushes an add to a page watching every project, and lists it", async () => {
     const p = page();
     p.send({ type: "watch-assets", projects: "*" });
-    const res = await postJson("/api/projects/scratch/assets/add", { files: ["/home/julia/work/scratch/models/lamp.glb"], by: "agent:coder", note: "first" });
+    const res = await postJson("/api/projects/scratch/assets/add", { files: ["/home/julia/work/scratch/models/violin.glb"], by: "agent:coder", note: "first" });
     const { assets } = (await res.json()) as { assets: { id: string; result: string; v: number }[] };
     expect(assets[0]).toMatchObject({ result: "added", v: 1 });
     expect(p.got.at(-1)).toEqual({ type: "assets", project: "scratch", ids: [assets[0].id] });
     const list = (await (await get("/api/projects/scratch/assets")).json()) as { assets: ApiAsset[]; offset: number };
-    expect(list.assets[0]).toMatchObject({ path: "models/lamp.glb", head: { v: 1, by: "agent:coder", note: "first" }, stats: { triangles: 632 } });
+    expect(list.assets[0]).toMatchObject({ path: "models/violin.glb", head: { v: 1, by: "agent:coder", note: "first" }, stats: { triangles: 39782 } });
     expect(list.offset).toBeGreaterThan(0);
   });
 
@@ -142,7 +142,7 @@ describe("writes, and what the page hears", () => {
     expect(((await res.json()) as { changes: unknown[] }).changes).toEqual([{ path: "lights.warm.intensity", from: 40, to: 55 }]);
     expect(p.got.slice(-2).map((f) => f.type)).toEqual(["scene", "log"]);
     expect(p.got.at(-2)).toMatchObject({ changed: ["lights.warm.intensity"] });
-    expect((await get("/api/projects/furniture-studio/files/models/chair.glb")).headers.get("location")).toBe("/mock/models/chair.glb");
+    expect((await get("/api/projects/furniture-studio/files/models/chair.glb")).headers.get("location")).toBe("/mock/samples/lounge-chair.glb");
   });
 
   it("refuses an edit that would break the scene", async () => {
@@ -171,9 +171,9 @@ describe("activity", () => {
     }
     const p = mockState().world.projects.get("furniture-studio")!;
     const sceneEntries = [...p.scenes.values()].reduce((n, s) => n + s.log.length, 0);
-    // side-table was made with no changes: one event for its file, and nobody recorded
+    // music-corner was made with no changes: one event for its file, and nobody recorded
     const files = seen.filter((e) => e.kind === "scene-file");
-    expect(files).toEqual([expect.objectContaining({ kind: "scene-file", scene: "side-table", made: true })]);
+    expect(files).toEqual([expect.objectContaining({ kind: "scene-file", scene: "music-corner", made: true })]);
     expect(seen).toHaveLength(p.events.length + sceneEntries + files.length);
     expect([...seen].sort((a, b) => b.at.localeCompare(a.at))).toEqual(seen);
     expect(seen.filter((e) => e.kind === "scene")).toHaveLength(sceneEntries);
@@ -238,13 +238,13 @@ describe("Mycelium", () => {
 describe("the in-progress story", () => {
   it("adds a version, edits the scene and says so, each step", async () => {
     const p = page();
-    p.send({ type: "watch-assets", project: "pendant-lamp" });
+    p.send({ type: "watch-assets", project: "windmill" });
     for (let i = 0; i < 4; i++) play(i);
-    const { assets } = (await (await get("/api/projects/pendant-lamp/assets")).json()) as { assets: ApiAsset[] };
-    expect(assets.map((a) => [a.path, a.versions])).toEqual([["models/pendant.glb", 7], ["renders/pendant.png", 1]]);
+    const { assets } = (await (await get("/api/projects/windmill/assets")).json()) as { assets: ApiAsset[] };
+    expect(assets.map((a) => [a.path, a.versions])).toEqual([["models/windmill.glb", 7], ["renders/windmill.png", 1]]);
     expect(p.got.filter((f) => f.type === "assets")).toHaveLength(4);
-    // and posts each in the pendant's task: 2 mentions to start, then 4 more
-    expect(await where(PENDANT.id!)).toContain("furniture-kit | task | A pendant lamp for the dining set | 6");
+    // and posts each in the windmill's task: 2 mentions to start, then 4 more
+    expect(await where(IN_PROGRESS.id!)).toContain("showcase | task | A windmill for the garden | 6");
   });
 });
 

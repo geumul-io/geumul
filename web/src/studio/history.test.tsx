@@ -28,7 +28,7 @@ describe("a scene's versions in the studio", { timeout: 15_000 }, () => {
     expect(r.map((b) => b.textContent!.match(/^v\d+/)![0])).toEqual(["v8", "v7", "v6", "v5", "v4", "v3", "v2", "v1"]);
     expect(r[0]).toHaveAttribute("aria-current", "true");
     expect(r[1]).toHaveTextContent("@coder");
-    expect(r[1]).toHaveTextContent("The stool's felt");
+    expect(r[1]).toHaveTextContent("The footstool's felt");
     expect(r[1]).toHaveTextContent("in #furniture-kit");
     expect(r[2]).toHaveTextContent("from v3");
     expect(r[3]).toHaveTextContent("Changed outside Geumul");

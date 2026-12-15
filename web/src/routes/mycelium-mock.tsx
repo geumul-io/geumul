@@ -4,7 +4,7 @@
 // panel lists every asset its messages mention. This page lives outside
 // geumul's shell, at /prototype/mycelium, and nothing links to it. It's a
 // picture for the design discussion, not a Mycelium feature. Its links open
-// the furniture studio's chair and lamp in `npm run dev:mock`.
+// the furniture studio's chair and piano in `npm run dev:mock`.
 
 import type { ReactNode } from "react";
 import { Link } from "react-router";
@@ -14,15 +14,15 @@ import { cn } from "@/lib/utils";
 const ROOMS = ["furniture-kit", "geumul", "showroom", "factory-sim"];
 
 interface Ref { id: string; name: string; v: number; latest: number; thumb: string; tris: number; to: string }
-const CHAIR: Ref = { id: "chair", name: "Chair", v: 3, latest: 3, thumb: "/mock/thumbs/chair.png", tris: 592, to: "/view/furniture-studio?file=models/chair.glb" };
-const CHAIR_V1: Ref = { ...CHAIR, v: 1, thumb: "/mock/thumbs/chair-v1.png", tris: 188, to: "/view/furniture-studio?file=models/chair.glb&v=1" };
-const LAMP: Ref = { id: "lamp", name: "Desk lamp", v: 2, latest: 2, thumb: "/mock/thumbs/lamp.png", tris: 632, to: "/view/furniture-studio?file=models/desk-lamp.glb" };
+const CHAIR: Ref = { id: "chair", name: "Chair", v: 3, latest: 3, thumb: "/mock/thumbs/lounge-chair.png", tris: 46998, to: "/view/furniture-studio?file=models/chair.glb" };
+const CHAIR_V1: Ref = { ...CHAIR, v: 1, to: "/view/furniture-studio?file=models/chair.glb&v=1" };
+const LAMP: Ref = { id: "piano", name: "Grand piano", v: 2, latest: 2, thumb: "/mock/thumbs/grand-piano.png", tris: 38272, to: "/view/furniture-studio?file=models/grand-piano.glb" };
 
 const MESSAGES: { who: string; agent?: boolean; when: string; body: ReactNode; refs?: Ref[] }[] = [
   { who: "julia", when: "09:12", body: <>the chair reads heavy from the front, can we thin the back? <Code>geumul:chair@v2</Code></> },
-  { who: "design", agent: true, when: "09:40", body: <>v3 is up: one wide rail, beveled seat, teal felt.</>, refs: [CHAIR] },
-  { who: "coder", agent: true, when: "09:52", body: <>the showroom scene still places <Code>geumul:chair@v1</Code>, I'll move it to v3 with the lamp next to it.</>, refs: [CHAIR_V1, LAMP] },
-  { who: "julia", when: "10:05", body: <>yes, v3 and the lamp. ship it</> },
+  { who: "design", agent: true, when: "09:40", body: <>v3 is up: green leather, buttoned, an ottoman to match.</>, refs: [CHAIR] },
+  { who: "coder", agent: true, when: "09:52", body: <>the showroom scene still places <Code>geumul:chair@v1</Code>, I'll move it to v3 with the piano behind it.</>, refs: [CHAIR_V1, LAMP] },
+  { who: "julia", when: "10:05", body: <>yes, v3 and the piano. ship it</> },
 ];
 
 function Code({ children }: { children: ReactNode }) {
