@@ -24,6 +24,7 @@ Sample models, each written as one [sculta](https://github.com/wrong-nebula/scul
 | `violin.sculta` | instruments | A full-size violin on a walnut and brass stand, with an arched amber-red body, f-holes, a carved scroll, ebony pegs and fingerboard, a maple bridge, four strings, and its bow lying beside it | 0.74 × 0.65 × 0.28 | 39,782 |
 | `space-probe.sculta` | space | A deep-space probe on a museum stand, with a white 3.5 m dish and its feed horn, a ten-sided body in gold foil, three RTGs on a truss, a camera platform boom, a magnetometer boom and thrusters | 6.02 × 4.07 × 5.79 | 56,030 |
 | `microscope.sculta` | science | A brass compound microscope on a walnut base, with a black enamel horseshoe foot and curved arm, a tilting joint, knurled focus knobs, three objectives on a turret, a slide in spring clips and a swinging mirror | 0.16 × 0.35 × 0.20 | 32,662 |
+| `sunflower.sculta` | nature | A sunflower 1.85 m tall: 1,500 seeds in its spiral, 34 petals in two layers, a stem that arches into the head with a bud on a side branch, and 7 veined leaves, the lowest turning yellow | 0.76 × 1.85 × 0.64 | 157,928 |
 
 Sizes are width × height × depth of the built model, which is upright (+Y). The scripts are written Z-up in meters.
 
@@ -38,3 +39,18 @@ geumul render models/pavilion.glb --view 3/4
 ```
 
 The numbers above are from sculta 0.4.7. sculta is GPL-3.0 and stays a program of its own. These scripts are geumul's, under its license.
+
+## In the app's mock
+
+The mock (`npm run dev:mock`) and its screenshots show these models, built from the scripts here: no model file is committed. `npm run samples` (web/samples/samples.ts) builds each one that's missing or older than its script into `.cache/samples/`, which is gitignored. dev:mock and `npm run screenshots` run it first. It needs sculta 0.4.7, found as `geumul make` finds it; `geumul install --sculta` gets it.
+
+`samples.json` has a line for each sample: what's written by hand (its `area`, the file `names` and `tags` the mock's busy machine gives it, the render's `view`, and `portrait` for a tall one), and what `npm run samples -- --write` measures (the model's SHA-256, size and stats, and its render's size). The still (`web/public/mock/api/<name>.webp`) and the render (`web/public/mock/thumbs/<name>.png`) are committed.
+
+To add a sample:
+
+1. Put its script here as `<name>.sculta`.
+2. Add its line to `samples.json`, with at least `{ "area": "…" }`.
+3. Run `npm run samples -- --write <name>`. It builds the model, fills in the line, and makes the still and the render.
+4. Commit the script, `samples.json`, and the still and render it made.
+
+The mock then shows it in the showcase project and on the busy machine. The models are byte for byte the same on every machine with sculta 0.4.7; if one isn't, `npm run samples` says so.

@@ -18,7 +18,7 @@ import { dirname, join } from "node:path";
 import type { Project } from "@/lib/api";
 import type { LogEntry, Who } from "../scene/changes.ts";
 import { readScene } from "../scene/validate.ts";
-import { ANIMATED, MODELS, SAMPLES, type SampleName } from "./samples.ts";
+import { ANIMATED, MODELS, SAMPLES, SCULPTED, SCULPTED_NAMES, SCULPTED_TAGS, type SampleName } from "./samples.ts";
 import { fold, newHash, newId, sceneEdited, type MockEvent, type MockProject, type MockScene } from "./store.ts";
 
 /** When the mock started; every fixture time is minutes before it. */
@@ -277,6 +277,79 @@ export const PENDANT_SCRIPT: { note: string; sample: SampleName; scene?: { path:
   { note: "the finish Julia asked for: brushed, not polished", sample: "lamp", render: "renders/pendant.png" },
 ];
 
+// ---------- showcase: the sculpted samples ----------
+
+/** The showcase's assets by sample name, for its room. */
+export const SHOWCASE: Partial<Record<SampleName, string>> = {};
+
+/**
+ * The samples made with `geumul make` from their sculta scripts (assets/samples/),
+ * added these last hours, each with a render, and two scenes of them: a garden
+ * (the studio's screenshot) and a desk.
+ */
+function showcase(): MockProject {
+  const s = new Story("showcase", { addedMinutesAgo: 60 * 6, seed: 41 });
+  const makers = ["design", "coder", "research", "lead"] as const;
+  for (const [i, name] of SCULPTED.entries()) {
+    const by = agent(makers[i % makers.length]);
+    // older than the pendant lamp's latest, so with nothing open the thread panel keeps to furniture-kit
+    // whichever project's assets come in first
+    const at = 16 + i * 7;
+    const id = (SHOWCASE[name] = s.add(`models/${name}.glb`, name, by, at + 30, `made from ${name}.sculta`, SCULPTED_TAGS[name]));
+    s.version(id, name, by, at, "edited the script and made it again");
+    s.add(`renders/${name}.png`, `${name}-render`, by, at - 1, undefined, ["render"]);
+  }
+  s.scene(
+    "garden",
+    `// The garden: the pavilion, the knot sculpture on its plinth, sunflowers along the path.
+{
+  "geumul": 1,
+  "units": "m",
+  "objects": {
+    "pavilion": { "source": "models/pavilion.glb", "at": [0, 0, -2] },
+    "knot": { "source": "models/knot-sculpture.glb", "at": [-0.6, 0, 4.6], "rotate": [0, 30, 0] },
+    "sunflower": { "source": "models/sunflower.glb", "at": [3.3, 0, 2.6] },
+    "sunflower-2": { "source": "models/sunflower.glb", "at": [4.2, 0, 1.4], "rotate": [0, 70, 0], "scale": 0.9 },
+    "sunflower-3": { "source": "models/sunflower.glb", "at": [2.5, 0, 3.8], "rotate": [0, 140, 0], "scale": 0.82 },
+    "lawn": { "build": { "primitive": "plane", "size": [13, 11] }, "at": [0, 0, 0.5], "material": "lawn" }
+  },
+  "materials": { "lawn": { "baseColor": "#5f7044", "roughness": 0.95 } },
+  "lights": {
+    "sun": { "type": "directional", "color": "#fff1dc", "intensity": 3.2, "direction": [-0.6, -1, -0.5], "shadow": true }
+  },
+  "environment": { "hdri": "studio", "intensity": 0.9 },
+  "camera": { "view": [30, 12], "fit": 0.85, "fov": 32, "size": [1600, 1000] }
+}
+`,
+    [
+      saved(2, "agent:design", 40, "objects.knot.at", [-1.2, 0, 3.2], [-0.6, 0, 4.6], { note: "The knot beside the steps" }),
+      saved(3, "julia", 25, "objects.sunflower-3.scale", 1, 0.82),
+      saved(4, "agent:design", 12, "lights.sun.color", "#ffffff", "#fff1dc", { note: "A warmer afternoon sun" }),
+    ],
+  );
+  s.scene(
+    "desk",
+    `// The desk: the espresso machine and the DNA model on walnut.
+{
+  "geumul": 1,
+  "units": "m",
+  "objects": {
+    "espresso": { "source": "models/espresso-machine.glb", "at": [-0.25, 0.75, 0] },
+    "dna": { "source": "models/dna-helix.glb", "at": [0.3, 0.75, 0.05], "rotate": [0, 25, 0] },
+    "desk": { "build": { "primitive": "box", "size": [1.4, 0.04, 0.7] }, "at": [0, 0.73, 0], "material": "walnut" }
+  },
+  "materials": { "walnut": { "baseColor": "#6b4a32", "roughness": 0.55 } },
+  "lights": { "key": { "type": "directional", "intensity": 3, "direction": [-0.4, -1, -0.6], "shadow": true } },
+  "environment": { "hdri": "studio", "intensity": 0.7 },
+  "camera": { "view": [25, 15], "fit": 0.8, "fov": 30 }
+}
+`,
+    [],
+    20,
+  );
+  return s.done();
+}
+
 // ---------- scratch: empty ----------
 
 function scratch(): MockProject {
@@ -295,12 +368,12 @@ const NOUNS: Record<(typeof MODELS)[number] | (typeof ANIMATED)[number], string[
   gear: ["gear", "sprocket", "flange", "pulley"],
   crate: ["crate", "box", "pallet", "bin"],
   rock: ["rock", "boulder", "pebble", "cliff-chunk"],
-  sunflower: ["sunflower", "bloom", "flower", "plant"],
+  ...SCULPTED_NAMES,
   "robot-arm": ["robot-arm", "manipulator", "gantry", "picker"],
   ball: ["ball", "mascot", "blob", "bouncer"],
 };
 const TAGS: Record<string, string[]> = {
-  chair: ["furniture"], lamp: ["lighting"], vase: ["ceramics"], gear: ["mechanical"], crate: ["props"], rock: ["nature", "scan"], sunflower: ["nature", "plant"],
+  chair: ["furniture"], lamp: ["lighting"], vase: ["ceramics"], gear: ["mechanical"], crate: ["props"], rock: ["nature", "scan"], ...SCULPTED_TAGS,
   "robot-arm": ["rig", "mechanical"], ball: ["toy", "props"],
 };
 const EXTRA_TAGS = ["lod0", "lod1", "needs-review", "approved", "pbr", "baked", "draft", "photoscan", "kitbash"];
@@ -309,7 +382,10 @@ const NOTES = [
   "new material", "rotated to +Y up", "merged the meshes", "LOD for the far view", "cleaned up stray vertices", "lighter wood",
 ];
 const OTHER_FORMATS = ["fbx", "obj", "usdz", "stl"] as const;
-const RENDER_OF: Partial<Record<SampleName, SampleName>> = { chair: "chair-render", lamp: "lamp-render", vase: "vase-render", "robot-arm": "arm-render", sunflower: "sunflower-render" };
+const RENDER_OF: Partial<Record<SampleName, SampleName>> = {
+  chair: "chair-render", lamp: "lamp-render", vase: "vase-render", "robot-arm": "arm-render",
+  ...Object.fromEntries(SCULPTED.map((n) => [n, `${n}-render`])),
+};
 
 /** The 100 project names, two words each, none twice. */
 function loadNames(): string[] {
@@ -393,9 +469,10 @@ export interface MockWorld {
  * `fresh` is a first launch instead: no project at all (GEUMUL_UI_MOCK_WORLD=fresh).
  */
 export function makeWorld(kind: "stories" | "fresh" = "stories"): MockWorld {
-  const list = kind === "fresh" ? [] : [furnitureStudio(), pendantLamp(), scratch(), ...LOAD_PROJECTS.map(busyProject)];
+  const list = kind === "fresh" ? [] : [furnitureStudio(), pendantLamp(), scratch(), showcase(), ...LOAD_PROJECTS.map(busyProject)];
   // their Mycelium rooms (web/src/mocks/mycelium.ts): the furniture studio's talk is in furniture-kit
   for (const p of list) if (p.project.slug === "furniture-studio" || p.project.slug === "pendant-lamp") p.project.room = "furniture-kit";
+  for (const p of list) if (p.project.slug === "showcase") p.project.room = "showcase";
   return { projects: new Map(list.map((p) => [p.project.slug, p])) };
 }
 

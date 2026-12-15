@@ -59,7 +59,7 @@ export const SCENES: Scene[] = [
     id: "library",
     route: "/library",
     viewport: "desktop",
-    caption: "The Library on the busy machine: 103 projects, ~2,400 assets, newest first, by day.",
+    caption: "The Library on the busy machine: 104 projects, ~2,400 assets, newest first, by day.",
   },
   {
     id: "project",
@@ -84,10 +84,10 @@ export const SCENES: Scene[] = [
   },
   {
     id: "studio",
-    route: "/studio/furniture-studio/showroom",
+    route: "/studio/showcase/garden",
     viewport: "desktop",
     actions: DRAWN,
-    caption: "The showroom scene in the studio: the chair, the lamp and the vase on a felt floor.",
+    caption: "The garden scene in the studio: the pavilion, the knot sculpture and three sunflowers, each made from a sculta script.",
   },
   {
     id: "in-progress",

@@ -46,6 +46,13 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright-core install --with-deps chromium-headless-shell
+      # The sample models are built from their sculta scripts (web/samples):
+      # sculta's own release, checked against the SHA-256 geumul pins
+      # (geumul-cli/src/geumul/setup/sculta.py). sculta is GPL, so it is only
+      # ever run as a program of its own, never an npm dependency.
+      - name: Install uv
+        uses: ./.github/actions/setup-uv
+      - run: uv run --project geumul-cli --frozen --python 3.12 python -c "from geumul.setup.sculta import download_sculta; print(download_sculta())"
       - run: npm run screenshots -- --check --offline
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

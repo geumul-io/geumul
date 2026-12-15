@@ -5,7 +5,10 @@
 // the proxy, so it reaches `geumul app` if one is running. The live socket's
 // upgrade is taken here before the proxy sees it.
 
+import { createReadStream, existsSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { Duplex } from "node:stream";
 import type { Plugin } from "vite";
 import { WebSocketServer } from "ws";
@@ -28,10 +31,26 @@ async function send(res: ServerResponse, response: Response) {
   res.end(Buffer.from(await response.arrayBuffer()));
 }
 
+/** The sample models `npm run samples` builds from their sculta scripts (web/samples/samples.ts). */
+const BUILT = fileURLToPath(new URL("../../../.cache/samples/", import.meta.url));
+
 export function geumulMock(): Plugin {
   return {
     name: "geumul-mock",
     configureServer(server) {
+      // the built samples, at /mock/samples/<name>.glb: gitignored, and only ever served in mock mode
+      server.middlewares.use("/mock/samples", (req, res) => {
+        const name = (req.url ?? "").split("?")[0].replace(/^\//, "");
+        const file = join(BUILT, name);
+        if (!/^[a-z0-9-]+\.glb$/.test(name) || !existsSync(file)) {
+          res.statusCode = 404;
+          res.setHeader("content-type", "text/plain");
+          res.end(`${name} isn't built: npm run samples (it needs sculta: geumul install --sculta)\n`);
+          return;
+        }
+        res.setHeader("content-type", "model/gltf-binary");
+        createReadStream(file).pipe(res);
+      });
       server.middlewares.use((req, res, next) => {
         if (!req.url?.startsWith("/api/") || req.url.startsWith("/api/live")) return next();
         toRequest(req)

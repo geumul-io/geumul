@@ -10,7 +10,7 @@
 import type { MyceliumRoom, NewTaskBody, PostBody, Posted, RoomMember, TaskStatus, Thread, ThreadList, ThreadMessage, ThreadPage, ThreadSummary } from "@/lib/mycelium";
 import type { WorkedOn } from "@/lib/threads";
 import { AGENTS, parseRef, sameThing, TOKEN_IN_TEXT } from "../lib/context-line.ts";
-import { NOW, PENDANT, STUDIO } from "./fixtures.ts";
+import { NOW, PENDANT, SHOWCASE, STUDIO } from "./fixtures.ts";
 
 const MIN = 60_000;
 const iso = (minutesAgo: number) => new Date(NOW - minutesAgo * MIN).toISOString();
@@ -73,6 +73,7 @@ export function makeMycelium(): MyceliumState {
   // both mid-turn, as the socket's frames say (socket.ts, WORKING)
   room("furniture-kit", [person("julia"), agent("design", true), agent("coder", true)]);
   room("factory-sim", [person("julia"), agent("research", true)]);
+  room("showcase", [person("julia"), agent("design", true), agent("coder"), agent("research"), agent("lead")]);
   const place = (r: string, thread: string, kind: Thread["kind"], title: string, status: TaskStatus, owner?: string) =>
     state.places.set(`${r}|${thread}`, { kind, title, status, ...(owner ? { owner } : {}), updated: iso(1500) });
   place("furniture-kit", "t_chair", "task", "Chair: a back that reads at a glance", "working", "design");
@@ -81,6 +82,8 @@ export function makeMycelium(): MyceliumState {
   place("furniture-kit", "t_pendant", "task", "A pendant lamp for the dining set", "working", "design");
   place("furniture-kit", "t_stool", "task", "Bar stool: match the chair's felt", "blocked", "coder");
   place("geumul", "b_showroom", "board", "Showroom scene: which chair?", "open");
+  place("showcase", "t_garden", "task", "A garden for the samples", "working", "design");
+  place("showcase", "t_samples", "task", "Sample models, one per area", "done", "lead");
 
   const say = (r: string, from: string, minutesAgo: number, text: string, thread?: string) =>
     post(state, { room: r, thread, text, context: { token: "" } }, from, iso(minutesAgo));
@@ -126,6 +129,20 @@ export function makeMycelium(): MyceliumState {
   say("furniture-kit", "design", 40, `blocked it out: ${tok(pendant, 1)}`, "t_pendant");
   say("furniture-kit", "design", 9, `brass cap and a 1.2 m cord: ${tok(pendant, 3)}. more coming`, "t_pendant");
   say("factory-sim", "research", 240, "the conveyor's timing is off by a frame at 60 fps");
+
+  // the showcase: the sculpted samples, and a garden scene of three of them
+  const sample = (name: keyof typeof SHOWCASE, v?: number) => tok(SHOWCASE[name]!, v);
+  say("showcase", "julia", 80, "models from a variety of uses, corporate to science, that just look good. scripts only, no big files", "t_samples");
+  say("showcase", "lead", 70, `five, one per area: ${sample("espresso-machine", 2)}, ${sample("pavilion", 2)}, ${sample("floating-island", 2)}, ${sample("knot-sculpture", 2)}, ${sample("dna-helix", 2)}`, "t_samples");
+  say("showcase", "julia", 52, "these are lovely. the pavilion's roof!", "t_samples");
+  say("showcase", "julia", 45, `can they stand somewhere together? the pavilion with ${sample("sunflower")} around it`, "t_garden");
+  say("showcase", "design", 40, `a garden: ${sample("pavilion", 2)} at the back, the knot beside the steps, three sunflowers along the path`, "t_garden");
+  post(state, { room: "showcase", thread: "t_garden", text: "the smallest sunflower a bit smaller still?", context: { token: "geumul:showcase/scene/garden", selection: ["sunflower-3"] } }, "julia", iso(26));
+  say("showcase", "design", 12, "done, and a warmer sun: geumul:showcase/scene/garden", "t_garden");
+  say("showcase", "research", 35, `the DNA model is 0.6 m tall, so its render is portrait: ${sample("dna-helix", 2)}`);
+  say("showcase", "coder", 22, `${sample("floating-island", 2)} looks best from low down, the waterfall shows`);
+  say("showcase", "julia", 15, `the espresso machine could go on the desk scene with ${sample("dna-helix")}`);
+  say("showcase", "design", 8, "it's there: geumul:showcase/scene/desk");
 
   // where each version was made: the thread panel's "Worked on in"
   state.madeIn.set(chair, [

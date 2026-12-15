@@ -39,6 +39,7 @@ import { capture, shutdown } from "shotkit";
 // Not among shotkit's exports: its mock-server half, reached by path.
 import { ensureMockServer, stopMockServer } from "../../node_modules/shotkit/src/app.mjs";
 import { savedLayoutKeys } from "../src/lib/panel-layout.ts";
+import { buildSamples } from "../samples/samples.ts";
 import { optimizePng } from "./optimize.ts";
 import { SCENES, SHOTS, VIEWPORTS, type Shot } from "./shots.ts";
 import { DOCS_DIR, SHEET, TARGETS, hasSite, type Target } from "./targets.ts";
@@ -172,6 +173,9 @@ async function main(): Promise<void> {
   const ids = argv.filter((a) => !a.startsWith("--"));
   const shots = ids.length ? SHOTS.filter((s) => ids.includes(s.id) || ids.includes(s.name)) : SHOTS;
   if (shots.length === 0) throw new Error(`no shots matched ${JSON.stringify(ids)}`);
+
+  // The sample models are built from their sculta scripts first: a shot never shows one missing.
+  await buildSamples();
 
   // The in-progress story stays where it starts: a shot is the same every run.
   process.env.GEUMUL_UI_MOCK_DIRECTOR = "off";
