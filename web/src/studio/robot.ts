@@ -110,6 +110,14 @@ export async function loadRobot(url: string, meshes: Record<string, string>): Pr
   return { object, robot, problems };
 }
 
+/** A robot on its own, for the viewer: its file in the project's files route, and its meshes' URLs as the server lists them (`?as=robot`). */
+export async function loadRobotFile(fileUrl: string, signal?: AbortSignal): Promise<LoadedRobot> {
+  const res = await fetch(`${fileUrl}${fileUrl.includes("?") ? "&" : "?"}as=robot`, { signal });
+  const body = (await res.json().catch(() => null)) as { url?: string; meshes?: Record<string, string>; error?: string } | null;
+  if (!res.ok || !body?.url) throw new Error(body?.error ?? `HTTP ${res.status}`);
+  return loadRobot(body.url, body.meshes ?? {});
+}
+
 const made = new WeakMap<THREE.Material, THREE.Material>();
 
 /** A Phong material as a standard one; one standard material for each Phong one, however many meshes share it. */

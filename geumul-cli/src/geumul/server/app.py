@@ -126,16 +126,18 @@ from geumul.scene import versions as scene_versions
 from geumul.scene.edit import Edit, json_parse
 from geumul.scene.files import (
     SceneError,
+    file_entry,
     inside,
     is_scene_file,
     load_scene,
     log_outside,
+    pushed_file,
     read_lines,
     read_log,
     resolve_scene,
 )
 from geumul.scene.paths import parse_path
-from geumul.scene.robot import RobotError, read_robot, to_urdf
+from geumul.scene.robot import RobotError, is_robot, read_robot, to_urdf
 from geumul.scene.validate import USD_KINDS
 from geumul.server.activity import activity
 from geumul.server.agent_routes import AgentRoutes, signed_by
@@ -1454,6 +1456,18 @@ async def start_app_server(
                 return json_reply(503, {"error": str(e)})
             except CantShow as e:
                 return json_reply(422, {"error": str(e)})
+        if is_robot(target.name) and inside(proot, target) and req.query.get("as") == "robot":
+            # a robot in the viewer: where the page fetches it, and its meshes' URLs, as a
+            # scene's files give them (scene/files.py), since its meshes are files beside it
+            if not target.is_file():
+                return send(404)
+            rel_path = os.path.relpath(target, proot)
+            try:
+                await asyncio.to_thread(read_robot, target)
+            except RobotError as e:
+                return json_reply(422, {"error": f"couldn't read it as a robot: {e}"})
+            entry = await asyncio.to_thread(file_entry, proot, rel_path, target)
+            return json_reply(200, pushed_file(slug, proot, entry))
         if (
             target.name.lower().endswith(".xml")
             and inside(proot, target)
