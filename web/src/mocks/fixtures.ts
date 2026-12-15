@@ -1,11 +1,14 @@
 // The mock's stories, after Mycelium's coffee-shop rooms: each project reads
 // as real work, so a screen designed on it is designed for the real thing.
 //
-//   furniture-studio  converged: a small furniture studio's product models,
-//                     versions by Julia and the agents, a showroom scene and a
-//                     shot, Mycelium threads about the chair and the lamp
-//   pendant-lamp      in progress: @design is versioning a pendant lamp, and
+//   furniture-studio  converged: a small furniture studio's models (the lounge
+//                     chair, the grand piano, the ikebana), versions by Julia
+//                     and the agents, a showroom scene and a shot, Mycelium
+//                     threads about the chair and the piano
+//   windmill          in progress: @design is versioning a windmill, and
 //                     goes on while you watch (director.ts)
+//   showcase          every sample model, with a render each, and a garden
+//                     scene of some of them
 //   scratch           registered a minute ago, nothing in it: every empty state
 //   the busy machine  100 more projects, about 2,400 assets, some with up to
 //                     100 versions: Julia's scale test (`load`)
@@ -111,14 +114,15 @@ export const STUDIO: Record<string, string> = {};
 
 function furnitureStudio(): MockProject {
   const s = new Story("furniture-studio", { addedMinutesAgo: 60 * 24 * 9, seed: 11 });
-  const chair = (STUDIO.chair = s.add("models/chair.glb", "chair-v1", agent("coder"), 2890, "imported: a stool, no back", ["furniture", "seating"]));
-  s.version(chair, "chair-v2", JULIA, 1460, "a back with two rails, rust felt");
-  s.version(chair, "chair", agent("design"), 12, "one wide rail, bevelled seat, teal felt");
+  // the sample models (assets/samples/), each kept through a few versions as a studio would
+  const chair = (STUDIO.chair = s.add("models/chair.glb", "lounge-chair", agent("coder"), 2890, "imported: the shell and the seat", ["furniture", "seating"]));
+  s.version(chair, "lounge-chair", JULIA, 1460, "a walnut shell, deeper cushions");
+  s.version(chair, "lounge-chair", agent("design"), 12, "green leather, buttoned, an ottoman to match");
   s.event({ id: chair, op: "tag", by: JULIA, tag: "hero", minutesAgo: 11 });
 
-  const lamp = (STUDIO.lamp = s.add("models/desk-lamp.glb", "lamp", agent("design"), 2400, "the arm and the shade", ["lighting"]));
-  s.version(lamp, "lamp", agent("coder"), 600, "shade tipped 8° lower");
-  s.version(lamp, "lamp", agent("design"), 38, "brass for the stem");
+  const lamp = (STUDIO.lamp = s.add("models/grand-piano.glb", "grand-piano", agent("design"), 2400, "the case and the keys", ["instrument"]));
+  s.version(lamp, "grand-piano", agent("coder"), 600, "lid propped open");
+  s.version(lamp, "grand-piano", agent("design"), 38, "brass for the pedals");
   // its own lighting (`geumul lighting`): warm, low and from the side, no rim
   s.lighting(lamp, {
     lights: { key: { type: "directional", color: "#ffd9a8", intensity: 3.5, direction: [-1, -0.45, -0.2], shadow: true } },
@@ -126,52 +130,52 @@ function furnitureStudio(): MockProject {
     look: { toneMapping: "pbr-neutral", exposure: 0.3 },
   });
 
-  const vase = (STUDIO.vase = s.add("models/vase.glb", "vase", JULIA, 4100, "imported from the scan", ["ceramics"]));
-  s.version(vase, "vase", agent("research"), 3900, "halved the triangles");
-  s.version(vase, "vase", agent("design"), 3000, "glaze: celadon");
-  s.version(vase, "vase", JULIA, 95, "lip a little thinner");
+  const vase = (STUDIO.vase = s.add("models/ikebana.glb", "ikebana", JULIA, 4100, "imported from the sketch", ["ceramics"]));
+  s.version(vase, "ikebana", agent("research"), 3900, "halved the triangles");
+  s.version(vase, "ikebana", agent("design"), 3000, "glaze: celadon");
+  s.version(vase, "ikebana", JULIA, 95, "the bowl's lip a little thinner");
 
-  const crate = (STUDIO.crate = s.add("models/storage-crate.glb", "crate", agent("coder"), 5000, "first pass", ["storage"]));
-  s.version(crate, "crate", agent("coder"), 4990, "fixed the normals");
-  s.event({ id: crate, op: "rename", by: JULIA, path: "models/crate.glb", was: "models/storage-crate.glb", minutesAgo: 4000 });
+  const crate = (STUDIO.crate = s.add("models/storage-chest.glb", "treasure-chest", agent("coder"), 5000, "first pass", ["storage"]));
+  s.version(crate, "treasure-chest", agent("coder"), 4990, "fixed the normals");
+  s.event({ id: crate, op: "rename", by: JULIA, path: "models/chest.glb", was: "models/storage-chest.glb", minutesAgo: 4000 });
 
-  const stool = s.add("models/bar-stool.glb", "chair-v1", agent("design"), 7000, "a stool, from the chair's first pass", ["seating"]);
+  const stool = s.add("models/footstool.glb", "lounge-chair", agent("design"), 7000, "a footstool, from the chair's first pass", ["seating"]);
   s.event({ id: stool, op: "remove", by: JULIA, minutesAgo: 6800 });
 
-  const hero = (STUDIO.hero = s.add("renders/chair-hero.png", "chair-v1-render", agent("coder"), 2880, "the stool, for the catalogue", ["render", "catalogue"]));
-  s.version(hero, "chair-render", agent("coder"), 10, "v3 of the chair, the showroom camera");
-  s.add("renders/desk-lamp.png", "lamp-render", agent("coder"), 36, "the lamp at v3", ["render"]);
-  s.add("renders/vase.png", "vase-render", agent("coder"), 90, undefined, ["render"]);
+  const hero = (STUDIO.hero = s.add("renders/chair-hero.png", "lounge-chair-render", agent("coder"), 2880, "the first chair, for the catalogue", ["render", "catalogue"]));
+  s.version(hero, "lounge-chair-render", agent("coder"), 10, "v3 of the chair, the showroom camera");
+  s.add("renders/grand-piano.png", "grand-piano-render", agent("coder"), 36, "the piano at v3", ["render"]);
+  s.add("renders/ikebana.png", "ikebana-render", agent("coder"), 90, undefined, ["render"]);
 
   s.scene(
     "showroom",
-    `// The showroom: the chair, the lamp and the vase on a felt floor.
+    `// The showroom: the chair, the piano and the ikebana on a felt floor.
 {
   "geumul": 1,
   "units": "cm",
   "objects": {
     "chair": { "source": "models/chair.glb", "at": [0, 0, 0], "rotate": [0, 20, 0] },
-    "lamp": { "source": "models/desk-lamp.glb", "at": [55, 0, -20] },
-    "vase": { "source": "models/vase.glb", "at": [-50, 0, 10] },
-    "floor": { "build": { "primitive": "plane", "size": [300, 200] }, "material": "felt" }
+    "piano": { "source": "models/grand-piano.glb", "at": [-110, 0, -190], "rotate": [0, -30, 0] },
+    "vase": { "source": "models/ikebana.glb", "at": [100, 0, -50] },
+    "floor": { "build": { "primitive": "plane", "size": [420, 420] }, "material": "felt" }
   },
   "materials": {
     "felt": { "baseColor": "#d9d2c5", "roughness": 0.95 }
   },
   "lights": {
     "key": { "type": "directional", "intensity": 3, "direction": [-0.5, -1, -0.4], "shadow": true },
-    "warm": { "type": "point", "color": "#ffd9a8", "intensity": 40, "at": [55, 60, -20] }
+    "warm": { "type": "point", "color": "#ffd9a8", "intensity": 40, "at": [100, 90, -50] }
   },
   "environment": { "hdri": "studio", "intensity": 0.8 },
-  "camera": { "view": [28, 14], "fit": 0.8, "fov": 30, "size": [1600, 1000] },
+  "camera": { "view": [28, 14], "fit": 0.85, "fov": 30, "size": [1600, 1000] },
   "shots": {
     "turntable": {
       "duration": 6,
       "fps": 24,
       "markers": [{ "t": 3, "label": "front on" }],
       "tracks": {
-        "camera.at": [{ "t": 0, "value": [220, 120, 220] }, { "t": 3, "value": [0, 110, 300] }, { "t": 6, "value": [-220, 120, 220] }],
-        "camera.target": [{ "t": 0, "value": [0, 45, 0] }],
+        "camera.at": [{ "t": 0, "value": [420, 200, 420] }, { "t": 3, "value": [0, 180, 560] }, { "t": 6, "value": [-420, 200, 420] }],
+        "camera.target": [{ "t": 0, "value": [-40, 60, -80] }],
         "camera.fov": [{ "t": 0, "value": 30 }],
         "lights.warm.intensity": [{ "t": 0, "value": 40 }, { "t": 6, "value": 90 }]
       }
@@ -182,13 +186,13 @@ function furnitureStudio(): MockProject {
     [
       // v1 is the file before Geumul's first change; then seven saves: two agents and Julia, an edit
       // outside Geumul, a restore, one made in a thread
-      saved(2, "agent:design", 1500, "objects.lamp.at", [60, 0, -20], [55, 0, -20], { note: "Lamp and vase either side of the chair" }),
-      saved(2, "agent:design", 1500, "objects.vase.at", [-40, 0, 10], [-50, 0, 10], { note: "Lamp and vase either side of the chair" }),
+      saved(2, "agent:design", 1500, "objects.piano.at", [-140, 0, -220], [-110, 0, -190], { note: "The piano behind the chair, the ikebana beside it" }),
+      saved(2, "agent:design", 1500, "objects.vase.at", [80, 0, -30], [100, 0, -50], { note: "The piano behind the chair, the ikebana beside it" }),
       saved(3, "julia", 900, "lights.warm.intensity", 60, 40),
       saved(4, "agent:coder", 300, "materials.felt.baseColor", "#c9c2b5", "#e0d8ca", { note: "Lighter felt" }),
       saved(5, "julia", 200, "environment.intensity", 1, 0.8, { via: "disk" }),
       saved(6, "julia", 120, "materials.felt.baseColor", "#e0d8ca", "#c9c2b5", { restored: "v3" }),
-      saved(7, "agent:coder", 60, "materials.felt.baseColor", "#c9c2b5", "#d9d2c5", { note: "The stool's felt", thread: { room: "furniture-kit", task: "t_felt" } }),
+      saved(7, "agent:coder", 60, "materials.felt.baseColor", "#c9c2b5", "#d9d2c5", { note: "The footstool's felt", thread: { room: "furniture-kit", task: "t_felt" } }),
       saved(8, "julia", 14, "objects.chair.rotate", [0, 0, 0], [0, 20, 0]),
     ],
   );
@@ -200,11 +204,11 @@ function furnitureStudio(): MockProject {
   "units": "cm",
   "objects": {
     "chair": { "source": "models/chair.glb", "rotate": [0, 35, 0] },
-    "floor": { "build": { "primitive": "plane", "size": [200, 200] }, "material": "paper" }
+    "floor": { "build": { "primitive": "plane", "size": [240, 240] }, "material": "paper" }
   },
   "materials": { "paper": { "baseColor": "#f1ede6", "roughness": 1 } },
   "lights": {
-    "key": { "type": "spot", "color": "#ffe8cc", "intensity": 80, "at": [80, 140, 90], "target": "chair", "angle": 28, "shadow": true }
+    "key": { "type": "spot", "color": "#ffe8cc", "intensity": 80, "at": [120, 180, 140], "target": "chair", "angle": 32, "shadow": true }
   },
   "environment": { "hdri": "studio", "intensity": 0.5 },
   "camera": { "view": [35, 12], "fit": 0.7, "fov": 28, "size": [1600, 1600], "background": "#f1ede6" }
@@ -233,48 +237,48 @@ function furnitureStudio(): MockProject {
   return s.done();
 }
 
-// ---------- pendant-lamp: in progress ----------
+// ---------- windmill: in progress ----------
 
-export const PENDANT: { id?: string; story?: Story } = {};
+export const IN_PROGRESS: { id?: string; story?: Story } = {};
 
-function pendantLamp(): MockProject {
-  const s = new Story("pendant-lamp", { addedMinutesAgo: 45, seed: 23 });
-  const id = (PENDANT.id = s.add("models/pendant.glb", "lamp", agent("design"), 40, "blocked out: a cone shade on a cord", ["lighting", "wip"]));
-  s.version(id, "lamp", agent("design"), 26, "rounder shade, 30 cm across");
-  s.version(id, "lamp", agent("design"), 9, "brass cap, cord 1.2 m");
+function windmill(): MockProject {
+  const s = new Story("windmill", { addedMinutesAgo: 45, seed: 23 });
+  const id = (IN_PROGRESS.id = s.add("models/windmill.glb", "windmill", agent("design"), 40, "blocked out: the tower and the cap", ["architecture", "wip"]));
+  s.version(id, "windmill", agent("design"), 26, "four sails, a lattice on each");
+  s.version(id, "windmill", agent("design"), 9, "a stage round the tower, a door at the foot");
   s.scene(
-    "pendant",
-    `// The pendant over a table, for the in-progress story.
+    "windmill",
+    `// The windmill on its green, for the in-progress story.
 {
   "geumul": 1,
-  "units": "cm",
+  "units": "m",
   "objects": {
-    "pendant": { "source": "models/pendant.glb", "at": [0, 120, 0] },
-    "table": { "build": { "primitive": "box", "size": [120, 4, 70] }, "at": [0, 72, 0], "material": "oak" }
+    "windmill": { "source": "models/windmill.glb" },
+    "green": { "build": { "primitive": "plane", "size": [60, 60] }, "material": "grass" }
   },
-  "materials": { "oak": { "baseColor": "#b48a5a", "roughness": 0.6 } },
-  "lights": { "bulb": { "type": "point", "color": "#ffd9a8", "intensity": 30, "at": [0, 112, 0] } },
-  "environment": { "hdri": "studio", "intensity": 0.6 },
-  "camera": { "view": [20, 10], "fit": 0.8, "fov": 35 }
+  "materials": { "grass": { "baseColor": "#6b7f4a", "roughness": 0.95 } },
+  "lights": { "sun": { "type": "directional", "color": "#fff1dc", "intensity": 3, "direction": [-0.6, -1, -0.4], "shadow": true } },
+  "environment": { "hdri": "studio", "intensity": 0.8 },
+  "camera": { "view": [25, 10], "fit": 0.8, "fov": 35 }
 }
 `,
-    [entry("agent", 20, "lights.bulb.intensity", 50, 30), entry("agent", 8, "objects.pendant.at", [0, 130, 0], [0, 120, 0])],
+    [entry("agent", 20, "lights.sun.intensity", 3.6, 3), entry("agent", 8, "objects.windmill.rotate", [0, 0, 0], [0, 20, 0])],
     3, // and then written on disk, not through geumul
   );
-  PENDANT.story = s;
+  IN_PROGRESS.story = s;
   return s.done();
 }
 
-/** What @design does next in pendant-lamp, one step every few seconds (director.ts). */
-export const PENDANT_SCRIPT: { note: string; sample: SampleName; scene?: { path: string; from: unknown; to: unknown }; render?: string }[] = [
-  { note: "shade split into two shells", sample: "lamp" },
-  { note: "opal glass inside the shade", sample: "lamp", scene: { path: "lights.bulb.intensity", from: 30, to: 24 } },
-  { note: "bevelled the rim", sample: "lamp" },
-  { note: "a canopy for the ceiling", sample: "lamp", render: "renders/pendant.png" },
-  { note: "cord 1 m, so it clears the table", sample: "lamp", scene: { path: "objects.pendant.at", from: [0, 120, 0], to: [0, 128, 0] } },
-  { note: "halved the triangles", sample: "lamp" },
-  { note: "UVs for the brass", sample: "lamp" },
-  { note: "the finish Julia asked for: brushed, not polished", sample: "lamp", render: "renders/pendant.png" },
+/** What @design does next in the windmill project, one step every few seconds (director.ts). */
+export const IN_PROGRESS_SCRIPT: { note: string; sample: SampleName; scene?: { path: string; from: unknown; to: unknown }; render?: string }[] = [
+  { note: "shingles on the cap", sample: "windmill" },
+  { note: "a softer sun on the green", sample: "windmill", scene: { path: "lights.sun.intensity", from: 3, to: 2.6 } },
+  { note: "a railing round the stage", sample: "windmill" },
+  { note: "the brake wheel inside the cap", sample: "windmill", render: "renders/windmill.png" },
+  { note: "turned it to face the wind", sample: "windmill", scene: { path: "objects.windmill.rotate", from: [0, 20, 0], to: [0, 35, 0] } },
+  { note: "halved the triangles", sample: "windmill" },
+  { note: "UVs for the brick", sample: "windmill" },
+  { note: "the white Julia asked for: chalk, not paper", sample: "windmill", render: "renders/windmill.png" },
 ];
 
 // ---------- showcase: the sculpted samples ----------
@@ -292,9 +296,7 @@ function showcase(): MockProject {
   const makers = ["design", "coder", "research", "lead"] as const;
   for (const [i, name] of SCULPTED.entries()) {
     const by = agent(makers[i % makers.length]);
-    // older than the pendant lamp's latest, so with nothing open the thread panel keeps to furniture-kit
-    // whichever project's assets come in first
-    const at = 16 + i * 7;
+    const at = 6 + i * 7;
     const id = (SHOWCASE[name] = s.add(`models/${name}.glb`, name, by, at + 30, `made from ${name}.sculta`, SCULPTED_TAGS[name]));
     s.version(id, name, by, at, "edited the script and made it again");
     s.add(`renders/${name}.png`, `${name}-render`, by, at - 1, undefined, ["render"]);
@@ -362,18 +364,12 @@ const FIRST = ["oak", "ash", "harbor", "north", "atlas", "cedar", "lumen", "delt
 const SECOND = ["studio", "showroom", "kit", "props", "scans", "lookdev", "set", "catalog", "rig", "lab", "archive", "proto", "gallery", "mockups", "assets", "shots", "sim", "yard", "works", "line"];
 const ADJ = ["oak", "ash", "walnut", "steel", "brass", "worn", "lowpoly", "hero", "proxy", "rustic", "modern", "nordic", "industrial", "tall", "small", "round", "square", "folding", "stacked", "cracked"];
 const NOUNS: Record<(typeof MODELS)[number] | (typeof ANIMATED)[number], string[]> = {
-  chair: ["chair", "stool", "bench", "armchair"],
-  lamp: ["lamp", "sconce", "pendant", "floor-lamp"],
-  vase: ["vase", "bottle", "urn", "jar"],
-  gear: ["gear", "sprocket", "flange", "pulley"],
-  crate: ["crate", "box", "pallet", "bin"],
-  rock: ["rock", "boulder", "pebble", "cliff-chunk"],
   ...SCULPTED_NAMES,
   "robot-arm": ["robot-arm", "manipulator", "gantry", "picker"],
   ball: ["ball", "mascot", "blob", "bouncer"],
 };
 const TAGS: Record<string, string[]> = {
-  chair: ["furniture"], lamp: ["lighting"], vase: ["ceramics"], gear: ["mechanical"], crate: ["props"], rock: ["nature", "scan"], ...SCULPTED_TAGS,
+  ...SCULPTED_TAGS,
   "robot-arm": ["rig", "mechanical"], ball: ["toy", "props"],
 };
 const EXTRA_TAGS = ["lod0", "lod1", "needs-review", "approved", "pbr", "baked", "draft", "photoscan", "kitbash"];
@@ -382,10 +378,7 @@ const NOTES = [
   "new material", "rotated to +Y up", "merged the meshes", "LOD for the far view", "cleaned up stray vertices", "lighter wood",
 ];
 const OTHER_FORMATS = ["fbx", "obj", "usdz", "stl"] as const;
-const RENDER_OF: Partial<Record<SampleName, SampleName>> = {
-  chair: "chair-render", lamp: "lamp-render", vase: "vase-render", "robot-arm": "arm-render",
-  ...Object.fromEntries(SCULPTED.map((n) => [n, `${n}-render`])),
-};
+const RENDER_OF: Partial<Record<SampleName, SampleName>> = Object.fromEntries(SCULPTED.map((n) => [n, `${n}-render`]));
 
 /** The 100 project names, two words each, none twice. */
 function loadNames(): string[] {
@@ -417,7 +410,9 @@ function busyProject(slug: string, i: number): MockProject {
     const sample: SampleName = format === "png" ? RENDER_OF[base]! : base;
     // most have a few versions; about one in six has dozens, up to 100
     const n = r() < 0.17 ? 20 + Math.floor(r() * 81) : 1 + Math.floor(r() ** 2 * 8);
-    const newest = 5 + Math.floor(r() ** 1.6 * span);
+    // the animated ones (the only models the samples don't cover) were last touched days ago, so the
+    // first screens of Home and the Library are all samples
+    const newest = (animated ? 60 * 24 * 4 : 5) + Math.floor(r() ** 1.6 * span);
     const who = () => (r() < 0.65 ? agent(pick(r, AGENTS)) : JULIA);
     // versions come in sessions: one author, a run a few minutes apart, then a
     // pause (the project home merges a session into one card)
@@ -469,10 +464,11 @@ export interface MockWorld {
  * `fresh` is a first launch instead: no project at all (GEUMUL_UI_MOCK_WORLD=fresh).
  */
 export function makeWorld(kind: "stories" | "fresh" = "stories"): MockWorld {
-  const list = kind === "fresh" ? [] : [furnitureStudio(), pendantLamp(), scratch(), showcase(), ...LOAD_PROJECTS.map(busyProject)];
-  // their Mycelium rooms (web/src/mocks/mycelium.ts): the furniture studio's talk is in furniture-kit
-  for (const p of list) if (p.project.slug === "furniture-studio" || p.project.slug === "pendant-lamp") p.project.room = "furniture-kit";
-  for (const p of list) if (p.project.slug === "showcase") p.project.room = "showcase";
+  const list = kind === "fresh" ? [] : [furnitureStudio(), windmill(), scratch(), showcase(), ...LOAD_PROJECTS.map(busyProject)];
+  // their Mycelium rooms (web/src/mocks/mycelium.ts): the furniture studio's talk is in furniture-kit,
+  // the samples' and the windmill's in showcase
+  for (const p of list) if (p.project.slug === "furniture-studio") p.project.room = "furniture-kit";
+  for (const p of list) if (p.project.slug === "showcase" || p.project.slug === "windmill") p.project.room = "showcase";
   return { projects: new Map(list.map((p) => [p.project.slug, p])) };
 }
 
@@ -499,7 +495,7 @@ export function addFolder(world: MockWorld, path: string, fill?: (s: Story) => v
 export const PICKED = "/home/julia/Desktop/chair";
 
 export function pickedFolder(world: MockWorld): MockProject {
-  return addFolder(world, PICKED, (s) => s.add("chair.glb", "chair", JULIA, 60 * 24 * 3));
+  return addFolder(world, PICKED, (s) => s.add("chair.glb", "lounge-chair", JULIA, 60 * 24 * 3));
 }
 
 /** geumul's example project, as POST /api/projects/example copies it: the files are the Python package's own. */

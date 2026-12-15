@@ -23,12 +23,14 @@ export interface MockSocket {
 }
 
 /** Who is working in a room, as the relay sends it (server/room_activity.py): furniture-kit's
- *  @design on the chair, the thread most pages open on, and @coder on the pendant lamp. */
+ *  @design on the chair, the thread most pages open on, and @coder on the felt; showcase's
+ *  @design on the windmill. */
 const WORKING: Record<string, { handle: string; thread: string; title: string }[]> = {
   "furniture-kit": [
     { handle: "design", thread: "t_chair", title: "Chair: a back that reads at a glance" },
-    { handle: "coder", thread: "t_pendant", title: "A pendant lamp for the dining set" },
+    { handle: "coder", thread: "t_felt", title: "Felt colors across the kit" },
   ],
+  showcase: [{ handle: "design", thread: "t_windmill", title: "A windmill for the garden" }],
 };
 
 export function mockSocket(send: (frame: Frame) => void): MockSocket {

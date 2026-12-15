@@ -313,12 +313,12 @@ export function newHash(r: () => number = Math.random): string {
   return Array.from({ length: 64 }, () => "0123456789abcdef"[Math.floor(r() * 16)]).join("");
 }
 
-/** Which sample a new file's bytes stand for: one named like it, or a chair. */
+/** Which sample a new file's bytes stand for: one named like it, or the lounge chair. */
 function guessSample(rel: string): SampleName {
   const name = rel.split("/").pop()!.toLowerCase();
-  if (IMAGE.test(name)) return "chair-render";
+  if (IMAGE.test(name)) return "lounge-chair-render";
   const hit = (Object.keys(SAMPLES) as SampleName[]).find((s) => !s.endsWith("-render") && name.includes(s.replace(/-v\d$/, "")));
-  return hit ?? "chair";
+  return hit ?? "lounge-chair";
 }
 
 /** The files each project's exports have written, so a second one to the same file is refused. */

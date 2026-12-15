@@ -3,14 +3,15 @@
 // (`threads`) can be counted from them, and a post counted in; and each room's
 // threads, read a page at a time, and a new task, for the thread panel.
 //
-// `furniture-kit` is where the furniture studio's chair, lamp and vase were
-// argued over (and where @design posts the pendant lamp as it works);
-// `geumul` is the team's own room; `factory-sim` mentions none of them.
+// `furniture-kit` is where the furniture studio's chair, piano and ikebana were
+// argued over; `showcase` is the sample models' (and where @design posts the
+// windmill as it works); `geumul` is the team's own room; `factory-sim`
+// mentions none of them.
 
 import type { MyceliumRoom, NewTaskBody, PostBody, Posted, RoomMember, TaskStatus, Thread, ThreadList, ThreadMessage, ThreadPage, ThreadSummary } from "@/lib/mycelium";
 import type { WorkedOn } from "@/lib/threads";
 import { AGENTS, parseRef, sameThing, TOKEN_IN_TEXT } from "../lib/context-line.ts";
-import { NOW, PENDANT, SHOWCASE, STUDIO } from "./fixtures.ts";
+import { IN_PROGRESS, NOW, SHOWCASE, STUDIO } from "./fixtures.ts";
 
 const MIN = 60_000;
 const iso = (minutesAgo: number) => new Date(NOW - minutesAgo * MIN).toISOString();
@@ -78,12 +79,13 @@ export function makeMycelium(): MyceliumState {
     state.places.set(`${r}|${thread}`, { kind, title, status, ...(owner ? { owner } : {}), updated: iso(1500) });
   place("furniture-kit", "t_chair", "task", "Chair: a back that reads at a glance", "working", "design");
   place("furniture-kit", "t_felt", "task", "Felt colors across the kit", "open");
-  place("furniture-kit", "t_lamp", "task", "Desk lamp: a brass stem", "done", "design");
-  place("furniture-kit", "t_pendant", "task", "A pendant lamp for the dining set", "working", "design");
-  place("furniture-kit", "t_stool", "task", "Bar stool: match the chair's felt", "blocked", "coder");
+  place("furniture-kit", "t_lamp", "task", "Grand piano: brass for the pedals", "done", "design");
+  place("furniture-kit", "t_stool", "task", "Footstool: match the chair's leather", "blocked", "coder");
   place("geumul", "b_showroom", "board", "Showroom scene: which chair?", "open");
   place("showcase", "t_garden", "task", "A garden for the samples", "working", "design");
   place("showcase", "t_samples", "task", "Sample models, one per area", "done", "lead");
+  place("showcase", "t_windmill", "task", "A windmill for the garden", "working", "design");
+  place("showcase", "t_espresso", "task", "Espresso machine: a colour, not steel", "done", "design");
 
   const say = (r: string, from: string, minutesAgo: number, text: string, thread?: string) =>
     post(state, { room: r, thread, text, context: { token: "" } }, from, iso(minutesAgo));
@@ -91,26 +93,26 @@ export function makeMycelium(): MyceliumState {
   const { chair, lamp, vase, hero } = STUDIO;
   // the chair is the much-discussed one
   say("furniture-kit", "julia", 1450, `the chair reads heavy from the front, can we thin the back? ${tok(chair, 2)}`, "t_chair");
-  say("furniture-kit", "design", 1400, `on it: one wide rail instead of two. ${tok(chair, 2)} is the one I'm changing`, "t_chair");
-  say("furniture-kit", "coder", 600, `the seat's bevel is in ${tok(chair, 2)}; the rail is next`, "t_chair");
-  say("furniture-kit", "design", 12, `v3 is up: one wide rail, bevelled seat, teal felt. ${tok(chair, 3)}`, "t_chair");
+  say("furniture-kit", "design", 1400, `on it: a thinner shell, and the cushions buttoned. ${tok(chair, 2)} is the one I'm changing`, "t_chair");
+  say("furniture-kit", "coder", 600, `the deeper cushions are in ${tok(chair, 2)}; the leather is next`, "t_chair");
+  say("furniture-kit", "design", 12, `v3 is up: green leather, buttoned, an ottoman to match. ${tok(chair, 3)}`, "t_chair");
   say("furniture-kit", "julia", 11, `yes, that's it. tagging ${tok(chair, 3)} hero`, "t_chair");
   // sent from the thread panel, with what was on screen
-  post(state, { room: "furniture-kit", thread: "t_chair", text: "the rail's top edge catches the light here, round it a touch more?", context: { token: `geumul:furniture-studio/scene/showroom`, selection: ["chair"] } }, "julia", iso(10.5));
+  post(state, { room: "furniture-kit", thread: "t_chair", text: "the shell's top edge catches the light here, round it a touch more?", context: { token: `geumul:furniture-studio/scene/showroom`, selection: ["chair"] } }, "julia", iso(10.5));
   // a long one, naming the project's files as agents do: paths, bare names, in backticks and not
   say("furniture-kit", "coder", 10, [
     "checked v3 in the showroom before the render:",
-    "- `scenes/showroom.scene.json` places the chair at the origin, turned 20°, so the wide rail faces the camera",
-    "- desk-lamp.glb sits 55 cm to its right; at that distance the brass stem reads against the rail, which is what we wanted",
-    "- models/vase.glb is unchanged",
-    "- the seat's bevel catches the key light from the left, so the teal felt reads lighter than in the swatch",
+    "- `scenes/showroom.scene.json` places the chair at the origin, turned 20°, so the buttoned back faces the camera",
+    "- grand-piano.glb stands behind it, lid open; at that distance the brass pedals read past the ottoman, which is what we wanted",
+    "- models/ikebana.glb is unchanged",
+    "- the cushions catch the key light from the left, so the green leather reads lighter than in the swatch",
     "- the shadow under the seat is soft enough at this light size; no change there",
-    "- the rail's top edge has a 2 mm round, which shows at the catalogue size",
+    "- the shell's top edge has a 2 mm round, which shows at the catalogue size",
     "- nothing in the scene moved, so the showroom camera still frames all three",
     "next: the render, from the showroom camera.",
   ].join("\n"), "t_chair");
   say("furniture-kit", "coder", 9, `rendered the catalogue shot from it: ${tok(hero, 2)}, ${tok(chair, 3)} in the showroom camera`, "t_chair");
-  say("furniture-kit", "design", 380, `the chair's felt and the stool's should match: ${tok(chair, 2)}`, "t_felt");
+  say("furniture-kit", "design", 380, `the felt floor and the chair's leather should sit together: ${tok(chair, 2)}`, "t_felt");
   say("furniture-kit", "julia", 200, `who has ${tok(chair)}? the catalogue needs it by Friday`);
   say("furniture-kit", "coder", 190, `${tok(chair, 2)} is in the showroom for now`);
   say("furniture-kit", "design", 13, `v3 of ${tok(chair)} is coming in a minute`);
@@ -120,14 +122,14 @@ export function makeMycelium(): MyceliumState {
   say("geumul", "design", 31, `${tok(chair, 3)}: it's the one in the catalogue`, "b_showroom");
   say("geumul", "julia", 20, "geumul:scene/showroom reads too dark on the left, more fill?");
 
-  say("furniture-kit", "julia", 700, `the lamp's shade throws light in your eyes, tip it down? ${tok(lamp, 1)}`, "t_lamp");
-  say("furniture-kit", "design", 38, `brass for the stem, the shade stays matte: ${tok(lamp, 3)}`, "t_lamp");
-  say("furniture-kit", "julia", 95, `thinned the vase's lip by hand, ${tok(vase, 4)}`);
+  say("furniture-kit", "julia", 700, `the piano's lid hides the strings, prop it open? ${tok(lamp, 1)}`, "t_lamp");
+  say("furniture-kit", "design", 38, `brass for the pedals, the case stays black: ${tok(lamp, 3)}`, "t_lamp");
+  say("furniture-kit", "julia", 95, `thinned the bowl's lip by hand, ${tok(vase, 4)}`);
 
-  const pendant = PENDANT.id!;
-  say("furniture-kit", "julia", 44, "a pendant to hang over the oak table: brass, something warm. ~30 cm across", "t_pendant");
-  say("furniture-kit", "design", 40, `blocked it out: ${tok(pendant, 1)}`, "t_pendant");
-  say("furniture-kit", "design", 9, `brass cap and a 1.2 m cord: ${tok(pendant, 3)}. more coming`, "t_pendant");
+  const windmill = IN_PROGRESS.id!;
+  say("showcase", "julia", 44, "a windmill for the garden, past the pavilion: white sails, a dark green tower", "t_windmill");
+  say("showcase", "design", 40, `blocked it out: ${tok(windmill, 1)}`, "t_windmill");
+  say("showcase", "design", 9, `a stage round the tower and a door at the foot: ${tok(windmill, 3)}. more coming`, "t_windmill");
   say("factory-sim", "research", 240, "the conveyor's timing is off by a frame at 60 fps");
 
   // the showcase: the sculpted samples, and a garden scene of three of them
@@ -143,6 +145,9 @@ export function makeMycelium(): MyceliumState {
   say("showcase", "coder", 22, `${sample("floating-island", 2)} looks best from low down, the waterfall shows`);
   say("showcase", "julia", 15, `the espresso machine could go on the desk scene with ${sample("dna-helix")}`);
   say("showcase", "design", 8, "it's there: geumul:showcase/scene/desk");
+  say("showcase", "julia", 30, `${sample("espresso-machine", 1)} is lovely but all steel. bottle green?`, "t_espresso");
+  say("showcase", "design", 6, `v2: a bottle-green body, a walnut handle and knob, two cups warming on top. ${sample("espresso-machine", 2)}`, "t_espresso");
+  say("showcase", "julia", 5, "the cups on top! yes", "t_espresso");
 
   // where each version was made: the thread panel's "Worked on in"
   state.madeIn.set(chair, [
@@ -152,7 +157,8 @@ export function makeMycelium(): MyceliumState {
   ]);
   state.madeIn.set(lamp, [{ room: "furniture-kit", thread: "t_lamp", versions: [1, 2, 3] }]);
   state.madeIn.set(vase, [{ room: "furniture-kit", thread: null, versions: [4] }]);
-  state.madeIn.set(pendant, [{ room: "furniture-kit", thread: "t_pendant", versions: [] }]);
+  state.madeIn.set(SHOWCASE["espresso-machine"]!, [{ room: "showcase", thread: "t_espresso", versions: [2] }]);
+  state.madeIn.set(windmill, [{ room: "showcase", thread: "t_windmill", versions: [] }]);
   return state;
 }
 

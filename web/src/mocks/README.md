@@ -20,17 +20,25 @@ npm run dev:mock        # = GEUMUL_UI_MOCK=1 vite --config web/vite.config.ts
 
 Then browse:
 
-- `/library`, `/` — the machine **under load**: 103 projects, ~2,400 assets,
+- `/library`, `/` — the machine **under load**: 104 projects, ~2,400 assets,
   some with up to 100 versions, a few with their bytes or their files gone,
   two projects whose folders are missing.
-- `/p/furniture-studio` — a **converged** project: a chair three people
-  versioned (v3 tagged `hero`), a desk lamp, a vase, a crate that was renamed,
-  a stool that was removed, renders of them, and two scenes (`showroom`,
-  `chair-hero`) with their edit logs. `/view/furniture-studio?file=models/chair.glb`
-  shows the Mycelium threads that mention the chair.
-- `/p/pendant-lamp` — **in progress**: once it's open, a director plays
-  @design's next steps every few seconds (a version, a render, a scene edit, a
-  post in the room), over the socket like the server's.
+- `/p/furniture-studio` — a **converged** project: a lounge chair three people
+  versioned (v3 tagged `hero`), a grand piano, an ikebana, a chest that was
+  renamed, a footstool that was removed, renders of them, and two scenes
+  (`showroom`, `chair-hero`) with their edit logs.
+  `/view/furniture-studio?file=models/chair.glb` shows the Mycelium threads
+  that mention the chair.
+- `/p/windmill` — **in progress**: once it's open, a director plays
+  @design's next steps on the windmill every few seconds (a version, a render,
+  a scene edit, a post in the room), over the socket like the server's.
+- `/p/showcase` — every sample model (assets/samples/), each with a render,
+  and a `garden` and a `desk` scene of some of them.
+
+Every model the stories show is a sample, built from its sculta script by
+`npm run samples` (dev:mock runs it first). The busy machine's animated assets
+are the only others: a robot arm and a ball, committed in
+`web/public/mock/models/`, as no sample is animated.
 - `/p/scratch` — a project registered a minute ago, **empty**.
 
 `GEUMUL_UI_MOCK_WORLD=fresh` starts with **no project**, as a first launch:
@@ -38,7 +46,7 @@ Home's *Add a folder…* picks `~/Desktop/chair` (after `GEUMUL_UI_MOCK_PICK_MS`
 1200), *Try an example* copies the example. `GEUMUL_UI_MOCK_PICKER=cancel`
 cancels the picker, `=off` is a machine without one.
 
-`GEUMUL_UI_MOCK_DIRECTOR=off` holds pendant-lamp where it starts (the
+`GEUMUL_UI_MOCK_DIRECTOR=off` holds the windmill where it starts (the
 screenshots do); `GEUMUL_UI_MOCK_STEP_MS` sets the director's pace (6000).
 
 `GEUMUL_UI_MOCK_THREAD_MS` makes each thread's messages that long in coming
@@ -72,7 +80,7 @@ Files:
 
 - `samples.ts` — the sample models and renders, with their real stats.
 - `store.ts` — a project's asset log, folded the way the server folds it, and the ops.
-- `fixtures.ts` — the stories: furniture studio, pendant lamp, scratch, the busy machine.
+- `fixtures.ts` — the stories: furniture studio, windmill, scratch, showcase, the busy machine.
 - `mycelium.ts` — the rooms, their messages and the threads that mention an asset.
 - `handlers.ts` — the REST router mirroring the server's routes.
 - `live.ts` — the channels writes publish to; `socket.ts` — `/api/live`.

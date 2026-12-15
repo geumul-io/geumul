@@ -84,10 +84,10 @@ describe("Home", () => {
       expect(found.some((t) => t.includes("side-table") && t.includes("added"))).toBe(true);
       return found;
     }, { timeout: 5000 });
-    expect(rows.some((t) => t.includes("pendant") && t.includes("changed on disk"))).toBe(true);
-    // newest first: the scene made 2 minutes ago, then the pendant written 3 minutes ago
+    expect(rows.some((t) => t.includes("windmill") && t.includes("changed on disk"))).toBe(true);
+    // newest first: the scene made 2 minutes ago, then the windmill written 3 minutes ago
     const at = (name: string, what: string) => rows.findIndex((t) => t.includes(name) && t.includes(what));
-    expect(at("side-table", "added")).toBeLessThan(at("pendant", "changed on disk"));
+    expect(at("side-table", "added")).toBeLessThan(at("windmill", "changed on disk"));
     expect(within(changed).getByRole("link", { name: /side-table/ })).toHaveAttribute("href", "/studio/furniture-studio/side-table");
   }, 15_000);
 
@@ -95,7 +95,7 @@ describe("Home", () => {
     renderApp("/", { mock: true });
     const changed = await screen.findByRole("region", { name: "Recently changed" }, { timeout: 5000 });
     // as the Library does it: two assets into renders/, on the mock's server
-    const mv = await fetch("/api/projects/furniture-studio/assets/mv", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ assets: ["models/chair.glb", "models/vase.glb"], to: "renders/" }) });
+    const mv = await fetch("/api/projects/furniture-studio/assets/mv", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ assets: ["models/chair.glb", "models/ikebana.glb"], to: "renders/" }) });
     expect(mv.status).toBe(200);
     const row = (await within(changed).findByText("moved to renders/", {}, { timeout: 5000 })).closest("a")!;
     expect(row).toHaveTextContent("2 files");
@@ -469,12 +469,12 @@ describe("other pages", () => {
     // / goes to it
     await userEvent.keyboard("/");
     expect(search).toHaveFocus();
-    // the vase is only in the showroom
-    await userEvent.type(search, "vase", { skipClick: true });
+    // the ikebana is only in the showroom
+    await userEvent.type(search, "ikebana", { skipClick: true });
     await waitFor(() => expect(within(main).queryByRole("link", { name: /^chair-hero/ })).toBeNull());
     expect(within(main).getByRole("link", { name: /^showroom/ })).toBeInTheDocument();
     expect(within(main).getByText("1 of 3 scenes")).toBeInTheDocument();
-    expect(router.state.location.search).toBe("?q=vase");
+    expect(router.state.location.search).toBe("?q=ikebana");
     await userEvent.clear(search);
     await userEvent.type(search, "zebra", { skipClick: true });
     expect(await within(main).findByText("No scenes match")).toBeInTheDocument();
@@ -495,9 +495,9 @@ describe("other pages", () => {
     });
     expect(cards.every((t) => t.includes("showroom"))).toBe(true);
     await userEvent.clear(search);
-    await userEvent.type(search, "one wide rail", { skipClick: true });
+    await userEvent.type(search, "green leather", { skipClick: true });
     await waitFor(() => expect(screen.getAllByRole("article").every((a) => /chair\.glb/.test(a.textContent ?? ""))).toBe(true));
-    expect(router.state.location.search).toBe("?q=one+wide+rail");
+    expect(router.state.location.search).toBe("?q=green+leather");
     await userEvent.clear(search);
     await userEvent.type(search, "zebra", { skipClick: true });
     expect(await screen.findByText("No changes match")).toBeInTheDocument();
@@ -512,7 +512,7 @@ describe("other pages", () => {
     const compare = await waitFor(() => {
       const card = within(today).getAllByRole("article").find((a) => /@design\s*made v3 of\s*chair\.glb/.test(a.textContent ?? ""));
       expect(card).toBeDefined();
-      return within(card!).getByRole("link", { name: /one wide rail.*Compare v2 with v3$/ });
+      return within(card!).getByRole("link", { name: /green leather.*Compare v2 with v3$/ });
     }, { timeout: 5000 });
     // Space on it: the quick look, comparing
     await userEvent.hover(compare);
@@ -549,9 +549,9 @@ describe("other pages", () => {
     // versions stay inside an asset: some have dozens, none is a row of its own
     expect(screen.getAllByRole("link", { name: /^v\d\d of \d\d/ }).length).toBeGreaterThan(0);
     search.focus();
-    await userEvent.type(search, "desk-lamp", { skipClick: true });
-    expect(await screen.findByText("desk-lamp.glb")).toBeInTheDocument();
-    expect(screen.getByText(/^2 of 2,\d{3}$/)).toBeInTheDocument();
+    await userEvent.type(search, "chair-hero", { skipClick: true });
+    expect(await screen.findByText("chair-hero.png")).toBeInTheDocument();
+    expect(screen.getByText(/^1 of 2,\d{3}$/)).toBeInTheDocument();
   }, 15_000);
 
   it("/library finds animated models by kind and by clip name (dev:mock)", async () => {
@@ -815,7 +815,7 @@ describe("other pages", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Export" }));
     dialog = await screen.findByRole("dialog", { name: "Exported chair.glb v3" });
     expect(within(dialog).getByText("models/chair.stl")).toBeInTheDocument();
-    expect(within(dialog).getByText(/^STL, Z up, 48 × 92 × 48 cm, /)).toBeInTheDocument();
+    expect(within(dialog).getByText(/^STL, Z up, 0\.79 × 0\.82 × 1\.53 m, /)).toBeInTheDocument();
     // added as an asset: a link to its page
     await userEvent.click(within(dialog).getByRole("button", { name: "Add as an asset" }));
     expect(await within(dialog).findByRole("link", { name: "Open v1" })).toHaveAttribute("href", expect.stringMatching(/^\/view\/furniture-studio\?asset=a_/));

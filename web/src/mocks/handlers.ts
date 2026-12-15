@@ -29,7 +29,7 @@ import { numbered, saves, sceneVersions } from "../scene/versions.ts";
 import { restoreEdits, textAt } from "./scene-versions.ts";
 import type { NewTaskBody, PostBody } from "@/lib/mycelium";
 import { PROJECT as DIRECTED, cue } from "./director.ts";
-import { EXAMPLE, PENDANT, exampleFolder, makeWorld, pickedFolder, addFolder, listed, projectList, type MockWorld } from "./fixtures.ts";
+import { EXAMPLE, IN_PROGRESS, exampleFolder, makeWorld, pickedFolder, addFolder, listed, projectList, type MockWorld } from "./fixtures.ts";
 import { channel, publish } from "./live.ts";
 import { makeMycelium, newTask, post, roomThreads, rooms, threadMessages, threads, workedOn, type MyceliumState } from "./mycelium.ts";
 import { SAMPLES } from "./samples.ts";
@@ -404,7 +404,7 @@ export async function handleMock(req: Request): Promise<Response | null> {
       if (b instanceof Response) return b;
       return json(newScene(p, b));
     }
-    // a render: the mock has no renderer, so a sheet is the chair's still (…/files serves it)
+    // a render: the mock has no renderer, so a sheet is the chair's render (…/files serves it)
     if (what === "render" && tail.length === 0 && method === "POST") {
       const b = await body(req);
       if (b instanceof Response) return b;
@@ -449,7 +449,7 @@ export async function handleMock(req: Request): Promise<Response | null> {
     // a project file, as a scene names it: the sample its asset stands for
     if (what === "files" && tail.length && get) {
       const rel = tail.join("/");
-      if (rel.startsWith(".geumul/renders/")) return redirect(SAMPLES["chair-render"].file);
+      if (rel.startsWith(".geumul/renders/")) return redirect(SAMPLES["lounge-chair-render"].file);
       const sample = fileSample(p, rel);
       return sample ? redirect(sample.file) : notFound(`no file ${rel} in ${slug}`);
     }
@@ -599,8 +599,8 @@ async function myceliumRoute(req: Request, method: string, rest: string[], q: UR
   if (rest.join("/") === "threads" && method === "GET") {
     const ref = q.get("ref");
     if (!ref || !parseRef(ref)) return json({ error: "send ?ref=geumul:<project>/<id> or geumul:<project>/scene/<name>" }, 400);
-    // the pendant lamp, open: its story plays
-    if (PENDANT.id && parseRef(ref)?.asset === PENDANT.id) cue();
+    // the windmill, open: its story plays
+    if (IN_PROGRESS.id && parseRef(ref)?.asset === IN_PROGRESS.id) cue();
     return json(threads(state, ref));
   }
   if (rest.join("/") === "post" && method === "POST") {
