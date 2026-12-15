@@ -85,7 +85,7 @@ export function makeMycelium(): MyceliumState {
   place("showcase", "t_garden", "task", "A garden for the samples", "working", "design");
   place("showcase", "t_samples", "task", "Sample models, one per area", "done", "lead");
   place("showcase", "t_windmill", "task", "A windmill for the garden", "working", "design");
-  place("showcase", "t_espresso", "task", "Espresso machine: a colour, not steel", "done", "design");
+  place("showcase", "t_orrery", "task", "Orrery: brass, not gold", "done", "design");
 
   const say = (r: string, from: string, minutesAgo: number, text: string, thread?: string) =>
     post(state, { room: r, thread, text, context: { token: "" } }, from, iso(minutesAgo));
@@ -145,9 +145,9 @@ export function makeMycelium(): MyceliumState {
   say("showcase", "coder", 22, `${sample("floating-island", 2)} looks best from low down, the waterfall shows`);
   say("showcase", "julia", 15, `the espresso machine could go on the desk scene with ${sample("dna-helix")}`);
   say("showcase", "design", 8, "it's there: geumul:showcase/scene/desk");
-  say("showcase", "julia", 30, `${sample("espresso-machine", 1)} is lovely but all steel. bottle green?`, "t_espresso");
-  say("showcase", "design", 6, `v2: a bottle-green body, a walnut handle and knob, two cups warming on top. ${sample("espresso-machine", 2)}`, "t_espresso");
-  say("showcase", "julia", 5, "the cups on top! yes", "t_espresso");
+  say("showcase", "julia", 75, `${sample("orrery", 1)} is lovely but the gold reads as plastic. brass?`, "t_orrery");
+  say("showcase", "design", 48, `v2: brushed brass arms, a walnut base, each planet its own colour. ${sample("orrery", 2)}`, "t_orrery");
+  say("showcase", "julia", 46, "Saturn's rings! yes", "t_orrery");
 
   // where each version was made: the thread panel's "Worked on in"
   state.madeIn.set(chair, [
@@ -157,7 +157,7 @@ export function makeMycelium(): MyceliumState {
   ]);
   state.madeIn.set(lamp, [{ room: "furniture-kit", thread: "t_lamp", versions: [1, 2, 3] }]);
   state.madeIn.set(vase, [{ room: "furniture-kit", thread: null, versions: [4] }]);
-  state.madeIn.set(SHOWCASE["espresso-machine"]!, [{ room: "showcase", thread: "t_espresso", versions: [2] }]);
+  state.madeIn.set(SHOWCASE.orrery!, [{ room: "showcase", thread: "t_orrery", versions: [2] }]);
   state.madeIn.set(windmill, [{ room: "showcase", thread: "t_windmill", versions: [] }]);
   return state;
 }
