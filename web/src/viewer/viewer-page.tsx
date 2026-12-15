@@ -111,7 +111,7 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
   const [measuring, setMeasuring] = useState(false);
   const [xray, setXrayOn] = useState(false);
   const [backdrop, cycleBackdrop] = useBackdrop();
-  const [stats, setStats] = useState<ModelStats>();
+  const [loadedStats, setStats] = useState<ModelStats>();
   // images and video show as themselves, flat; everything else is a model
   const media: Media | null = isImage(asset) ? "image" : isVideo(asset) ? "video" : null;
   const image = media !== null;
@@ -170,6 +170,10 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
   const lighting = useLightingEdits(asset.slug, asset.id, asset.lighting);
   // a robot (.urdf, or a MuJoCo .xml) is drawn from its file in the project, where its meshes are
   const robotFile = isRobot(asset.path) ? `${folderUrl(asset.slug, asset.path)}${encodeURIComponent(asset.path.split("/").pop()!)}` : undefined;
+  // and only as it is now: an older version would be drawn as the current one, under its label
+  const robotUnshown = (ver: Version) => (robotFile && ver.hash !== asset.head.hash
+    ? `Only the current robot (v${asset.head.v}) can be shown: its meshes are the files beside it, and their older versions aren't kept.`
+    : undefined);
   const lit = useMemo(() => modelLighting(lighting.raw ?? undefined, `/api/projects/${encodeURIComponent(asset.slug)}/files/`), [lighting.raw, asset.slug]);
   // a bare file on disk has no asset to save lighting to
   const canLight = asset.id.startsWith("a_");
@@ -194,6 +198,8 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
   const landed = asset.head.hash !== seen && version.hash !== asset.head.hash ? asset.head : undefined;
   const modelName = asset.path.split("/").pop() ?? asset.path;
   const other = compare ? versions.find((x) => x.v === compare) : undefined;
+  // a robot's older version isn't drawn (robotUnshown), so the current one's numbers aren't its
+  const stats = robotUnshown(version) ? undefined : loadedStats;
 
   // Render a sheet, Export… and Make a scene from it: the CLI's commands, each in its window
   const actions = useModelActions(asset, v);
@@ -271,7 +277,7 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
         ) : (
           <>
             {stats?.animation && <AnimationSection a={stats.animation} />}
-            {stats ? <Inspect stats={stats} /> : <p className="px-3 py-2 text-label text-faint">Loading…</p>}
+            {stats ? <Inspect stats={stats} /> : <p className="px-3 py-2 text-label text-faint">{robotUnshown(version) ? "Only the current robot can be shown." : "Loading…"}</p>}
           </>
         )}
         <Section title="Actions">
@@ -327,12 +333,12 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
               </>
             ) : other ? (
               <>
-                <Stage key={`c${other.v}`} src={other.src} name={`${modelName} v${other.v}`} bytes={other.bytes} format={asset.format} beside={folderUrl(asset.slug, asset.path)} robotFile={robotFile} lighting={lit} style={style} xray={xray} backdrop={backdrop} label={<VersionLabel ver={other} />} follow={getLeader} />
+                <Stage key={`c${other.v}`} src={other.src} name={`${modelName} v${other.v}`} bytes={other.bytes} format={asset.format} beside={folderUrl(asset.slug, asset.path)} robotFile={robotFile} unshown={robotUnshown(other)} lighting={lit} style={style} xray={xray} backdrop={backdrop} label={<VersionLabel ver={other} />} follow={getLeader} />
                 <div className="w-px bg-border" />
-                <Stage key={`m${v}`} src={version.src} name={`${modelName} v${version.v}`} bytes={version.bytes} format={asset.format} beside={folderUrl(asset.slug, asset.path)} robotFile={robotFile} lighting={lit} style={style} xray={xray} backdrop={backdrop} label={<VersionLabel ver={version} />} onView={setLeader} onStats={setStats} />
+                <Stage key={`m${v}`} src={version.src} name={`${modelName} v${version.v}`} bytes={version.bytes} format={asset.format} beside={folderUrl(asset.slug, asset.path)} robotFile={robotFile} unshown={robotUnshown(version)} lighting={lit} style={style} xray={xray} backdrop={backdrop} label={<VersionLabel ver={version} />} onView={setLeader} onStats={setStats} />
               </>
             ) : (
-              <Stage key={`m${v}`} src={version.src} name={modelName} bytes={version.bytes} format={asset.format} beside={folderUrl(asset.slug, asset.path)} robotFile={robotFile} lighting={lit} style={style} xray={xray} backdrop={backdrop} measuring={measuring} onStats={setStats} onView={setLeader}
+              <Stage key={`m${v}`} src={version.src} name={modelName} bytes={version.bytes} format={asset.format} beside={folderUrl(asset.slug, asset.path)} robotFile={robotFile} unshown={robotUnshown(version)} lighting={lit} style={style} xray={xray} backdrop={backdrop} measuring={measuring} onStats={setStats} onView={setLeader}
                 poster={v === asset.head.v ? asset.thumb ?? undefined : undefined} />
             )}
             {!image && (
@@ -369,7 +375,7 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
 }
 
 /** One canvas and its ModelView. `onView` receives the view; `follow` gives the view this one's camera moves with. */
-function Stage({ src, name, bytes, format = "glb", beside, robotFile, lighting, style, xray = false, backdrop = "theme", measuring = false, label, onStats, onView, follow, poster }: {
+function Stage({ src, name, bytes, format = "glb", beside, robotFile, unshown, lighting, style, xray = false, backdrop = "theme", measuring = false, label, onStats, onView, follow, poster }: {
   /** Null when this machine doesn't have the version's bytes. */
   src: string | null;
   /** What the loading card calls it ("robot-spot.glb"), and its size in bytes when the server doesn't say. */
@@ -381,6 +387,8 @@ function Stage({ src, name, bytes, format = "glb", beside, robotFile, lighting, 
   beside?: string;
   /** A robot's file in the project's files: it's drawn from there, as its thumbnail is, since its meshes are the files beside it. */
   robotFile?: string;
+  /** Why this version can't be shown (a robot's older version): said in place of the model, and nothing is loaded. */
+  unshown?: string;
   /** How it's lit: the model's own lighting or the default, as its pictures are. */
   lighting?: { lighting: Lighting; files: Record<string, { url: string; mtime: number }> };
   style: ViewStyle; xray?: boolean; backdrop?: Backdrop; measuring?: boolean; label?: ReactNode; onStats?: (s: ModelStats) => void;
@@ -414,7 +422,7 @@ function Stage({ src, name, bytes, format = "glb", beside, robotFile, lighting, 
     view.current = v;
     onView?.(v);
     v.onMeasure = setMeasure;
-    if (!src) return () => v.dispose();
+    if (!src || unshown) return () => v.dispose();
     const abort = new AbortController();
     v.load(robotFile ?? shownSrc(src, format), {
       signal: abort.signal,
@@ -434,7 +442,7 @@ function Stage({ src, name, bytes, format = "glb", beside, robotFile, lighting, 
     return () => { abort.abort(); v.dispose(); };
     // `bytes` only fills in a size the server doesn't give: it doesn't reload
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [src, onView, attempt]);
+  }, [src, onView, attempt, unshown]);
   useEffect(() => {
     if (follow) view.current?.follow(follow());
   });
@@ -450,7 +458,7 @@ function Stage({ src, name, bytes, format = "glb", beside, robotFile, lighting, 
     <div {...backdropProps(backdrop)} className={cn("relative min-w-0 flex-1 bg-viewport-bg", backdropProps(backdrop).className)}>
       <canvas ref={canvas} className="size-full" data-viewer-canvas />
       {poster && !loaded && <img src={poster} alt="" data-viewer-poster className={cn("pointer-events-none absolute inset-0 size-full object-contain p-6", load.phase === "failed" && "opacity-40 grayscale")} />}
-      {src && !noGl && !loaded && (
+      {src && !unshown && !noGl && !loaded && (
         <div className="pointer-events-none absolute inset-x-0 bottom-12 flex justify-center">
           <LoadingCard name={name} state={load} onRetry={() => { setLoad({ phase: "fetching", progress: { loaded: 0, total: bytes || undefined } }); setAttempt((n) => n + 1); }} />
         </div>
@@ -469,6 +477,7 @@ function Stage({ src, name, bytes, format = "glb", beside, robotFile, lighting, 
       )}
       {noGl && <p role="alert" className="absolute inset-x-0 bottom-4 px-4 text-center text-label text-muted-foreground">This browser can&apos;t show 3D. Turn on WebGL, or use another browser.</p>}
       {!src && <p className="absolute inset-x-0 top-1/2 text-center text-label text-muted-foreground">This version's bytes aren't on this machine.</p>}
+      {src && unshown && <p data-viewer-unshown className="absolute inset-x-0 top-1/2 mx-auto max-w-sm px-6 text-center text-label text-muted-foreground">{unshown}</p>}
     </div>
   );
 }
