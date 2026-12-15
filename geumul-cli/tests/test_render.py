@@ -252,3 +252,41 @@ def test_annotate_pins_are_the_messages_own(tmp_path: Any) -> None:
         _pins(None, None)
     with pytest.raises(UsageError, match="was rendered without pins"):
         _pins(None, str(tmp_path / "old.png"))
+
+
+def test_the_strip_names_the_scenes_camera_not_the_studios(tmp_path: Any) -> None:
+    """`render <scene>` from the scene's own camera (camera.at) captions it as that."""
+    import asyncio
+    import base64
+    import json
+    import struct
+    import zlib
+
+    from geumul.render.jobs import render as render_jobs
+    from geumul.scene.files import SceneRef
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+    png += chunk(b"IDAT", zlib.compress(b"\x00\x00\x00\x00")) + chunk(b"IEND", b"")
+    jobs: list[dict[str, Any]] = []
+
+    class Page:
+        async def render(self, job: dict[str, Any]) -> dict[str, Any]:
+            jobs.append(job)
+            return {"png": base64.b64encode(png).decode()}
+
+    class Engine:
+        async def run(self, work: Any) -> tuple[Any, bool, float]:
+            return await work(Page()), False, 0.0
+
+    (tmp_path / "scenes").mkdir()
+    file = tmp_path / "scenes" / "hall.scene.json"
+    scene = {"geumul": 1, "camera": {"at": [4, 2, 4]}, "objects": {}}
+    file.write_text(json.dumps(scene))
+    target = Target("scene", tmp_path, "p", ref=SceneRef("hall", file, "scenes/hall.scene.json"))
+    out = asyncio.run(render_jobs(Engine(), target, {"clean": True}))  # type: ignore[arg-type]
+    assert [j["viewName"] for j in jobs] == ["the scene's camera"]
+    assert out["what"] == "the scene's camera"
