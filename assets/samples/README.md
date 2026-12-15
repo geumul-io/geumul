@@ -49,7 +49,7 @@ The numbers above are from sculta 0.4.7. sculta is GPL-3.0 and stays a program o
 
 The mock (`npm run dev:mock`) and its screenshots show these models, built from the scripts here: no model file is committed. `npm run samples` (web/samples/samples.ts) builds each one that's missing or older than its script into `.cache/samples/`, which is gitignored. dev:mock and `npm run screenshots` run it first. It needs sculta 0.4.7, found as `geumul make` finds it; `geumul install --sculta` gets it.
 
-`samples.json` has a line for each sample: what's written by hand (its `area`, the file `names` and `tags` the mock's busy machine gives it, the render's `view`, a `fit` for one the frame crops, and `portrait` for a tall one), and what `npm run samples -- --write` measures (the model's SHA-256, size and stats, and its render's size). The still (`web/public/mock/api/<name>.webp`) and the render (`web/public/mock/thumbs/<name>.png`) are committed.
+`samples.json` has a line for each sample: what's written by hand (its `area`, the file `names` and `tags` the mock's busy machine gives it, the render's `view`, a `fit` for one the frame crops, and `portrait` for a tall one), and what `npm run samples -- --write` measures (the SHA-256 of the script and the sculta version it was measured with, the model's size and stats, and its render's size). The still (`web/public/mock/api/<name>.webp`) and the render (`web/public/mock/thumbs/<name>.png`) are committed.
 
 To add a sample:
 
@@ -58,4 +58,6 @@ To add a sample:
 3. Run `npm run samples -- --write <name>`. It builds the model, fills in the line, and makes the still and the render.
 4. Commit the script, `samples.json`, and the still and render it made.
 
-The mock then shows it in the showcase project and on the busy machine. The models are byte for byte the same on every machine with sculta 0.4.7; if one isn't, `npm run samples` says so.
+The mock then shows it in the showcase project and on the busy machine.
+
+A line is out of date when its script or the pinned sculta version has changed since it was measured. `npm run samples` says so, and `npm run samples -- --check` fails on it, as CI does. The line keeps the script's checksum, not the model's. The same script and sculta version make the same shape everywhere, but not the same bytes: each build of sculta (a Mac's, Linux's) rounds its float math's last bit its own way.

@@ -17,6 +17,6 @@
     "noUnusedParameters": true
   },
   "include": ["test", "vitest.config.ts", "eslint.config.js"],
-  // It reads the web app's mocks, so the web app's config checks it.
-  "exclude": ["test/api-contract.test.ts"]
+  // They read the web app's code (its mocks, web/samples), so the web app's config checks them.
+  "exclude": ["test/api-contract.test.ts", "test/samples.test.ts"]
 }
