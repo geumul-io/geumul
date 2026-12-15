@@ -1,0 +1,271 @@
+# Floating island with a crooked stone watchtower, a stylized game environment asset about 12 m across and 14 m tall.
+# Z-up, meters. The lowest point of the rock is at z = 0 and the grass is near z = 7.3.
+
+# ---------------------------------------------------------------- island outline
+# One ring of the island: the rim radius at angle t, scaled by s, shifted by (dx, dy),
+# with a per-vertex jitter j that makes the rock ragged.
+NR = 30
+def ring(z, s, dx, dy, j, sd) = (z, [(
+  s * (5.5 + 0.55 * sin(2 * k * 2 * pi / NR + 0.6) + 0.40 * sin(3 * k * 2 * pi / NR + 2.0) + 0.22 * sin(5 * k * 2 * pi / NR + 1.0)) * (1 + j * (rand(k, sd) - 0.5)) * cos(k * 2 * pi / NR) + dx,
+  s * (5.5 + 0.55 * sin(2 * k * 2 * pi / NR + 0.6) + 0.40 * sin(3 * k * 2 * pi / NR + 2.0) + 0.22 * sin(5 * k * 2 * pi / NR + 1.0)) * (1 + j * (rand(k, sd) - 0.5)) * sin(k * 2 * pi / NR) + dy)
+  for k in range(NR)])
+
+# ---------------------------------------------------------------- rock strata
+# Five bands that taper to a leaning point. Each band's top is wider than the bottom of
+# the band above it, so every seam is a ledge.
+rock_a = loft([ring(5.2, 0.85, 0, 0, 0.12, 11), ring(6.0, 0.92, 0, 0, 0.10, 12), ring(6.75, 0.96, 0, 0, 0.06, 13)])
+  | flat() | mat("rock_tan", color=(0.66, 0.48, 0.32), roughness=0.9)
+rock_b = loft([ring(3.7, 0.60, 0.05, 0, 0.18, 21), ring(4.5, 0.75, 0.05, 0, 0.16, 22), ring(5.2, 0.87, 0, 0, 0.12, 23)])
+  | flat() | mat("rock_rust", color=(0.55, 0.36, 0.26), roughness=0.9)
+rock_c = loft([ring(2.4, 0.38, 0.25, -0.05, 0.22, 31), ring(3.1, 0.48, 0.2, -0.05, 0.20, 32), ring(3.9, 0.61, 0.1, 0, 0.16, 33)])
+  | flat() | mat("rock_mauve", color=(0.47, 0.32, 0.30), roughness=0.9)
+rock_d = loft([ring(1.1, 0.18, 0.55, -0.15, 0.28, 41), ring(1.8, 0.27, 0.45, -0.1, 0.24, 42), ring(2.5, 0.40, 0.3, -0.05, 0.20, 43)])
+  | flat() | mat("rock_plum", color=(0.44, 0.31, 0.34), roughness=0.9)
+rock_e = loft([ring(0, 0.006, 0.85, -0.25, 0.2, 51), ring(0.55, 0.08, 0.75, -0.2, 0.3, 52), ring(1.2, 0.20, 0.6, -0.15, 0.26, 53)])
+  | flat() | mat("rock_dusk", color=(0.39, 0.29, 0.36), roughness=0.9)
+# pale seams that stand out as shelves
+rock_seams = union([loft([ring(5.1, 0.90, 0, 0, 0.10, 14), ring(5.28, 0.915, 0, 0, 0.10, 15)]),
+  loft([ring(2.38, 0.42, 0.28, -0.05, 0.16, 34), ring(2.54, 0.43, 0.28, -0.05, 0.16, 35)])])
+  | flat() | mat("rock_pale", color=(0.78, 0.64, 0.46), roughness=0.9)
+soil = loft([ring(6.6, 0.965, 0, 0, 0.05, 61), ring(6.95, 1.0, 0, 0, 0.03, 62)])
+  | flat() | mat("soil", color=(0.36, 0.23, 0.16), roughness=1.0)
+
+# stalactites under the ledges
+_spike = cone(0.03, 0.5, 2.0, segs=5) | move(0, 0, -2.0) | flat() | mat("rock_rust", color=(0.55, 0.36, 0.26), roughness=0.9)
+spikes = inst(_spike, at=[(4.5, 2.1, 5.3), (-4.5, -2.6, 5.2), (-1.1, 4.2, 5.3), (0.68, -3.85, 5.2), (-4.2, 1.1, 5.3),(2.5, -1.45, 4.0), (-1.86, 2.2, 4.0), (-1.06, -2.9, 3.9)],
+  rot=[(0, 8, 0), (5, -6, 40), (-8, 0, 80), (6, 0, 20), (0, -8, 10), (4, 6, 0), (-6, -4, 50), (5, 0, 30)],
+  scale=[(0.8, 0.8, 0.75), (0.7, 0.7, 0.8), (0.8, 0.8, 0.7), (0.6, 0.6, 0.7), (0.6, 0.6, 0.6), (0.7, 0.7, 0.8), (0.6, 0.6, 0.7), (0.6, 0.6, 0.6)], name="spike")
+
+# loose rocks drifting below
+_drift = icosphere(1, subdiv=1) | flat() | mat("rock_mauve", color=(0.47, 0.32, 0.30), roughness=0.9)
+drift_rocks = inst(_drift, at=[(3.9, -2.3, 3.2), (-3.4, -2.7, 3.6), (2.6, 2.9, 2.0), (-2.4, 1.2, 1.6), (4.6, 1.2, 4.3), (2.3, -2.0, 1.2), (-1.2, -2.6, 2.3), (-4.3, 0.6, 4.6), (3.3, -2.9, 2.5)],
+  rot=[(10, 20, 30), (40, 10, 0), (0, 50, 20), (70, 0, 10), (20, 20, 80), (0, 0, 40), (30, 60, 0), (15, 5, 50), (60, 30, 10)],
+  scale=[(0.42, 0.34, 0.30), (0.34, 0.30, 0.42), (0.30, 0.24, 0.22), (0.26, 0.22, 0.34), (0.24, 0.20, 0.18), (0.18, 0.16, 0.22), (0.15, 0.13, 0.12), (0.2, 0.16, 0.15), (0.12, 0.12, 0.1)], name="drift")
+
+# ---------------------------------------------------------------- grass
+grass = loft([ring(7.08, 1.045, 0, 0, 0, 0), ring(7.2, 1.0, 0, 0, 0, 0), ring(7.3, 0.8, 0, 0, 0, 0), ring(7.36, 0.45, 0, 0, 0, 0)])
+  | smooth(50) | mat("grass", color=(0.44, 0.64, 0.22), roughness=0.9)
+turf_edge = loft([ring(6.88, 1.015, 0, 0, 0, 0), ring(7.1, 1.05, 0, 0, 0, 0)])
+  | smooth(50) | mat("grass_dark", color=(0.33, 0.54, 0.20), roughness=0.9)
+hills = union([sphere(1, segs=28) | scale(2.3, 2.3, 0.45) | move(-1.3, 1.2, 7.25),
+  sphere(1, segs=28) | scale(2.0, 1.8, 0.5) | move(2.8, 2.8, 7.25),
+  sphere(1, segs=28) | scale(1.5, 1.9, 0.35) | move(-3.8, -0.5, 7.22)])
+  | smooth(60) | mat("grass", color=(0.44, 0.64, 0.22), roughness=0.9)
+# blades of turf hanging over the rim
+_drip = cone(0.02, 0.26, 0.5, segs=4) | move(0, 0, -0.5) | flat() | mat("grass_dark", color=(0.33, 0.54, 0.20), roughness=0.9)
+turf_drips = inst(_drip,
+  at=[(1.0 * (5.5 + 0.55 * sin(2 * (k * pi / 20 + 0.05) + 0.6) + 0.40 * sin(3 * (k * pi / 20 + 0.05) + 2.0) + 0.22 * sin(5 * (k * pi / 20 + 0.05) + 1.0)) * cos(k * pi / 20 + 0.05),
+       1.0 * (5.5 + 0.55 * sin(2 * (k * pi / 20 + 0.05) + 0.6) + 0.40 * sin(3 * (k * pi / 20 + 0.05) + 2.0) + 0.22 * sin(5 * (k * pi / 20 + 0.05) + 1.0)) * sin(k * pi / 20 + 0.05), 7.0) for k in range(40)],
+  rot=[(0, 0, k * 9 + 45) for k in range(40)],
+  scale=[(0.8 + 0.5 * rand(k, 71), 0.8 + 0.5 * rand(k, 71), 0.5 + 1.2 * rand(k, 72)) for k in range(40)], name="drip")
+
+# hanging roots
+roots = union([tube(bezier([(4.2, 2.6, 6.7), (4.5, 2.9, 6.0), (4.1, 2.8, 5.4), (4.4, 3.0, 4.7)], segs=10), r=0.05),
+  tube(bezier([(-4.6, -1.8, 6.7), (-4.9, -2.0, 6.0), (-4.5, -1.7, 5.5), (-4.7, -1.9, 5.0)], segs=10), r=0.045),
+  tube(bezier([(-2.2, -4.5, 6.7), (-2.3, -4.9, 6.1), (-2.0, -4.6, 5.6), (-2.2, -4.7, 5.2)], segs=10), r=0.04),
+  tube(bezier([(3.3, -3.9, 6.7), (3.5, -4.2, 6.2), (3.2, -4.0, 5.7), (3.4, -4.2, 5.4)], segs=10), r=0.04),
+  tube(bezier([(-4.3, 2.6, 6.7), (-4.6, 2.8, 5.8), (-4.3, 2.5, 5.2), (-4.5, 2.8, 4.4)], segs=10), r=0.05)])
+  | smooth(60) | mat("root", color=(0.36, 0.25, 0.16), roughness=0.9)
+
+# ---------------------------------------------------------------- watchtower
+# Built in its own frame with the base at the origin and the door side near -80 degrees.
+# The wall rings drift along +x with height (LN z^2), and the roof bends further.
+TX = -1.3
+TY = 1.2
+TZ = 7.5
+LN = 0.022
+def tpose(m) = m | scale(0.88, 0.88, 0.88) | rot(0, 0, 35) | move(TX, TY, TZ)
+def tring(z, r) = (z, [(r * cos(k * pi / 12) + LN * z * z, r * sin(k * pi / 12)) for k in range(24)])
+# roof ring: every other vertex steps out by sc, which scallops the eave of a shingle tier
+def rring(z, r, sc) = (z, [(r * (1 + sc * (k % 2)) * cos(k * pi / 12) + LN * z * z + 0.045 * (z - 3.9) * (z - 3.9), r * (1 + sc * (k % 2)) * sin(k * pi / 12)) for k in range(24)])
+
+tower_wall = tpose(loft([tring(0.3, 1.27), tring(2.0, 1.14), tring(3.4, 1.06)]))
+  | smooth(40) | mat("stone", color=(0.70, 0.66, 0.58), roughness=0.85)
+tower_trim = tpose(union([loft([tring(0, 1.52), tring(0.26, 1.50), tring(0.36, 1.34)]),
+  loft([tring(3.35, 1.08), tring(3.6, 1.30), tring(3.95, 1.32), tring(4.0, 1.2)])]))
+  | smooth(30) | mat("stone_dark", color=(0.52, 0.48, 0.45), roughness=0.85)
+# corbel blocks under the parapet
+tower_corbels = tpose(union([box(0.22, 0.2, 0.3) | move(1.2, 0, 3.32) | rot(0, 0, k * 30 + 15) for k in range(12)]) | move(LN * 3.4 * 3.4, 0, 0))
+  | flat() | mat("stone_dark", color=(0.52, 0.48, 0.45), roughness=0.85)
+# stones standing proud of the wall
+tower_stones_a = tpose(union([box(0.16, 0.30 + 0.14 * rand(i, 81), 0.18 + 0.06 * rand(i, 82))
+  | move(1.245 - 0.0685 * (0.55 + 2.6 * rand(i, 83)), 0, 0.55 + 2.6 * rand(i, 83)) | rot(0, 0, 360 * rand(i, 84))
+  | move(LN * (0.55 + 2.6 * rand(i, 83)) * (0.55 + 2.6 * rand(i, 83)), 0, 0) for i in range(34)]))
+  | flat() | mat("stone_warm", color=(0.76, 0.68, 0.54), roughness=0.85)
+tower_stones_b = tpose(union([box(0.16, 0.28 + 0.14 * rand(i, 91), 0.16 + 0.06 * rand(i, 92))
+  | move(1.245 - 0.0685 * (0.55 + 2.6 * rand(i, 93)), 0, 0.55 + 2.6 * rand(i, 93)) | rot(0, 0, 360 * rand(i, 94))
+  | move(LN * (0.55 + 2.6 * rand(i, 93)) * (0.55 + 2.6 * rand(i, 93)), 0, 0) for i in range(30)]))
+  | flat() | mat("stone_cool", color=(0.58, 0.56, 0.54), roughness=0.85)
+
+# roof: seven overlapping shingle tiers in two alternating reds
+roof_a = tpose(union([loft([rring(3.85, 1.90, 0.05), rring(3.92, 1.87, 0.05), rring(4.40, 1.43, 0)]),
+  loft([rring(4.75, 1.40, 0.06), rring(4.82, 1.37, 0.06), rring(5.30, 0.93, 0)]),
+  loft([rring(5.65, 0.90, 0.07), rring(5.71, 0.87, 0.07), rring(6.20, 0.43, 0)]),
+  loft([rring(6.50, 0.40, 0.08), rring(6.55, 0.38, 0.08), rring(7.05, 0.02, 0)])]))
+  | flat() | mat("roof", color=(0.72, 0.30, 0.20), roughness=0.8)
+roof_b = tpose(union([loft([rring(4.30, 1.65, 0.05), rring(4.37, 1.62, 0.05), rring(4.85, 1.18, 0)]),
+  loft([rring(5.20, 1.15, 0.06), rring(5.26, 1.12, 0.06), rring(5.75, 0.68, 0)]),
+  loft([rring(6.10, 0.64, 0.08), rring(6.15, 0.62, 0.08), rring(6.60, 0.22, 0)])]))
+  | flat() | mat("roof_dark", color=(0.60, 0.23, 0.18), roughness=0.8)
+
+# door, in a stone arch, with iron bands
+def face(m, a, z) = tpose(m | rot(0, 0, a) | move(LN * z * z, 0, 0))
+door = face(union([box(0.14, 0.8, 1.2) | move(1.21, 0, 0.9), cyl(0.4, 0.14, segs=20, axis=x) | move(1.21, 0, 1.5)]), -80, 1.0)
+  | smooth(30) | mat("wood", color=(0.45, 0.28, 0.15), roughness=0.8)
+door_arch = face(union([box(0.2, 1.06, 1.2) | move(1.15, 0, 0.9), cyl(0.53, 0.2, segs=20, axis=x) | move(1.15, 0, 1.5)]), -80, 1.0)
+  | smooth(30) | mat("stone_dark", color=(0.52, 0.48, 0.45), roughness=0.85)
+door_iron = face(union([box(0.16, 0.82, 0.07) | move(1.215, 0, 0.62), box(0.16, 0.82, 0.07) | move(1.215, 0, 1.3),
+  sphere(0.05, segs=12) | move(1.3, -0.26, 0.95)]), -80, 1.0)
+  | smooth(40) | mat("iron", color=(0.18, 0.17, 0.18), metallic=1, roughness=0.4)
+door_gaps = face(union([box(0.15, 0.025, 1.3) | move(1.213, -0.2, 0.95), box(0.15, 0.025, 1.45) | move(1.213, 0, 1.0), box(0.15, 0.025, 1.3) | move(1.213, 0.2, 0.95)]), -80, 1.0)
+  | flat() | mat("wood_dark", color=(0.28, 0.17, 0.10), roughness=0.9)
+# ivy climbing the wall beside the window
+ivy_stem = tpose(tube([((1.27 - 0.0685 * z) * cos(a) + LN * z * z, (1.27 - 0.0685 * z) * sin(a), z)
+  for (z, a) in [(0.3, -0.42), (0.9, -0.30), (1.5, -0.46), (2.1, -0.32), (2.7, -0.48), (3.3, -0.36)]], r=0.035))
+  | smooth(60) | mat("root", color=(0.36, 0.25, 0.16), roughness=0.9)
+ivy_leaves = tpose(union([icosphere(0.09 + 0.05 * rand(i, 121), subdiv=1) | scale(1, 1.2, 0.7)
+  | move(1.29 - 0.0685 * (0.4 + 2.9 * rand(i, 122)) + LN * (0.4 + 2.9 * rand(i, 122)) * (0.4 + 2.9 * rand(i, 122)), 0, 0.4 + 2.9 * rand(i, 122))
+  | rot(0, 0, -22 + 22 * (rand(i, 123) - 0.5) * (1.6 - 0.3 * (0.4 + 2.9 * rand(i, 122)))) for i in range(26)]))
+  | flat() | mat("leaf_mid", color=(0.30, 0.57, 0.22), roughness=0.85)
+door_steps = face(union([box(0.5, 1.1, 0.3) | move(1.6, 0, 0.15), box(0.45, 0.9, 0.16) | move(1.95, 0, 0.0)]), -80, 0)
+  | flat() | mat("stone_cool", color=(0.58, 0.56, 0.54), roughness=0.85)
+
+# lit window
+window_glow = face(union([box(0.1, 0.42, 0.5) | move(1.11, 0, 2.3), cyl(0.21, 0.1, segs=16, axis=x) | move(1.11, 0, 2.55)]), -52, 2.4)
+  | mat("glow", color=(1.0, 0.82, 0.40), emissive=(1.0, 0.72, 0.25), roughness=0.4)
+window_frame = face(union([box(0.12, 0.56, 0.58) | move(1.07, 0, 2.3), cyl(0.28, 0.12, segs=16, axis=x) | move(1.07, 0, 2.55),
+  box(0.14, 0.04, 0.72) | move(1.1, 0, 2.38), box(0.14, 0.44, 0.04) | move(1.1, 0, 2.5)]), -52, 2.4)
+  | smooth(30) | mat("wood", color=(0.45, 0.28, 0.15), roughness=0.8)
+window_sill = face(box(0.3, 0.72, 0.09) | move(1.12, 0, 1.97), -52, 2.4)
+  | flat() | mat("stone_dark", color=(0.52, 0.48, 0.45), roughness=0.85)
+
+window2_glow = face(box(0.1, 0.24, 0.36) | move(1.07, 0, 2.95), -118, 2.95)
+  | mat("glow", color=(1.0, 0.82, 0.40), emissive=(1.0, 0.72, 0.25), roughness=0.4)
+window2_frame = face(union([box(0.12, 0.36, 0.48) | move(1.035, 0, 2.95), box(0.14, 0.035, 0.4) | move(1.06, 0, 2.95), box(0.26, 0.5, 0.07) | move(1.08, 0, 2.69)]), -118, 2.95)
+  | flat() | mat("wood", color=(0.45, 0.28, 0.15), roughness=0.8)
+
+# pole and pennant at the roof tip (tip is at x = 1.51, z = 7.05 in the tower frame)
+flag_pole = tpose(union([cyl(0.03, 1.1, segs=8) | move(1.51, 0, 6.9), sphere(0.07, segs=12) | move(1.51, 0, 8.02)]))
+  | smooth(40) | mat("brass", color=(0.80, 0.62, 0.25), metallic=1, roughness=0.35)
+pennant = tpose(sheet([[(1.54 + u * 1.0, 0.08 * sin(u * 6.5) * u, 7.68 - 0.12 * u * u + v * 0.24 * (1 - 0.9 * u)) for v in [-1, 0, 1]]
+  for u in [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1]], t=0.015))
+  | smooth(60) | mat("banner", color=(0.90, 0.68, 0.18), roughness=0.7, double_sided=true)
+
+# ---------------------------------------------------------------- trees
+trunks = union([cone(0.30, 0.16, 2.0, segs=6) | move(2.8, 2.8, 7.55),
+  cone(0.20, 0.11, 1.4, segs=6) | move(0.7, 4.2, 7.2),
+  cone(0.13, 0.08, 0.9, segs=6) | move(4.3, 0.7, 7.2),
+  cone(0.17, 0.12, 0.9, segs=6) | move(-4.0, 0.2, 7.4),
+  cone(0.12, 0.09, 0.7, segs=6) | move(-3.4, -1.5, 7.4)])
+  | flat() | mat("bark", color=(0.40, 0.26, 0.17), roughness=0.9)
+_blob_a = icosphere(1, subdiv=1) | flat() | mat("leaf_mid", color=(0.30, 0.57, 0.22), roughness=0.85)
+_blob_b = icosphere(1, subdiv=1) | flat() | mat("leaf_deep", color=(0.20, 0.45, 0.24), roughness=0.85)
+_blob_c = icosphere(1, subdiv=1) | flat() | mat("leaf_lime", color=(0.55, 0.70, 0.22), roughness=0.85)
+crowns_mid = inst(_blob_a, at=[(2.8, 2.8, 10.0), (0.7, 4.2, 9.1)], rot=[(10, 20, 0), (0, 30, 50)], scale=[(1.35, 1.3, 1.15), (0.95, 0.9, 0.85)], name="crown_mid")
+crowns_deep = inst(_blob_b, at=[(3.5, 2.3, 9.5), (2.0, 3.3, 9.6), (0.35, 4.4, 8.75)], rot=[(30, 0, 20), (0, 40, 10), (20, 10, 0)], scale=[(0.9, 0.9, 0.8), (0.85, 0.85, 0.75), (0.6, 0.6, 0.55)], name="crown_deep")
+crowns_lime = inst(_blob_c, at=[(2.9, 2.6, 10.9), (0.9, 4.0, 9.75)], rot=[(0, 15, 40), (25, 0, 0)], scale=[(0.85, 0.85, 0.75), (0.6, 0.6, 0.55)], name="crown_lime")
+_blob_d = icosphere(1, subdiv=1) | flat() | mat("leaf_amber", color=(0.90, 0.55, 0.20), roughness=0.85)
+crowns_amber = inst(_blob_d, at=[(4.3, 0.7, 8.45), (4.5, 0.55, 8.95)], rot=[(0, 0, 0), (30, 20, 0)], scale=[(0.62, 0.6, 0.55), (0.4, 0.4, 0.36)], name="crown_amber")
+pines = union([cone(1.0, 0.25, 1.1, segs=7) | move(-4.0, 0.2, 8.1), cone(0.8, 0.18, 1.0, segs=7) | rot(0, 0, 20) | move(-4.0, 0.2, 8.85), cone(0.58, 0.0, 1.1, segs=7) | rot(0, 0, 40) | move(-4.0, 0.2, 9.55),
+  cone(0.7, 0.18, 0.8, segs=7) | move(-3.4, -1.5, 7.95), cone(0.55, 0.12, 0.7, segs=7) | rot(0, 0, 25) | move(-3.4, -1.5, 8.5), cone(0.4, 0.0, 0.8, segs=7) | rot(0, 0, 50) | move(-3.4, -1.5, 9.0)])
+  | flat() | mat("pine", color=(0.16, 0.40, 0.32), roughness=0.85)
+
+# ---------------------------------------------------------------- pond, stream, waterfall
+pond_bank = extrude2d([(1.8 + (1.22 + 0.16 * sin(3 * k * pi / 8 + 1)) * cos(k * pi / 8), -1.6 + (1.0 + 0.14 * sin(3 * k * pi / 8 + 1)) * sin(k * pi / 8)) for k in range(16)], 7.25, 7.385)
+  | flat() | mat("sand", color=(0.78, 0.68, 0.46), roughness=0.9)
+water = union([extrude2d([(1.8 + (1.05 + 0.14 * sin(3 * k * pi / 8 + 1)) * cos(k * pi / 8), -1.6 + (0.84 + 0.12 * sin(3 * k * pi / 8 + 1)) * sin(k * pi / 8)) for k in range(16)], 7.25, 7.40),
+  sheet([[(x, -1.55 + 0.10 * sin(1.9 * x) * f + v * w, z) for v in [-1, 0, 1]]
+    for (x, z, w, f) in [(2.5, 7.39, 0.24, 1), (3.2, 7.385, 0.21, 1), (4.0, 7.37, 0.24, 1), (4.8, 7.335, 0.21, 1), (5.5, 7.29, 0.24, 1), (5.95, 7.23, 0.26, 1), (6.2, 7.1, 0.27, 0.5),
+      (6.36, 6.7, 0.26, 0), (6.44, 5.8, 0.24, 0), (6.48, 4.7, 0.21, 0), (6.5, 3.6, 0.16, 0), (6.5, 2.8, 0.07, 0)]], t=0.05)])
+  | smooth(60) | mat("water", color=(0.30, 0.66, 0.82), roughness=0.15, double_sided=true)
+fall_streaks = union([tube([(6.33, -1.42, 6.9), (6.44, -1.42, 6.0), (6.50, -1.44, 5.0), (6.53, -1.47, 4.1)], r=0.03),
+  tube([(6.38, -1.62, 6.6), (6.47, -1.6, 5.6), (6.52, -1.58, 4.4), (6.53, -1.57, 3.3)], r=0.035),
+  tube([(6.36, -1.74, 6.8), (6.46, -1.72, 6.0), (6.50, -1.68, 5.3)], r=0.025)])
+  | smooth(60) | mat("foam", color=(0.88, 0.94, 0.95), roughness=0.6)
+_pad = cyl(0.15, 0.02, segs=9) | flat() | mat("lily", color=(0.25, 0.52, 0.26), roughness=0.7)
+lily_pads = inst(_pad, at=[(1.5, -1.9, 7.40), (1.75, -2.05, 7.40), (2.2, -1.2, 7.40), (1.3, -1.3, 7.40)], scale=[(1, 1, 1), (0.7, 0.7, 1), (0.9, 0.9, 1), (0.6, 0.6, 1)], name="pad")
+lily_flower = cone(0.06, 0.02, 0.07, segs=6) | move(1.5, -1.9, 7.42) | flat() | mat("blossom", color=(0.95, 0.62, 0.70), roughness=0.6)
+_foam = icosphere(1, subdiv=1) | flat() | mat("foam", color=(0.88, 0.94, 0.95), roughness=0.6)
+foam = inst(_foam, at=[(6.15, -1.4, 7.16), (6.2, -1.7, 7.12), (6.25, -1.55, 7.05), (6.5, -1.5, 3.0), (6.45, -1.7, 2.7), (6.6, -1.45, 2.4), (6.4, -1.6, 2.1), (6.55, -1.65, 3.5), (2.75, -1.5, 7.4)],
+  scale=[(0.12, 0.12, 0.1), (0.1, 0.1, 0.08), (0.14, 0.14, 0.1), (0.2, 0.2, 0.2), (0.14, 0.14, 0.14), (0.1, 0.1, 0.1), (0.07, 0.07, 0.07), (0.12, 0.12, 0.12), (0.09, 0.09, 0.05)], name="foam")
+
+# ---------------------------------------------------------------- path, fence, lantern
+_slab = cyl(0.38, 0.1, segs=7) | flat() | mat("flagstone", color=(0.76, 0.71, 0.62), roughness=0.85)
+stepping_stones = inst(_slab, at=[(0.25, -0.3, 7.47), (0.2, -1.0, 7.35), (-0.15, -1.7, 7.35), (-0.5, -2.35, 7.34), (-0.8, -3.05, 7.32), (-1.0, -3.75, 7.30), (-1.1, -4.4, 7.26)],
+  rot=[(0, 0, 10), (0, 0, 40), (0, 0, 75), (0, 0, 20), (0, 0, 55), (0, 0, 5), (0, 0, 33)],
+  scale=[(1.1, 0.9, 1), (1, 1, 1), (0.9, 1.05, 1), (1.05, 0.85, 1), (0.9, 0.9, 1), (1, 0.8, 1), (0.8, 0.8, 1)], name="slab")
+_post = box(0.13, 0.13, 0.85) | bevel(top_rim, 0.03) | flat() | mat("wood_pale", color=(0.58, 0.40, 0.24), roughness=0.85)
+fence_posts = inst(_post, at=[(4.6 * cos(a * pi / 180), 4.75 * sin(a * pi / 180), 7.55) for a in [-170, -160, -150, -140, -130, -120]],
+  rot=[(3, 0, a) for a in [-170, -160, -150, -140, -130, -120]], name="post")
+fence_rails = union([tube([(4.6 * cos(a * pi / 180), 4.75 * sin(a * pi / 180), 7.78) for a in [-172, -160, -150, -140, -130, -118]], r=0.035),
+  tube([(4.6 * cos(a * pi / 180), 4.75 * sin(a * pi / 180), 7.52) for a in [-172, -160, -150, -140, -130, -118]], r=0.035)])
+  | flat() | mat("wood_pale", color=(0.58, 0.40, 0.24), roughness=0.85)
+lantern_pole = cyl(0.055, 1.7, segs=6) | move(-1.2, -1.9, 7.3) | flat() | mat("wood_pale", color=(0.58, 0.40, 0.24), roughness=0.85)
+lantern_iron = union([tube([(-1.2, -1.9, 8.95), (-1.05, -1.9, 9.1), (-0.8, -1.9, 9.02)], r=0.03),
+  cone(0.15, 0.03, 0.1, segs=6) | move(-0.8, -1.9, 8.86), cyl(0.12, 0.03, segs=6) | move(-0.8, -1.9, 8.6), cyl(0.012, 0.14, segs=6) | move(-0.8, -1.9, 8.9)])
+  | smooth(30) | mat("iron", color=(0.18, 0.17, 0.18), metallic=1, roughness=0.4)
+lantern_glow = cyl(0.09, 0.24, segs=6) | move(-0.8, -1.9, 8.62)
+  | flat() | mat("glow", color=(1.0, 0.82, 0.40), emissive=(1.0, 0.72, 0.25), roughness=0.4)
+
+# signpost where the path meets the rim, and stores beside the tower
+signpost = union([box(0.1, 0.1, 1.3) | move(-1.75, -4.45, 7.8), box(0.6, 0.05, 0.2) | rot(0, 0, 20) | move(-1.65, -4.5, 8.2), box(0.5, 0.05, 0.18) | rot(0, 0, -50) | move(-1.8, -4.5, 7.9)])
+  | flat() | mat("wood_pale", color=(0.58, 0.40, 0.24), roughness=0.85)
+bench = union([box(1.1, 0.34, 0.06) | move(0, 0, 0.42), box(1.1, 0.06, 0.3) | rot(-12, 0, 0) | move(0, 0.18, 0.66),
+  box(0.08, 0.3, 0.42) | move(-0.42, 0, 0.21), box(0.08, 0.3, 0.42) | move(0.42, 0, 0.21)]) | rot(0, 0, 40) | move(2.3, -3.5, 7.27)
+  | flat() | mat("wood_pale", color=(0.58, 0.40, 0.24), roughness=0.85)
+barrel = revolve([(0, 0), (0.2, 0), (0.25, 0.14), (0.265, 0.3), (0.25, 0.46), (0.2, 0.6), (0, 0.6)], segs=12) | move(0.3, 1.05, 7.5)
+  | smooth(40) | mat("wood", color=(0.45, 0.28, 0.15), roughness=0.8)
+barrel_hoops = union([torus(0.245, 0.018, segs=12, rings=6) | move(0.3, 1.05, 7.62), torus(0.245, 0.018, segs=12, rings=6) | move(0.3, 1.05, 7.98)])
+  | smooth(40) | mat("iron", color=(0.18, 0.17, 0.18), metallic=1, roughness=0.4)
+crate = box(0.42, 0.42, 0.42) | bevel(all, 0.02) | rot(0, 0, 25) | move(0.75, 0.55, 7.66)
+  | flat() | mat("wood_pale", color=(0.58, 0.40, 0.24), roughness=0.85)
+
+# ---------------------------------------------------------------- crystals
+_crystal = revolve([(0, 0), (0.13, 0), (0.16, 0.75), (0, 1.05)], segs=6) | flat()
+  | mat("crystal", color=(0.30, 0.85, 0.92), emissive=(0.10, 0.55, 0.65), roughness=0.2)
+crystals = inst(_crystal, at=[(1.42, -3.93, 5.2), (1.67, -4.03, 5.2), (1.17, -4.08, 5.2), (1.52, -4.18, 5.25), (1.27, -3.83, 5.2), (1.82, -3.88, 5.2),
+    (3.5, -3.3, 7.2), (3.75, -3.4, 7.2), (3.4, -3.55, 7.2), (-2.7, 1.6, 3.8), (-2.55, 1.8, 3.8), (-2.8, 1.8, 3.75),
+    (2.9, -2.6, 2.2), (-2.0, -1.9, 1.3), (-3.9, -1.9, 3.0)],
+  rot=[(5, 0, 0), (20, 25, 0), (25, -25, 30), (45, 5, 0), (-5, -15, 10), (15, 40, 20),
+    (0, 5, 0), (20, 20, 0), (25, -20, 40), (-20, -30, 0), (-45, -15, 0), (-25, -50, 20),
+    (30, 20, 0), (60, 10, 40), (20, 70, 10)],
+  scale=[(1.3, 1.3, 1.5), (0.9, 0.9, 1.0), (0.8, 0.8, 0.9), (0.7, 0.7, 0.8), (0.6, 0.6, 0.6), (0.5, 0.5, 0.55),
+    (0.8, 0.8, 0.9), (0.5, 0.5, 0.6), (0.45, 0.45, 0.5), (1.1, 1.1, 1.3), (0.7, 0.7, 0.8), (0.6, 0.6, 0.6),
+    (0.5, 0.5, 0.5), (0.4, 0.4, 0.45), (0.35, 0.35, 0.4)], name="crystal")
+
+# ---------------------------------------------------------------- small things
+# Grass tufts and flowers ring the outer lawn, skipping the sector the stream crosses.
+# Each sits on whichever is highest there: the lawn or one of the three hills.
+_tuft = union([cone(0.05, 0, 0.3, segs=3), cone(0.045, 0, 0.24, segs=3) | rot(0, 22, 0) | move(0.05, 0.02, 0), cone(0.045, 0, 0.22, segs=3) | rot(0, -24, 100) | move(-0.04, 0.03, 0)])
+  | flat() | mat("grass_dark", color=(0.33, 0.54, 0.20), roughness=0.9)
+tufts = inst(_tuft, at=[(x, y, max(max(7.33 - 0.02 * sqrt(x * x + y * y), 7.25 + 0.45 * sqrt(max(0, 1 - ((x + 1.3) * (x + 1.3) + (y - 1.2) * (y - 1.2)) / 5.29))),
+      max(7.25 + 0.5 * sqrt(max(0, 1 - (x - 2.8) * (x - 2.8) / 4 - (y - 2.8) * (y - 2.8) / 3.24)), 7.22 + 0.35 * sqrt(max(0, 1 - (x + 3.8) * (x + 3.8) / 2.25 - (y + 0.5) * (y + 0.5) / 3.61)))) - 0.03)
+    for (x, y) in [((2.9 + 2.0 * rand(k, 101)) * cos((-6 + k * 4.7) * pi / 180), (2.9 + 2.0 * rand(k, 101)) * sin((-6 + k * 4.7) * pi / 180)) for k in range(70)]],
+  rot=[(0, 0, 360 * rand(k, 102)) for k in range(70)], scale=[(0.8 + 0.6 * rand(k, 103), 0.8 + 0.6 * rand(k, 103), 0.7 + 0.8 * rand(k, 104)) for k in range(70)], name="tuft")
+_flower_w = cone(0.02, 0.07, 0.07, segs=5) | move(0, 0, 0.1) | flat() | mat("petal_white", color=(0.93, 0.92, 0.85), roughness=0.6)
+_flower_p = cone(0.02, 0.07, 0.07, segs=5) | move(0, 0, 0.1) | flat() | mat("blossom", color=(0.95, 0.62, 0.70), roughness=0.6)
+_flower_y = cone(0.02, 0.07, 0.07, segs=5) | move(0, 0, 0.1) | flat() | mat("petal_gold", color=(0.96, 0.78, 0.25), roughness=0.6)
+_fstalk = cyl(0.012, 0.12, segs=4) | flat() | mat("grass_dark", color=(0.33, 0.54, 0.20), roughness=0.9)
+flowers_white = inst(_flower_w, at=[(x, y, max(max(7.33 - 0.02 * sqrt(x * x + y * y), 7.25 + 0.45 * sqrt(max(0, 1 - ((x + 1.3) * (x + 1.3) + (y - 1.2) * (y - 1.2)) / 5.29))),
+      max(7.25 + 0.5 * sqrt(max(0, 1 - (x - 2.8) * (x - 2.8) / 4 - (y - 2.8) * (y - 2.8) / 3.24)), 7.22 + 0.35 * sqrt(max(0, 1 - (x + 3.8) * (x + 3.8) / 2.25 - (y + 0.5) * (y + 0.5) / 3.61)))))
+    for (x, y) in [((3.0 + 1.9 * rand(k, 111)) * cos((-4 + k * 13.3) * pi / 180), (3.0 + 1.9 * rand(k, 111)) * sin((-4 + k * 13.3) * pi / 180)) for k in range(25)]], name="flower_w")
+flowers_pink = inst(_flower_p, at=[(x, y, max(max(7.33 - 0.02 * sqrt(x * x + y * y), 7.25 + 0.45 * sqrt(max(0, 1 - ((x + 1.3) * (x + 1.3) + (y - 1.2) * (y - 1.2)) / 5.29))),
+      max(7.25 + 0.5 * sqrt(max(0, 1 - (x - 2.8) * (x - 2.8) / 4 - (y - 2.8) * (y - 2.8) / 3.24)), 7.22 + 0.35 * sqrt(max(0, 1 - (x + 3.8) * (x + 3.8) / 2.25 - (y + 0.5) * (y + 0.5) / 3.61)))))
+    for (x, y) in [((3.0 + 1.9 * rand(k, 112)) * cos((0 + k * 13.3) * pi / 180), (3.0 + 1.9 * rand(k, 112)) * sin((0 + k * 13.3) * pi / 180)) for k in range(25)]], name="flower_p")
+flowers_gold = inst(_flower_y, at=[(x, y, max(max(7.33 - 0.02 * sqrt(x * x + y * y), 7.25 + 0.45 * sqrt(max(0, 1 - ((x + 1.3) * (x + 1.3) + (y - 1.2) * (y - 1.2)) / 5.29))),
+      max(7.25 + 0.5 * sqrt(max(0, 1 - (x - 2.8) * (x - 2.8) / 4 - (y - 2.8) * (y - 2.8) / 3.24)), 7.22 + 0.35 * sqrt(max(0, 1 - (x + 3.8) * (x + 3.8) / 2.25 - (y + 0.5) * (y + 0.5) / 3.61)))))
+    for (x, y) in [((3.0 + 1.9 * rand(k, 113)) * cos((4 + k * 13.3) * pi / 180), (3.0 + 1.9 * rand(k, 113)) * sin((4 + k * 13.3) * pi / 180)) for k in range(25)]], name="flower_y")
+_stem = cone(0.045, 0.03, 0.14, segs=8) | smooth(40) | mat("mushroom_stem", color=(0.90, 0.85, 0.72), roughness=0.8)
+_cap = revolve([(0, 0.10), (0.13, 0.10), (0.12, 0.15), (0.07, 0.21), (0, 0.23)], segs=10) | smooth(50) | mat("mushroom_cap", color=(0.82, 0.22, 0.16), roughness=0.6)
+mushroom_stems = inst(_stem, at=[(3.6, 3.9, 7.2), (3.85, 3.7, 7.2), (3.5, 3.6, 7.25), (-0.2, 3.6, 7.3), (0.0, 3.4, 7.3), (-3.0, -2.2, 7.3), (-2.8, -2.4, 7.3), (0.7, -2.9, 7.3), (0.9, -3.1, 7.3)],
+  scale=[(1.3, 1.3, 1.3), (0.9, 0.9, 0.9), (0.7, 0.7, 0.7), (1.2, 1.2, 1.2), (0.8, 0.8, 0.8), (1.1, 1.1, 1.1), (0.7, 0.7, 0.7), (1.0, 1.0, 1.0), (0.7, 0.7, 0.7)], name="stem")
+mushroom_caps = inst(_cap, at=[(3.6, 3.9, 7.2), (3.85, 3.7, 7.2), (3.5, 3.6, 7.25), (-0.2, 3.6, 7.3), (0.0, 3.4, 7.3), (-3.0, -2.2, 7.3), (-2.8, -2.4, 7.3), (0.7, -2.9, 7.3), (0.9, -3.1, 7.3)],
+  scale=[(1.3, 1.3, 1.3), (0.9, 0.9, 0.9), (0.7, 0.7, 0.7), (1.2, 1.2, 1.2), (0.8, 0.8, 0.8), (1.1, 1.1, 1.1), (0.7, 0.7, 0.7), (1.0, 1.0, 1.0), (0.7, 0.7, 0.7)], name="cap")
+_boulder = icosphere(1, subdiv=1) | flat() | mat("stone_cool", color=(0.58, 0.56, 0.54), roughness=0.85)
+_bush = icosphere(1, subdiv=1) | flat() | mat("leaf_deep", color=(0.20, 0.45, 0.24), roughness=0.85)
+bushes = inst(_bush, at=[(-2.6, -3.3, 7.45), (-3.0, -3.0, 7.4), (4.6, -3.0, 7.35), (1.9, 4.6, 7.4), (-2.9, 3.6, 7.4), (-3.3, 3.2, 7.35), (0.9, 1.9, 7.5)],
+  rot=[(0, 0, 0), (20, 30, 0), (0, 40, 20), (10, 0, 60), (30, 10, 0), (0, 20, 40), (15, 0, 10)],
+  scale=[(0.5, 0.45, 0.38), (0.32, 0.3, 0.26), (0.42, 0.4, 0.32), (0.5, 0.45, 0.4), (0.55, 0.5, 0.42), (0.35, 0.33, 0.28), (0.38, 0.36, 0.3)], name="bush")
+boulders = inst(_boulder, at=[(2.9, -0.9, 7.38), (1.0, -2.55, 7.36), (2.6, -2.45, 7.35), (0.85, -0.95, 7.38), (4.9, -2.1, 7.25), (3.3, -3.25, 7.25), (4.2, 2.0, 7.3), (5.0, -0.9, 7.28)],
+  rot=[(0, 10, 20), (20, 0, 50), (0, 30, 10), (10, 10, 70), (0, 20, 0), (30, 0, 20), (0, 0, 40), (15, 15, 0)],
+  scale=[(0.28, 0.22, 0.16), (0.24, 0.3, 0.15), (0.32, 0.24, 0.2), (0.18, 0.2, 0.12), (0.34, 0.28, 0.24), (0.3, 0.26, 0.2), (0.4, 0.34, 0.26), (0.2, 0.18, 0.14)], name="boulder")
