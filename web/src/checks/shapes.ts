@@ -11,6 +11,7 @@
 
 import * as THREE from "three";
 import { MeshBVH } from "three-mesh-bvh";
+import { ConvexHull } from "three/addons/math/ConvexHull.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Scene } from "@/scene/types.ts";
 import type { SceneView } from "@/studio/scene-view";
@@ -47,6 +48,52 @@ interface Core {
   box: THREE.Box3;
   /** Points on it, in its own space: its corners, and points spread across each face. */
   points: Float32Array;
+  /** The corners of its convex hull, in its own space: a turned object's box is measured by these, so it's what it reaches, not its own box turned with it. Made the first time a turned object needs them (`worldBox`), then kept: a model nothing turns never pays for it. */
+  hull?: Float32Array;
+}
+
+/** An object's box in the world, where `matrix` puts it: what its shape reaches, from its hull's corners. */
+export function worldBox(core: Core, matrix: THREE.Matrix4): THREE.Box3 {
+  // unturned, or turned by quarter turns: its own box carried over is exactly that
+  const e = matrix.elements;
+  const quarter = [0, 1, 2].every((r) => [e[r], e[4 + r], e[8 + r]].filter((v) => Math.abs(v) > 1e-9).length <= 1);
+  if (quarter) return core.box.clone().applyMatrix4(matrix);
+  const box = new THREE.Box3();
+  core.hull ??= hullOf(core.geometry.attributes.position.array);
+  const h = core.hull;
+  for (let i = 0; i < h.length; i += 3) box.expandByPoint(tmp.set(h[i], h[i + 1], h[i + 2]).applyMatrix4(matrix));
+  return box;
+}
+
+/** The corners of the convex hull of a geometry's points; where it has none (a flat shape), every point, each once. */
+function hullOf(pos: ArrayLike<number>): Float32Array {
+  const points: THREE.Vector3[] = [];
+  const seen = new Set<string>();
+  for (let i = 0; i < pos.length; i += 3) {
+    const key = `${pos[i]},${pos[i + 1]},${pos[i + 2]}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    points.push(new THREE.Vector3(pos[i], pos[i + 1], pos[i + 2]));
+  }
+  let corners = points;
+  try {
+    const hull = new ConvexHull().setFromPoints(points);
+    // its corners are its faces' (its `vertices` are every point it was given)
+    const on = new Set<THREE.Vector3>();
+    for (const face of hull.faces) {
+      let edge = face.edge;
+      do {
+        on.add(edge.head().point);
+        edge = edge.next;
+      } while (edge !== face.edge);
+    }
+    if (on.size) corners = [...on];
+  } catch {
+    // a flat or single-point shape has no hull: its own points measure it exactly
+  }
+  const out = new Float32Array(corners.length * 3);
+  corners.forEach((p, i) => p.toArray(out, i * 3));
+  return out;
 }
 
 /** An object's shape where it stands. */
@@ -247,7 +294,7 @@ export class Shapes {
         cores.set(m.signature, core);
       }
       const matrix = holder.matrixWorld.clone();
-      shapes.placed.set(id, { id, core, matrix, box: core.box.clone().applyMatrix4(matrix) });
+      shapes.placed.set(id, { id, core, matrix, box: worldBox(core, matrix) });
     }
     return shapes;
   }
@@ -316,7 +363,7 @@ export class Shapes {
     const self = this.placed.get(id);
     if (!self) throw new Error(`no object "${id}" with a shape`);
     const matrix = pose ?? self.matrix;
-    const moved: Placed = { ...self, matrix, box: self.core.box.clone().applyMatrix4(matrix) };
+    const moved: Placed = { ...self, matrix, box: worldBox(self.core, matrix) };
     const hits: Hit[] = [];
     const reach = moved.box.clone();
     reach.min.x -= gap;

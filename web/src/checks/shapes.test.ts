@@ -51,6 +51,15 @@ describe("shapes", () => {
     expect(found[0].depth).toBeGreaterThan(0.04);
   });
 
+  it("measures a turned object by what it reaches, not its own box turned with it", () => {
+    // a round post 1 m across, turned 45° about the vertical: still 1 m across, where its box turned would be 1.41 m
+    const { v, scene } = studio({ post: { build: { primitive: "cylinder", radius: 0.5, height: 1 }, at: [0, 0.5, 0], rotate: [0, 45, 0] } });
+    const size = Shapes.of(v, scene).get("post")!.box.getSize(new THREE.Vector3());
+    expect(size.x).toBeLessThanOrEqual(1 + 1e-6);
+    expect(size.x).toBeGreaterThan(0.99);
+    expect(size.y).toBeCloseTo(1, 6);
+  });
+
   it("measures depth in meters for a scaled object and in a scene in centimeters", () => {
     const { v, scene } = studio({ a: box(100, [0, 50, 0]), b: box(10, [0, 50, 52], { scale: [10, 10, 10] }) }, "cm");
     const found = Shapes.of(v, scene).overlapping();

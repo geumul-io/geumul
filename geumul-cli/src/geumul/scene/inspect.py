@@ -24,6 +24,7 @@ from geumul.scene.gltf import (
     euler_xyz,
     expand_by_box,
     expand_by_corners,
+    expand_by_model,
     multiply,
     read_gltf,
 )
@@ -552,7 +553,11 @@ def measure_object(
             # a USD source is read as the GLB the studio shows of it (made in Blender)
             info = _read_model(str(file), root)[0] if is_converted(str(file)) else read_gltf(file)
             model = info
-            expand_by_corners(box, info["min"], info["max"], m)
+            if is_converted(str(file)):
+                expand_by_corners(box, info["min"], info["max"], m)
+            else:
+                # by what it reaches as it's turned, not its box turned with it
+                expand_by_model(box, file, info, m)
             tris = info["triangles"]
             mat = mat or (f"{len(info['materials'])} in the model" if info["materials"] else "")
             warns += [f"objects.{name} ({o['source']}): {w}" for w in info["warnings"]]

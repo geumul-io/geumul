@@ -17,8 +17,10 @@ from __future__ import annotations
 import base64
 import json
 import math
+import os
 import re
 import struct
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -65,6 +67,12 @@ def _get(seq: Any, i: Any) -> Any:
 
 def read_gltf(file: Path | str) -> dict[str, Any]:
     file = Path(file)
+    doc, bin_ = _doc_and_bin(file)
+    return describe(str(file), file.stat().st_size, doc, bin_)
+
+
+def _doc_and_bin(file: Path) -> tuple[dict[str, Any], bytes | None]:
+    """A GLB's JSON and its binary chunk, or a .gltf's JSON (its buffers aren't read here)."""
     data = file.read_bytes()
     bin_: bytes | None = None
     if data[:4] == b"glTF":
@@ -91,7 +99,7 @@ def read_gltf(file: Path | str) -> dict[str, Any]:
             doc = json.loads(data.decode("utf-8", "replace"))
         except ValueError:
             raise GltfError(f"{file.name} is neither a GLB nor glTF JSON") from None
-    return describe(str(file), file.stat().st_size, doc, bin_)
+    return doc, bin_
 
 
 def describe(file: str, size_bytes: int, doc: dict[str, Any], bin_: bytes | None) -> dict[str, Any]:
@@ -465,6 +473,119 @@ def expand_by_points(
         box["min"][r] = min(box["min"][r], min(vals) + t)
         box["max"][r] = max(box["max"][r], max(vals) + t)
     return True
+
+
+Point = tuple[float, float, float]
+
+
+@lru_cache(maxsize=32)
+def _shape(file: str, _stamp: tuple[int, int]) -> tuple[list[Point], list[tuple[float, float]]]:
+    """A model's points in its own space, each once, and the outline they make seen from
+    above (their convex hull on the floor, as (x, z)): what a scene measures it by when
+    it's turned. Kept by the file's change time and size, so a changed model is read again.
+    A mesh whose points can't be read (``_points``) gives its box's corners instead."""
+    doc, bin_ = _doc_and_bin(Path(file))
+    accessors = doc.get("accessors") or []
+    nodes = doc.get("nodes") or []
+    found: set[Point] = set()
+
+    def walk(index: int, parent: Mat4, seen: frozenset[int]) -> None:
+        node = _get(nodes, index)
+        if not node or index in seen:
+            return
+        world = multiply(parent, _local(node))
+        mesh = _get(doc.get("meshes"), node.get("mesh")) if node.get("mesh") is not None else None
+        for prim in (mesh or {}).get("primitives") or []:
+            pos = _get(accessors, (prim.get("attributes") or {}).get("POSITION"))
+            if not pos:
+                continue
+            pts = _points(doc, bin_, pos)
+            if pts is None and pos.get("min") and pos.get("max"):
+                lo, hi = pos["min"], pos["max"]
+                pts = [(hi[0] if i & 1 else lo[0], hi[1] if i & 2 else lo[1], hi[2] if i & 4 else lo[2]) for i in range(8)]  # fmt: skip
+            for x, y, z in pts or []:
+                found.add(
+                    (
+                        world[0] * x + world[4] * y + world[8] * z + world[12],
+                        world[1] * x + world[5] * y + world[9] * z + world[13],
+                        world[2] * x + world[6] * y + world[10] * z + world[14],
+                    )
+                )
+        for c in node.get("children") or []:
+            walk(c, world, seen | {index})
+
+    scene = _get(doc.get("scenes"), doc.get("scene") if doc.get("scene") is not None else 0)
+    roots = (
+        scene["nodes"]
+        if scene is not None and scene.get("nodes") is not None
+        else [
+            i for i in range(len(nodes)) if not any(i in (n.get("children") or []) for n in nodes)
+        ]
+    )
+    for r in roots:
+        walk(r, IDENTITY, frozenset())
+    points = list(found)
+    return points, _hull_2d([(x, z) for x, _y, z in points])
+
+
+def _hull_2d(pts: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """The convex hull of points on a plane (Andrew's monotone chain): the corners of their outline."""
+    ps = sorted(set(pts))
+    if len(ps) <= 2:
+        return ps
+
+    def cross(o: tuple[float, float], a: tuple[float, float], b: tuple[float, float]) -> float:
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+    lower: list[tuple[float, float]] = []
+    for p in ps:
+        while len(lower) >= 2 and cross(lower[-2], lower[-1], p) <= 0:
+            lower.pop()
+        lower.append(p)
+    upper: list[tuple[float, float]] = []
+    for p in reversed(ps):
+        while len(upper) >= 2 and cross(upper[-2], upper[-1], p) <= 0:
+            upper.pop()
+        upper.append(p)
+    return lower[:-1] + upper[:-1]
+
+
+def _turns_about_y(m: Mat4) -> bool:
+    """Whether ``m`` keeps up as up: turned (and scaled) about the vertical only."""
+    return all(abs(m[i]) <= 1e-9 for i in (1, 4, 6, 9))
+
+
+def expand_by_model(box: dict[str, Any], file: Path | str, info: dict[str, Any], m: Mat4) -> None:
+    """Grows ``box`` by a GLB model (read_gltf's ``info`` of ``file``) carried through ``m``,
+    as a scene places it: by what it reaches, not its box turned with it, which sticks out.
+    Quarter turns need only its box; a turn about the vertical, its outline seen from above
+    and its height; any other turn, every point. A model that can't be read again is its box."""
+    if _axis_aligned(m):
+        expand_by_corners(box, info["min"], info["max"], m)
+        return
+    try:
+        st = os.stat(file)
+        points, outline = _shape(str(file), (st.st_mtime_ns, st.st_size))
+    except (OSError, ValueError, GltfError, struct.error):
+        expand_by_corners(box, info["min"], info["max"], m)
+        return
+    if not points:
+        expand_by_corners(box, info["min"], info["max"], m)
+        return
+    if _turns_about_y(m):
+        for y in (info["min"][1], info["max"][1]):
+            v = m[5] * y + m[13]
+            box["min"][1], box["max"][1] = min(box["min"][1], v), max(box["max"][1], v)
+        for r in (0, 2):
+            vals = [m[r] * x + m[8 + r] * z for x, z in outline]
+            box["min"][r] = min(box["min"][r], min(vals) + m[12 + r])
+            box["max"][r] = max(box["max"][r], max(vals) + m[12 + r])
+        return
+    for r in range(3):
+        a, b, c, t = m[r], m[4 + r], m[8 + r], m[12 + r]
+        vals = [a * x + b * y + c * z for x, y, z in points]
+        box["min"][r] = min(box["min"][r], min(vals) + t)
+        box["max"][r] = max(box["max"][r], max(vals) + t)
 
 
 def expand_by_box(box: dict[str, Any], other: dict[str, Any]) -> None:
