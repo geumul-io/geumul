@@ -1,0 +1,227 @@
+# Violin with its bow, the violin upright on a walnut and brass stand: body 0.356 m, violin 0.60 m long, 0.65 m tall on the stand.
+# Z-up, meters. Full size (4/4). The violin's face looks toward -y; the bow lies on the table in front.
+smooth(40)
+
+# ---------------------------------------------------------------- materials
+def spruce(m) = m | mat("varnish_top", color=(0.62, 0.25, 0.07), roughness=0.28)
+def maple(m) = m | mat("varnish_maple", color=(0.56, 0.20, 0.06), roughness=0.3)
+def ebony(m) = m | mat("ebony", color=(0.075, 0.064, 0.058), roughness=0.3)
+def inlay(m) = m | mat("purfling", color=(0.03, 0.022, 0.018), roughness=0.4)
+def silver(m) = m | mat("silver", color=(0.80, 0.80, 0.82), metallic=1, roughness=0.22)
+def bridgewood(m) = m | mat("bridge_maple", color=(0.86, 0.72, 0.52), roughness=0.55)
+def walnut(m) = m | mat("walnut", color=(0.25, 0.13, 0.065), roughness=0.45)
+def brass(m) = m | mat("brass", color=(0.80, 0.62, 0.30), metallic=1, roughness=0.3)
+def felt(m) = m | mat("felt", color=(0.22, 0.05, 0.06), roughness=1.0)
+
+# ---------------------------------------------------------------- body outline
+# The two ends are split off so the inset layers below can stop short of them.
+# Half-width of the body (mm) against height from the bottom end (mm), then the width the arch
+# is shaped to, which eases past the corners so the arching runs smoothly into the C-bouts. The steps at
+# 141 and 210 mm are the lower and upper corners; between them are the C-bouts.
+MID = [(0.5, 17, 17), (1.2, 22, 22), (2.5, 30, 30), (4.5, 38, 38), (7.5, 47, 47), (11.5, 56, 56), (17, 65.5, 65.5),
+  (24, 74.5, 74.5), (32, 82, 82), (42, 89.5, 89.5), (54, 95.5, 95.5), (68, 100, 100), (84, 102.5, 102.5),
+  (98, 103, 103), (110, 102, 102), (120, 99.5, 99.5), (128, 96, 95), (134, 92.5, 90), (138.5, 89.5, 85.5),
+  (141.5, 87.5, 82), (142.3, 84, 80), (143.5, 77, 77), (146, 70, 70.5), (150, 64.5, 65), (156, 60, 60),
+  (163, 57, 57), (171, 55.3, 55.3), (179, 55, 55), (187, 55.8, 55.8), (194, 57.8, 57.8), (200, 61.5, 61.5),
+  (204, 66, 65.5), (207, 71.5, 69.5), (209, 76.5, 72.5), (210, 79.8, 74), (211, 80.2, 75.3), (214, 79, 77.3),
+  (219, 78.2, 78.2), (226, 78.6, 78.6), (235, 80, 80), (246, 82, 82), (262, 83, 83), (275, 82.7, 82.7),
+  (288, 81.4, 81.4), (300, 78.9, 78.9), (311, 75.3, 75.3), (321, 70.4, 70.4), (330, 64.2, 64.2), (338, 56.6, 56.6),
+  (344, 48.8, 48.8), (349, 39.6, 39.6), (352.5, 30, 30)]
+OUT = [(0, 11, 11)] + MID + [(354.8, 19, 19), (356, 9, 9)]
+# body length, height of the body's bottom end above the floor, rib height, plate edge
+# thickness, and the arch heights of the top and the back
+LB = 0.356
+ZV = 0.050
+HR = 0.031
+E = 0.0035
+AT = 0.0155
+AB = 0.0145
+
+# ---------------------------------------------------------------- arching
+# The plates rise from a flat edge to a full arch. f(t) is the cross arch (1 - t^2)^1.6, t = |x| / half-width;
+# the sine term flattens it toward the two ends of the body. (Written out inline: def calls are limited.)
+# The back gets fewer points across: comprehensions are limited to 8192 steps per script.
+CT = [cos(pi * i / 20) for i in range(21)]
+CB = [cos(pi * i / 14) for i in range(15)]
+# A plate section: wa sets the arch, wl how far it reaches, off lifts it, sg is -1 for the top, +1 for the back.
+def plate(z, wa, wl, A, off, sg, CS) = (ZV + z, [(wl, sg * (HR / 2 + E * 0.5 + off))]
+  + [((wl - 0.0012) * c, sg * (HR / 2 + E + off + A * pow(max(0.0001, sin(pi * z / LB)), 0.45) * pow(max(0, 1 - pow((wl - 0.0012) * c / wa, 2)), 1.6))) for c in CS]
+  + [(0 - wl, sg * (HR / 2 + E * 0.5 + off)), (0 - wl, sg * (HR / 2 - 0.001)), (wl, sg * (HR / 2 - 0.001))])
+# Purfling, top and back: a dark layer 4 mm in from the edge, under a varnished layer 5.5 mm in,
+# shows as a 1.5 mm line. The varnish is shaded lighter where the arch is high.
+top = spruce(loft([plate(z * 0.001, wa * 0.001, w * 0.001, AT, 0, -1, CT) for (z, w, wa) in OUT]) | vcolor(low=(1, 1, 1), high=(0.55, 0.45, 0.40), axis=y))
+top_purfling = inlay(loft([plate(z * 0.001, wa * 0.001, w * 0.001 - 0.004, AT, 0.00015, -1, CT) for (z, w, wa) in MID]))
+top_inner = spruce(loft([plate(z * 0.001, wa * 0.001, w * 0.001 - 0.0055, AT, 0.0003, -1, CT) for (z, w, wa) in MID]) | vcolor(low=(1, 1, 1), high=(0.55, 0.45, 0.40), axis=y))
+ribs = maple(loft([(ZV + z * 0.001, [(w * 0.001 - 0.0022, 0 - HR / 2), (w * 0.001 - 0.0022, HR / 2), (0.0022 - w * 0.001, HR / 2), (0.0022 - w * 0.001, 0 - HR / 2)]) for (z, w, wa) in OUT]))
+back = maple(loft([plate(z * 0.001, wa * 0.001, w * 0.001, AB, 0, 1, CB) for (z, w, wa) in OUT]) | vcolor(low=(0.70, 0.62, 0.56), high=(1.15, 1.1, 1.05), axis=y))
+back_purfling = inlay(loft([plate(z * 0.001, wa * 0.001, w * 0.001 - 0.004, AB, 0.00015, 1, CB) for (z, w, wa) in MID]))
+back_inner = maple(loft([plate(z * 0.001, wa * 0.001, w * 0.001 - 0.0055, AB, 0.0003, 1, CB) for (z, w, wa) in MID]) | vcolor(low=(0.70, 0.62, 0.56), high=(1.15, 1.1, 1.05), axis=y))
+
+# ---------------------------------------------------------------- neck frame
+# The neck leans back from the body. Y(v, z) is the y of a point v behind the neck's front
+# plane at height z; the plane starts 6.5 mm above the top's edge at the body's top end.
+ZP = ZV + LB
+S = 0.13
+YP = 0 - HR / 2 - E - 0.0065
+def Y(v, z) = YP + v + S * (z - ZP)
+ZN = ZP + 0.130
+FBE = 0.0045
+FBC = 0.0022
+def wf(z) = 0.024 + 0.018 * (ZN - z) / 0.27
+CF = [cos(pi * i / 16) for i in range(17)]
+
+# ---------------------------------------------------------------- fingerboard and neck
+def fbsec(z) = (z, [(wf(z) / 2, Y(0 - FBE * 0.6, z))] + [(wf(z) / 2 * c * 0.97, Y(0 - FBE - FBC * (1 - c * c), z)) for c in CF]
+  + [(0 - wf(z) / 2, Y(0 - FBE * 0.6, z)), (0 - wf(z) / 2, Y(0, z)), (wf(z) / 2, Y(0, z))])
+fingerboard = ebony(loft([fbsec(ZN - 0.27 * k / 10) for k in [10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]]))
+
+# Heel depth reaches the back at the body; the neck then thins to 18.5 mm at the nut.
+HEEL = [(-0.004, 0.046), (0, 0.046), (0.005, 0.042), (0.011, 0.034), (0.018, 0.027), (0.027, 0.0225), (0.04, 0.0205), (0.08, 0.0195), (0.137, 0.0185)]
+def necksec(z, D) = (z, [((wf(z) / 2 - 0.0005) * cos(pi * k / 16), Y(D * sin(pi * k / 16), z)) for k in range(17)])
+neck = maple(loft([necksec(ZP + dz, D) for (dz, D) in HEEL]))
+nut = ebony(loft([(ZN - 0.001, [(0.0125, Y(0, ZN)), (0.0125, Y(0 - FBE - FBC - 0.0012, ZN)), (-0.0125, Y(0 - FBE - FBC - 0.0012, ZN)), (-0.0125, Y(0, ZN))]),
+  (ZN + 0.0055, [(0.0125, Y(0.004, ZN)), (0.0125, Y(0 - FBE - FBC - 0.0012, ZN)), (-0.0125, Y(0 - FBE - FBC - 0.0012, ZN)), (-0.0125, Y(0.004, ZN))])]))
+
+# ---------------------------------------------------------------- pegbox and scroll
+PB0 = ZN + 0.0055
+PB1 = ZN + 0.075
+def wp(z) = 0.0255 - 0.0045 * (z - PB0) / (PB1 - PB0)
+def pbsec(z, b) = (z, [(wp(z) / 2, Y(-0.0045, z)), (wp(z) / 2, Y(b - 0.003, z)), (wp(z) / 2 - 0.003, Y(b, z)),
+  (0.003 - wp(z) / 2, Y(b, z)), (0 - wp(z) / 2, Y(b - 0.003, z)), (0 - wp(z) / 2, Y(-0.0045, z))])
+_pbcut = loft([(PB0 + 0.003, [(0.0085, Y(-0.02, PB0)), (0.0085, Y(0.0135, PB0)), (-0.0085, Y(0.0135, PB0)), (-0.0085, Y(-0.02, PB0))]),
+  (PB1 - 0.004, [(0.0065, Y(-0.02, PB1)), (0.0065, Y(0.0125, PB1)), (-0.0065, Y(0.0125, PB1)), (-0.0065, Y(-0.02, PB1))])])
+# the back of the pegbox slopes in at the top to meet the scroll's first turn
+pegbox = maple(loft([pbsec(PB0, 0.019), pbsec(PB1 - 0.009, 0.0175), pbsec(PB1, 0.011)]) | cut(_pbcut))
+
+# The volute: a rounded bar wound two turns. Each turn is its own sweep, so the turns can
+# touch without the strict check calling it a self-intersection.
+VC = 0.009
+ZC = PB1 + 0.0165
+R0 = 0.0205
+PITCH = 0.0066
+def coil(a0, n) = [(0, Y(VC + (R0 - PITCH * (a + 1.4) / (2 * pi)) * cos(a), ZC + (R0 - PITCH * (a + 1.4) / (2 * pi)) * sin(a)),
+  ZC + (R0 - PITCH * (a + 1.4) / (2 * pi)) * sin(a)) for a in [a0 + 0.2 * k for k in range(n)]]
+def rbar(hw, hr) = [(hw * cos(pi * k / 12) / max(0.55, abs(cos(pi * k / 12)) + abs(sin(pi * k / 12)) * 0.45), hr * sin(pi * k / 12) / max(0.55, abs(sin(pi * k / 12)) + abs(cos(pi * k / 12)) * 0.45)) for k in range(24)]
+scroll_outer = maple(sweep(rbar(0.0108, 0.0037), coil(-1.2, 30), scale_end=0.8))
+scroll_inner = maple(sweep(rbar(0.0084, 0.0040), coil(4.6, 31), scale_end=0.62))
+# a core behind the turns is the floor of the groove between them
+scroll_core = maple(cyl(0.0135, 0.008, segs=40, axis=x) | move(0, Y(VC, ZC), ZC))
+scroll_eye = maple(cyl(0.0052, 0.0098, segs=32, axis=x) | move(0, Y(VC, ZC), ZC))
+
+# ---------------------------------------------------------------- pegs
+# Four ebony pegs through the pegbox cheeks, alternating sides, with silver collars and pips.
+_peg = union([cone(0.0034, 0.0026, 0.029, segs=20) | rot(0, -90, 0) | align(x, center, 0.0005),
+  cyl(0.0052, 0.0028, segs=24, axis=x) | move(0.0155, 0, 0),
+  cyl(0.0040, 0.003, segs=20, axis=x) | move(0.0183, 0, 0),
+  sphere(0.0102, segs=28, rings=14) | scale(1, 0.3, 0.86) | move(0.0272, 0, 0)])
+_pegring = torus(0.0047, 0.0008, segs=24, rings=8) | rot(0, 90, 0) | move(0.0171, 0, 0)
+_pip = sphere(0.0018, segs=12, rings=8) | move(0.0373, 0, 0)
+ZPG = [ZN + 0.020 + 0.0145 * k for k in range(4)]
+PEGAT = [(0, Y(0.0055, z), z) for z in ZPG]
+PEGROT = [(15 * k, 0, 180 * ((k + 1) % 2)) for k in range(4)]
+pegs = inst(ebony(_peg), at=PEGAT, rot=PEGROT, name="pegs")
+peg_collars = inst(silver(_pegring), at=PEGAT, rot=PEGROT, name="peg_collars")
+peg_pips = inst(silver(_pip), at=PEGAT, rot=PEGROT, name="peg_pips")
+
+# ---------------------------------------------------------------- f-holes
+# Drawn as an S stem with an eye at each end and the two nicks at the bridge line,
+# then trimmed to a skin 0.4 mm over the top so they follow the arching.
+ZB = ZV + 0.161
+def fstem(sx) = [(sx * (0.0205 + 0.0255 * (3 * t * t - 2 * t * t * t) + 0.0008 + 0.0015 * sin(pi * t)), ZV + 0.197 - 0.075 * t) for t in [0.02 * k for k in range(51)]] + [(sx * (0.0205 + 0.0255 * (3 * t * t - 2 * t * t * t) - 0.0008 - 0.0015 * sin(pi * t)), ZV + 0.197 - 0.075 * t) for t in [1 - 0.02 * k for k in range(51)]]
+def fcut(sx) = union([extrude2d(fstem(sx), 0.0, 0.05) | rot(90, 0, 0),
+  cyl(0.0034, 0.05, segs=24, axis=y) | move(sx * 0.0205, -0.025, ZV + 0.197),
+  cyl(0.0046, 0.05, segs=24, axis=y) | move(sx * 0.046, -0.025, ZV + 0.122),
+  box(0.0062, 0.05, 0.0012) | move(sx * 0.03375, -0.025, ZB),
+  ])
+_skin = loft([plate(z * 0.001, wa * 0.001, w * 0.001, AT, 0.0004, -1, CT) for (z, w, wa) in [(120, 99.5, 99.5), (128, 96, 95), (134, 92.5, 90), (138.5, 89.5, 85.5), (141.5, 87.5, 82), (142.3, 84, 80), (143.5, 77, 77), (146, 70, 70.5), (150, 64.5, 65), (156, 60, 60), (163, 57, 57), (171, 55.3, 55.3), (179, 55, 55), (187, 55.8, 55.8), (194, 57.8, 57.8), (200, 61.5, 61.5), (204, 66, 65.5), (207, 71.5, 69.5), (209, 76.5, 72.5), (210, 79.8, 74), (211, 80.2, 75.3), (214, 79, 77.3)]])
+f_holes = inlay(union([fcut(1), fcut(-1)]) | intersect(_skin))
+
+# ---------------------------------------------------------------- bridge
+# ys(x) is the top's surface across the bridge line. The strings run straight from the
+# nut over the bridge, 4.2 mm clear of the fingerboard's end, which sets the bridge's height.
+WB = 0.0579
+LZB = pow(sin(pi * 0.161 / LB), 0.45)
+def ys(x) = 0 - HR / 2 - E - AT * LZB * pow(max(0, 1 - x * x / (WB * WB)), 1.6)
+ZF = ZN - 0.27
+YN = Y(0 - FBE - FBC - 0.0012, ZN)
+YE = Y(0 - FBE - FBC - 0.0042, ZF)
+YB = YN + (ZB - ZN) * (YE - YN) / (ZF - ZN)
+HB = ys(0) - YB
+def btop(x) = YB + 0.0034 * x * x / (0.0205 * 0.0205)
+_bfeet = [(0.0205, ys(0.0205) + 0.0004), (0.0155, ys(0.0155) + 0.0004), (0.0105, ys(0.0105) + 0.0004), (0.0085, ys(0) - 0.0035), (0.0045, ys(0) - 0.0052), (0, ys(0) - 0.0058),
+  (-0.0045, ys(0) - 0.0052), (-0.0085, ys(0) - 0.0035), (-0.0105, ys(0.0105) + 0.0004), (-0.0155, ys(0.0155) + 0.0004), (-0.0205, ys(0.0205) + 0.0004)]
+_bleft = [(-0.0196, ys(0) - 0.004), (-0.0172, ys(0) - 0.010), (-0.0168, ys(0) - 0.0145), (-0.0186, ys(0) - 0.020), (-0.0205, btop(0.0205) + 0.0015)]
+_bright = [(0 - x, y) for (x, y) in [(-0.0205, btop(0.0205) + 0.0015), (-0.0186, ys(0) - 0.020), (-0.0168, ys(0) - 0.0145), (-0.0172, ys(0) - 0.010), (-0.0196, ys(0) - 0.004)]]
+_btop = [(0.0205 * (2 * k / 12 - 1), btop(0.0205 * (2 * k / 12 - 1))) for k in range(13)]
+_heart = [(0.0032 * sin(pi * k / 10) * (1 - 0.35 * cos(pi * k / 10)), ys(0) - 0.0175 - 0.0032 * cos(pi * k / 10) - 0.0012 * sin(pi * k / 10) * sin(pi * k / 10)) for k in range(20)]
+_kidney = [(0.0013 * cos(pi * k / 8), ys(0) - 0.0105 - 0.0028 * sin(pi * k / 8)) for k in range(16)]
+bridge = bridgewood(extrude2d(_bfeet + _bleft + _btop + _bright, ZB - 0.0021, ZB + 0.0021, holes=[_heart, [(x - 0.0088, y) for (x, y) in _kidney], [(x + 0.0088, y) for (x, y) in _kidney]]) | bevel(top_rim, 0.0004))
+
+# ---------------------------------------------------------------- tailpiece, saddle, end button
+# Sections up the tailpiece: (height above the body's bottom end, half-width).
+ZT1 = ZV + 0.118
+def yt(z) = -0.0262 - 0.0203 * (z - ZV - 0.010) / 0.108
+def tpsec(dz, hw) = (ZV + dz, [(hw * c, yt(ZV + dz) - (0.0055 + 0.0012 * dz / 0.108) - 0.0028 * (1 - c * c)) for c in CF] + [(0 - hw, yt(ZV + dz)), (hw, yt(ZV + dz))])
+tailpiece = ebony(loft([tpsec(dz, hw) for (dz, hw) in [(0.010, 0.0080), (0.02, 0.0095), (0.04, 0.0125), (0.06, 0.0152), (0.08, 0.0178), (0.095, 0.0194), (0.105, 0.0199), (0.111, 0.0193), (0.115, 0.0178), (0.117, 0.0155), (0.118, 0.012)]]))
+# the raised fret the strings cross at the head of the tailpiece
+tail_fret = ebony(box(0.032, 0.0025, 0.003) | bevel(top_rim, 0.0008) | move(0, yt(ZT1 - 0.006) - 0.0092, ZT1 - 0.006))
+fine_tuner = silver(union([box(0.0045, 0.006, 0.011) | bevel(vertical, 0.001) | move(0.011, yt(ZT1 - 0.020) - 0.010, ZT1 - 0.020),
+  cyl(0.0016, 0.007, segs=16, axis=y) | move(0.011, yt(ZT1 - 0.026) - 0.014, ZT1 - 0.026),
+  cyl(0.0026, 0.0012, segs=20, axis=y) | move(0.011, yt(ZT1 - 0.026) - 0.0175, ZT1 - 0.026)]))
+saddle = ebony(box(0.026, 0.006, 0.007) | bevel(top_rim, 0.0012, segs=2) | move(0, 0 - HR / 2 - E - 0.0025, ZV + 0.0025))
+end_button = ebony(revolve([(0, ZV + 0.001), (0.0042, ZV + 0.001), (0.0042, ZV - 0.004), (0.0060, ZV - 0.0055), (0.0068, ZV - 0.0085), (0.0062, ZV - 0.0115), (0.0040, ZV - 0.0135), (0, ZV - 0.0138)], segs=28))
+end_pip = silver(sphere(0.0018, segs=12, rings=8) | move(0, 0, ZV - 0.0138))
+tail_gut = ebony(union([tube([(sx * 0.0032, yt(ZV + 0.013) - 0.002, ZV + 0.013), (sx * 0.0032, -0.0262, ZV + 0.0055), (sx * 0.0032, -0.0222, ZV - 0.0003), (sx * 0.0032, -0.009, ZV - 0.0035), (sx * 0.0032, 0, ZV - 0.0028)], r=0.0011) for sx in [-1, 1]]))
+
+# ---------------------------------------------------------------- strings
+# G, D, A, E from -x to +x: over the bridge, the nut, and into the pegbox to their pegs.
+# (at the tailpiece, at the bridge, at the nut, radius, peg)
+STR = [(-0.0105, -0.0168, -0.0083, 0.00042, 2), (-0.0035, -0.0056, -0.0028, 0.00036, 0), (0.0035, 0.0056, 0.0028, 0.00032, 1), (0.0105, 0.0168, 0.0083, 0.00026, 3)]
+strings = silver(union([tube([(xt, yt(ZT1 - 0.006) - 0.0105, ZT1 - 0.006), (xb, btop(xb) - r, ZB), (xn, YN - r, ZN + 0.002), (xn * 0.8, Y(-0.002, ZN + 0.006), ZN + 0.006),
+  (xn * 0.3, Y(0.0055, ZN + 0.020 + 0.0145 * k) - 0.0033, ZN + 0.020 + 0.0145 * k)], r=r) for (xt, xb, xn, r, k) in STR]))
+
+# ---------------------------------------------------------------- chinrest
+# A side-mounted ebony cup over the bass side of the lower bout.
+chinrest = ebony(revolve([(0, 0), (0.015, 0), (0.016, 0.004), (0.020, 0.0075), (0.026, 0.0105), (0.0292, 0.0138), (0.0302, 0.0165), (0.0292, 0.0184),
+  (0.0268, 0.0186), (0.021, 0.0155), (0.011, 0.0128), (0, 0.0123)], segs=48) | scale(1.2, 0.78, 1) | rot(90, 0, 0) | move(-0.048, -0.0225, ZV + 0.026))
+
+# ---------------------------------------------------------------- stand
+# A walnut base, a brass cup under the end button, and a brass post whose padded yoke
+# holds the neck from behind.
+BASEY = 0.035
+base = walnut(box(0.26, 0.20, 0.022, z0=0) | bevel(vertical, 0.03, segs=6) | bevel(top_rim, 0.005, segs=3) | bevel(bottom_rim, 0.002) | move(0, BASEY, 0))
+base_inlay = brass(box(0.236, 0.176, 0.0008, z0=0.0218) | bevel(vertical, 0.018, segs=6) | cut(box(0.232, 0.172, 0.004, z0=0.021) | bevel(vertical, 0.016, segs=6)) | move(0, BASEY, 0))
+cup = brass(revolve([(0, 0.0215), (0.0155, 0.0215), (0.0165, 0.0235), (0.0125, 0.027), (0.0105, 0.031), (0.0112, ZV - 0.0115), (0.0095, ZV - 0.010), (0.0085, ZV - 0.0118), (0, ZV - 0.0118)], segs=40))
+ZY = ZP + 0.072
+YYC = Y(0.0098, ZY)
+RY = 0.0172
+post = brass(tube(bezier([(0, 0.095, 0.02), (0, 0.095, ZY - 0.06), (0, 0.095, ZY), (0, 0.05, ZY)], segs=24) + [(0, YYC + RY, ZY)], r=0.0045))
+post_foot = brass(revolve([(0, 0.0215), (0.016, 0.0215), (0.0165, 0.0235), (0.012, 0.0265), (0.0075, 0.031), (0.0055, 0.04), (0, 0.04)], segs=40) | move(0, 0.095, 0))
+yoke = brass(tube([(RY * cos(pi * (0.12 + 0.76 * k / 16)), YYC + RY * sin(pi * (0.12 + 0.76 * k / 16)), ZY) for k in range(17)], r=0.0026))
+yoke_pad = felt(tube([((RY - 0.0022) * cos(pi * (0.12 + 0.76 * k / 16)), YYC + (RY - 0.0022) * sin(pi * (0.12 + 0.76 * k / 16)), ZY) for k in range(1, 16)], r=0.0024))
+yoke_tips = brass(union([sphere(0.0034, segs=16, rings=10) | move(sx * RY * cos(pi * 0.12), YYC + RY * sin(pi * 0.12), ZY) for sx in [-1, 1]]))
+
+# ---------------------------------------------------------------- bow
+# Built along +x from the screw button (x = 0) to the tip, hair at y = 0 and the stick on +y,
+# then laid on its side on the table in front of the stand.
+def bow(m) = m | rot(0, 0, 183) | move(0.37, -0.078, 0.0068)
+def pernambuco(m) = m | mat("pernambuco", color=(0.33, 0.11, 0.045), roughness=0.3)
+def hair(m) = m | mat("horsehair", color=(0.92, 0.90, 0.84), roughness=0.75)
+def pearl(m) = m | mat("pearl", color=(0.90, 0.92, 0.95), roughness=0.15)
+bow_stick = bow(pernambuco(sweep([(0.0043 * cos(pi * k / 10), 0.0043 * sin(pi * k / 10)) for k in range(20)],
+  bezier([(0.012, 0.0205, 0), (0.25, 0.0195, 0), (0.45, 0.0075, 0), (0.705, 0.0165, 0)], segs=48), scale_end=0.62)))
+bow_head = bow(pernambuco(extrude2d([(0.690, 0.0205), (0.705, 0.022), (0.722, 0.0245), (0.733, 0.0275), (0.7385, 0.0268), (0.736, 0.020), (0.7275, 0.0085),
+  (0.7195, -0.0015), (0.7125, -0.0022), (0.7065, 0.0008), (0.699, 0.0075), (0.690, 0.0125)], -0.0034, 0.0034) | bevel(top_rim, 0.0008) | bevel(bottom_rim, 0.0008)))
+bow_tip = bow(pearl(extrude2d([(0.7325, 0.0283), (0.7398, 0.0273), (0.7372, 0.0198), (0.7287, 0.0080), (0.7205, -0.0025), (0.7185, -0.0012), (0.7265, 0.0088),
+  (0.7345, 0.0202), (0.7375, 0.0262)], -0.0036, 0.0036)))
+bow_frog = bow(ebony(extrude2d([(0.024, 0.017), (0.086, 0.017), (0.0855, 0.012), (0.087, 0.0065), (0.0895, 0.003), (0.0895, -0.003), (0.030, -0.003),
+  (0.026, -0.001), (0.0235, 0.004), (0.023, 0.011)], -0.0062, 0.0062) | bevel(top_rim, 0.0012, segs=2) | bevel(bottom_rim, 0.0012, segs=2)))
+bow_eyes = bow(pearl(cyl(0.0027, 0.0128, segs=24) | move(0.055, 0.0075, 0)))
+bow_eye_rings = bow(silver(union([torus(0.0029, 0.00045, segs=24, rings=8) | move(0.055, 0.0075, sz * 0.0063) for sz in [-1, 1]])))
+bow_ferrule = bow(silver(box(0.004, 0.0095, 0.0128) | bevel(vertical, 0.0012) | move(0.0885, 0.0013, 0)))
+bow_heel = bow(silver(box(0.058, 0.0012, 0.0116) | move(0.0575, -0.0034, 0)))
+bow_hair = bow(hair(box(0.6215, 0.0012, 0.0105) | move(0.4013, 0.0004, 0)))
+bow_button = bow(ebony(revolve([(0, 0), (0.0040, 0), (0.0045, 0.0015), (0.0045, 0.0195), (0.0041, 0.0215), (0, 0.0218)], segs=24) | rot(0, 90, 0) | move(0.002, 0.0205, 0)))
+bow_button_rings = bow(silver(union([cyl(0.0047, 0.0016, segs=24, axis=x) | move(xr, 0.0205, 0) for xr in [0.0045, 0.0185]])))
+bow_lapping = bow(silver(cyl(0.0049, 0.030, segs=24, axis=x) | move(0.113, 0.0204, 0)) | mat("silver_wire", color=(0.78, 0.78, 0.80), metallic=1, roughness=0.45))
+bow_grip = bow(cyl(0.0051, 0.011, segs=24, axis=x) | move(0.0925, 0.0205, 0) | mat("leather", color=(0.10, 0.065, 0.045), roughness=0.7))

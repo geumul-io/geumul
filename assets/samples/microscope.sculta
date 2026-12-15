@@ -1,0 +1,159 @@
+# Brass compound microscope on a walnut base, 0.35 m tall, 0.16 m wide and 0.20 m deep.
+# Z-up, meters. Real size. The stage and objectives face -Y; the arm and the observer are on +Y.
+
+smooth(40)
+
+# ---------------------------------------------------------------- helpers
+# arc of 2D points around (cx, cy), angles in degrees
+def ca(cx, cy, r, a0, a1, n) = [(cx + r * cos((a0 + (a1 - a0) * k / n) * pi / 180), cy + r * sin((a0 + (a1 - a0) * k / n) * pi / 180)) for k in range(n + 1)]
+# the same arc without its last point, for joining arcs end to end
+def cb(cx, cy, r, a0, a1, n) = [(cx + r * cos((a0 + (a1 - a0) * k / n) * pi / 180), cy + r * sin((a0 + (a1 - a0) * k / n) * pi / 180)) for k in range(n)]
+def rrect(w, h, r, n) = ca(w / 2 - r, h / 2 - r, r, 0, 90, n) + ca(r - w / 2, h / 2 - r, r, 90, 180, n) + ca(r - w / 2, r - h / 2, r, 180, 270, n) + ca(w / 2 - r, r - h / 2, r, 270, 360, n)
+# a knurled ring outline: n ridges of depth d on radius r
+def knurl(r, d, n) = [((r - d * (0.5 - 0.5 * cos(k * 2 * pi / 4))) * cos(k * 2 * pi / (4 * n)), (r - d * (0.5 - 0.5 * cos(k * 2 * pi / 4))) * sin(k * 2 * pi / (4 * n))) for k in range(4 * n)]
+
+def brass(m) = m | mat("brass", color=(0.86, 0.64, 0.30), metallic=1, roughness=0.22)
+def enamel(m) = m | mat("enamel", color=(0.04, 0.04, 0.045), roughness=0.3)
+# Stage tops were often hard rubber: black like the enamel, but matte.
+def ebonite(m) = m | mat("ebonite", color=(0.035, 0.033, 0.032), roughness=0.6)
+def glass(m) = m | mat("glass", color=(0.92, 0.96, 0.98), roughness=0.03, transmission=1)
+def walnut(m) = m | mat("walnut", color=(0.26, 0.13, 0.065), roughness=0.5)
+def silver(m) = m | mat("mirror", color=(0.90, 0.91, 0.93), metallic=1, roughness=0.05)
+
+# ---------------------------------------------------------------- layout
+BASE_H = 0.020
+FOOT_T = 0.016
+FOOT_TOP = BASE_H + FOOT_T
+OY = -0.022
+JY = 0.046
+JZ = 0.128
+STAGE_Z = 0.166
+NOSE_Z = 0.208
+# The upper works lean back toward the observer on the inclination joint.
+TILT = -12
+def tl(m) = m | move(0, 0 - JY, 0 - JZ) | rot(TILT, 0, 0) | move(0, JY, JZ)
+# local +Z becomes +X (for knobs and pins on the x axis)
+def onx(m) = m | rot(0, 90, 0)
+
+# ---------------------------------------------------------------- walnut base
+base = walnut(extrude2d(rrect(0.16, 0.20, 0.012, 6), 0.002, BASE_H) | bevel(top_rim, 0.004, segs=4) | move(0, 0.005, 0))
+base_band = brass(extrude2d(rrect(0.1615, 0.2015, 0.0122, 6), 0.0045, 0.0065, holes=[rrect(0.158, 0.198, 0.0118, 6)]) | move(0, 0.005, 0))
+_pad = revolve([(0, 0), (0.007, 0), (0.008, 0.001), (0.008, 0.002), (0, 0.002)], segs=20) | mat("felt", color=(0.06, 0.05, 0.045), roughness=1.0)
+pads = inst(_pad, at=[(-0.065, -0.08, 0), (0.065, -0.08, 0), (-0.065, 0.09, 0), (0.065, 0.09, 0)], name="pads")
+
+# ---------------------------------------------------------------- horseshoe foot
+# A U of black enamel open toward the front, so the mirror has light from below.
+# The inner edge is centered further forward than the outer, so the heel under the
+# pillar is wide and the toes taper.
+FC = 0.008
+FI = -0.010
+RO = 0.068
+RI = 0.036
+A0 = -40
+A1 = 220
+def px(r, a) = r * cos(a * pi / 180)
+def py(c, r, a) = c + r * sin(a * pi / 180)
+# a toe cap: a half circle from point (x0, y0) to (x1, y1), turning left
+def toe(x0, y0, x1, y1, n) = cb((x0 + x1) / 2, (y0 + y1) / 2, sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)) / 2, atan2(y0 - y1, x0 - x1) * 180 / pi, atan2(y0 - y1, x0 - x1) * 180 / pi + 180, n)
+_shoe = cb(0, FC, RO, A0, A1, 56) + toe(px(RO, A1), py(FC, RO, A1), px(RI, A1), py(FI, RI, A1), 12) + cb(0, FI, RI, A1, A0, 40) + toe(px(RI, A0), py(FI, RI, A0), px(RO, A0), py(FC, RO, A0), 12)
+foot = enamel(extrude2d(_shoe, BASE_H, FOOT_TOP) | bevel(top_rim, 0.004, segs=4) | smooth(50))
+foot_line = brass(extrude2d(ca(0, FC, RO - 0.0065, A0 + 8, A1 - 8, 56) + ca(0, FC, RO - 0.0075, A1 - 8, A0 + 8, 56), FOOT_TOP - 0.0003, FOOT_TOP + 0.0003))
+
+# ---------------------------------------------------------------- pillar and inclination joint
+pillar = brass(revolve([(0, FOOT_TOP - 0.001), (0.0175, FOOT_TOP - 0.001), (0.0175, FOOT_TOP + 0.003), (0.015, FOOT_TOP + 0.005), (0.013, FOOT_TOP + 0.010), (0.0105, FOOT_TOP + 0.018),
+  (0.0098, 0.098), (0.0115, 0.100), (0.0115, 0.104), (0.013, 0.106), (0.013, 0.109), (0, 0.109)], segs=48) | move(0, JY, 0))
+# Two cheeks rise from the pillar's cap and hold the joint pin.
+cheek_l = enamel(union([box(0.007, 0.026, 0.022, z0=0.107), cyl(0.013, 0.007, segs=40, axis=x) | move(0, 0, JZ)]) | move(-0.0135, JY, 0))
+cheek_r = enamel(union([box(0.007, 0.026, 0.022, z0=0.107), cyl(0.013, 0.007, segs=40, axis=x) | move(0, 0, JZ)]) | move(0.0135, JY, 0))
+joint_pin = brass(onx(revolve([(0, -0.024), (0.0045, -0.024), (0.0045, 0.024), (0, 0.024)], segs=24)) | move(0, JY, JZ))
+# A milled clamp head on the right, a domed nut on the left.
+joint_clamp = brass(onx(union([extrude2d(knurl(0.0105, 0.0012, 24), 0.017, 0.026) | bevel(top_rim, 0.0005, segs=2), revolve([(0, 0.025), (0.008, 0.025), (0.006, 0.029), (0, 0.030)], segs=32)])) | move(0, JY, JZ))
+joint_nut = brass(onx(revolve([(0, -0.017), (0.008, -0.017), (0.008, -0.021), (0.0065, -0.024), (0, -0.0255)], segs=32)) | move(0, JY, JZ))
+
+# ---------------------------------------------------------------- limb
+# The limb pivots between the cheeks and carries the stage, the mirror and the arm.
+limb = enamel(tl(union([cyl(0.0125, 0.019, segs=40, axis=x) | move(0, JY, JZ), box(0.019, 0.022, 0.060, z0=JZ) | move(0, JY - 0.001, 0)])))
+
+# The arm: a C that rises behind the stage and reaches over it to the rack housing.
+_armpath = bezier([(0, JY, 0.170), (0, JY + 0.026, 0.218), (0, JY + 0.020, 0.268), (0, 0.004, 0.280)], segs=40)
+arm = enamel(tl(sweep(rrect(0.020, 0.019, 0.006, 4), _armpath)))
+# The rack housing holds the body tube; its dovetail slide is brass.
+housing = enamel(tl(box(0.024, 0.020, 0.072, z0=0.226) | bevel(vertical, 0.004, segs=3) | bevel(top_rim, 0.002, segs=2) | move(0, 0.006, 0)))
+slide = brass(tl(box(0.012, 0.003, 0.084, z0=0.222) | bevel(vertical, 0.001) | move(0, OY + 0.0165, 0)))
+
+# ---------------------------------------------------------------- focus knobs
+# Coarse focus: a pair of large knurled heads on the pinion through the housing.
+def bigknob(s) = onx(union([extrude2d(knurl(0.016, 0.0014, 40), 0.019, 0.029) | bevel(top_rim, 0.0006, segs=3) | bevel(bottom_rim, 0.0006, segs=3),
+  revolve([(0, 0.012), (0.006, 0.012), (0.006, 0.019), (0.012, 0.019), (0.012, 0.0295), (0.009, 0.0315), (0.004, 0.0325), (0, 0.0326)], segs=48)]) | scale(s, 1, 1))
+coarse_r = brass(tl(bigknob(1) | move(0, 0.006, 0.256)))
+coarse_l = brass(tl(bigknob(-1) | move(0, 0.006, 0.256)))
+pinion = brass(tl(cyl(0.0035, 0.032, segs=20, axis=x) | move(0, 0.006, 0.256)))
+# Fine focus: smaller milled heads low on the limb, each with a ring of index marks.
+def fineknob(s) = onx(union([extrude2d(knurl(0.0095, 0.0009, 30), 0.0125, 0.0185) | bevel(top_rim, 0.0005, segs=2) | bevel(bottom_rim, 0.0005, segs=2),
+  revolve([(0, 0.0095), (0.004, 0.0095), (0.004, 0.0125), (0.0075, 0.0125), (0.0075, 0.019), (0.005, 0.0205), (0, 0.021)], segs=40)]) | scale(s, 1, 1))
+fine_r = brass(tl(fineknob(1) | move(0, JY, 0.156)))
+fine_l = brass(tl(fineknob(-1) | move(0, JY, 0.156)))
+
+# ---------------------------------------------------------------- body tube and eyepiece
+body_tube = brass(tl(revolve([(0, 0.232), (0.0130, 0.232), (0.0165, 0.233), (0.0170, 0.236), (0.0160, 0.238), (0.0160, 0.300), (0.0172, 0.302), (0.0172, 0.307), (0.0150, 0.308), (0, 0.308)], segs=64) | move(0, OY, 0)))
+# The draw tube slides out of the body tube; its scale is engraved as rings.
+draw_tube = brass(tl(revolve([(0, 0.325), (0.0138, 0.325), (0.0138, 0.338), (0.0145, 0.339), (0.0145, 0.342), (0, 0.342)], segs=64) | move(0, OY, 0 - 0.018)))
+draw_marks = enamel(tl(union([torus(0.0138, 0.00022, segs=48, rings=4) | move(0, 0, 0.327 + 0.0022 * i) for i in range(5)]) | move(0, OY, 0 - 0.018)))
+eyepiece = brass(tl(revolve([(0, 0.341), (0.0115, 0.341), (0.0115, 0.348), (0.0125, 0.349), (0.0135, 0.351), (0.0135, 0.356), (0.0118, 0.3575), (0.0085, 0.3575), (0.0085, 0.356), (0, 0.356)], segs=64) | move(0, OY, 0 - 0.018)))
+eye_lens = glass(tl(cyl(0.0086, 0.001, segs=40, z0=0.3555) | move(0, OY, 0 - 0.018)))
+# The lower end of the body tube: a black collar and the nosepiece mount.
+tube_collar = enamel(tl(revolve([(0, 0.2245), (0.0125, 0.2245), (0.0150, 0.226), (0.0150, 0.232), (0, 0.232)], segs=48) | move(0, OY, 0)))
+
+# ---------------------------------------------------------------- nosepiece and objectives
+# A triple turret on a tilted axis. Objectives sit at 120 degree steps, each leaning out
+# by NB, so the one at the front points straight down the optical axis.
+NB = 24
+NR = 0.0105
+def turret(m) = tl(m | rot(NB, 0, 0) | move(0, OY + NR * cos(NB * pi / 180), NOSE_Z + NR * sin(NB * pi / 180)))
+def onobj(m, a) = m | rot(180 - NB, 0, 0) | rot(0, 0, a) | move(NR * cos((a - 90) * pi / 180), NR * sin((a - 90) * pi / 180), 0)
+nosepiece = brass(turret(revolve([(0, -0.001), (0.0225, -0.001), (0.0235, 0.0005), (0.023, 0.0025), (0.019, 0.0065), (0.012, 0.0095), (0.0085, 0.0105), (0.0085, 0.012), (0, 0.012)], segs=72)))
+nose_ring = enamel(turret(torus(0.0228, 0.0009, segs=72, rings=8) | move(0, 0, 0.0005)))
+nose_mount = brass(tl(revolve([(0, NOSE_Z + 0.008), (0.010, NOSE_Z + 0.008), (0.0115, NOSE_Z + 0.016), (0.0125, 0.2245), (0, 0.2245)], segs=48) | move(0, OY, 0)))
+# Objective profile, built pointing up from its shoulder: brass barrel, a black band, a nose cone, the front lens.
+def objective(L) = union([revolve([(0, 0), (0.0082, 0), (0.0082, 0.004), (0.0090, 0.005), (0.0090, 0.010), (0.0082, 0.011), (0.0078, 0.4 * L), (0.0072, 0.62 * L), (0.0058, 0.80 * L), (0.0040, L - 0.0015), (0.0030, L), (0, L)], segs=48)])
+def objband(L) = revolve([(0.0076, 0.5 * L), (0.0080, 0.5 * L), (0.0080, 0.58 * L), (0.0075, 0.58 * L)], segs=48)
+OBJ = [(0, 0.030), (120, 0.022), (240, 0.026)]
+objectives = brass(union([turret(onobj(objective(L), a)) for (a, L) in OBJ]))
+objective_bands = enamel(union([turret(onobj(revolve([(0, 0.48 * L), (0.0081, 0.48 * L), (0.0081, 0.6 * L), (0, 0.6 * L)], segs=48), a)) for (a, L) in OBJ]))
+objective_lenses = glass(union([turret(onobj(cyl(0.0028, 0.0006, segs=24, z0=L - 0.0004), a)) for (a, L) in OBJ]))
+
+# ---------------------------------------------------------------- stage
+STAGE_W = 0.096
+stage = ebonite(tl(extrude2d(rrect(STAGE_W, STAGE_W, 0.006, 6), STAGE_Z - 0.006, STAGE_Z, holes=[ca(0, 0, 0.011, 0, 360, 48)])
+  | bevel(top_rim, 0.0015, segs=2) | move(0, OY, 0)))
+stage_bracket = enamel(tl(box(0.03, 0.030, 0.018, z0=STAGE_Z - 0.022) | bevel(sharp, 0.002, segs=2) | move(0, JY - 0.020, 0)))
+# Domed screw heads on the sides of the stage bracket and the rack housing.
+_screw = onx(revolve([(0, 0), (0.0022, 0), (0.0022, 0.0006), (0.0016, 0.0013), (0, 0.0016)], segs=16))
+screws = brass(tl(union([_screw | scale(s, 1, 1) | move(s * w, y, z) for (s, w, y, z) in [(-1, 0.015, 0.018, 0.153), (1, 0.015, 0.018, 0.153), (-1, 0.015, 0.034, 0.153), (1, 0.015, 0.034, 0.153), (-1, 0.012, 0.006, 0.289), (1, 0.012, 0.006, 0.289)]]) | move(0, JY - 0.046, 0)))
+stage_rim = brass(tl(revolve([(0.0105, STAGE_Z - 0.0005), (0.0135, STAGE_Z - 0.0005), (0.0135, STAGE_Z + 0.0004), (0.0105, STAGE_Z + 0.0004), (0.0105, STAGE_Z - 0.0005)], segs=48) | move(0, OY, 0)))
+# Spring clips: posts at the back of the stage, blades reaching forward over the slide.
+_clip = union([revolve([(0, 0), (0.0032, 0), (0.0032, 0.004), (0.0024, 0.005), (0, 0.0052)], segs=24),
+  box(0.006, 0.030, 0.0009, z0=0.0025) | move(0, -0.015, 0) | bevel(vertical, 0.0025, segs=3)])
+clips = brass(tl(union([_clip | rot(-3, 0, 0) | move(s * 0.030, OY + 0.022, STAGE_Z) for s in [-1, 1]])))
+# A glass slide with its cover slip and a stained section.
+glass_slide = glass(tl(box(0.075, 0.025, 0.0011, z0=STAGE_Z) | move(0, OY, 0)))
+cover_slip = glass(tl(box(0.020, 0.020, 0.0002, z0=STAGE_Z + 0.0011) | move(0, OY, 0)))
+specimen = tl(cyl(0.0055, 0.00012, segs=32, z0=STAGE_Z + 0.0011) | scale(1.2, 0.8, 1) | move(0, OY, 0)) | mat("stain", color=(0.62, 0.16, 0.36), roughness=0.4)
+label = tl(box(0.020, 0.024, 0.0002, z0=STAGE_Z + 0.0011) | move(0.026, OY, 0)) | mat("label", color=(0.90, 0.88, 0.80), roughness=0.8)
+
+# ---------------------------------------------------------------- substage
+# A wheel of apertures turns under the stage hole.
+diaphragm = brass(tl(cyl(0.017, 0.002, segs=56, z0=STAGE_Z - 0.0085) | move(0, OY - 0.008, 0)))
+diaphragm_pin = brass(tl(cyl(0.0025, 0.004, segs=16, z0=STAGE_Z - 0.0085) | move(0, OY - 0.008, 0)))
+
+# ---------------------------------------------------------------- mirror
+# A swinging bar from the limb, a yoke and a round mirror tilted to catch window light.
+MZ = 0.088
+MR = 0.021
+YR = 0.0255
+mirror_bar = brass(tl(tube([(0, JY - 0.012, 0.122), (0, JY - 0.018, 0.110), (0, OY + 0.022, MZ - YR + 0.003), (0, OY + 0.004, MZ - YR - 0.001), (0, OY, MZ - YR)], r=0.0028)))
+yoke = brass(tl(tube([(YR * cos(a * pi / 180), OY, MZ + YR * sin(a * pi / 180)) for a in range(180, 361, 10)], r=0.0022)))
+_cell = revolve([(0, -0.0035), (MR, -0.0035), (MR + 0.0012, -0.0025), (MR + 0.0012, 0.0025), (MR, 0.0035), (MR - 0.0015, 0.0035), (MR - 0.0015, 0.0025), (0, 0.0025)], segs=64)
+mirror_cell = brass(tl(_cell | rot(28, 0, 0) | move(0, OY, MZ)))
+mirror_glass = silver(tl(cyl(MR - 0.0015, 0.001, segs=64, z0=0.0022) | rot(28, 0, 0) | move(0, OY, MZ)))
+mirror_pivots = brass(tl(union([onx(revolve([(0, 0.020), (0.0026, 0.020), (0.0026, 0.026), (0.0018, 0.0275), (0, 0.0278)], segs=20)) | scale(s, 1, 1) | move(0, OY, MZ) for s in [-1, 1]])))
