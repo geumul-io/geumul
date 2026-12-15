@@ -1,6 +1,6 @@
 # Sample models
 
-Five models, each written as one [sculta](https://github.com/wrong-nebula/sculta) script. Only the scripts are here: `geumul make` builds the model from one.
+Sample models, each written as one [sculta](https://github.com/wrong-nebula/sculta) script. Only the scripts are here: `geumul make` builds the model from one.
 
 | script | area | what | size (m) | triangles |
 |---|---|---|---|---|
@@ -9,6 +9,11 @@ Five models, each written as one [sculta](https://github.com/wrong-nebula/sculta
 | `floating-island.sculta` | video games | A floating island with a crooked stone watchtower, trees, a pond and a waterfall, and glowing crystals in the rock | 12.69 × 14.62 × 11.47 | 22,584 |
 | `knot-sculpture.sculta` | art | A bronze trefoil knot with a green patina inner face, on a pale stone plinth | 0.81 × 1.90 × 0.78 | 26,628 |
 | `dna-helix.sculta` | science | A display model of B-DNA with 24 color-coded base pairs, on a brass rod and a walnut base | 0.19 × 0.60 × 0.19 | 41,440 |
+| `headphones.sculta` | corporate | Over-ear headphones in oat and graphite with champagne metal yokes and leather cushions, hung on a round desk stand with a metal post and an inlaid base, the cable curled on the desk | 0.20 × 0.28 × 0.15 | 32,448 |
+| `hillside-house.sculta` | architecture | A hillside house of stacked concrete, glass and timber volumes on a contoured site model, with a timber-slatted cantilever, glass-railed roof terraces, a pool deck, a garden path and round model trees | 22.00 × 11.05 × 16.00 | 26,128 |
+| `windmill.sculta` | architecture | A Dutch smock mill in dark green on a brick base, with a railed stage, a red-brown cap, four lattice sails (two set with canvas) and a tail pole with its winding wheel, beside a reed-fringed pond | 22.84 × 23.90 × 22.84 | 42,860 |
+| `arcade-cabinet.sculta` | video games | An upright 80s arcade cabinet with neon side art and pink edge trim, a sunset marquee, a screen showing a pixel rocket over a moonlit city, a joystick and buttons, and a coin door | 0.66 × 1.81 × 0.84 | 24,676 |
+| `sword-in-stone.sculta` | video games | A sword with a gold crossguard and a glowing blue fuller, driven into a mossy faceted boulder on a round patch of grass with tufts, white flowers and pebbles | 1.73 × 1.58 × 1.73 | 44,054 |
 
 Sizes are width × height × depth of the built model, which is upright (+Y). The scripts are written Z-up in meters.
 
