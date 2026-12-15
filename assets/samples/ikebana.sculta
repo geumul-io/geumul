@@ -1,0 +1,153 @@
+# Moribana ikebana arrangement: irises and a bare branch on a kenzan in a celadon suiban, 0.75 m tall.
+# Z-up, meters. The bowl is 0.34 m across on a 0.50 m board; the front faces -y.
+
+D2R = pi / 180
+
+# ---------------------------------------------------------------- board
+# A thin walnut usuita under the bowl, with softened edges.
+BW = 0.50
+BD = 0.34
+BH = 0.018
+board = box(BW, BD, BH, z0=0) | bevel(vertical, 0.03, segs=6) | bevel(top_rim, 0.004, segs=2) | bevel(bottom_rim, 0.002)
+  | smooth(40) | mat("walnut", color=(0.26, 0.16, 0.10), roughness=0.72)
+
+# ---------------------------------------------------------------- suiban
+# A shallow wheel-thrown basin. The profile is spun into rings by hand rather than with
+# revolve, so the rings can wander: the wall swells a little off round and the rim rises and
+# dips, more toward the top, as a thrown pot does. The foot stays true.
+Z0 = BH
+BN = 120
+# Per angle: cos, sin, how far the wall swells there, and how far the rim rises there.
+# Both grow with height, so the foot is round.
+BA = [(cos(a), sin(a), 0.010 * sin(2 * a + 0.7) + 0.005 * sin(3 * a + 2.1) + 0.003 * sin(5 * a + 0.3), 0.0018 * sin(a + 1.2) + 0.0009 * sin(3 * a + 0.4))
+  for a in [k * 2 * pi / BN for k in range(BN)]]
+# Profile (r, z): underside from the center out, up the outer wall, over the rim, back down to the inner floor.
+_bowl_profile = [(0.0025, Z0 + 0.005), (0.04, Z0 + 0.005), (0.108, Z0 + 0.005), (0.116, Z0 + 0.006), (0.128, Z0 + 0.007), (0.138, Z0 + 0.011),
+  (0.152, Z0 + 0.018), (0.162, Z0 + 0.030), (0.168, Z0 + 0.046), (0.1705, Z0 + 0.058), (0.1712, Z0 + 0.064),
+  (0.1700, Z0 + 0.0678), (0.1672, Z0 + 0.0688), (0.1640, Z0 + 0.0672), (0.1625, Z0 + 0.060), (0.1600, Z0 + 0.046),
+  (0.1545, Z0 + 0.032), (0.1440, Z0 + 0.022), (0.1250, Z0 + 0.0165), (0.08, Z0 + 0.0150), (0.04, Z0 + 0.0149), (0.0025, Z0 + 0.0148)]
+# The rings stop short of the axis, which a plug fills.
+bowl = sheet([[(r * (1 + f * f * dw) * c, r * (1 + f * f * dw) * sn, z + f * f * f * dz) for (c, sn, dw, dz) in BA]
+  for (r, z, f) in [(r, z, (z - Z0) / 0.07) for (r, z) in _bowl_profile]], t=0.0006, closed=true)
+  | smooth(50) | mat("celadon", color=(0.56, 0.68, 0.60), roughness=0.18)
+bowl_center = cyl(0.0035, 0.0104, segs=16, z0=Z0 + 0.0045) | smooth(50) | mat("celadon", color=(0.56, 0.68, 0.60), roughness=0.18)
+# Unglazed foot ring, where the glaze stops short of the board.
+foot = revolve([(0.110, Z0 + 0.007), (0.112, Z0), (0.124, Z0), (0.128, Z0 + 0.004), (0.130, Z0 + 0.008), (0.110, Z0 + 0.008)], segs=BN)
+  | smooth(50) | mat("clay", color=(0.62, 0.45, 0.32), roughness=0.85)
+# The glaze pools into a thicker roll where it ran to a stop.
+glaze_roll = torus(0.1295, 0.0022, segs=96, rings=10) | move(0, 0, Z0 + 0.0085)
+  | smooth(60) | mat("celadon_deep", color=(0.40, 0.56, 0.48), roughness=0.15)
+# Still water, its edge tucked just into the wall.
+WZ = Z0 + 0.050
+WF = (WZ - Z0) / 0.07
+water = extrude2d([(0.1612 * (1 + WF * WF * dw) * c, 0.1612 * (1 + WF * WF * dw) * sn) for (c, sn, dw, dz) in BA], WZ - 0.002, WZ)
+  | smooth(50) | mat("water", color=(0.62, 0.76, 0.74), roughness=0.03, alpha=0.32)
+
+# ---------------------------------------------------------------- kenzan
+# A round lead pin frog set toward the back left, bristling with brass pins.
+KX = -0.050
+KY = 0.040
+KR = 0.042
+KZ = Z0 + 0.0148
+kenzan = cyl(KR, 0.010, segs=64, z0=KZ) | bevel(top_rim, 0.002, segs=2) | smooth(40)
+  | mat("lead", color=(0.42, 0.42, 0.44), metallic=0.8, roughness=0.5)
+_pin = cyl(0.0007, 0.016, segs=6, z0=0) | mat("brass", color=(0.78, 0.62, 0.32), metallic=1, roughness=0.35)
+# Pins in a sunflower spiral fill the face evenly.
+pins = inst(_pin, at=[(KX + 0.037 * sqrt((k + 0.5) / 150) * cos(k * 2.39996), KY + 0.037 * sqrt((k + 0.5) / 150) * sin(k * 2.39996), KZ + 0.010) for k in range(150)], name="pins")
+kenzan = kenzan | move(KX, KY, 0)
+
+# ---------------------------------------------------------------- petals
+# A petal is a thin sheet along u (base to tip) and v (edge to edge). Its midline arcs in
+# the xz plane from angle a0 at the base to a1 at the tip; cup lifts the edges, ruf ruffles them.
+# vs and uf cut out a strip of the same surface (for the signal), lift raises it off the petal.
+VS = [-1, -0.82, -0.6, -0.36, -0.12, 0, 0.12, 0.36, 0.6, 0.82, 1]
+US = [k / 16 for k in range(17)]
+def petal(L, W, a0, a1, cup, ruf, vs, uf, lift, t) = sheet([[(
+   u * L * cm - st * (lift + W * w * (cup * v * v + ruf * v * v * sin(11 * u) - 0.12 * (1 - abs(v)) * u)),
+   W * w * v,
+   u * L * sm + ct * (lift + W * w * (cup * v * v + ruf * v * v * sin(11 * u) - 0.12 * (1 - abs(v)) * u)))
+   for v in [x * vs for x in VS]] for (u, w, ct, st, cm, sm) in [(u, 0.08 + 0.12 * (1 - u) + 0.92 * pow(max(0, sin(pi * pow(u, 1.5))), 0.55),
+     cos((a0 + (a1 - a0) * u) * D2R), sin((a0 + (a1 - a0) * u) * D2R), cos((a0 + (a1 - a0) * u / 2) * D2R), sin((a0 + (a1 - a0) * u / 2) * D2R)) for u in [x * uf for x in US]]], t=t)
+
+_fall = petal(0.068, 0.026, 28, -92, 0.12, 0.10, 1, 1, 0, 0.0006)
+_signal = petal(0.068, 0.026, 28, -92, 0.12, 0.10, 0.09, 0.52, 0.0007, 0.0004)
+_std = petal(0.052, 0.011, 78, 62, 0.35, 0.06, 1, 1, 0, 0.0005)
+_style = petal(0.034, 0.0075, 38, 14, -0.35, 0, 1, 1, 0.003, 0.0005)
+_spathe = petal(0.050, 0.010, 84, 96, 0.25, 0, 1, 1, 0, 0.0005) | move(0, 0, -0.045)
+
+# ---------------------------------------------------------------- irises
+# Two open kakitsubata irises and a bud. Each flower is built pointing up at the origin,
+# then tilted (ry) toward a heading (rz) and set on its stem tip.
+FL = [(0.105, 0.085, 0.470), (0.115, -0.105, 0.235)]
+FR = [(0, 14, 40), (0, 30, -40)]
+IRIS = (0.30, 0.13, 0.62)
+falls_a = inst(_fall | smooth(70) | mat("iris", color=IRIS, roughness=0.55, double_sided=true), at=FL, rot=FR, name="falls_a")
+falls_b = inst(_fall | rot(0, 0, 120) | smooth(70) | mat("iris", color=IRIS, roughness=0.55, double_sided=true), at=FL, rot=FR, name="falls_b")
+falls_c = inst(_fall | rot(0, 0, 240) | smooth(70) | mat("iris", color=IRIS, roughness=0.55, double_sided=true), at=FL, rot=FR, name="falls_c")
+signal_a = inst(_signal | smooth(70) | mat("signal", color=(0.96, 0.92, 0.70), roughness=0.5), at=FL, rot=FR, name="signal_a")
+signal_b = inst(_signal | rot(0, 0, 120) | smooth(70) | mat("signal", color=(0.96, 0.92, 0.70), roughness=0.5), at=FL, rot=FR, name="signal_b")
+signal_c = inst(_signal | rot(0, 0, 240) | smooth(70) | mat("signal", color=(0.96, 0.92, 0.70), roughness=0.5), at=FL, rot=FR, name="signal_c")
+stds_a = inst(_std | rot(0, 0, 60) | smooth(70) | mat("iris", color=IRIS, roughness=0.55, double_sided=true), at=FL, rot=FR, name="stds_a")
+stds_b = inst(_std | rot(0, 0, 180) | smooth(70) | mat("iris", color=IRIS, roughness=0.55, double_sided=true), at=FL, rot=FR, name="stds_b")
+stds_c = inst(_std | rot(0, 0, 300) | smooth(70) | mat("iris", color=IRIS, roughness=0.55, double_sided=true), at=FL, rot=FR, name="stds_c")
+styles_a = inst(_style | smooth(70) | mat("style", color=(0.58, 0.48, 0.80), roughness=0.5), at=FL, rot=FR, name="styles_a")
+styles_b = inst(_style | rot(0, 0, 120) | smooth(70) | mat("style", color=(0.58, 0.48, 0.80), roughness=0.5), at=FL, rot=FR, name="styles_b")
+styles_c = inst(_style | rot(0, 0, 240) | smooth(70) | mat("style", color=(0.58, 0.48, 0.80), roughness=0.5), at=FL, rot=FR, name="styles_c")
+_ovary = revolve([(0, -0.045), (0.0034, -0.04), (0.0052, -0.025), (0.005, -0.01), (0.0036, -0.002), (0.0015, 0.002), (0, 0.003)], segs=16)
+  | smooth(60) | mat("stem", color=(0.24, 0.40, 0.17), roughness=0.5)
+BUD = [(0.020, -0.010, 0.395)]
+BR = [(0, -8, 0)]
+ovaries = inst(_ovary, at=FL + BUD, rot=FR + BR, name="ovaries")
+spathes_a = inst(_spathe | rot(0, 0, 30) | smooth(60) | mat("stem", color=(0.24, 0.40, 0.17), roughness=0.5), at=FL + BUD, rot=FR + BR, name="spathes_a")
+spathes_b = inst(_spathe | rot(0, 0, 210) | smooth(60) | mat("stem", color=(0.24, 0.40, 0.17), roughness=0.5), at=FL + BUD, rot=FR + BR, name="spathes_b")
+# The bud: furled petals, a spindle twisted to a point, just showing color above its sheath.
+_bud = revolve([(0, -0.002), (0.0062, 0.006), (0.0078, 0.020), (0.0066, 0.036), (0.0036, 0.050), (0, 0.060)], segs=18)
+  | deform("twist", axis=z, angle=70) | smooth(60) | mat("iris", color=IRIS, roughness=0.55)
+bud = inst(_bud, at=BUD, rot=BR, name="bud")
+
+# Stems run from the kenzan pins to the base of each flower's ovary, 44 mm down the
+# flower's tilted axis, and arrive along that axis.
+def stem(x0, y0, cx, cy, cz, fx, fy, fz, ry, rz, r) = tube(bezier([(x0, y0, KZ + 0.012), (cx, cy, cz),
+  (fx - 0.11 * sin(ry * D2R) * cos(rz * D2R), fy - 0.11 * sin(ry * D2R) * sin(rz * D2R), fz - 0.11 * cos(ry * D2R)),
+  (fx - 0.043 * sin(ry * D2R) * cos(rz * D2R), fy - 0.043 * sin(ry * D2R) * sin(rz * D2R), fz - 0.043 * cos(ry * D2R))], segs=28), r=r)
+stems = union([
+  stem(KX + 0.012, KY - 0.004, KX + 0.02, KY, 0.22, 0.105, 0.085, 0.470, 14, 40, 0.0034),
+  stem(KX + 0.020, KY - 0.020, KX + 0.035, KY - 0.04, 0.10, 0.115, -0.105, 0.235, 30, -40, 0.0032),
+  stem(KX + 0.004, KY - 0.012, KX + 0.01, KY - 0.02, 0.18, 0.020, -0.010, 0.395, -8, 0, 0.0030)])
+  | smooth(60) | mat("stem", color=(0.24, 0.40, 0.17), roughness=0.5)
+
+# ---------------------------------------------------------------- leaves
+# Iris leaves are flat swords that stand edge-on in a fan. A leaf rises along its midline,
+# leaning from a0 to a1 degrees off vertical within the fan plane (xz); its width lies in that
+# plane too, and a shallow fold along the midrib bows it out of the plane (y).
+LU = [k / 20 for k in range(21)]
+def leaf(L, W, a0, a1) = sheet([[(
+   u * L * sm + ct * W * w * v,
+   0.12 * W * w * (1 - v * v),
+   u * L * cm - st * W * w * v)
+   for v in [-1, -0.5, 0, 0.5, 1]] for (u, w, ct, st, cm, sm) in [(u, (0.55 + 0.45 * min(1, 3 * u)) * min(1, 4.5 * (1 - u)) + 0.06,
+     cos((a0 + (a1 - a0) * u) * D2R), sin((a0 + (a1 - a0) * u) * D2R), cos((a0 + (a1 - a0) * u / 2) * D2R), sin((a0 + (a1 - a0) * u / 2) * D2R)) for u in LU]], t=0.0008)
+LEAF = (0.22, 0.38, 0.16)
+_leaf_tall = leaf(0.46, 0.0075, 4, 22) | smooth(50) | mat("leaf", color=LEAF, roughness=0.55)
+_leaf_mid = leaf(0.34, 0.0072, 10, 38) | smooth(50) | mat("leaf", color=LEAF, roughness=0.55)
+_leaf_low = leaf(0.24, 0.0068, 22, 62) | smooth(50) | mat("leaf", color=LEAF, roughness=0.55)
+LZ = KZ + 0.010
+leaves_tall = inst(_leaf_tall, at=[(KX + 0.006, KY + 0.004, LZ), (KX + 0.022, KY - 0.010, LZ)], rot=[(0, 0, 25), (0, 0, 205)], scale=[(1, 1, 1), (0.8, 1, 0.8)], name="leaves_tall")
+leaves_mid = inst(_leaf_mid, at=[(KX + 0.008, KY + 0.002, LZ), (KX + 0.020, KY - 0.018, LZ), (KX - 0.004, KY - 0.010, LZ)], rot=[(0, 0, 30), (0, 0, -40), (0, 0, 160)], scale=[(1, 1, 1), (0.85, 1, 0.85), (1.1, 1, 1.1)], name="leaves_mid")
+leaves_low = inst(_leaf_low, at=[(KX + 0.024, KY - 0.022, LZ), (KX + 0.010, KY - 0.020, LZ), (KX - 0.012, KY - 0.004, LZ), (KX - 0.014, KY - 0.016, LZ)],
+  rot=[(0, 0, -45), (0, 0, -100), (0, 0, 200), (0, 0, 235)], scale=[(1, 1, 1), (0.8, 1, 0.8), (0.9, 1, 0.9), (0.7, 1, 0.7)], name="leaves_low")
+
+# ---------------------------------------------------------------- branch
+# The tall line: a bare winter branch that leans left and forward, with two side twigs.
+# Each limb is a circle swept along a curve and tapered to a point.
+_ring = [(cos(k * pi / 6), sin(k * pi / 6)) for k in range(12)]
+def limb(path, r, e) = sweep([(r * x, r * y) for (x, y) in _ring], path, scale_end=e)
+branch = union([
+  limb(nurbs([(KX - 0.012, KY + 0.012, KZ + 0.010), (KX - 0.030, KY + 0.016, 0.20), (KX + 0.010, KY + 0.004, 0.36), (-0.120, -0.010, 0.54), (-0.200, -0.040, 0.67), (-0.250, -0.050, 0.745)], segs=48), 0.0085, 0.18),
+  limb(nurbs([(KX + 0.000, KY + 0.007, 0.33), (0.010, 0.010, 0.40), (0.070, -0.010, 0.47), (0.115, -0.030, 0.505)], segs=24), 0.0045, 0.2),
+  limb(nurbs([(-0.125, -0.012, 0.545), (-0.115, -0.030, 0.60), (-0.090, -0.050, 0.63)], segs=16), 0.0030, 0.25)])
+  | smooth(55) | mat("bark", color=(0.28, 0.21, 0.17), roughness=0.85)
+# small winter buds along the limbs
+_wbud = sphere(0.004, segs=10, rings=6) | scale(1, 1, 1.6) | smooth(60) | mat("bud_bark", color=(0.40, 0.20, 0.16), roughness=0.6)
+buds = inst(_wbud, at=[(-0.031, 0.044, 0.30), (0.035, 0.002, 0.445), (0.090, -0.018, 0.49), (-0.170, -0.028, 0.62), (-0.228, -0.046, 0.71), (-0.101, -0.044, 0.625), (-0.075, 0.006, 0.47)],
+  rot=[(0, -30, 0), (0, 40, 20), (0, 60, -10), (0, -40, -20), (0, -35, 0), (40, 0, 0), (0, -50, 0)], name="buds")

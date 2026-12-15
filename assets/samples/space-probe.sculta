@@ -1,0 +1,170 @@
+# Deep-space probe with a 3.5 m high-gain dish, a full-size museum display model 4.1 m tall on its stand.
+# Z-up, meters. The dish points up; the RTG boom reaches toward the front left and the camera boom toward the right.
+smooth(40)
+
+# ---------------------------------------------------------------- sizes
+RB = 0.95
+ZB = 1.85
+ZT = 2.33
+D = pi / 180
+# High-gain dish: a paraboloid 3.5 m across with its focus FL above the vertex.
+RD = 1.75
+FL = 1.30
+ZV = ZT + 0.29
+ZR = ZV + RD * RD / (4 * FL)
+ZS = ZV + 1.12
+def dz(r) = ZV + r * r / (4 * FL)
+# The probe is built around its own axis at the origin, with the camera boom on +x.
+# Every finish below also turns its part by YAW, so the booms reach out to the
+# sides in the 3/4 view, and shifts it by (OX, OY), which puts the middle of
+# the whole display on the origin (the booms reach farther one way than the other).
+YAW = 30
+OX = 0.12
+OY = -0.96
+
+# ---------------------------------------------------------------- materials
+def white(part) = part | rot(0, 0, YAW) | move(OX, OY, 0) | mat("dish_white", color=(0.90, 0.90, 0.87), roughness=0.55)
+def seam(part) = part | rot(0, 0, YAW) | move(OX, OY, 0) | mat("seam", color=(0.80, 0.80, 0.78), roughness=0.6)
+def gold(part) = part | rot(0, 0, YAW) | move(OX, OY, 0) | mat("gold_foil", color=(0.92, 0.68, 0.26), metallic=1, roughness=0.22)
+def silver(part) = part | rot(0, 0, YAW) | move(OX, OY, 0) | mat("silver_foil", color=(0.82, 0.83, 0.85), metallic=1, roughness=0.3)
+def dark(part) = part | rot(0, 0, YAW) | move(OX, OY, 0) | mat("structure", color=(0.20, 0.20, 0.22), metallic=0.4, roughness=0.5)
+def black(part) = part | rot(0, 0, YAW) | move(OX, OY, 0) | mat("lens", color=(0.03, 0.03, 0.04), roughness=0.15)
+def steel(part) = part | rot(0, 0, YAW) | move(OX, OY, 0) | mat("steel", color=(0.62, 0.62, 0.64), metallic=1, roughness=0.35)
+def stone(part) = part | rot(0, 0, YAW) | move(OX, OY, 0) | mat("plinth", color=(0.10, 0.10, 0.11), roughness=0.65)
+
+# ---------------------------------------------------------------- bus
+# A ten-sided box. Face centers sit at multiples of 36 degrees, so a face looks
+# straight down +x (the camera boom) and another down -x (the RTG boom).
+APO = RB * cos(18 * D)
+_deca = [(RB * cos((k * 36 + 18) * D), RB * sin((k * 36 + 18) * D)) for k in range(10)]
+_deca_lip = [((RB + 0.03) * cos((k * 36 + 18) * D), (RB + 0.03) * sin((k * 36 + 18) * D)) for k in range(10)]
+bus = dark(extrude2d(_deca, ZB, ZT) | smooth(0))
+top_deck = dark(extrude2d(_deca_lip, ZT, ZT + 0.03) | bevel(top_rim, 0.008))
+bottom_deck = silver(extrude2d(_deca_lip, ZB - 0.03, ZB) | bevel(bottom_rim, 0.008))
+
+# Gold insulation blanket wrapped around the sides. Every point of the wrap is
+# pushed out by a random amount, and flat shading turns that into crinkled foil.
+NC = 100
+NR = 16
+# Each point of the wrap lies on the ten-sided outline, ten to a face. Odd rows
+# are shifted half a step around, so the facets come out as triangles, not squares;
+# the corner points are not shifted, so the wrap follows the corners all the way up.
+_grid = [[((k % 10) / 10 + 0.05 * (j % 2) * min(1, k % 10), (floor(k / 10) * 36 + 18) * D, j * NC + k) for k in range(NC)] for j in range(NR)]
+blanket = gold(sheet([[(
+  (RB + 0.010 + 0.011 * rand(i, 7)) * ((1 - v) * cos(a) + v * cos(a + 36 * D)),
+  (RB + 0.010 + 0.011 * rand(i, 7)) * ((1 - v) * sin(a) + v * sin(a + 36 * D)),
+  ZB + 0.012 + floor(i / NC) * (ZT - ZB - 0.024) / (NR - 1) + 0.010 * (rand(i, 11) - 0.5)) for (v, a, i) in row] for row in _grid], t=0.005, closed=true) | flat())
+
+# Radiator louvers on the two faces that look toward the viewer.
+_louver_frame = box(0.03, 0.40, 0.30) | cut(box(0.05, 0.36, 0.26))
+_blade = box(0.012, 0.05, 0.25) | rot(0, 0, 40)
+_lv = [(APO + 0.035, -0.15 + i * 0.0428, 0) for i in range(8)]
+_louvers = [_louver_frame | move(APO + 0.035, 0, 0)] + [_blade | move(x, y, z) for (x, y, z) in _lv]
+louvers_a = silver(union(_louvers) | rot(0, 0, 324) | move(0, 0, (ZB + ZT) / 2))
+louvers_b = silver(union(_louvers) | rot(0, 0, 252) | move(0, 0, (ZB + ZT) / 2))
+
+# Propellant tank, half hidden under the bus.
+tank = silver(sphere(0.42, segs=48, rings=24) | move(0, 0, ZB - 0.04) | smooth(60))
+tank_band = dark(torus(0.425, 0.014, segs=64, rings=8) | move(0, 0, ZB - 0.04))
+
+# ---------------------------------------------------------------- thrusters
+# Four clusters at the bottom corners, each a valve block with one nozzle down and two sideways.
+_nozzle = revolve([(0, 0), (0.014, 0), (0.016, -0.012), (0.013, -0.02), (0.022, -0.055), (0.032, -0.085), (0.029, -0.088), (0.019, -0.058), (0.010, -0.024), (0, -0.024)], segs=20) | smooth(50)
+  | mat("steel", color=(0.62, 0.62, 0.64), metallic=1, roughness=0.35)
+TA = [54, 126, 234, 306]
+TR = RB - 0.10
+TW = [a + YAW for a in TA]
+thruster_blocks = dark(union([box(0.12, 0.12, 0.08) | bevel(all, 0.01) | rot(0, 0, a) | move(TR * cos(a * D), TR * sin(a * D), ZB - 0.07) for a in TA]))
+nozzles_down = inst(_nozzle, at=[(OX + TR * cos(a * D), OY + TR * sin(a * D), ZB - 0.11) for a in TW], name="nozzles_down")
+nozzles_side = inst(_nozzle,
+  at=[(OX + TR * cos(a * D) - 0.06 * sin(a * D), OY + TR * sin(a * D) + 0.06 * cos(a * D), ZB - 0.07) for a in TW]
+    + [(OX + TR * cos(a * D) + 0.06 * sin(a * D), OY + TR * sin(a * D) - 0.06 * cos(a * D), ZB - 0.07) for a in TW],
+  rot=[(0, 90, a + 270) for a in TW] + [(0, 90, a + 90) for a in TW], name="nozzles_side")
+
+# ---------------------------------------------------------------- high-gain dish
+# The front face is the paraboloid itself; the back follows it 6 cm lower.
+_rs = [RD * i / 20 for i in range(21)]
+_rb = [RD * (20 - i) / 20 for i in range(21)]
+dish = white(revolve([(r, dz(r)) for r in _rs] + [(RD + 0.03, ZR + 0.005), (RD + 0.04, ZR - 0.02), (RD + 0.02, ZR - 0.065)] + [(r, dz(r) - 0.06) for r in _rb], segs=96) | smooth(30))
+# Panel seams on the front: two rings and twelve radial lines.
+dish_rings = seam([torus(r, 0.004, segs=96, rings=6) | move(0, 0, dz(r) + 0.001) for r in [0.62, 1.2]])
+dish_spokes = seam(tube([(r, 0, dz(r) + 0.001) for r in [0.24, 0.5, 0.8, 1.1, 1.4, 1.72]], r=0.0035) | radial(12))
+dish_rim = white(torus(RD + 0.035, 0.018, segs=96, rings=10) | move(0, 0, ZR - 0.005))
+# Ribs and a ring on the back, and the cone that holds the dish to the bus.
+dish_ribs = dark(tube([(r, 0, dz(r) - 0.09) for r in [0.32, 0.6, 0.9, 1.2, 1.5, 1.72]], r=0.022) | radial(16))
+dish_ring_back = dark(torus(1.05, 0.025, segs=96, rings=8) | move(0, 0, dz(1.05) - 0.1))
+dish_mount = dark(revolve([(0, ZT + 0.03), (0.62, ZT + 0.03), (0.60, ZT + 0.06), (0.36, ZT + 0.24), (0.34, ZV - 0.04), (0, ZV - 0.04)], segs=64) | smooth(30))
+
+# Feed horn rising from the vertex, and a convex subreflector on a tripod above it.
+feed_horn = white(revolve([(0, ZV - 0.01), (0.15, ZV - 0.01), (0.15, ZV + 0.06), (0.09, ZV + 0.10), (0.09, ZV + 0.30), (0.15, ZV + 0.46), (0.162, ZV + 0.475), (0.152, ZV + 0.488),
+  (0.138, ZV + 0.475), (0.075, ZV + 0.32), (0, ZV + 0.32)], segs=48) | smooth(30))
+feed_window = black(cyl(0.078, 0.01, segs=40, z0=ZV + 0.32))
+subreflector = white(revolve([(0, ZS - 0.07), (0.12, ZS - 0.055), (0.24, ZS - 0.02), (0.32, ZS + 0.02), (0.33, ZS + 0.045), (0.24, ZS + 0.065), (0.08, ZS + 0.08), (0, ZS + 0.08)], segs=64) | smooth(35))
+_s0 = (1.30, 0, dz(1.30) + 0.01)
+_s1 = (0.27, 0, ZS + 0.02)
+struts = dark(tube([_s0, _s1], r=0.018) | rot(0, 0, 60) | radial(3))
+strut_feet = dark(cyl(0.045, 0.03, segs=20, at=_s0) | rot(0, 0, 60) | radial(3))
+
+# Low-gain antenna: a small cup on a post above the subreflector.
+lga_post = dark(cyl(0.03, 0.14, segs=20, z0=ZS + 0.07))
+lga = white(revolve([(0, ZS + 0.21), (0.05, ZS + 0.215), (0.11, ZS + 0.24), (0.14, ZS + 0.27), (0.135, ZS + 0.28), (0.10, ZS + 0.255), (0.05, ZS + 0.235), (0, ZS + 0.23)], segs=48) | smooth(40))
+lga_tip = dark(cyl(0.012, 0.10, segs=12, z0=ZS + 0.23))
+
+# Sun sensor on a bracket at the dish rim: a dark block with a slit window, looking along the dish axis.
+sun_bracket = dark(box(0.04, 0.10, 0.10) | move(RD + 0.08, 0, ZR - 0.03) | rot(0, 0, 300))
+sun_sensor = dark(box(0.12, 0.09, 0.07) | bevel(all, 0.008) | move(RD + 0.13, 0, ZR + 0.04) | rot(0, 0, 300))
+sun_slit = silver(box(0.07, 0.012, 0.006) | move(RD + 0.13, 0, ZR + 0.077) | rot(0, 0, 300))
+
+# ---------------------------------------------------------------- trusses
+# A triangular lattice boom along +x: three longerons with a zigzag on each face.
+A1 = pi / 2
+A2 = pi / 2 + 2 * pi / 3
+A3 = pi / 2 + 4 * pi / 3
+def lon(x0, x1, w, a, r) = tube([(x0, w * cos(a), w * sin(a)), (x1, w * cos(a), w * sin(a))], r=r)
+def zig(x0, x1, n, w, a, b, r) = tube([(x0 + i * (x1 - x0) / n, w * ((1 - i % 2) * cos(a) + (i % 2) * cos(b)), w * ((1 - i % 2) * sin(a) + (i % 2) * sin(b))) for i in range(n + 1)], r=r)
+def truss(x0, x1, n, w, r) = [lon(x0, x1, w, A1, r), lon(x0, x1, w, A2, r), lon(x0, x1, w, A3, r), zig(x0, x1, n, w, A1, A2, r * 0.7), zig(x0, x1, n, w, A2, A3, r * 0.7), zig(x0, x1, n, w, A3, A1, r * 0.7)]
+
+# ---------------------------------------------------------------- RTG power units
+# Three finned generators end to end on a truss off the -x face, well away from the instruments.
+ZC = (ZB + ZT) / 2
+rtg_truss = dark(union(truss(APO, 1.90, 7, 0.14, 0.016)) | rot(0, 0, 180) | move(0, 0, ZC))
+rtg_mount = dark(box(0.05, 0.36, 0.36) | bevel(all, 0.01) | move(-1.92, 0, ZC))
+_rtg = union([cyl(0.11, 0.50, segs=32), cyl(0.155, 0.025, segs=32, z0=0.225), cyl(0.155, 0.025, segs=32, z0=-0.25), box(0.012, 0.13, 0.44) | move(0, 0.165, 0) | radial(8)]) | rot(0, 0, 22.5)
+  | mat("rtg", color=(0.34, 0.33, 0.33), metallic=0.7, roughness=0.42)
+rtgs = inst(_rtg, at=[(OX - (2.21 + i * 0.53) * cos(YAW * D), OY - (2.21 + i * 0.53) * sin(YAW * D), ZC) for i in range(3)], rot=[(0, 90, YAW)], name="rtgs")
+rtg_caps = dark(cyl(0.06, 0.05, segs=24, axis=x) | move(-3.53, 0, ZC))
+
+# ---------------------------------------------------------------- camera boom
+# A shorter truss off the +x face carries a turntable and an instrument platform.
+cam_truss = dark(union(truss(APO, 2.45, 8, 0.13, 0.016)) | move(0, 0, ZC))
+turntable = dark(cyl(0.16, 0.08, segs=40, axis=x) | move(2.49, 0, ZC) | bevel(all, 0.01))
+platform = silver(box(0.42, 0.40, 0.34) | bevel(all, 0.02, segs=2) | move(2.74, 0, ZC))
+narrow_camera = white(revolve([(0, 0), (0.07, 0), (0.075, 0.03), (0.075, 0.42), (0.085, 0.44), (0.085, 0.55), (0.072, 0.55), (0.065, 0.47), (0, 0.47)], segs=40) | rot(90, 0, 0) | move(2.82, -0.19, ZC + 0.07))
+narrow_lens = black(cyl(0.066, 0.01, segs=32, axis=y) | move(2.82, -0.655, ZC + 0.07))
+wide_camera = white(revolve([(0, 0), (0.05, 0), (0.05, 0.25), (0.058, 0.26), (0.058, 0.32), (0.046, 0.32), (0.04, 0.27), (0, 0.27)], segs=32) | rot(90, 0, 0) | move(2.62, -0.19, ZC - 0.06))
+wide_lens = black(cyl(0.042, 0.01, segs=24, axis=y) | move(2.62, -0.455, ZC - 0.06))
+spectrometer = gold(box(0.20, 0.16, 0.14) | bevel(all, 0.012) | move(2.72, 0.06, ZC + 0.24))
+spectro_hood = dark(revolve([(0.045, 0), (0.06, 0), (0.08, 0.16), (0.07, 0.16), (0.045, 0.02)], segs=32) | move(2.72, 0.06, ZC + 0.31))
+radiator = white(box(0.012, 0.30, 0.26) | bevel(all, 0.004) | move(2.99, 0.02, ZC))
+whip_platform = dark(cyl(0.007, 0.45, segs=8, z0=0) | rot(-20, 0, 0) | move(2.86, 0.14, ZC + 0.17))
+
+# ---------------------------------------------------------------- magnetometer boom
+# A long slender lattice toward the back-right, with a sensor halfway and one at the tip.
+MA = 72
+mag_truss = dark(union(truss(APO, 3.70, 16, 0.05, 0.008)) | rot(0, 0, MA) | move(0, 0, ZT - 0.08))
+_canister = union([cyl(0.055, 0.22, segs=32, axis=x), cyl(0.06, 0.02, segs=32, axis=x) | move(0.1, 0, 0), cyl(0.06, 0.02, segs=32, axis=x) | move(-0.1, 0, 0)]) | smooth(40)
+  | mat("silver_foil", color=(0.82, 0.83, 0.85), metallic=1, roughness=0.3)
+magnetometers = inst(_canister, at=[(OX + 3.82 * cos((MA + YAW) * D), OY + 3.82 * sin((MA + YAW) * D), ZT - 0.08), (OX + 2.3 * cos((MA + YAW) * D), OY + 2.3 * sin((MA + YAW) * D), ZT - 0.08)], rot=[(0, 0, MA + YAW)], name="magnetometers")
+mag_canister = dark(box(0.16, 0.16, 0.12) | bevel(all, 0.01) | move(APO + 0.06, 0, ZT - 0.08) | rot(0, 0, MA))
+
+# Two plasma wave whips in a shallow V off the back of the bus, each from a hinge block with a ball at its tip.
+whip_hinges = dark(union([box(0.07, 0.06, 0.07) | bevel(all, 0.008) | move(s * 0.12 - 0.3, 0.89, ZB + 0.06) for s in [-1, 1]]))
+whips = steel(union([tube([(s * 0.12 - 0.3, 0.91, ZB + 0.06), (s * 0.62 - 0.3, APO + 1.30, ZB - 0.25)], r=0.008) for s in [-1, 1]]))
+whip_tips = steel(union([sphere(0.02, segs=16, rings=8) | move(s * 0.62 - 0.3, APO + 1.30, ZB - 0.25) for s in [-1, 1]]))
+
+# ---------------------------------------------------------------- display stand
+plinth = stone(revolve([(0, 0.01), (1.06, 0.01), (1.08, 0.025), (1.08, 0.10), (1.06, 0.115), (0.90, 0.115), (0.88, 0.13), (0.88, 0.17), (0.86, 0.18), (0, 0.18)], segs=128) | smooth(30))
+plinth_foot = black(cyl(1.04, 0.012, segs=96, z0=0))
+plinth_band = steel(torus(0.882, 0.006, segs=96, rings=8) | move(0, 0, 0.15))
+column = steel(revolve([(0, 0.18), (0.14, 0.18), (0.14, 0.20), (0.07, 0.24), (0.05, 0.30), (0.045, 0.50), (0.04, 1.20), (0.045, 1.24), (0.045, 1.28), (0, 1.28)], segs=48) | smooth(40))
+cradle = dark(revolve([(0, 1.27), (0.07, 1.27), (0.08, 1.30), (0.20, 1.40), (0.24, 1.47), (0.22, 1.48), (0.17, 1.43), (0, 1.43)], segs=64) | smooth(40))

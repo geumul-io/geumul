@@ -1,0 +1,144 @@
+# Mid-century lounge chair and ottoman in walnut, green leather and steel, the chair 0.82 m tall and 0.79 m wide, the pair 1.53 m deep.
+# Z-up, meters. The chair faces -y, with the ottoman in front of it.
+smooth(40)
+
+# ---------------------------------------------------------------- shared helpers
+def SS(t) = t * t * (3 - 2 * t)
+def SM(s, a, b) = SS(clamp((s - a) / (b - a), 0, 1))
+DEG = 180 / pi
+CY = 0.40
+OY = -0.52
+
+# Cross-section of a molded shell: a flat middle and a quarter-ellipse corner rising into a wall.
+# Each column is (a, b): a is the fraction of the half width, b the fraction of the wall height.
+FLAT = 0.58
+NC = 12
+_cl = [(0 - FLAT - (1 - FLAT) * sin(0.5 * pi * (NC - k) / NC), 1 - cos(0.5 * pi * (NC - k) / NC)) for k in range(NC)]
+_cm = [(FLAT * k / 5, 0) for k in range(-5, 6)]
+_cr = [(FLAT + (1 - FLAT) * sin(0.5 * pi * k / NC), 1 - cos(0.5 * pi * k / NC)) for k in range(1, NC + 1)]
+COLS = _cl + _cm + _cr
+
+# ---------------------------------------------------------------- chair shell spine
+# The shell's center line runs in the y-z plane from the rolled front lip, back along the seat,
+# around a bend and up the back. It is two arcs and two straight runs, so it has a closed form.
+PH0 = 60 / DEG
+PH1 = -5 / DEG
+PH2 = 74 / DEG
+R0 = 0.05
+R2 = 0.17
+LA0 = R0 * (PH0 - PH1)
+L1 = 0.40
+LA2 = R2 * (PH2 - PH1)
+L3 = 0.40
+LTOT = LA0 + L1 + LA2 + L3
+Y0 = -0.39 + CY
+Z0 = 0.30
+def SY(s) = Y0 - R0 * (sin(PH0 - clamp(s, 0, LA0) / R0) - sin(PH0)) + cos(PH1) * clamp(s - LA0, 0, L1) + R2 * (sin(PH1 + clamp(s - LA0 - L1, 0, LA2) / R2) - sin(PH1)) + cos(PH2) * max(s - LA0 - L1 - LA2, 0)
+def SZ(s) = Z0 + R0 * (cos(PH0 - clamp(s, 0, LA0) / R0) - cos(PH0)) + sin(PH1) * clamp(s - LA0, 0, L1) - R2 * (cos(PH1 + clamp(s - LA0 - L1, 0, LA2) / R2) - cos(PH1)) + sin(PH2) * max(s - LA0 - L1 - LA2, 0)
+def PH(s) = PH0 - clamp(s, 0, LA0) / R0 + clamp(s - LA0 - L1, 0, LA2) / R2
+BS = LA0 + L1 + LA2
+# half width along the spine, narrowing at the rounded top
+def SW(s) = 0.33 + 0.05 * SM(s, 0, 0.30) - 0.08 * SM(s, 0.95, LTOT)
+# The top edge of the side walls, drawn as three joined Bezier spans in the y-z plane: it climbs
+# from the lip to the arm, runs level and dips a little, then sweeps up the back to the top corner.
+# Each span holds at its end point outside its own range, so the sums subtract the two joints.
+def BZ(p0, p1, p2, p3, u) = (1 - u) * (1 - u) * (1 - u) * p0 + 3 * (1 - u) * (1 - u) * u * p1 + 3 * (1 - u) * u * u * p2 + u * u * u * p3
+EA = 0.22
+EB = 0.62
+def EY(s) = BZ(-0.433, -0.42, -0.33, -0.20, clamp(s / EA, 0, 1)) + BZ(-0.20, -0.08, 0.02, 0.08, clamp((s - EA) / (EB - EA), 0, 1)) + BZ(0.08, 0.14, 0.21, 0.30, clamp((s - EB) / (LTOT - EB), 0, 1)) + 0.12
+def EZ(s) = BZ(0.325, 0.45, 0.56, 0.565, clamp(s / EA, 0, 1)) + BZ(0.565, 0.567, 0.56, 0.60, clamp((s - EA) / (EB - EA), 0, 1)) + BZ(0.60, 0.64, 0.74, 0.81, clamp((s - EB) / (LTOT - EB), 0, 1)) - 1.165
+# a row is (y, z, vy, vz, w): the spine point, the vector from it to the wall's top edge, and the half width
+NR = 56
+ROWS = [(SY(s), SZ(s), EY(s) + CY - SY(s), EZ(s) - SZ(s), SW(s)) for s in [LTOT * i / NR for i in range(NR + 1)]]
+
+# ---------------------------------------------------------------- chair shell
+SHT = 0.022
+shell = sheet([[(w * a, y + b * vy, z + b * vz) for (a, b) in COLS] for (y, z, vy, vz, w) in ROWS], t=SHT)
+  | mat("walnut", color=(0.34, 0.19, 0.10), roughness=0.42)
+# a rolled bead around the rim of the shell
+_left = [(0 - w, y + vy, z + vz) for (y, z, vy, vz, w) in ROWS]
+# Each side is its own part: a union of the two disjoint tubes trips sculta's manifold check.
+rim_left = tube(_left, r=0.014) | mat("walnut_dark", color=(0.26, 0.14, 0.07), roughness=0.4)
+rim_right = tube([(0 - x, y, z) for (x, y, z) in _left], r=0.014) | mat("walnut_dark", color=(0.26, 0.14, 0.07), roughness=0.4)
+TY = SY(LTOT)
+TZ = SZ(LTOT)
+TVY = EY(LTOT) + CY - TY
+TVZ = EZ(LTOT) - TZ
+TW = SW(LTOT)
+rim_top = tube([(TW * a, TY + b * TVY, TZ + b * TVZ) for (a, b) in COLS], r=0.014) | mat("walnut_dark", color=(0.26, 0.14, 0.07), roughness=0.4)
+
+# ---------------------------------------------------------------- chair cushions
+# Channeled leather: separate rolls laid across the seat and up the back, each bent to follow
+# the shell's curved sides. A roll is built lying flat, its length on x and its thickness on z.
+# A thin welt around each roll's waist reads as the piped seam where its top and bottom panels meet.
+def PX(s, h) = (0, SY(s) - h * sin(PH(s)), SZ(s) + h * cos(PH(s)))
+def ROLL(L, wid, dep, bend) = box(L, wid, dep) | bevel(all, 0.032, segs=3) | subsurf(1) | deform("bend", axis=x, angle=bend)
+def WELT(L, wid, bend) = box(L + 0.003, wid + 0.003, 0.006) | bevel(vertical, 0.034, segs=5) | deform("bend", axis=x, angle=bend)
+def ON(m, s, h) = m | rot(PH(s) * DEG, 0, 0) | move(PX(s, h))
+# spaced a little wider than a roll so neighbors never meet at a single point
+_SEAT_S = [LA0 + 0.078, LA0 + 0.221, LA0 + 0.364]
+_BACK_S = [BS - 0.06, BS + 0.05, BS + 0.16]
+HS = BS + 0.29
+_seat = ROLL(0.60, 0.14, 0.10, 40)
+_roll = ROLL(0.62, 0.105, 0.075, 50)
+_head = ROLL(0.58, 0.13, 0.09, 46)
+seat_rolls = union([ON(_seat, s, 0.055) for s in _SEAT_S]) | mat("leather", color=(0.12, 0.29, 0.21), roughness=0.5)
+back_rolls = union([ON(_roll, s, 0.05) for s in _BACK_S] + [ON(_head, HS, 0.06)]) | mat("leather", color=(0.12, 0.29, 0.21), roughness=0.5)
+_wseat = WELT(0.60, 0.14, 40)
+_wroll = WELT(0.62, 0.105, 50)
+welts = union([ON(_wseat, s, 0.055) for s in _SEAT_S] + [ON(_wroll, s, 0.05) for s in _BACK_S] + [ON(WELT(0.58, 0.13, 46), HS, 0.06)])
+  | mat("piping", color=(0.52, 0.28, 0.12), roughness=0.5)
+
+# ---------------------------------------------------------------- swivel bases
+# Five splayed steel legs on the chair, four on the ottoman, each ending in a brass foot.
+# A leg is a flat oval blade, wider than it is deep, tapering out to the foot.
+_lp = [(0.022 * cos(2 * pi * k / 20), 0.012 * sin(2 * pi * k / 20)) for k in range(20)]
+def LEG(r) = sweep(_lp, bezier([(0.03, 0, 0.105), (0.4 * r, 0, 0.10), (0.75 * r, 0, 0.075), (r, 0, 0.046)], segs=20), scale_end=0.62)
+def HUB() = revolve([(0, 0.08), (0.050, 0.08), (0.056, 0.088), (0.056, 0.118), (0.048, 0.13), (0, 0.13)], segs=40)
+def FEET(n, r) = cyl(0.019, 0.032, segs=24, z0=0.008) | add(cone(0.019, 0.013, 0.008, segs=24) | move(0, 0, 0.040)) | move(r, 0, 0) | radial(n)
+def GLIDES(n, r) = cyl(0.016, 0.008, segs=24, z0=0) | move(r, 0, 0) | radial(n)
+def COLUMN(top) = cone(0.040, 0.026, top - 0.13, segs=40) | align_z0(0.13)
+CBX = 0
+CBY = CY - 0.03
+CR = 0.37
+chair_legs = LEG(CR) | radial(5) | rot(0, 0, 90) | add(HUB()) | add(COLUMN(0.27)) | move(CBX, CBY, 0)
+  | mat("steel", color=(0.74, 0.75, 0.77), metallic=1, roughness=0.22)
+chair_feet = FEET(5, CR) | rot(0, 0, 90) | add(cyl(0.031, 0.014, segs=32, z0=0.205)) | add(cyl(0.11, 0.012, segs=48, z0=0.262)) | move(CBX, CBY, 0)
+  | mat("brass", color=(0.80, 0.60, 0.32), metallic=1, roughness=0.28)
+chair_glides = GLIDES(5, CR) | rot(0, 0, 90) | move(CBX, CBY, 0) | mat("glide", color=(0.08, 0.08, 0.08), roughness=0.7)
+
+# ---------------------------------------------------------------- ottoman shell
+# A cradle shaped like the chair's seat: a straight run with a rolled lip at each end.
+OL = 0.38
+OR = 0.06
+OQ = 45 / DEG
+OA = OR * OQ
+OLT = 2 * OA + OL
+OZ = 0.30
+def OSY(s) = OY - OL / 2 - OA - OR * (sin(OQ - clamp(s, 0, OA) / OR) - sin(OQ)) + clamp(s - OA, 0, OL) + OR * sin(clamp(s - OA - OL, 0, OA) / OR)
+def OSZ(s) = OZ + OR * (cos(OQ - clamp(s, 0, OA) / OR) - cos(OQ)) + OR * (cos(clamp(s - OA - OL, 0, OA) / OR) - 1)
+def OPH(s) = OQ - clamp(s, 0, OA) / OR - clamp(s - OA - OL, 0, OA) / OR
+def OD(s) = 0.045 + 0.055 * SM(s, 0, 0.17) - 0.055 * SM(s, OLT - 0.17, OLT)
+NOR = 30
+OROWS = [(OSY(s), OSZ(s), 0, OD(s), 0.32) for s in [OLT * i / NOR for i in range(NOR + 1)]]
+ottoman_shell = sheet([[(w * a, y + b * vy, z + b * vz) for (a, b) in COLS] for (y, z, vy, vz, w) in OROWS], t=SHT)
+  | mat("walnut", color=(0.34, 0.19, 0.10), roughness=0.42)
+_oleft = [(0 - w, y + vy, z + vz) for (y, z, vy, vz, w) in OROWS]
+ottoman_rim_left = tube(_oleft, r=0.014) | mat("walnut_dark", color=(0.26, 0.14, 0.07), roughness=0.4)
+ottoman_rim_right = tube([(0 - x, y, z) for (x, y, z) in _oleft], r=0.014) | mat("walnut_dark", color=(0.26, 0.14, 0.07), roughness=0.4)
+
+# ---------------------------------------------------------------- ottoman cushions
+def OPX(s, h) = (0, OSY(s) - h * sin(OPH(s)), OSZ(s) + h * cos(OPH(s)))
+_oroll = ROLL(0.58, 0.14, 0.10, 30)
+_OS = [OA + 0.045, OA + 0.19, OA + 0.335]
+ottoman_rolls = union([_oroll | rot(OPH(s) * DEG, 0, 0) | move(OPX(s, 0.055)) for s in _OS]) | mat("leather", color=(0.12, 0.29, 0.21), roughness=0.5)
+_owelt = WELT(0.58, 0.14, 30)
+ottoman_welts = union([_owelt | rot(OPH(s) * DEG, 0, 0) | move(OPX(s, 0.055)) for s in _OS]) | mat("piping", color=(0.52, 0.28, 0.12), roughness=0.5)
+
+# ---------------------------------------------------------------- ottoman base
+OR2 = 0.30
+ottoman_legs = LEG(OR2) | radial(4) | add(HUB()) | add(COLUMN(0.27)) | rot(0, 0, 45) | move(0, OY, 0)
+  | mat("steel", color=(0.74, 0.75, 0.77), metallic=1, roughness=0.22)
+ottoman_feet = FEET(4, OR2) | add(cyl(0.031, 0.014, segs=32, z0=0.205)) | add(cyl(0.10, 0.012, segs=48, z0=0.262)) | rot(0, 0, 45) | move(0, OY, 0)
+  | mat("brass", color=(0.80, 0.60, 0.32), metallic=1, roughness=0.28)
+ottoman_glides = GLIDES(4, OR2) | rot(0, 0, 45) | move(0, OY, 0) | mat("glide", color=(0.08, 0.08, 0.08), roughness=0.7)
