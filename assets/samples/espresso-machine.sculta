@@ -1,0 +1,109 @@
+# Countertop espresso machine with a cup and saucer: body 0.30 m wide (0.35 m over the knobs), 0.42 m tall, 0.42 m deep.
+# Z-up, meters. The front faces -Y.
+
+smooth(40)
+
+# ---------------------------------------------------------------- helpers
+# arc of 2D points around (cx, cy); a negative radius draws a concave fillet
+def ca(cx, cy, r, a0, a1, n) = [(cx + r * cos((a0 + (a1 - a0) * k / n) * pi / 180), cy + r * sin((a0 + (a1 - a0) * k / n) * pi / 180)) for k in range(n + 1)]
+def rrect(w, h, r, n) = ca(w / 2 - r, h / 2 - r, r, 0, 90, n) + ca(r - w / 2, h / 2 - r, r, 90, 180, n) + ca(r - w / 2, r - h / 2, r, 180, 270, n) + ca(w / 2 - r, r - h / 2, r, 270, 360, n)
+# local +Z becomes: the right side (+X), the front (-Y)
+def side(m) = m | rot(90, 0, 0) | rot(0, 0, 90)
+def front(m) = m | rot(90, 0, 0)
+
+def enamel(m) = m | mat("enamel", color=(0.045, 0.21, 0.15), roughness=0.32)
+def steel(m) = m | mat("brushed_steel", color=(0.60, 0.61, 0.62), metallic=1, roughness=0.55)
+def chrome(m) = m | mat("chrome", color=(0.82, 0.83, 0.84), metallic=1, roughness=0.16)
+def walnut(m) = m | mat("walnut", color=(0.30, 0.15, 0.07), roughness=0.55)
+def dark(m) = m | mat("black", color=(0.03, 0.03, 0.033), roughness=0.6)
+def porcelain(m) = m | mat("porcelain", color=(0.80, 0.77, 0.70), roughness=0.25)
+
+# ---------------------------------------------------------------- body
+# Side profile in (y, z): plinth, boiler tower and the head that overhangs the cup.
+# prof(d) is the same outline moved inward by d, so the loft rounds the two side edges.
+RE = 0.012
+def prof(d) = ca(0.154, 0.028, 0.016 - d, -90, 0, 8) + ca(0.14, 0.345, 0.03 - d, 0, 90, 14) + ca(-0.12, 0.345, 0.03 - d, 90, 180, 14) + ca(-0.135, 0.265, 0.015 - d, 180, 270, 10) + ca(-0.04, 0.23, 0 - 0.02 - d, 270, 180, 10) + ca(-0.035, 0.065, 0 - 0.015 - d, 180, 90, 8) + ca(-0.184, 0.034, 0.016 - d, 90, 180, 8) + ca(-0.184, 0.028, 0.016 - d, 180, 270, 8)
+_ringl = [(RE * (1 - cos(a * pi / 180)) - 0.15, prof(RE * (1 - sin(a * pi / 180)))) for a in [0, 15, 30, 45, 60, 75, 90]]
+_ringr = [(0.15 - RE * (1 - cos(a * pi / 180)), prof(RE * (1 - sin(a * pi / 180)))) for a in [90, 75, 60, 45, 30, 15, 0]]
+body = enamel(side(loft(_ringl + _ringr)) | smooth(50))
+
+# ---------------------------------------------------------------- steel panels
+fascia = steel(front(extrude2d(rrect(0.25, 0.07, 0.014, 8), 0, 0.003) | bevel(top_rim, 0.001)) | move(0, -0.15, 0.305))
+backsplash = steel(front(extrude2d(rrect(0.24, 0.135, 0.01, 6), 0, 0.002)) | move(0, -0.02, 0.1475))
+back_panel = steel(extrude2d(rrect(0.22, 0.20, 0.012, 6), 0, 0.002) | rot(-90, 0, 0) | move(0, 0.17, 0.20))
+back_vents = inst(dark(box(0.05, 0.001, 0.004)), at=[(0.062 * (i % 3) - 0.062, 0.1722, 0.235 + 0.011 * (i // 3)) for i in range(12)], name="back_vents")
+power_inlet = dark(box(0.03, 0.004, 0.022) | bevel(vertical, 0.0018, segs=3) | move(0.07, 0.172, 0.13))
+_screw = chrome(sphere(0.0032, segs=12) | scale(1, 0.5, 1))
+screws = inst(_screw, at=[(-0.108, -0.022, 0.092), (0.108, -0.022, 0.092), (-0.108, -0.022, 0.203), (0.108, -0.022, 0.203)], name="screws")
+
+# ---------------------------------------------------------------- pressure gauge
+# Built facing +Z on the fascia plane, then turned to the front.
+def onfascia(m, x, z) = front(m) | move(x, -0.153, z)
+gauge_bezel = chrome(onfascia(revolve([(0.0215, 0), (0.0275, 0), (0.0275, 0.005), (0.026, 0.007), (0.0235, 0.007), (0.0215, 0.0045), (0.0215, 0)], segs=64), 0, 0.305))
+gauge_glass = onfascia(revolve([(0, 0.0052), (0.022, 0.0052), (0.021, 0.006), (0, 0.0064)], segs=48), 0, 0.305) | mat("glass", color=(0.95, 0.97, 1.0), roughness=0.04, transmission=1)
+gauge_dial = onfascia(cyl(0.022, 0.003, segs=48, z0=0), 0, 0.305) | mat("dial", color=(0.83, 0.80, 0.72), roughness=0.6)
+gauge_ticks = dark(onfascia(union([box(0.0045 - 0.0015 * (i % 2), 0.0009, 0.0006) | move(0.0175 + 0.00075 * (i % 2), 0, 0.0033) | rot(0, 0, 225 - 22.5 * i) for i in range(10)]), 0, 0.305))
+gauge_redline = onfascia(union([box(0.0045, 0.0014, 0.0006) | move(0.0175, 0, 0.0033) | rot(0, 0, 225 - 22.5 * i) for i in [10, 11, 12]]), 0, 0.305) | mat("signal_red", color=(0.62, 0.07, 0.04), roughness=0.5)
+gauge_needle = dark(onfascia(union([box(0.020, 0.0012, 0.0007) | move(0.006, 0, 0.0046), cyl(0.0032, 0.0022, segs=20, z0=0.0033)]) | rot(0, 0, 62), 0, 0.305))
+
+# ---------------------------------------------------------------- toggle switches and pilot lamps
+def toggle(tilt) = union([cyl(0.0078, 0.003, segs=6, z0=0), cyl(0.0052, 0.0055, segs=20, z0=0), union([cone(0.0021, 0.0031, 0.016, segs=16) | move(0, 0, 0.004), sphere(0.0036, segs=16) | move(0, 0, 0.0205)]) | rot(tilt, 0, 0)])
+toggle_left = chrome(onfascia(toggle(-24), -0.085, 0.293))
+toggle_right = chrome(onfascia(toggle(24), 0.085, 0.293))
+_lampring = chrome(front(revolve([(0.0035, 0), (0.0058, 0), (0.0058, 0.002), (0.0045, 0.003), (0.0035, 0.003), (0.0035, 0)], segs=24)))
+lamp_rings = inst(_lampring, at=[(-0.085, -0.153, 0.325), (0.085, -0.153, 0.325)], name="lamp_rings")
+_lamp = sphere(0.0042, segs=16) | scale(1, 0.7, 1) | mat("pilot_lamp", color=(0.95, 0.45, 0.08), emissive=(0.9, 0.35, 0.04), roughness=0.3)
+lamps = inst(_lamp, at=[(-0.085, -0.1545, 0.325), (0.085, -0.1545, 0.325)], name="lamps")
+
+# ---------------------------------------------------------------- side knobs (steam right, hot water left)
+def knobwood() = extrude2d([((0.019 + 0.0011 * cos(k * pi / 3)) * cos(k * pi / 36), (0.019 + 0.0011 * cos(k * pi / 3)) * sin(k * pi / 36)) for k in range(72)], 0.007, 0.024) | bevel(top_rim, 0.0025, segs=3)
+def knobmetal() = union([revolve([(0, 0), (0.012, 0), (0.012, 0.002), (0.008, 0.003), (0.008, 0.008), (0, 0.008)], segs=24), revolve([(0, 0.023), (0.011, 0.023), (0.011, 0.0248), (0.009, 0.0258), (0, 0.0262)], segs=24)])
+knob_steam = walnut(knobwood() | rot(0, 90, 0) | move(0.15, -0.075, 0.305))
+knob_steam_trim = chrome(knobmetal() | rot(0, 90, 0) | move(0.15, -0.075, 0.305))
+knob_water = walnut(knobwood() | rot(0, -90, 0) | move(-0.15, -0.075, 0.305))
+knob_water_trim = chrome(knobmetal() | rot(0, -90, 0) | move(-0.15, -0.075, 0.305))
+
+# ---------------------------------------------------------------- group head and portafilter
+GY = -0.085
+group_head = chrome(revolve([(0, 0.211), (0.031, 0.211), (0.033, 0.213), (0.033, 0.229), (0.038, 0.233), (0.038, 0.246), (0.042, 0.2505), (0, 0.2505)], segs=64) | move(0, GY, 0))
+portafilter = chrome(revolve([(0, 0.172), (0.011, 0.172), (0.013, 0.181), (0.026, 0.182), (0.033, 0.187), (0.036, 0.195), (0.036, 0.210), (0, 0.210)], segs=64) | move(0, GY, 0))
+# The handle is locked in a little left of straight ahead.
+PFA = -22
+pf_ears = chrome(box(0.088, 0.014, 0.006) | bevel(vertical, 0.003, segs=3) | rot(0, 0, PFA) | move(0, GY, 0.205))
+spouts = chrome(union([tube([(0, 0, 0.177), (s * 0.010, 0, 0.173), (s * 0.016, 0, 0.167), (s * 0.018, 0, 0.157)], r=0.0045) for s in [-1, 1]]) | rot(0, 0, PFA) | move(0, GY, 0))
+def pfpose(m) = m | rot(100, 0, 0) | move(0, -0.034, 0.197) | rot(0, 0, PFA) | move(0, GY, 0)
+pf_neck = chrome(pfpose(union([revolve([(0, 0), (0.007, 0), (0.007, 0.018), (0.011, 0.022), (0.0115, 0.032), (0, 0.032)], segs=32), revolve([(0, 0.134), (0.0118, 0.134), (0.0105, 0.1385), (0.006, 0.141), (0, 0.1415)], segs=32)])))
+pf_handle = walnut(pfpose(revolve([(0, 0.031), (0.0105, 0.031), (0.0113, 0.045), (0.0128, 0.07), (0.0143, 0.095), (0.015, 0.115), (0.0148, 0.127), (0.013, 0.1345), (0, 0.1345)], segs=32)))
+
+# ---------------------------------------------------------------- steam wand and hot water tap
+def joint() = union([revolve([(0, 0.238), (0.013, 0.238), (0.013, 0.246), (0.015, 0.2475), (0.015, 0.2505), (0, 0.2505)], segs=32), sphere(0.011, segs=24) | move(0, 0, 0.2365)])
+_wandpath = bezier([(0.112, -0.105, 0.236), (0.122, -0.112, 0.19), (0.145, -0.14, 0.16), (0.138, -0.165, 0.125)], segs=28)
+steam_wand = chrome(union([joint() | move(0.112, -0.105, 0), tube(_wandpath, r=0.0042), sphere(0.0058, segs=16) | scale(1, 1, 1.3) | move(0.138, -0.165, 0.125)]))
+wand_grip = dark(tube([(0.1280, -0.1222, 0.1862), (0.1314, -0.1283, 0.1764), (0.1348, -0.1343, 0.1666)], r=0.0064))
+water_tap = chrome(union([joint() | move(-0.112, -0.105, 0), tube(bezier([(-0.112, -0.105, 0.236), (-0.112, -0.107, 0.195), (-0.112, -0.112, 0.185), (-0.112, -0.132, 0.172)], segs=16), r=0.0045)]))
+
+# ---------------------------------------------------------------- drip tray
+tray = steel(extrude2d(rrect(0.262, 0.172, 0.02, 8), 0.05, 0.082, holes=[rrect(0.232, 0.142, 0.01, 4)]) | bevel(top_rim, 0.003, segs=3) | move(0, -0.112, 0))
+tray_well = dark(box(0.24, 0.15, 0.004) | move(0, -0.112, 0.069))
+_bar = steel(box(0.0045, 0.146, 0.003))
+grate = inst(_bar, at=[(0.0105 * i - 0.1155, -0.112, 0.0805) for i in range(23)], name="grate")
+
+# ---------------------------------------------------------------- cup warmer
+warming_plate = steel(extrude2d(rrect(0.25, 0.24, 0.02, 8), 0.375, 0.377) | move(0, 0.01, 0))
+_vent = dark(box(0.03, 0.0045, 0.001))
+vents = inst(_vent, at=[(0.042 * (i % 5) - 0.084, 0.085 + 0.012 * (i // 5), 0.377) for i in range(15)], name="vents")
+rail = chrome(tube([(x, y + 0.01, 0.397) for (x, y) in rrect(0.25, 0.24, 0.03, 8)] + [(0.125, 0.10, 0.397)], r=0.0035))
+_post = chrome(cyl(0.003, 0.022, segs=12, z0=0.375))
+rail_posts = inst(_post, at=[(-0.125, -0.06, 0), (0.125, -0.06, 0), (-0.125, 0.08, 0), (0.125, 0.08, 0), (-0.07, 0.13, 0), (0.07, 0.13, 0), (-0.07, -0.11, 0), (0.07, -0.11, 0)], name="rail_posts")
+
+# ---------------------------------------------------------------- feet
+_foot = dark(revolve([(0, 0), (0.014, 0), (0.016, 0.003), (0.016, 0.014), (0, 0.014)], segs=24))
+feet = inst(_foot, at=[(-0.115, -0.165, 0), (0.115, -0.165, 0), (-0.115, 0.135, 0), (0.115, 0.135, 0)], name="feet")
+
+# ---------------------------------------------------------------- cups and saucer
+saucer = porcelain(revolve([(0, 0), (0.028, 0), (0.032, 0.003), (0.054, 0.009), (0.0555, 0.0105), (0.054, 0.0118), (0.032, 0.0062), (0.022, 0.005), (0, 0.005)], segs=64) | move(0, GY, 0.082))
+def cupshape() = revolve([(0, 0.006), (0.017, 0.006), (0.019, 0.010), (0.0245, 0.022), (0.029, 0.038), (0.031, 0.052), (0.0312, 0.0535), (0.0302, 0.054), (0.0288, 0.052), (0.0268, 0.038), (0.022, 0.024), (0.016, 0.015), (0, 0.013)], segs=64) | add(arc_tube(center=(0.027, 0, 0.032), rx=0.014, rz=0.012, start=-90, end=90, r=0.003))
+cup = porcelain(cupshape() | rot(0, 0, -40) | move(0, GY, 0.082))
+coffee = cyl(0.0272, 0.002, segs=48, z0=0) | move(0, GY, 0.082 + 0.043) | mat("crema", color=(0.50, 0.29, 0.11), roughness=0.45)
+cup_warming_a = porcelain(cupshape() | rot(180, 0, 0) | rot(0, 0, 200) | move(-0.052, -0.035, 0.377 + 0.054))
+cup_warming_b = porcelain(cupshape() | rot(180, 0, 0) | rot(0, 0, -30) | move(0.05, 0.0, 0.377 + 0.054))

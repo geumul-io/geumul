@@ -1,0 +1,76 @@
+# Abstract bronze trefoil-knot sculpture on a stone plinth, 1.9 m tall in total.
+# Z-up, meters.
+
+# ---------------------------------------------------------------- knot curve
+# A (2,3) torus knot: twice around the axis, three times through the hole.
+N = 320
+R = 0.32
+RR = 0.145
+RZ = 0.145
+# The band turns three full times on its own axis per loop, once per lobe, so it closes on itself.
+KT = 3
+_c = [(cos(4 * pi * i / N), sin(4 * pi * i / N), cos(6 * pi * i / N), sin(6 * pi * i / N), 2 * pi * i / N) for i in range(N)]
+# point, derivative and torus normal
+_d = [((R + RR * c3) * c2, (R + RR * c3) * s2, RZ * s3,
+       -3 * RR * s3 * c2 - 2 * (R + RR * c3) * s2, -3 * RR * s3 * s2 + 2 * (R + RR * c3) * c2, 3 * RZ * c3,
+       c3 * c2, c3 * s2, s3, t) for (c2, s2, c3, s3, t) in _c]
+# across = tangent x normal (not yet unit length)
+_e = [(px, py, pz, dx, dy, dz, dy * nz - dz * ny, dz * nx - dx * nz, dx * ny - dy * nx, sqrt(dx * dx + dy * dy + dz * dz), t)
+      for (px, py, pz, dx, dy, dz, nx, ny, nz, t) in _d]
+_f = [(px, py, pz, dx / dl, dy / dl, dz / dl, bx / sqrt(bx * bx + by * by + bz * bz), by / sqrt(bx * bx + by * by + bz * bz), bz / sqrt(bx * bx + by * by + bz * bz), t)
+      for (px, py, pz, dx, dy, dz, bx, by, bz, dl, t) in _e]
+# frame: point, across (b), out (n = b x tangent), with the band's own twist folded in
+_g = [(px, py, pz, bx, by, bz, by * tz - bz * ty, bz * tx - bx * tz, bx * ty - by * tx, cos(KT * t), sin(KT * t))
+      for (px, py, pz, tx, ty, tz, bx, by, bz, t) in _f]
+
+# ---------------------------------------------------------------- band
+# Cross-section (across, out): a rounded rectangle whose outer face is crowned.
+W = 0.064
+H = 0.021
+C = 0.008
+D = 0.00566
+_shell = [(-W + 0.016, -H), (-W + C, -H), (-W + C - D, -H + C - D), (-W, -H + C), (-W, H - C), (-W + C - D, H - C + D), (-W + C, H),
+          (-0.028, H + 0.003), (0, H + 0.004), (0.028, H + 0.003),
+          (W - C, H), (W - C + D, H - C + D), (W, H - C), (W, -H + C), (W - C + D, -H + C - D), (W - C, -H), (W - 0.016, -H)]
+_inlay = [(-W + 0.010, -H + 0.004), (0, -H + 0.004), (W - 0.010, -H + 0.004)]
+
+_band = sheet([[(px + (a * ct - o * st) * bx + (a * st + o * ct) * nx,
+                 py + (a * ct - o * st) * by + (a * st + o * ct) * ny,
+                 pz + (a * ct - o * st) * bz + (a * st + o * ct) * nz) for (px, py, pz, bx, by, bz, nx, ny, nz, ct, st) in _g]
+               for (a, o) in _shell], t=0.004, closed=true)
+_face = sheet([[(px + (a * ct - o * st) * bx + (a * st + o * ct) * nx,
+                 py + (a * ct - o * st) * by + (a * st + o * ct) * ny,
+                 pz + (a * ct - o * st) * bz + (a * st + o * ct) * nz) for (px, py, pz, bx, by, bz, nx, ny, nz, ct, st) in _g]
+               for (a, o) in _inlay], t=0.003, closed=true)
+
+# Pose: one lobe down, leaning back, turned toward the 3/4 view.
+TILT = 78
+YAW = 35
+ZK = 1.446
+OFF = 0.5 * (R + RR) * cos(TILT * pi / 180)
+def pose(m) = m | rot(0, 0, -90) | rot(TILT, 0, 0) | move(0, OFF, ZK) | rot(0, 0, YAW)
+band = pose(_band) | smooth(62) | mat("bronze", color=(0.76, 0.57, 0.33), metallic=1, roughness=0.24)
+inlay = pose(_face) | smooth(50) | mat("patina", color=(0.14, 0.28, 0.24), metallic=0.7, roughness=0.55)
+
+# ---------------------------------------------------------------- plinth
+PW = 0.56
+base_course = box(PW + 0.06, PW + 0.06, 0.09, z0=0) | bevel(all, 0.006, segs=2)
+  | mat("stone_dark", color=(0.20, 0.19, 0.18), roughness=0.7)
+shadow_gap = box(PW - 0.04, PW - 0.04, 0.02, z0=0.085)
+  | mat("gap", color=(0.03, 0.03, 0.03), roughness=1.0)
+shaft = box(PW, PW, 0.777, z0=0.105) | bevel(all, 0.008, segs=2)
+  | mat("stone_pale", color=(0.78, 0.74, 0.66), roughness=0.8)
+cap_reveal = box(PW - 0.03, PW - 0.03, 0.016, z0=0.878)
+  | mat("gap", color=(0.03, 0.03, 0.03), roughness=1.0)
+cap = box(PW + 0.02, PW + 0.02, 0.052, z0=0.890) | bevel(all, 0.008, segs=2)
+  | mat("stone_cap", color=(0.82, 0.78, 0.70), roughness=0.7)
+
+# mounting plate under the foot of the knot
+mount = cyl(0.085, 0.018, segs=64) | bevel(top_rim, 0.005, segs=2) | move(0, 0 - OFF, 0.951) | rot(0, 0, YAW) | smooth(40)
+  | mat("bronze_dark", color=(0.30, 0.20, 0.11), metallic=1, roughness=0.4)
+
+# brass plaque with four screws, on the front face
+plaque = box(0.15, 0.004, 0.075) | bevel(all, 0.001) | move(0, 0 - PW / 2 - 0.002, 0.72)
+  | mat("brass", color=(0.80, 0.65, 0.32), metallic=1, roughness=0.35)
+_screw = cyl(0.0035, 0.002, segs=12, axis=y) | mat("brass_dark", color=(0.45, 0.35, 0.16), metallic=1, roughness=0.4)
+plaque_screws = inst(_screw, at=[(sx * 0.066, 0 - PW / 2 - 0.005, 0.72 + sz * 0.029) for (sx, sz) in [(-1, -1), (1, -1), (-1, 1), (1, 1)]], name="plaque_screw")

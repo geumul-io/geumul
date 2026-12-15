@@ -1,0 +1,119 @@
+# DNA double helix (B-form), a museum display model 0.60 m tall on a walnut and brass stand.
+# Z-up, meters. Scale is about 61 mm per nanometer: 24 base pairs, 10.5 per turn, right-handed.
+
+# ---------------------------------------------------------------- helix frame
+NBP = 24
+STEP = 2 * pi / 10.5
+RISE = 0.0207
+Z0 = 0.088
+T0 = 0.35
+# Strand A runs 5' to 3' upward. Strand B sits 132 degrees ahead of it, so the two
+# backbones are close together across the minor groove and far apart across the major.
+PSI = 132 * pi / 180
+RB = 0.060
+RE = 0.0585
+CH = 2 * RE * sin(PSI / 2)
+DM = RE * cos(PSI / 2)
+GAP = 0.006
+LP = 0.56 * CH - GAP / 2
+LY = 0.44 * CH - GAP / 2
+DEG = 180 / pi
+
+# Sequence of strand A, bottom to top: ATGCCGTAAGCTTCGGATACGTCA. Strand B is its complement.
+IA = [0, 7, 8, 16, 18, 23]
+IT = [1, 6, 11, 12, 17, 21]
+IG = [2, 5, 9, 14, 15, 20]
+IC = [3, 4, 10, 13, 19, 22]
+
+# ---------------------------------------------------------------- base pairs
+# Each rung is a flat plate in two halves. Purines (A, G) are longer than pyrimidines (T, C).
+# s is the distance of a half's center from the middle of the chord, toward strand B.
+def along(ix, s) = [(
+  DM * cos(T0 + i * STEP + PSI / 2) - s * sin(T0 + i * STEP + PSI / 2),
+  DM * sin(T0 + i * STEP + PSI / 2) + s * cos(T0 + i * STEP + PSI / 2),
+  Z0 + i * RISE) for i in ix]
+def turn(ix) = [(0, 0, (T0 + i * STEP + PSI / 2) * DEG + 90) for i in ix]
+def plate(L, n, c) = box(L, 0.017, 0.0085) | bevel(vertical, 0.004, segs=3) | bevel(top_rim, 0.0012) | bevel(bottom_rim, 0.0012) | smooth(40)
+  | mat("base_" + n, color=c, roughness=0.32)
+
+_pa = plate(LP, "adenine", (0.04, 0.42, 0.36))
+_pg = plate(LP, "guanine", (0.10, 0.20, 0.58))
+_pt = plate(LY, "thymine", (0.62, 0.07, 0.11))
+_pc = plate(LY, "cytosine", (0.92, 0.56, 0.10))
+SPA = LP / 2 - CH / 2
+SYA = LY / 2 - CH / 2
+SPB = CH / 2 - LP / 2
+SYB = CH / 2 - LY / 2
+a_on_a = inst(_pa, at=along(IA, SPA), rot=turn(IA), name="a_on_a")
+t_on_b = inst(_pt, at=along(IA, SYB), rot=turn(IA), name="t_on_b")
+t_on_a = inst(_pt, at=along(IT, SYA), rot=turn(IT), name="t_on_a")
+a_on_b = inst(_pa, at=along(IT, SPB), rot=turn(IT), name="a_on_b")
+g_on_a = inst(_pg, at=along(IG, SPA), rot=turn(IG), name="g_on_a")
+c_on_b = inst(_pc, at=along(IG, SYB), rot=turn(IG), name="c_on_b")
+c_on_a = inst(_pc, at=along(IC, SYA), rot=turn(IC), name="c_on_a")
+g_on_b = inst(_pg, at=along(IC, SPB), rot=turn(IC), name="g_on_b")
+
+# Hydrogen bonds: two steel pins across the gap of an A-T pair, three for G-C.
+# s is where the gap is along the chord, w is the pin's sideways offset.
+def bonds(ix, s, w) = [(
+  (DM + w) * cos(T0 + i * STEP + PSI / 2) - s * sin(T0 + i * STEP + PSI / 2),
+  (DM + w) * sin(T0 + i * STEP + PSI / 2) + s * cos(T0 + i * STEP + PSI / 2),
+  Z0 + i * RISE) for i in ix]
+_pin = cyl(0.0011, GAP + 0.004, segs=10, axis=x) | smooth(60)
+  | mat("steel", color=(0.78, 0.78, 0.80), metallic=1, roughness=0.25)
+SG = 0.06 * CH
+bonds_at = inst(_pin, at=bonds(IA, SG, -0.004) + bonds(IA, SG, 0.004), rot=turn(IA) + turn(IA), name="bonds_at")
+bonds_ta = inst(_pin, at=bonds(IT, 0 - SG, -0.004) + bonds(IT, 0 - SG, 0.004), rot=turn(IT) + turn(IT), name="bonds_ta")
+bonds_gc = inst(_pin, at=bonds(IG, SG, -0.005) + bonds(IG, SG, 0) + bonds(IG, SG, 0.005), rot=turn(IG) + turn(IG) + turn(IG), name="bonds_gc")
+bonds_cg = inst(_pin, at=bonds(IC, 0 - SG, -0.005) + bonds(IC, 0 - SG, 0) + bonds(IC, 0 - SG, 0.005), rot=turn(IC) + turn(IC) + turn(IC), name="bonds_cg")
+
+# ---------------------------------------------------------------- backbones
+# A glossy tube per strand, threaded through a sugar at every base pair and a
+# phosphate between each pair of sugars.
+def strand(ph, k0, k1) = [(RB * cos(T0 + ph + k / 4 * STEP), RB * sin(T0 + ph + k / 4 * STEP), Z0 + k / 4 * RISE) for k in range(k0, k1)]
+backbone_a = tube(strand(0, -2, 94), r=0.0042) | smooth(70)
+  | mat("pearl", color=(0.86, 0.84, 0.78), roughness=0.22)
+backbone_b = tube(strand(PSI, -1, 95), r=0.0042) | smooth(70)
+  | mat("pearl", color=(0.86, 0.84, 0.78), roughness=0.22)
+# Each strand starts with a phosphate at its 5' end and stops in a rounded tip at its 3' end.
+_tip = sphere(0.0042, segs=16, rings=8) | smooth(80) | mat("pearl", color=(0.86, 0.84, 0.78), roughness=0.22)
+tips = inst(_tip, at=strand(0, 93, 94) + strand(PSI, -1, 0), name="tips")
+
+# Sugars: pentagon blocks facing outward. They point up on strand A and down on
+# strand B, which is how the model shows that the strands run in opposite directions.
+def penta(sg) = extrude2d([(sg * 0.0105 * cos(k * 2 * pi / 5 + pi), 0.0105 * sin(k * 2 * pi / 5 + pi)) for k in range(5)], -0.0045, 0.0045)
+  | bevel(vertical, 0.002, segs=2) | rot(0, 90, 0)
+  | mat("sugar", color=(0.66, 0.60, 0.50), roughness=0.4)
+_sa = penta(1)
+_sb = penta(-1)
+sugars_a = inst(_sa, at=[(RB * cos(T0 + i * STEP), RB * sin(T0 + i * STEP), Z0 + i * RISE) for i in range(NBP)],
+  rot=[(0, 0, (T0 + i * STEP) * DEG) for i in range(NBP)], name="sugars_a")
+sugars_b = inst(_sb, at=[(RB * cos(T0 + PSI + i * STEP), RB * sin(T0 + PSI + i * STEP), Z0 + i * RISE) for i in range(NBP)],
+  rot=[(0, 0, (T0 + PSI + i * STEP) * DEG) for i in range(NBP)], name="sugars_b")
+
+# Phosphates: strand A has one below each sugar (its 5' end is at the bottom),
+# strand B one above each sugar (its 5' end is at the top).
+_ph = sphere(0.0072, segs=20, rings=12) | smooth(80)
+  | mat("phosphate", color=(0.38, 0.45, 0.60), roughness=0.3)
+phosphates_a = inst(_ph, at=[(RB * cos(T0 + (i - 0.5) * STEP), RB * sin(T0 + (i - 0.5) * STEP), Z0 + (i - 0.5) * RISE) for i in range(NBP)], name="phosphates_a")
+phosphates_b = inst(_ph, at=[(RB * cos(T0 + PSI + (i + 0.5) * STEP), RB * sin(T0 + PSI + (i + 0.5) * STEP), Z0 + (i + 0.5) * RISE) for i in range(NBP)], name="phosphates_b")
+
+# ---------------------------------------------------------------- stand
+# A brass rod up the helix axis carries each base pair on a short spoke.
+rod = cyl(0.003, 0.555, segs=20, z0=0.03) | smooth(60)
+  | mat("brass", color=(0.80, 0.60, 0.28), metallic=1, roughness=0.28)
+finial = revolve([(0, 0.582), (0.003, 0.582), (0.0052, 0.586), (0.006, 0.591), (0.0045, 0.5965), (0.002, 0.5995), (0, 0.6)], segs=24) | smooth(60)
+  | mat("brass", color=(0.80, 0.60, 0.28), metallic=1, roughness=0.28)
+_spoke = cyl(0.0012, DM - 0.004, segs=8, axis=x) | move((DM - 0.004) / 2, 0, 0) | smooth(60)
+  | mat("brass", color=(0.80, 0.60, 0.28), metallic=1, roughness=0.28)
+spokes = inst(_spoke, at=[(0, 0, Z0 + i * RISE) for i in range(NBP)],
+  rot=[(0, 0, (T0 + i * STEP + PSI / 2) * DEG) for i in range(NBP)], name="spokes")
+collar = revolve([(0, 0.033), (0.017, 0.033), (0.017, 0.036), (0.011, 0.039), (0.0065, 0.046), (0.005, 0.058), (0.0058, 0.060), (0.005, 0.062), (0, 0.062)], segs=40) | smooth(50)
+  | mat("brass", color=(0.80, 0.60, 0.28), metallic=1, roughness=0.28)
+
+# Turned walnut base with a brass band and a felt pad underneath.
+plinth = revolve([(0, 0.002), (0.086, 0.002), (0.090, 0.005), (0.091, 0.010), (0.091, 0.017), (0.088, 0.021), (0.080, 0.0245), (0.060, 0.029), (0.035, 0.0325), (0.017, 0.034), (0, 0.034)], segs=72) | smooth(50)
+  | mat("walnut", color=(0.19, 0.10, 0.055), roughness=0.6)
+band = torus(0.0912, 0.0016, segs=72, rings=10) | move(0, 0, 0.0135) | smooth(80)
+  | mat("brass", color=(0.80, 0.60, 0.28), metallic=1, roughness=0.28)
+felt = cyl(0.084, 0.002, segs=48, z0=0) | mat("felt", color=(0.05, 0.05, 0.05), roughness=1.0)

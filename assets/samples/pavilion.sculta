@@ -1,0 +1,179 @@
+# Korean garden pavilion (jeongja) with a tiled pyramid roof, 5.3 m across the eaves and 5.3 m tall.
+# Z-up, meters. The entrance steps face -y.
+smooth(45)
+
+# ---------------------------------------------------------------- roof surface
+# One roof face covers x >= |y|; the other three are quarter turns of it.
+# RZ is the height of the tile bed: steep at the top, flatter at the eave, lifted at the corners.
+# XE is the eave line, which also swings outward toward the corners.
+E = 2.45
+B = 0.22
+C = E + B
+ZE = 3.2
+H = 1.55
+A = 0.35
+LIFT = 0.40
+def XE(y) = E + B * pow(abs(y) / C, 4)
+def RZ(x, y) = ZE + H * (A * (1 - x / E) + (1 - A) * (1 - x / E) * (1 - x / E)) + LIFT * pow(abs(y) / C, 3) * (x / E) * (x / E)
+def DZ(x, y) = 2 * LIFT * pow(abs(y) / C, 3) * x / (E * E) - (H / E) * (A + 2 * (1 - A) * (1 - x / E))
+def turn(L, q) = [(x * cos(q * pi / 2) - y * sin(q * pi / 2), x * sin(q * pi / 2) + y * cos(q * pi / 2), z) for (x, y, z) in L]
+def yaw(L, q) = [(0, p, q * 90) for p in L]
+
+_US = [0.05, 0.12, 0.2, 0.28, 0.36, 0.44, 0.52, 0.6, 0.68, 0.76, 0.84, 0.92, 1]
+_VS = [-1, -0.92, -0.82, -0.7, -0.56, -0.42, -0.28, -0.14, 0, 0.14, 0.28, 0.42, 0.56, 0.7, 0.82, 0.92, 1]
+_grid = [[(u * (E + B * v * v * v * v), v * u * C) for v in _VS] for u in _US]
+tile_bed = sheet([[(x, y, RZ(x, y)) for (x, y) in row] for row in _grid], t=0.06) | radial(4)
+  | mat("tile_bed", color=(0.14, 0.145, 0.155), roughness=0.85, double_sided=true)
+soffit = sheet([[(x * 0.995, y * 0.995, RZ(x, y) - 0.055) for (x, y) in row] for row in _grid], t=0.03) | radial(4)
+  | mat("soffit", color=(0.62, 0.46, 0.30), roughness=0.8, double_sided=true)
+
+# ---------------------------------------------------------------- cover tiles
+# Rows of half-round cover tiles run down the slope, one tile per instance.
+SP = 0.21
+LT = 0.30
+def tcol(j) = [(XE(k * SP) + 0.03 - (j + 0.5) * LT, k * SP) for k in range(0 - floor((E - (j + 1) * LT + 0.05) / SP), floor((E - (j + 1) * LT + 0.05) / SP) + 1)]
+_txy = tcol(0) + tcol(1) + tcol(2) + tcol(3) + tcol(4) + tcol(5) + tcol(6) + tcol(7)
+_tp = [(x, y, RZ(x, y) + 0.012) for (x, y) in _txy]
+_tr = [deg(atan(0 - DZ(x, y))) for (x, y) in _txy]
+_tile = cone(0.050, 0.062, LT + 0.04, segs=10) | rot(0, 90, 0) | align(x, center, 0) | align(z, center, 0)
+  | mat("tile", color=(0.24, 0.25, 0.27), roughness=0.7)
+tiles = inst(_tile, at=turn(_tp, 0) + turn(_tp, 1) + turn(_tp, 2) + turn(_tp, 3),
+  rot=yaw(_tr, 0) + yaw(_tr, 1) + yaw(_tr, 2) + yaw(_tr, 3), name="tiles")
+
+# round end tiles closing each row at the eave
+_ep = [(XE(k * SP) + 0.045, k * SP, RZ(XE(k * SP), k * SP) + 0.004) for k in range(-10, 11)]
+_er = [deg(atan(0 - DZ(XE(k * SP), k * SP))) for k in range(-10, 11)]
+_end = cyl(0.066, 0.03, segs=12, axis=x) | mat("tile_end", color=(0.36, 0.37, 0.39), roughness=0.6)
+tile_ends = inst(_end, at=turn(_ep, 0) + turn(_ep, 1) + turn(_ep, 2) + turn(_ep, 3),
+  rot=yaw(_er, 0) + yaw(_er, 1) + yaw(_er, 2) + yaw(_er, 3), name="tile_ends")
+
+# ---------------------------------------------------------------- hip ridges and finial
+_DS = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.2, 2.4, 2.55, 2.66, 2.74]
+hips = tube([(d, d, RZ(d, d) + 0.05) for d in _DS], r=0.095) | radial(4)
+  | mat("ridge", color=(0.28, 0.29, 0.31), roughness=0.75)
+hip_caps = tube([(d, d, RZ(d, d) + 0.15 + 0.03 * pow(d / C, 6)) for d in _DS], r=0.055) | radial(4)
+  | mat("tile", color=(0.24, 0.25, 0.27), roughness=0.7)
+# face tile closing the low end of each hip
+hip_ends = cyl(0.105, 0.04, segs=16, axis=x) | rot(0, 0, 45) | move(2.745, 2.745, RZ(2.74, 2.74) + 0.055) | radial(4)
+  | mat("tile_end", color=(0.36, 0.37, 0.39), roughness=0.6)
+finial_cap = revolve([(0, ZE + 0.90), (0.44, ZE + 0.90), (0.40, ZE + 1.04), (0.25, ZE + 1.22), (0.15, ZE + 1.32), (0.12, ZE + 1.40), (0, ZE + 1.40)], segs=32)
+  | mat("ridge", color=(0.28, 0.29, 0.31), roughness=0.75)
+finial = revolve([(0, ZE + 1.38), (0.14, ZE + 1.38), (0.15, ZE + 1.42), (0.09, ZE + 1.46), (0.13, ZE + 1.52), (0.17, ZE + 1.60), (0.15, ZE + 1.68),
+  (0.07, ZE + 1.75), (0.06, ZE + 1.79), (0.09, ZE + 1.83), (0.095, ZE + 1.88), (0.05, ZE + 1.95), (0, ZE + 2.04)], segs=32)
+  | mat("finial", color=(0.52, 0.50, 0.46), roughness=0.6)
+
+# ---------------------------------------------------------------- rafters
+# Round main rafters carry the upper slope; square flying rafters carry the flatter eave.
+RS = 0.24
+def spin(L) = L + L + L + L
+_m0 = [(max(1.15, abs(k * RS) + 0.1), k * RS) for k in range(-7, 8)]
+_m1 = [(x, y, RZ(x, y) - 0.14, RZ(2.12, y) - 0.14) for (x, y) in _m0]
+_mp = [((x + 2.12) / 2, y, (a + b) / 2) for (x, y, a, b) in _m1]
+_mr = [deg(atan2(a - b, 2.12 - x)) for (x, y, a, b) in _m1]
+_ms = [(sqrt((2.12 - x) * (2.12 - x) + (a - b) * (a - b)), 1, 1) for (x, y, a, b) in _m1]
+_rafter = cyl(0.045, 1, segs=10, axis=x) | mat("teal", color=(0.15, 0.40, 0.36), roughness=0.6)
+rafters = inst(_rafter, at=turn(_mp, 0) + turn(_mp, 1) + turn(_mp, 2) + turn(_mp, 3),
+  rot=yaw(_mr, 0) + yaw(_mr, 1) + yaw(_mr, 2) + yaw(_mr, 3), scale=spin(_ms), name="rafters")
+
+_f0 = [(max(1.98, abs(k * RS) + 0.1), XE(k * RS) - 0.05, k * RS) for k in range(-9, 10)]
+_f1 = [(x, w, y, RZ(x, y) - 0.125, RZ(w, y) - 0.125) for (x, w, y) in _f0]
+_fp = [((x + w) / 2, y, (a + b) / 2) for (x, w, y, a, b) in _f1]
+_fr = [deg(atan2(a - b, w - x)) for (x, w, y, a, b) in _f1]
+_fs = [(sqrt((w - x) * (w - x) + (a - b) * (a - b)), 1, 1) for (x, w, y, a, b) in _f1]
+_fly = box(1, 0.07, 0.07) | mat("teal", color=(0.15, 0.40, 0.36), roughness=0.6)
+fly_rafters = inst(_fly, at=turn(_fp, 0) + turn(_fp, 1) + turn(_fp, 2) + turn(_fp, 3),
+  rot=yaw(_fr, 0) + yaw(_fr, 1) + yaw(_fr, 2) + yaw(_fr, 3), scale=spin(_fs), name="fly_rafters")
+# painted end of each flying rafter
+_fe = [(w + 0.004, y, b) for (x, w, y, a, b) in _f1]
+_fend = box(0.012, 0.075, 0.075) | mat("cream", color=(0.86, 0.78, 0.60), roughness=0.6)
+rafter_ends = inst(_fend, at=turn(_fe, 0) + turn(_fe, 1) + turn(_fe, 2) + turn(_fe, 3),
+  rot=yaw(_fr, 0) + yaw(_fr, 1) + yaw(_fr, 2) + yaw(_fr, 3), name="rafter_ends")
+
+# curved corner beam under each hip
+corner_beams = sweep([(-0.065, -0.08), (0.065, -0.08), (0.065, 0.08), (-0.065, 0.08)],
+  [(d, d, RZ(d, d) - 0.17) for d in [1.3, 1.5, 1.7, 1.9, 2.1, 2.3, 2.45, 2.6]]) | radial(4)
+  | mat("teal_dark", color=(0.10, 0.30, 0.30), roughness=0.6)
+# eave board along the edge of the soffit
+eave_board = tube([(XE(v * C) + 0.0, v * C, RZ(XE(v * C), v * C) - 0.075) for v in [-0.98, -0.9, -0.8, -0.68, -0.54, -0.4, -0.2, 0, 0.2, 0.4, 0.54, 0.68, 0.8, 0.9, 0.98]], r=0.032) | radial(4)
+  | mat("red", color=(0.38, 0.105, 0.07), roughness=0.6)
+
+# ---------------------------------------------------------------- frame
+# Columns stand at (+-CL, +-CL). From the top: purlin, its support strip, bearing blocks, lintel.
+CL = 1.5
+ZP = ZE + 0.085
+columns = revolve([(0, 0.86), (0.150, 0.86), (0.154, 1.25), (0.152, 1.7), (0.146, 2.15), (0.137, 2.6), (0.126, ZE - 0.22), (0, ZE - 0.22)], segs=28) | move(CL, CL, 0) | radial(4)
+  | mat("red", color=(0.38, 0.105, 0.07), roughness=0.6)
+purlins = cyl(0.09, 2 * CL + 0.8, segs=20, axis=y) | move(CL, 0, ZP) | radial(4)
+  | mat("teal", color=(0.15, 0.40, 0.36), roughness=0.6)
+purlin_ends = cyl(0.091, 0.02, segs=20, axis=y) | move(CL, CL + 0.405, ZP) | add(cyl(0.091, 0.02, segs=20, axis=y) | move(CL, 0 - CL - 0.405, ZP)) | radial(4)
+  | mat("cream", color=(0.86, 0.78, 0.60), roughness=0.6)
+purlin_strips = box(0.08, 2 * CL + 0.6, 0.12) | move(CL, 0, ZP - 0.15) | radial(4)
+  | mat("red", color=(0.38, 0.105, 0.07), roughness=0.6)
+capitals = cone(0.15, 0.21, 0.10, segs=4) | rot(0, 0, 45) | align_z0(ZE - 0.22) | move(CL, CL, 0) | radial(4)
+  | mat("ochre", color=(0.80, 0.56, 0.20), roughness=0.6)
+blocks = union([cone(0.075, 0.105, 0.10, segs=4) | rot(0, 0, 45) | align_z0(ZE - 0.22) | move(CL, y, 0) for y in [-0.9, -0.45, 0, 0.45, 0.9]]) | radial(4)
+  | mat("ochre", color=(0.80, 0.56, 0.20), roughness=0.6)
+lintels = box(0.13, 2 * CL - 0.2, 0.22) | move(CL, 0, ZE - 0.33) | radial(4)
+  | mat("teal", color=(0.15, 0.40, 0.36), roughness=0.6)
+# painted bands near the ends of each lintel
+bands_red = union([box(0.14, 0.09, 0.23) | move(CL, y, ZE - 0.33) for y in [-1.19, 1.19]]) | radial(4)
+  | mat("red", color=(0.38, 0.105, 0.07), roughness=0.6)
+bands_ochre = union([box(0.14, 0.035, 0.23) | move(CL, y, ZE - 0.33) for y in [-1.10, -0.98, 0.98, 1.10]]) | radial(4)
+  | mat("ochre", color=(0.80, 0.56, 0.20), roughness=0.6)
+# wing brackets pointing out from each column head, one per eave side
+_wing = extrude2d([(0, 0), (0.28, 0.03), (0.44, 0.10), (0.56, 0.20), (0.40, 0.16), (0.30, 0.17), (0.30, 0.25), (0, 0.25)], -0.04, 0.04) | rot(90, 0, 0)
+brackets = union([_wing | move(CL + 0.10, CL, ZE - 0.47), _wing | rot(0, 0, 90) | move(CL, CL + 0.10, ZE - 0.47)]) | radial(4)
+  | mat("teal_dark", color=(0.10, 0.30, 0.30), roughness=0.6)
+
+# ---------------------------------------------------------------- floor and balustrade
+ZF = 0.94
+floor_frame = box(0.16, 2 * CL, 0.18) | move(CL, 0, ZF - 0.07) | radial(4)
+  | mat("red", color=(0.38, 0.105, 0.07), roughness=0.6)
+floor = union([box(0.196, 2 * CL - 0.16, 0.04) | move(-1.3 + 0.2 * i, 0, ZF - 0.02 - 0.003 * (i % 2))
+  | mat("plank_" + i % 3, color=(0.50 + 0.05 * (i % 3), 0.34 + 0.035 * (i % 3), 0.20 + 0.02 * (i % 3)), roughness=0.7) for i in range(14)])
+def railwood(n, cy) = union([
+  box(0.07, n, 0.05) | move(CL, cy, ZF + 0.045),
+  box(0.07, n, 0.05) | move(CL, cy, ZF + 0.245),
+  cyl(0.035, n, segs=12, axis=y) | move(CL, cy, ZF + 0.43)]
+  + [box(0.05, 0.05, 0.16) | move(CL, cy + f * n, ZF + 0.34) for f in [-0.375, -0.125, 0.125, 0.375]])
+def railpanel(n, cy) = box(0.025, n, 0.15) | move(CL, cy, ZF + 0.145)
+_GW = 0.82
+rails = union([railwood(2 * CL - 0.26, 0), railwood(2 * CL - 0.26, 0) | rot(0, 0, 90), railwood(2 * CL - 0.26, 0) | rot(0, 0, 180),
+  railwood(_GW, CL - 0.13 - _GW / 2) | rot(0, 0, -90), railwood(_GW, 0 - CL + 0.13 + _GW / 2) | rot(0, 0, -90),
+  box(0.09, 0.09, 0.52) | move(CL - 0.13 - _GW, 0 - CL, ZF + 0.25), box(0.09, 0.09, 0.52) | move(0 - CL + 0.13 + _GW, 0 - CL, ZF + 0.25)])
+  | mat("red", color=(0.38, 0.105, 0.07), roughness=0.6)
+rail_panels = union([railpanel(2 * CL - 0.26, 0), railpanel(2 * CL - 0.26, 0) | rot(0, 0, 90), railpanel(2 * CL - 0.26, 0) | rot(0, 0, 180),
+  railpanel(_GW, CL - 0.13 - _GW / 2) | rot(0, 0, -90), railpanel(_GW, 0 - CL + 0.13 + _GW / 2) | rot(0, 0, -90)])
+  | mat("teal", color=(0.15, 0.40, 0.36), roughness=0.6)
+
+# ---------------------------------------------------------------- stone
+# Two tiers of granite slabs, tall column bases, steps up the front and a step stone to the floor.
+tier_low = union([box(0.66, 0.66, 0.176 + 0.006 * rand(i, 1)) | align_z0(0) | move(-2.01 + 0.67 * (i % 7), -2.01 + 0.67 * (i // 7), 0)
+  | mat("granite_" + floor(3 * rand(i, 2)), color=(0.60 + 0.035 * floor(3 * rand(i, 2)), 0.585 + 0.035 * floor(3 * rand(i, 2)), 0.55 + 0.035 * floor(3 * rand(i, 2))), roughness=0.9) for i in range(49)])
+tier_high = union([box(0.705, 0.705, 0.176 + 0.006 * rand(i, 3)) | align_z0(0.18) | move(-1.79 + 0.716 * (i % 6), -1.79 + 0.716 * (i // 6), 0)
+  | mat("granite_" + floor(3 * rand(i, 4)), color=(0.60 + 0.035 * floor(3 * rand(i, 4)), 0.585 + 0.035 * floor(3 * rand(i, 4)), 0.55 + 0.035 * floor(3 * rand(i, 4))), roughness=0.9) for i in range(36)])
+tier_core = box(4.5, 4.5, 0.17) | align_z0(0) | add(box(4.1, 4.1, 0.17) | align_z0(0.17))
+  | mat("granite_shadow", color=(0.30, 0.29, 0.27), roughness=1.0)
+bases = cone(0.27, 0.215, 0.50, segs=4) | rot(0, 0, 45) | align_z0(0.36) | move(CL, CL, 0) | radial(4)
+  | mat("granite_1", color=(0.635, 0.62, 0.585), roughness=0.9)
+steps = union([box(1.5, 0.62, 0.12) | align_z0(0) | move(0, -2.66, 0), box(1.5, 0.45, 0.24) | align_z0(0) | move(0, -2.44, 0)])
+  | mat("granite_2", color=(0.67, 0.655, 0.62), roughness=0.9)
+step_stone = box(1.1, 0.42, 0.26) | bevel(all, 0.03) | align_z0(0.36) | move(0, -1.88, 0)
+  | mat("granite_0", color=(0.60, 0.585, 0.55), roughness=0.9)
+
+# ---------------------------------------------------------------- setting
+ground = revolve([(0, -0.10), (3.95, -0.10), (3.88, -0.04), (3.4, -0.004), (0, -0.004)], segs=64)
+  | mat("moss", color=(0.20, 0.25, 0.14), roughness=1.0)
+path_stones = union([icosphere(0.30 + 0.05 * rand(i, 5), subdiv=2) | scale(1.2, 0.85, 0.13) | rot(0, 0, 360 * rand(i, 6))
+  | move(0.14 * (i % 2) - 0.10, -3.22 - 0.50 * i, 0.0) for i in range(2)])
+  | mat("path_stone", color=(0.47, 0.46, 0.43), roughness=0.95)
+boulders = union([
+  icosphere(0.42, subdiv=2) | scale(1.2, 0.9, 0.75) | rot(8, 12, 30) | move(3.15, -1.75, 0.10),
+  icosphere(0.24, subdiv=2) | scale(1.1, 0.9, 0.7) | rot(5, -10, 70) | move(2.75, -2.35, 0.06),
+  icosphere(0.33, subdiv=2) | scale(1.3, 0.9, 0.7) | rot(-6, 8, 140) | move(-3.2, 1.2, 0.08)])
+  | mat("boulder", color=(0.36, 0.35, 0.33), roughness=0.95)
+shrubs = union([
+  icosphere(0.42, subdiv=2) | scale(1.15, 1, 0.72) | move(-3.05, -1.55, 0.22),
+  icosphere(0.30, subdiv=2) | scale(1.1, 1, 0.75) | move(-2.75, -2.25, 0.16),
+  icosphere(0.34, subdiv=2) | scale(1, 1.15, 0.75) | move(3.3, -0.85, 0.20)])
+  | mat("shrub", color=(0.16, 0.30, 0.15), roughness=0.9)
