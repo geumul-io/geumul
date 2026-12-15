@@ -441,8 +441,9 @@ you don't know it:
   `size` that make prints.
 - **A closed sweep has a seam.** `sweep(profile, path, closed=true)` along a
   loop that isn't flat ends turned against its start, and the gap shows. For a
-  closed band, compute the frames yourself and build it as a `sheet`, as
-  `assets/samples/knot-sculpture.sculta` does.
+  closed band, compute the frames yourself and build it as a `sheet`, as the
+  [knot sculpture](https://github.com/geumul-io/geumul/blob/main/assets/samples/knot-sculpture.sculta)
+  sample does.
 - **An open revolve gets a lid.** A `revolve` profile that never reaches r = 0
   is closed to the axis. For a ring, repeat the profile's first point at its
   end.
@@ -454,8 +455,12 @@ you don't know it:
   tuples apart in the `for` instead (`for (x, y, r) in [...]`), and iterate
   over another comprehension for a nested loop. `range()` works only inside a
   comprehension.
-- **A `def` is called, not piped:** `f(part)`, not `part | f()`. Its body goes
-  on to the next line only when that line starts with `|`.
+- **A `def` is called, not piped:** `f(part)`, not `part | f()`.
+- **Only a leading `|` continues a line.** A next line that starts with `+` or
+  another operator is not part of the statement above it. After an assignment
+  it is dropped with no error (`W = 1` then `  + 1` leaves W at 1). After a
+  `def` it fails, with an error that names one of the `def`'s parameters as
+  unknown. Keep a long expression on one line.
 - **Limits per script:** 2,048 `def` calls, 8,192 comprehension iterations,
   and 512 items in a list. For many copies of one thing use
   `inst(proto, at=[...], rot=[...], scale=[...], name="…")`, and give each
@@ -464,8 +469,9 @@ you don't know it:
 - **A `sheet` is always a solid.** Its `t` thickens it half to each side of the
   surface, and can't be 0.
 
-The scripts in `assets/samples/` are worked examples: an espresso machine, a
-pavilion, a floating island, a knot sculpture and a DNA helix.
+geumul's [sample models](https://github.com/geumul-io/geumul/tree/main/assets/samples)
+are worked examples, each one script: products, buildings, game props, plants
+and instruments.
 
 ## How a model on its own is lit
 
