@@ -49,7 +49,7 @@ The numbers above are from sculta 0.4.7. sculta is GPL-3.0 and stays a program o
 
 The mock (`npm run dev:mock`) and its screenshots show these models, built from the scripts here: no model file is committed. `npm run samples` (web/samples/samples.ts) builds each one that's missing or older than its script into `.cache/samples/`, which is gitignored. dev:mock and `npm run screenshots` run it first. It needs sculta 0.4.7, found as `geumul make` finds it; `geumul install --sculta` gets it.
 
-`samples.json` has a line for each sample: what's written by hand (its `area`, the file `names` and `tags` the mock's busy machine gives it, the render's `view`, and `portrait` for a tall one), and what `npm run samples -- --write` measures (the model's SHA-256, size and stats, and its render's size). The still (`web/public/mock/api/<name>.webp`) and the render (`web/public/mock/thumbs/<name>.png`) are committed.
+`samples.json` has a line for each sample: what's written by hand (its `area`, the file `names` and `tags` the mock's busy machine gives it, the render's `view`, a `fit` for one the frame crops, and `portrait` for a tall one), and what `npm run samples -- --write` measures (the model's SHA-256, size and stats, and its render's size). The still (`web/public/mock/api/<name>.webp`) and the render (`web/public/mock/thumbs/<name>.png`) are committed.
 
 To add a sample:
 
