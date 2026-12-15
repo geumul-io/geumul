@@ -26,6 +26,8 @@ jobs:
       - run: uv sync --frozen --project geumul-cli --python 3.12
       - run: uv run --project geumul-cli playwright install --with-deps chromium-headless-shell
       - run: npm run lint
+      # samples.json: each line measured from its script as it is, with the pinned sculta.
+      - run: npm run samples -- --check
       - run: npm run build
       - run: npm test
       # The install story from a checkout: the bin package.json names, on PATH.

@@ -11,6 +11,7 @@
  *   npm run samples -- --soft         # the same, but carry on without sculta (dev:mock)
  *   npm run samples -- --write        # a new or changed script: its line's numbers, its still and its render
  *   npm run samples -- --write pavilion
+ *   npm run samples -- --check        # fail if a line was measured from another script or sculta (CI)
  *
  * sculta (github.com/wrong-nebula/sculta) is GPL-3.0, so it is only ever run
  * here as a program of its own, never bundled or imported: the one geumul
@@ -49,7 +50,14 @@ export interface Line {
   fit?: number;
   /** A tall model: its render is portrait. */
   portrait?: boolean;
-  sha256?: string;
+  /**
+   * The SHA-256 of the script the line was measured from, and the sculta it was
+   * built with: a line is out of date when either changed. Not the model's: two
+   * builds of the same sculta (a Mac's, Linux's) round their float math's last
+   * bit their own way, so the same script makes files that differ in their bytes.
+   */
+  script?: string;
+  sculta?: string;
   bytes?: number;
   triangles?: number;
   vertices?: number;
@@ -61,7 +69,6 @@ export interface Line {
 }
 
 export interface Manifest {
-  sculta: string;
   samples: Record<string, Line>;
 }
 
@@ -120,7 +127,38 @@ function scripts(): Map<string, string> {
 }
 
 const mtime = (file: string) => (existsSync(file) ? statSync(file).mtimeMs : -1);
-const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+/** A script's SHA-256, of its text with Windows line endings read as Unix ones, so a checkout's endings don't matter. */
+export const scriptSum = (text: string) => createHash("sha256").update(text.replace(/\r\n/g, "\n")).digest("hex");
+
+/** Why a line is out of date (its script or sculta changed since it was measured), or null. */
+export function outOfDate(line: Line | undefined, script: string, version: string): string | null {
+  if (!line?.script) return "it hasn't been measured";
+  if (line.script !== scriptSum(script)) return "its script changed";
+  if (line.sculta !== version) return `it was measured with sculta ${line.sculta ?? "of another version"}, not ${version}`;
+  return null;
+}
+
+/** The lines that are out of date, each with why. */
+async function stale(manifest: Manifest, names: string[], version: string): Promise<[string, string][]> {
+  const all = scripts();
+  const out: [string, string][] = [];
+  for (const name of names) {
+    const why = all.has(name) ? outOfDate(manifest.samples[name], await readFile(all.get(name)!, "utf8"), version) : null;
+    if (why) out.push([name, why]);
+  }
+  return out;
+}
+
+/** Fails when a line is out of date: CI's check that samples.json is what its scripts make. */
+export async function checkSamples(): Promise<void> {
+  const manifest = await readManifest();
+  const version = await pinnedVersion();
+  const missing = [...scripts().keys()].filter((n) => !manifest.samples[n]);
+  const old = await stale(manifest, Object.keys(manifest.samples), version);
+  const problems = [...missing.map((n) => `${n}.sculta has no line in samples.json`), ...old.map(([n, why]) => `${n}: ${why}`)];
+  if (problems.length) throw new Error(`samples.json is out of date:\n  ${problems.join("\n  ")}\nRun: npm run samples -- --write ${[...missing, ...old.map(([n]) => n)].join(" ")}`);
+  say(`all ${Object.keys(manifest.samples).length} lines match their scripts and sculta ${version}`);
+}
 
 function run(cmd: string, args: string[], opts: { env?: NodeJS.ProcessEnv; cwd?: string } = {}): Promise<{ code: number; out: string; err: string }> {
   return new Promise((done, fail) => {
@@ -144,8 +182,8 @@ export async function buildSamples(opts: { soft?: boolean; only?: string[] } = {
   const all = scripts();
   for (const name of all.keys()) if (!manifest.samples[name]) say(`${name}.sculta has no line in samples.json, so the mock doesn't show it: add one, then npm run samples -- --write ${name}`);
   const names = [...all.keys()].filter((n) => !opts.only || opts.only.includes(n));
-  const stale = names.filter((n) => mtime(join(BUILT, `${n}.glb`)) < mtime(all.get(n)!));
-  if (stale.length) {
+  const toBuild = names.filter((n) => mtime(join(BUILT, `${n}.glb`)) < mtime(all.get(n)!));
+  if (toBuild.length) {
     const sculta = findSculta(version);
     if (!sculta) {
       if (opts.soft) {
@@ -156,7 +194,7 @@ export async function buildSamples(opts: { soft?: boolean; only?: string[] } = {
     }
     if (sculta.version !== version) say(`${sculta.path} is sculta ${sculta.version}, not ${version}: its models may not match samples.json`);
     await mkdir(BUILT, { recursive: true });
-    for (const name of stale) {
+    for (const name of toBuild) {
       const out = join(BUILT, `${name}.glb`);
       const tmp = `${out}.${process.pid}.tmp.glb`;
       const r = await run(sculta.path, ["eval", "--scene", "--out", tmp, all.get(name)!]);
@@ -166,15 +204,11 @@ export async function buildSamples(opts: { soft?: boolean; only?: string[] } = {
       }
       await rename(tmp, out);
     }
-    say(`built ${stale.join(", ")} into .cache/samples/`);
+    say(`built ${toBuild.join(", ")} into .cache/samples/`);
   }
-  for (const name of names) {
-    const line = manifest.samples[name];
-    const file = join(BUILT, `${name}.glb`);
-    if (line?.sha256 && existsSync(file) && sha256(await readFile(file)) !== line.sha256)
-      say(`${name}.glb isn't the model samples.json measured: if its script changed, npm run samples -- --write ${name}`);
-  }
-  return stale;
+  for (const [name, why] of await stale(manifest, names.filter((n) => manifest.samples[n]), version))
+    say(`${name}'s line in samples.json is out of date (${why}): npm run samples -- --write ${name}`);
+  return toBuild;
 }
 
 // ---------- --write: a line's numbers, its still and its render ----------
@@ -224,15 +258,13 @@ async function render(env: NodeJS.ProcessEnv, project: string, rel: string, args
 /** samples.json with each sample on a line of its own, so adding one is adding a line. */
 export function formatManifest(m: Manifest): string {
   const lines = Object.entries(m.samples).map(([name, line]) => `    ${JSON.stringify(name)}: ${JSON.stringify(line)}`);
-  return `{\n  "sculta": ${JSON.stringify(m.sculta)},\n  "samples": {\n${lines.join(",\n")}\n  }\n}\n`;
+  return `{\n  "samples": {\n${lines.join(",\n")}\n  }\n}\n`;
 }
 
 export async function writeSamples(only: string[]): Promise<void> {
   const manifest = await readManifest();
-  const names = only.length ? only : Object.keys(manifest.samples).filter((n) => {
-    const file = join(BUILT, `${n}.glb`);
-    return !manifest.samples[n].sha256 || !existsSync(file) || mtime(file) > mtime(MANIFEST);
-  });
+  const version = await pinnedVersion();
+  const names = only.length ? only : (await stale(manifest, Object.keys(manifest.samples), version)).map(([n]) => n);
   for (const n of names) if (!manifest.samples[n]) throw new Error(`no line for ${n} in samples.json: add { "area": "…" } under "samples" first`);
   await buildSamples({ only: names });
   if (!names.length) return say("every line is up to date");
@@ -249,7 +281,8 @@ export async function writeSamples(only: string[]): Promise<void> {
       const file = join(BUILT, `${name}.glb`);
       const bytes = await readFile(file);
       const line = manifest.samples[name];
-      Object.assign(line, { sha256: sha256(bytes), bytes: bytes.byteLength, ...(await statsOf(file)) });
+      const script = await readFile(join(SCRIPTS, `${name}.sculta`), "utf8");
+      Object.assign(line, { script: scriptSum(script), sculta: version, bytes: bytes.byteLength, ...(await statsOf(file)) });
       const rel = `models/${name}.glb`;
       await copyFile(file, join(project, rel));
       // the server's own thumbnail (render/jobs.py's _thumb_job): iso, clean, transparent, 256 px, as WebP
@@ -268,7 +301,6 @@ export async function writeSamples(only: string[]): Promise<void> {
     server.stop();
     await rm(work, { recursive: true, force: true });
   }
-  manifest.sculta = await pinnedVersion();
   await writeFile(MANIFEST, formatManifest(manifest));
   say(`samples.json: ${names.join(", ")}`);
 }
@@ -276,7 +308,7 @@ export async function writeSamples(only: string[]): Promise<void> {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const argv = process.argv.slice(2);
   const named = argv.filter((a) => !a.startsWith("--"));
-  const job = argv.includes("--write") ? writeSamples(named) : buildSamples({ soft: argv.includes("--soft"), only: named.length ? named : undefined });
+  const job = argv.includes("--check") ? checkSamples() : argv.includes("--write") ? writeSamples(named) : buildSamples({ soft: argv.includes("--soft"), only: named.length ? named : undefined });
   job.catch((e: Error) => {
     process.stderr.write(`[samples] ${e.message}\n`);
     process.exit(1);
