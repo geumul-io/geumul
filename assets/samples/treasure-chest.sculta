@@ -1,0 +1,180 @@
+# Treasure chest, open and overflowing with gold: 0.9 m wide, 0.95 m tall with the lid up.
+# Z-up, meters. The front faces -y; the lid hinges on the back edge and stands open at 110 degrees.
+
+W = 0.90
+D = 0.56
+H = 0.38
+T = 0.03
+
+def iron(m) = m | mat("iron", color=(0.34, 0.32, 0.31), metallic=0.55, roughness=0.5)
+def brass(m) = m | mat("brass", color=(0.80, 0.56, 0.22), metallic=1, roughness=0.3)
+def wood(m, i) = m | mat("wood_" + i, color=(0.40 + 0.10 * rand(i, 1), 0.24 + 0.05 * rand(i, 2), 0.11 + 0.03 * rand(i, 3)), roughness=0.8)
+
+# ---------------------------------------------------------------- body
+# Three planks to a wall, each its own board with beveled edges and its own tone.
+PH = H / 3
+front_planks = union([wood(box(W, T, PH - 0.004) | bevel(all, 0.004) | move(0, 0 - (D - T) / 2, PH * (k + 0.5)), k) for k in range(3)])
+back_planks = union([wood(box(W, T, PH - 0.004) | bevel(all, 0.004) | move(0, (D - T) / 2, PH * (k + 0.5)), k + 3) for k in range(3)])
+left_planks = union([wood(box(T, D - 2 * T - 0.004, PH - 0.004) | bevel(all, 0.004) | move(0 - (W - T) / 2, 0, PH * (k + 0.5)), k + 6) for k in range(3)])
+right_planks = union([wood(box(T, D - 2 * T - 0.004, PH - 0.004) | bevel(all, 0.004) | move((W - T) / 2, 0, PH * (k + 0.5)), k + 9) for k in range(3)])
+plinth = box(W + 0.04, D + 0.04, 0.055, z0=0) | bevel(all, 0.008, segs=2)
+  | mat("wood_dark", color=(0.24, 0.13, 0.07), roughness=0.85)
+
+# ---------------------------------------------------------------- lid
+# Built closed in its own frame (hinge line on the x axis, lid toward -y), then swung open.
+OPEN = -110
+CT = cos(OPEN * pi / 180)
+ST = sin(OPEN * pi / 180)
+def lid(m) = m | rot(OPEN, 0, 0) | move(0, D / 2, H)
+def lwy(y, z) = D / 2 + y * CT - z * ST
+def lwz(y, z) = H + y * ST + z * CT
+LS = 0.04
+NS = 9
+EA = D / 2 - 0.014
+EB = 0.20
+def ey(k, o) = 0 - D / 2 + (EA + o) * cos(pi * k / NS)
+def ez(k, o) = LS + (EB + o) * sin(pi * k / NS)
+def stave(k, y0, z0, y1, z1) = box(W, sqrt((y1 - y0) * (y1 - y0) + (z1 - z0) * (z1 - z0)) - 0.003, 0.028) | bevel(all, 0.004)
+  | rot(deg(atan2(z1 - z0, y1 - y0)), 0, 0) | move(0, (y0 + y1) / 2, (z0 + z1) / 2)
+lid_staves = lid(union([wood(stave(k, ey(k, 0), ez(k, 0), ey(k + 1, 0), ez(k + 1, 0)), k + 12) for k in range(NS)]))
+lid_rails = lid(union([wood(box(W, 0.028, LS + 0.012) | bevel(all, 0.004) | move(0, y, LS / 2 - 0.002), 21 + j) for (y, j) in [(-0.014, 0), (0.014 - D, 1)]]))
+def capshape(o, x0, x1) = extrude2d([(ey(k / 2, o), ez(k / 2, o)) for k in range(2 * NS + 1)] + [(0 - D / 2 - EA - o, 0), (0 - D / 2 + EA + o, 0)], x0, x1) | rot(90, 0, 0) | rot(0, 0, 90)
+lid_ends = lid(union([wood(capshape(0, W / 2 - T, W / 2 - 0.004), 23), wood(capshape(0, 0.004 - W / 2, T - W / 2), 24)]))
+
+# red velvet lining, tufted with brass buttons
+_velvet_arc = sheet([[(x, y, z) for x in [T - W / 2, W / 2 - T]] for (y, z) in [(ey(0, -0.017), 0)] + [(ey(k / 2, -0.017), ez(k / 2, -0.017)) for k in range(2 * NS + 1)] + [(ey(NS, -0.017), 0)]], t=0.004)
+lid_lining = lid(union([_velvet_arc, capshape(-0.017, W / 2 - T - 0.004, W / 2 - T), capshape(-0.017, T - W / 2, T - W / 2 + 0.004)])) | smooth(50)
+  | mat("velvet", color=(0.52, 0.05, 0.07), roughness=0.95, double_sided=true)
+
+# iron straps over the lid, flat across each stave
+def strap(xc, wd) = sheet([[(x, y, z) for x in [xc - wd / 2, xc + wd / 2]] for (y, z) in [(ey(0, 0.019), -0.008)] + [(ey(k, 0.019), ez(k, 0.019)) for k in range(NS + 1)] + [(ey(NS, 0.019), -0.008)]], t=0.008)
+SX = 0.25
+EX = W / 2 - 0.022
+lid_straps = iron(lid(union([strap(0 - SX, 0.06), strap(SX, 0.06), strap(0 - EX, 0.05), strap(EX, 0.05)])))
+lid_end_bands = iron(lid(union([box(0.007, D - 0.07, 0.045) | bevel(all, 0.002) | move(sx * (W / 2 - 0.002), 0 - D / 2, 0.024) for sx in [-1, 1]])))
+# ---------------------------------------------------------------- body ironwork
+body_straps = iron(union([box(0.06, 0.008, H - 0.055) | move(sx * SX, sy * (D / 2 + 0.004), 0.055 + (H - 0.055) / 2) for (sx, sy) in [(-1, -1), (1, -1), (-1, 1), (1, 1)]]))
+def bracket(sx, sy, z0, h) = union([box(0.09, 0.007, h, z0=z0) | move(sx * (W / 2 - 0.045 + 0.007), sy * (D / 2 + 0.0035), 0), box(0.007, 0.09, h, z0=z0) | move(sx * (W / 2 + 0.0035), sy * (D / 2 - 0.045 + 0.007), 0)])
+brackets = iron(union([bracket(sx, sy, z0, 0.085) for (sx, sy, z0) in [(-1, -1, 0.055), (1, -1, 0.055), (-1, 1, 0.055), (1, 1, 0.055), (-1, -1, H - 0.085), (1, -1, H - 0.085), (-1, 1, H - 0.085), (1, 1, H - 0.085)]]))
+hinges = iron(union([cyl(0.016, 0.09, segs=16, axis=x) | move(sx * SX, D / 2 + 0.012, H) for sx in [-1, 1]])) | smooth(40)
+
+_rivet = iron(sphere(0.010, segs=6, rings=4)) | smooth(60)
+rivets_lid = inst(_rivet, at=[(sx, lwy((ey(k, 0.024) + ey(k + 1, 0.024)) / 2, (ez(k, 0.024) + ez(k + 1, 0.024)) / 2), lwz((ey(k, 0.024) + ey(k + 1, 0.024)) / 2, (ez(k, 0.024) + ez(k + 1, 0.024)) / 2)) for (sx, k) in [(sg * xx, i % NS) for (sg, xx, i) in [(1 - 2 * (j // 18), SX + (EX - SX) * ((j // 9) % 2), j) for j in range(36)]]], name="rivets_lid")
+rivets_ends = inst(_rivet, at=[(sx * (W / 2 + 0.002), lwy(y, 0.024), lwz(y, 0.024)) for (sx, y) in [(-1, -0.08), (-1, -0.20), (-1, -0.36), (-1, -0.48), (1, -0.08), (1, -0.20), (1, -0.36), (1, -0.48)]], name="rivets_ends")
+
+# ---------------------------------------------------------------- treasure
+# A mound fills the chest; the coins lie on it, each tilted to the slope plus a little chaos.
+XI = W / 2 - T
+YI = D / 2 - T
+MB = H - 0.02
+MA = 0.14
+mound = sheet([[(XI * (j / 8 - 1), YI * (k / 6 - 1), MB + MA * (1 - pow(j / 8 - 1, 2)) * (1 - pow(k / 6 - 1, 2)) - 0.003) for j in range(17)] for k in range(13)], t=0.004) | smooth(60)
+  | mat("gold_glow", color=(0.75, 0.45, 0.10), metallic=1, roughness=0.5, emissive=(0.35, 0.18, 0.03), double_sided=true)
+
+CR = 0.027
+CH = 0.005
+def coin(n, c) = revolve([(0, 0), (CR, 0), (CR, CH), (0.84 * CR, CH), (0.78 * CR, 0.55 * CH), (0, 0.55 * CH)], segs=12) | smooth(40)
+  | mat("gold_" + n, color=c, metallic=1, roughness=0.28)
+def coin_at(a, b, s) = [(XI * u, YI * v, MB + MA * (1 - u * u) * (1 - v * v) + 0.018 * r) for (u, v, r) in [(1.88 * ((i * 0.7549) % 1) - 0.94, 1.86 * ((i * 0.5698) % 1) - 0.93, rand(i, 7)) for i in range(a, b, s)]]
+def coin_rot(a, b, s) = [(deg(atan(0 - 2 * v * MA * (1 - u * u) / YI)) + 40 * (p - 0.5), 0 - deg(atan(0 - 2 * u * MA * (1 - v * v) / XI)) + 40 * (q - 0.5), 0) for (u, v, p, q) in [(1.88 * ((i * 0.7549) % 1) - 0.94, 1.86 * ((i * 0.5698) % 1) - 0.93, rand(i, 8), rand(i, 9)) for i in range(a, b, s)]]
+_coin_a = coin("a", (1.0, 0.78, 0.28))
+_coin_b = coin("b", (0.95, 0.63, 0.18))
+_coin_c = coin("c", (0.78, 0.46, 0.12))
+NC = 360
+coins_a = inst(_coin_a, at=coin_at(0, NC, 3), rot=coin_rot(0, NC, 3), name="coins_a")
+coins_b = inst(_coin_b, at=coin_at(1, NC, 3), rot=coin_rot(1, NC, 3), name="coins_b")
+coins_c = inst(_coin_c, at=coin_at(2, NC, 3), rot=coin_rot(2, NC, 3), name="coins_c")
+
+# coins spilled on the floor in front and to the right, and one neat stack
+def spill_at(a) = [(-0.46 + 1.0 * rand(i, 11), 0 - D / 2 - 0.055 - 0.21 * pow(rand(i, 12), 1.7), 0.001 + 0.005 * rand(i, 4)) for i in range(a, 33, 3)] + [(W / 2 + 0.055 + 0.17 * pow(rand(i, 13), 1.7), -0.30 + 0.42 * rand(i, 14), 0.001 + 0.005 * rand(i, 4)) for i in range(a, 12, 3)]
+def spill_rot(a) = [(16 * (rand(i, 5) - 0.5), 16 * (rand(i, 6) - 0.5), 0) for i in range(a, 33, 3)] + [(16 * (rand(i, 5) - 0.5), 16 * (rand(i, 6) - 0.5), 0) for i in range(a, 12, 3)]
+spill_a = inst(_coin_a, at=spill_at(0), rot=spill_rot(0), name="spill_a")
+spill_b = inst(_coin_b, at=spill_at(1), rot=spill_rot(1), name="spill_b")
+spill_c = inst(_coin_c, at=spill_at(2), rot=spill_rot(2), name="spill_c")
+coin_stack = inst(_coin_a, at=[(0.36 + 0.004 * rand(k, 1), -0.40 + 0.004 * rand(k, 2), k * CH) for k in range(7)], name="coin_stack")
+coins_leaning = inst(_coin_b, at=[(-0.12, 0 - D / 2 - 0.034, 0.004), (0.486, -0.05, 0.004), (0.385, -0.425, 0.003)], rot=[(-68, 0, 0), (0, -66, 0), (0, -38, 0)], name="coins_leaning")
+
+# cut gems: a brilliant and an emerald cut in four colors, flat-shaded.
+# Each entry is (x, y, on the mound 1 or on the floor 0, tilt, turn, size).
+def mz(x, y) = MB + MA * (1 - x * x / XI / XI) * (1 - y * y / YI / YI)
+def jewel(m, n, c, e) = m | flat() | mat(n, color=c, metallic=0.25, roughness=0.08, emissive=e)
+def brilliant(n, c, e) = jewel(revolve([(0, -0.022), (0.026, 0), (0.017, 0.011), (0, 0.011)], segs=8), n, c, e)
+def emcut(n, c, e) = jewel(box(0.044, 0.030, 0.022) | bevel(all, 0.008), n, c, e)
+def gset(p, L, nm) = inst(p, at=[(x, y, f * mz(x, y) + 0.014 * s) for (x, y, f, rx, rz, s) in L], rot=[(rx, 0, rz) for (x, y, f, rx, rz, s) in L], scale=[(s, s, s) for (x, y, f, rx, rz, s) in L], name=nm)
+RUBY = (0.72, 0.04, 0.09)
+EMER = (0.05, 0.50, 0.22)
+SAPH = (0.08, 0.20, 0.70)
+AMET = (0.45, 0.16, 0.62)
+RUBY_G = (0.20, 0.01, 0.02)
+EMER_G = (0.01, 0.14, 0.06)
+SAPH_G = (0.02, 0.06, 0.22)
+AMET_G = (0.13, 0.04, 0.19)
+rubies = gset(brilliant("ruby", RUBY, RUBY_G), [(0.05, -0.12, 1, 25, 10, 1.2), (-0.30, -0.05, 1, -20, 80, 0.9), (0.33, 0.12, 1, 30, 200, 1.0), (0.12, -0.40, 0, 62, 30, 1.1)], "rubies")
+rubies_cut = gset(emcut("ruby", RUBY, RUBY_G), [(-0.08, 0.02, 1, 12, 40, 1.1)], "rubies_cut")
+emeralds = gset(brilliant("emerald", EMER, EMER_G), [(-0.02, -0.19, 1, 30, 120, 1.0)], "emeralds")
+emeralds_cut = gset(emcut("emerald", EMER, EMER_G), [(0.12, 0.03, 1, -15, 70, 1.25), (-0.33, -0.16, 1, 20, 10, 1.0), (0.30, -0.17, 1, 25, 130, 0.9), (-0.30, -0.40, 0, 0, 35, 1.0)], "emeralds_cut")
+sapphires = gset(brilliant("sapphire", SAPH, SAPH_G), [(-0.14, -0.10, 1, 15, 0, 1.3), (0.22, 0.14, 1, -25, 60, 1.0), (0.38, -0.06, 1, 35, 150, 0.85), (0.55, -0.16, 0, 62, 200, 1.0)], "sapphires")
+sapphires_cut = gset(emcut("sapphire", SAPH, SAPH_G), [(0.02, 0.15, 1, -18, 100, 1.0)], "sapphires_cut")
+amethysts = gset(brilliant("amethyst", AMET, AMET_G), [(-0.05, 0.10, 1, -20, 30, 1.1), (0.10, -0.21, 1, 35, 90, 0.9)], "amethysts")
+amethysts_cut = gset(emcut("amethyst", AMET, AMET_G), [(-0.24, -0.19, 1, 22, 155, 1.1), (0.24, -0.02, 1, 10, 20, 0.9)], "amethysts_cut")
+
+# a string of pearls draped over the front wall in a loop
+def drape(x) = [(x, 0 - D / 2 + dy, H + dz) for (dy, dz) in [(0.082, -0.004), (0.062, 0.004), (0.042, 0.008), (0.022, 0.011), (0.002, 0.010), (-0.011, -0.006), (-0.011, -0.026), (-0.011, -0.046), (-0.011, -0.066)]]
+_pearl = sphere(0.0105, segs=10, rings=6) | smooth(60) | mat("pearl", color=(0.93, 0.89, 0.82), roughness=0.25, metallic=0.15)
+pearls = inst(_pearl, at=drape(0.075) + drape(0.205) + [(0.14 - 0.065 * cos((j + 0.5) * pi / 10), 0 - D / 2 - 0.011, H - 0.076 - 0.065 * sin((j + 0.5) * pi / 10)) for j in range(10)], name="pearls")
+
+# crown, tilted on the heap
+GOLD = (1.0, 0.74, 0.26)
+def gold(m) = m | mat("gold_bright", color=GOLD, metallic=1, roughness=0.22, double_sided=true)
+CRR = 0.082
+def crownpose(m) = m | rot(-16, 12, 0) | move(-0.20, 0.09, mz(-0.20, 0.09) + 0.012)
+crown = gold(crownpose(sheet([[(CRR * (1 + 0.14 * u) * cos(2 * pi * j / 48), CRR * (1 + 0.14 * u) * sin(2 * pi * j / 48), u * (0.040 + 0.050 * (1 - abs((j % 6) - 3) / 3))) for j in [k * 47.6 / 48 for k in range(49)]] for u in [0, 0.45, 1]], t=0.005)))
+crown_rims = gold(crownpose(union([torus(CRR, 0.006, segs=48, rings=8), torus(CRR * 1.063, 0.0045, segs=48, rings=8) | move(0, 0, 0.040)]))) | smooth(50)
+crown_tips = gold(crownpose(union([sphere(0.009, segs=10, rings=6) | move(CRR * 1.14 * cos(pi * (k + 0.5) / 4), CRR * 1.14 * sin(pi * (k + 0.5) / 4), 0.096) for k in range(8)]))) | smooth(50)
+crown_rubies = jewel(crownpose(union([sphere(0.010, segs=8, rings=4) | scale(1, 1, 1.3) | move(CRR * 1.04 * cos(pi * (k + 0.25)), CRR * 1.04 * sin(pi * (k + 0.25)), 0.021) for k in range(2)]
+  + [sphere(0.010, segs=8, rings=4) | scale(1, 1, 1.3) | move(CRR * 1.04 * cos(pi * (k + 0.75)), CRR * 1.04 * sin(pi * (k + 0.75)), 0.021) for k in range(2)])), "ruby", RUBY, RUBY_G)
+crown_sapphires = jewel(crownpose(union([sphere(0.008, segs=8, rings=4) | move(CRR * 1.04 * cos(pi * k / 2), CRR * 1.04 * sin(pi * k / 2), 0.021) for k in range(4)])), "sapphire", SAPH, SAPH_G)
+
+# goblet lying on its side, mouth toward the viewer
+goblet = gold(revolve([(0, 0), (0.042, 0), (0.044, 0.006), (0.030, 0.012), (0.012, 0.022), (0.009, 0.050), (0.017, 0.058), (0.009, 0.066), (0.012, 0.078), (0.035, 0.095), (0.050, 0.125), (0.054, 0.170), (0.050, 0.170), (0.046, 0.127), (0.032, 0.100), (0, 0.092)], segs=32)
+  | move(0, 0, -0.085) | rot(0, 58, 0) | rot(0, 0, -150) | move(0.15, -0.05, mz(0.15, -0.05) + 0.045)) | smooth(50)
+
+# dagger stuck in the heap
+def daggerpose(m) = m | scale(1.3, 1.3, 1.3) | rot(16, -22, 0) | rot(0, 0, 25) | move(0.27, 0.10, mz(0.27, 0.10) + 0.10)
+dagger_blade = daggerpose(loft([(-0.20, [(0.002, 0), (0, 0.001), (-0.002, 0), (0, -0.001)]), (-0.16, [(0.015, 0), (0, 0.004), (-0.015, 0), (0, -0.004)]), (0.002, [(0.019, 0), (0, 0.005), (-0.019, 0), (0, -0.005)])])) | flat()
+  | mat("steel", color=(0.74, 0.76, 0.80), metallic=1, roughness=0.25)
+dagger_hilt = gold(daggerpose(union([box(0.11, 0.022, 0.016, z0=0) | bevel(all, 0.005), cyl(0.016, 0.008, segs=16, z0=0.016), cyl(0.016, 0.008, segs=16, z0=0.094), sphere(0.021, segs=16, rings=10) | scale(1, 1, 0.85) | move(0, 0, 0.118)]))) | smooth(50)
+dagger_grip = daggerpose(cyl(0.0125, 0.072, segs=12, z0=0.023)) | smooth(50) | mat("leather", color=(0.30, 0.08, 0.06), roughness=0.7)
+dagger_gem = jewel(daggerpose(union([brilliant("x", RUBY, RUBY_G) | scale(0.5, 0.5, 0.5) | rot(90, 0, 0) | move(0, -0.012, 0.008), brilliant("x", RUBY, RUBY_G) | scale(0.5, 0.5, 0.5) | rot(-90, 0, 0) | move(0, 0.012, 0.008)])), "ruby", RUBY, RUBY_G)
+
+# ---------------------------------------------------------------- lock and handles
+lock_plate = iron(box(0.11, 0.008, 0.13) | bevel(all, 0.003) | move(0, 0 - D / 2 - 0.004, H - 0.075))
+staple = iron(torus(0.020, 0.005, segs=20, rings=8) | rot(0, 90, 0) | move(0, 0 - D / 2 - 0.014, H - 0.085)) | smooth(50)
+# padlock hanging open from the staple
+def lockpose(m) = m | rot(0, 14, 0) | rot(0, 0, -12) | move(0.004, 0 - D / 2 - 0.026, H - 0.085 - 0.020 - 0.040)
+padlock = brass(lockpose(box(0.078, 0.028, 0.066) | bevel(all, 0.007, segs=2) | move(0, 0, -0.033))) | smooth(40)
+padlock_shackle = lockpose(tube([(-0.022, 0, -0.012), (-0.022, 0, 0.034)] + [(0 - 0.022 * cos(k * pi / 8), 0, 0.034 + 0.022 * sin(k * pi / 8)) for k in range(1, 8)] + [(0.022, 0, 0.034), (0.022, 0, 0.014)], r=0.0065)) | smooth(60)
+  | mat("steel", color=(0.74, 0.76, 0.80), metallic=1, roughness=0.25)
+padlock_keyhole = lockpose(union([cyl(0.007, 0.004, segs=12, axis=y) | move(0, -0.014, -0.028), box(0.006, 0.004, 0.018) | move(0, -0.014, -0.040)])) | mat("black", color=(0.04, 0.03, 0.03), roughness=0.9)
+
+# hasp hanging from the lid's front edge, with its mounting plate
+HY = lwy(0 - D - 0.012, -0.004) - 0.004
+HZ = lwz(0 - D - 0.012, -0.004)
+hasp = iron(union([lid(box(0.10, 0.008, 0.05) | bevel(all, 0.002) | move(0, 0 - D - 0.004, 0.022)),
+  cyl(0.009, 0.10, segs=12, axis=x) | move(0, HY, HZ),
+  extrude2d([(-0.028, 0), (0.028, 0), (0.028, 0.105), (0.018, 0.125), (-0.018, 0.125), (-0.028, 0.105)], -0.003, 0.003, holes=[[(-0.009, 0.068), (0.009, 0.068), (0.009, 0.104), (-0.009, 0.104)]]) | rot(-90, 0, 0) | rot(-8, 0, 0) | move(0, HY, HZ)])) | smooth(30)
+
+def handle(sx) = union([box(0.008, 0.15, 0.06) | bevel(all, 0.002) | move(sx * (W / 2 + 0.004), 0, 0.26),
+  box(0.022, 0.016, 0.03) | bevel(all, 0.004) | move(sx * (W / 2 + 0.015), -0.045, 0.26),
+  box(0.022, 0.016, 0.03) | bevel(all, 0.004) | move(sx * (W / 2 + 0.015), 0.045, 0.26),
+  torus(0.058, 0.008, segs=32, rings=10) | rot(0, 90, 0) | move(0, 0, -0.058) | rot(0, 0 - sx * 14, 0) | move(sx * (W / 2 + 0.018), 0, 0.26)])
+handles = iron(union([handle(-1), handle(1)])) | smooth(45)
+
+# ---------------------------------------------------------------- rivets and buttons
+rivets_straps = inst(_rivet, at=[(sx * SX, sy * (D / 2 + 0.008), z) for (sx, sy, z) in [(sg, sd, 0.095 + 0.085 * k) for (sg, sd, k) in [(1 - 2 * (j % 2), 1 - 2 * ((j // 2) % 2), j // 4) for j in range(16)]]], name="rivets_straps")
+_BR = [(-1, -1, 0.0975), (1, -1, 0.0975), (-1, 1, 0.0975), (1, 1, 0.0975), (-1, -1, H - 0.0425), (1, -1, H - 0.0425), (-1, 1, H - 0.0425), (1, 1, H - 0.0425)]
+rivets_brackets = inst(_rivet, at=[(sx * (W / 2 - 0.022), sy * (D / 2 + 0.007), z) for (sx, sy, z) in _BR] + [(sx * (W / 2 - 0.062), sy * (D / 2 + 0.007), z) for (sx, sy, z) in _BR]
+  + [(sx * (W / 2 + 0.007), sy * (D / 2 - 0.022), z) for (sx, sy, z) in _BR] + [(sx * (W / 2 + 0.007), sy * (D / 2 - 0.062), z) for (sx, sy, z) in _BR]
+  + [(sx * 0.04, 0 - D / 2 - 0.008, H - 0.075 + sz * 0.052) for (sx, sz) in [(-1, -1), (1, -1), (-1, 1), (1, 1)]], name="rivets_brackets")
+_button = brass(sphere(0.008, segs=8, rings=4))
+buttons = inst(_button, at=[(x, lwy(ey(k, -0.021), ez(k, -0.021)), lwz(ey(k, -0.021), ez(k, -0.021))) for (x, k) in [(0.105 * (j % 8 - 3.5 + 0.5 * ((j // 8) % 2)) - 0.026, NS * (j // 8 + 1) / 8) for j in range(56)]], name="buttons")
