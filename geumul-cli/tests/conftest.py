@@ -33,7 +33,13 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("GEUMUL_NO_UPDATE_CHECK", "1")
     # Writes happen in-process: a test that wants the server path starts one itself.
     monkeypatch.setenv("GEUMUL_WRITER", "local")
-    for name in ("GEUMUL_AGENT", "MYCELIUM_AGENT_HANDLE", "GEUMUL_DOWNLOAD_BASE", "GEUMUL_BLENDER"):
+    for name in (
+        "GEUMUL_AGENT",
+        "MYCELIUM_AGENT_HANDLE",
+        "GEUMUL_DOWNLOAD_BASE",
+        "GEUMUL_BLENDER",
+        "GEUMUL_SCULTA",
+    ):
         monkeypatch.delenv(name, raising=False)
     return h
 

@@ -66,6 +66,14 @@ from geumul.setup.layout import (
     versions_dir,
     write_install,
 )
+from geumul.setup.sculta import (
+    SCULTA_MB,
+    SCULTA_PAGE,
+    SCULTA_VERSION,
+    download_sculta,
+    find_sculta,
+    release_file,
+)
 from geumul.setup.skill import OTHER_AGENTS_HINT, link_skill, skill_links, unlink_skill
 
 NO_TTY = "no terminal to ask on; rerun with --yes"
@@ -231,6 +239,50 @@ def _blender_step(want: bool, yes: bool) -> Step:
     )
 
 
+def _sculta_step(want: bool, yes: bool) -> Step:
+    """sculta, which `geumul make` runs: found, else downloaded with --sculta."""
+    found = find_sculta()
+    if found:
+        return Step(
+            "sculta",
+            "ok",
+            f"{found.version} at {found.path} ({found.source})",
+            facts={"version": found.version, "path": found.path, "source": found.source},
+        )
+    if release_file() is None:
+        return Step(
+            "sculta",
+            "skipped",
+            "not found, and it's optional",
+            fix=f"build it from {SCULTA_PAGE}, then put it on PATH or set GEUMUL_SCULTA",
+        )
+    if not want:
+        return Step(
+            "sculta",
+            "skipped",
+            "not found, and it's optional: `geumul make` needs it",
+            fix=f"`geumul install --sculta` downloads sculta {SCULTA_VERSION} ({SCULTA_MB} MB) into {tools_dir()}",
+        )
+    answer = (
+        True
+        if yes
+        else ask(
+            f"Download sculta {SCULTA_VERSION} ({SCULTA_MB} MB, GPL, from its GitHub releases) into {tools_dir()}?"
+        )
+    )
+    if answer is None:
+        return Step("sculta", "skipped", f"not found, and {NO_TTY_SAYS}", fix=NO_TTY_FIX)
+    if not answer:
+        return Step("sculta", "skipped", "not found; not now")
+    binary = download_sculta()
+    return Step(
+        "sculta",
+        "done",
+        f"{SCULTA_VERSION} at {binary}",
+        facts={"version": SCULTA_VERSION, "path": binary},
+    )
+
+
 def _project_step(cwd: Path) -> Step:
     root = project_root(cwd)
     if root is None:
@@ -289,6 +341,11 @@ def install(
     blender: bool = typer.Option(
         False, "--blender", help="Download Blender (Linux x64, 360 MB) if none is found."
     ),
+    sculta: bool = typer.Option(
+        False,
+        "--sculta",
+        help=f"Download sculta, which `geumul make` runs ({SCULTA_MB} MB), if none is found.",
+    ),
     no_browser: bool = typer.Option(False, "--no-browser", help="Leave the headless Chromium out."),
     no_skill: bool = typer.Option(False, "--no-skill", help="Don't link the agent skill."),
     no_doctor: bool = typer.Option(False, "--no-doctor", help="Don't run doctor at the end."),
@@ -310,6 +367,7 @@ def install(
         lambda: Step("browser", "skipped", "--no-browser") if no_browser else _browser_step(yes),
     )
     run("Blender", lambda: _blender_step(blender, yes))
+    run("sculta", lambda: _sculta_step(sculta, yes))
     run("project", lambda: _project_step(Path.cwd()))
     run("skill", lambda: _skill_steps(no_skill, yes))
 

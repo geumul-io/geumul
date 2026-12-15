@@ -51,7 +51,7 @@ def test_yes_sets_everything_up(
     # Again: nothing left to do.
     code, out, _ = geumul("install", "--yes", "--no-browser", "--no-doctor", "--json")
     assert {s["step"]: s["status"] for s in json.loads(out)["steps"]} == {
-        "settings": "ok", "browser": "skipped", "Blender": "ok", "project": "ok", "skill": "ok",
+        "settings": "ok", "browser": "skipped", "Blender": "ok", "sculta": "skipped", "project": "ok", "skill": "ok",
     }  # fmt: skip
 
 
@@ -76,6 +76,30 @@ def test_blender_is_downloaded_only_with_blender(
     step = next(s for s in json.loads(out)["steps"] if s["step"] == "Blender")
     assert step["status"] == "skipped"
     assert not (home / ".geumul/tools").exists()
+
+
+def test_sculta_is_downloaded_only_with_sculta(
+    geumul: Run, home: Path, project: Path, monkeypatch
+) -> None:
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    from geumul.commands import install
+    from geumul.setup import sculta
+
+    got: list[str] = []
+    monkeypatch.setattr(sculta.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(
+        install, "release_file", lambda: ("sculta-linux-x86_64-musl.tar.gz", "0" * 64)
+    )
+    monkeypatch.setattr(install, "download_sculta", lambda: got.append("sculta") or "/x/sculta")
+    args = ("install", "--yes", "--no-browser", "--no-doctor", "--no-skill", "--json")
+    code, out, _ = geumul(*args)
+    step = next(s for s in json.loads(out)["steps"] if s["step"] == "sculta")
+    assert step["status"] == "skipped" and "`geumul install --sculta`" in step["fix"]
+    assert got == []
+    code, out, _ = geumul(*args, "--sculta")
+    step = next(s for s in json.loads(out)["steps"] if s["step"] == "sculta")
+    assert (step["status"], step["path"]) == ("done", "/x/sculta")
+    assert got == ["sculta"]
 
 
 def test_uninstall_removes_the_install_and_keeps_what_is_yours(

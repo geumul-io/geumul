@@ -42,6 +42,7 @@ from geumul.commands import (
 from geumul.commands import find as find_command
 from geumul.commands import fit as fit_command
 from geumul.commands import layout as layout_command
+from geumul.commands import make as make_command
 from geumul.commands import measure as measure_command
 from geumul.commands import project as project_command
 from geumul.commands import remote as remote_command
@@ -150,6 +151,7 @@ app.command(name="test")(test_command.test)
 app.command(name="measure")(measure_command.measure)
 app.command(name="find")(find_command.find)
 app.command(name="fit")(fit_command.fit)
+app.command(name="make")(make_command.make)
 app.command(name="export")(export.export)
 app.command(name="app")(serve.app)
 app.command(name="render")(render.render)
