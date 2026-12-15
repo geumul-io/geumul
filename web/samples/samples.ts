@@ -45,6 +45,8 @@ export interface Line {
   tags?: string[];
   /** The render's view (`geumul render --view`); 3/4 when there's none. */
   view?: string;
+  /** How much of the render's frame the model fills (`geumul render --fit`), for one the default crops. */
+  fit?: number;
   /** A tall model: its render is portrait. */
   portrait?: boolean;
   sha256?: string;
@@ -255,7 +257,8 @@ export async function writeSamples(only: string[]): Promise<void> {
       await writeFile(join(STILLS, `${name}.webp`), await sharp(still).webp({ quality: 90 }).toBuffer());
       // a render kept as an asset: light and clean, from the angle that suits it
       const size = line.portrait ? "419x558" : "558x419";
-      const shot = await render(server.env, project, rel, ["--view", line.view ?? "3/4", "--size", size, "--theme", "light", "--clean"]);
+      const fit = line.fit === undefined ? [] : ["--fit", String(line.fit)];
+      const shot = await render(server.env, project, rel, ["--view", line.view ?? "3/4", ...fit, "--size", size, "--theme", "light", "--clean"]);
       const png = await optimizePng(await sharp(shot).png({ compressionLevel: 9, palette: true }).toBuffer());
       await writeFile(join(RENDERS, `${name}.png`), png);
       line.renderBytes = png.byteLength;

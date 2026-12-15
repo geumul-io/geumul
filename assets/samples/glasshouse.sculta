@@ -1,0 +1,276 @@
+# Victorian glasshouse: an iron and glass conservatory with apsidal ends, a transept and a domed lantern, 12 m long and 7.7 m tall.
+# Z-up, meters. The nave runs along x; the entrance porch faces -y.
+smooth(40)
+
+D = pi / 180
+FL = 0.30
+PT = 1.05
+EV = 2.9
+R = 2.4
+XS = 3.6
+T = 1.8
+TS = 4.0
+YT = 3.5
+HN = EV - PT
+HT = TS - PT
+
+def iron(m) = m | mat("iron", color=(0.84, 0.85, 0.82), roughness=0.45)
+def glass(m) = m | mat("glass", color=(0.66, 0.88, 0.80, 0.16), roughness=0.05, metallic=0.2, double_sided=true)
+def brick(m) = m | mat("brick", color=(0.40, 0.20, 0.15), roughness=0.9)
+def stone(m) = m | mat("stone", color=(0.70, 0.67, 0.60), roughness=0.85)
+
+# footprint outline, offset outward by d: nave with round ends, crossed by the transept
+_A = [(k - 12) * pi / 24 for k in range(25)]
+def fp(d) = [(0 - T - d, 0 - YT - d), (T + d, 0 - YT - d), (T + d, 0 - R - d)] + [(XS + (R + d) * cos(a), (R + d) * sin(a)) for a in _A] + [(T + d, R + d), (T + d, YT + d), (0 - T - d, YT + d), (0 - T - d, R + d)] + [(0 - XS - (R + d) * cos(a), 0 - (R + d) * sin(a)) for a in _A] + [(0 - T - d, 0 - R - d)]
+_door = box(1.76, 0.9, 3.42) | align_z0(0) | move(0, 0 - YT, 0)
+
+# ---------------------------------------------------------------- plinth
+footing = stone(extrude2d(fp(0.21), 0, 0.14, holes=[fp(-0.2)]) | cut(_door))
+plinth = brick(extrude2d(fp(0.16), 0.14, PT - 0.08, holes=[fp(-0.16)]) | cut(_door))
+coping = stone(extrude2d(fp(0.20), PT - 0.08, PT, holes=[fp(-0.20)]) | cut(_door))
+
+# ---------------------------------------------------------------- glass
+_F = [k * pi / 24 for k in range(25)]
+_E = [k * 7.3 * D for k in range(13)]
+def XE(f) = sqrt(T * T - pow(max(EV + R * sin(f) - TS, 0), 2))
+def nave_vault(s) = sheet([[(s * XE(f), R * cos(f), EV + R * sin(f)), (s * XS, R * cos(f), EV + R * sin(f))] for f in _F], t=0.006)
+def apse_dome(s) = sheet([[(s * (XS + R * cos(e) * cos(a)), R * cos(e) * sin(a), EV + R * sin(e)) for e in _E] for a in _A], t=0.006)
+def nave_wall(s) = sheet([[(x, y, PT), (x, y, EV)] for (x, y) in [(s * T, R)] + [(s * (XS + R * cos(a)), 0 - R * sin(a)) for a in _A] + [(s * T, 0 - R)]], t=0.006)
+glass_vaults = glass(union([nave_vault(1), nave_vault(-1)]))
+glass_domes = glass(union([apse_dome(1), apse_dome(-1)]))
+glass_walls = glass(union([nave_wall(1), nave_wall(-1)]))
+
+# the transept vault is cut back to the groin where the nave vault runs into it
+_TY = [(k * 0.175, asin(clamp((EV + sqrt(max(R * R - k * k * 0.030625, 0)) - TS) / T, 0, 1))) for k in range(-20, 21)]
+_tside = extrude2d([(YT, PT), (YT, TS)] + [(R * cos(27.28 * D * (1 - k / 4)), EV + R * sin(27.28 * D * (1 - k / 4))) for k in range(5)] + [(R, PT)], -0.003, 0.003) | rot(90, 0, 0) | rot(0, 0, 90)
+_tgable = extrude2d([(0 - T, PT), (T, PT)] + [(T * cos(f), TS + T * sin(f)) for f in _F], -0.003, 0.003) | rot(90, 0, 0)
+glass_transept = glass(sheet([[(T * cos(t0 + j * (pi - 2 * t0) / 12), y, TS + T * sin(t0 + j * (pi - 2 * t0) / 12)) for j in range(13)] for (y, t0) in _TY], t=0.006))
+glass_sides = glass(union([_tside | move(T, 0, 0), _tside | mirror(y) | move(T, 0, 0), _tside | rot(0, 0, 180) | move(0 - T, 0, 0), _tside | mirror(y) | rot(0, 0, 180) | move(0 - T, 0, 0)]))
+glass_gables = glass(union([_tgable | move(0, YT, 0), _tgable | move(0, 0 - YT, 0)]))
+
+# ---------------------------------------------------------------- rails and beams
+sill = iron(extrude2d(fp(0.04), PT, PT + 0.05, holes=[fp(-0.04)]) | cut(_door))
+transom = iron(extrude2d(fp(0.018), 2.36, 2.39, holes=[fp(-0.018)]) | cut(_door))
+eave = iron(extrude2d(fp(0.07), EV - 0.07, EV + 0.05, holes=[fp(-0.06)]) | cut(_door))
+transept_beams = iron(union([box(0.12, 1.42, 0.12) | move(sx * T, sy * 2.82, TS) for (sx, sy) in [(1, 1), (1, -1), (-1, 1), (-1, -1)]]
+  + [box(2 * T, 0.12, 0.12) | move(0, sy * YT, TS) for sy in [1, -1]]))
+
+# ---------------------------------------------------------------- columns
+def col(H) = revolve([(0, 0), (0.08, 0), (0.08, 0.06), (0.055, 0.09), (0.045, 0.13), (0.04, H - 0.17), (0.047, H - 0.14), (0.052, H - 0.12), (0.045, H - 0.10), (0.075, H - 0.04), (0.08, H), (0, H)], segs=8)
+def apse_pts(s, z) = [(s * (XS + R * cos(a * D)), R * sin(a * D), z) for a in [-60, -30, 0, 30, 60]]
+_nave_pts = [(sx * x, sy * R) for (sx, sy, x) in [(1, 1, 2.7), (1, -1, 2.7), (-1, 1, 2.7), (-1, -1, 2.7), (1, 1, XS), (1, -1, XS), (-1, 1, XS), (-1, -1, XS)]]
+_col = iron(col(HN))
+columns = inst(_col, at=[(x, y, PT) for (x, y) in _nave_pts] + apse_pts(1, PT) + apse_pts(-1, PT), name="columns")
+# a brick pier stands proud of the plinth under every nave column
+_pier = brick(box(0.30, 0.40, PT - 0.22, z0=0.14))
+piers = inst(_pier, at=[(x, y, 0) for (x, y) in _nave_pts] + apse_pts(1, 0) + apse_pts(-1, 0),
+  rot=[(0, 0, 0) for k in range(8)] + [(0, 0, a + 90) for a in [-60, -30, 0, 30, 60]] + [(0, 0, 90 - a) for a in [-60, -30, 0, 30, 60]], name="piers")
+_colt = iron(col(HT))
+transept_columns = inst(_colt, at=[(sx * T, sy * y, PT) for (sx, sy, y) in [(1, 1, R), (1, -1, R), (-1, 1, R), (-1, -1, R), (1, 1, YT), (1, -1, YT), (-1, 1, YT), (-1, -1, YT)]], name="transept_columns")
+
+# spandrel brackets: a quarter arch with a pierced ring, in the plane of the wall
+_brk = iron(extrude2d([(0, 0), (0, -0.40), (0.03, -0.40)] + [(0.40 - 0.37 * cos(k * 7.5 * D), -0.40 + 0.37 * sin(k * 7.5 * D)) for k in range(1, 12)] + [(0.40, -0.03), (0.40, 0)],
+  -0.012, 0.012, holes=[[(0.075 + 0.05 * cos(k * 30 * D), -0.075 + 0.05 * sin(k * 30 * D)) for k in range(12)]]) | rot(90, 0, 0))
+_bz = EV - 0.07
+brackets = inst(_brk, at=[(x, y, _bz) for (x, y) in _nave_pts] + [(x, y, _bz) for (x, y) in _nave_pts] + apse_pts(1, _bz) + apse_pts(1, _bz) + apse_pts(-1, _bz) + apse_pts(-1, _bz)
+  + [(T, R, _bz), (T, 0 - R, _bz), (0 - T, R, _bz), (0 - T, 0 - R, _bz)],
+  rot=[(0, 0, 0) for k in range(8)] + [(0, 0, 180) for k in range(8)] + [(0, 0, a + 90) for a in [-60, -30, 0, 30, 60]] + [(0, 0, a - 90) for a in [-60, -30, 0, 30, 60]]
+  + [(0, 0, 270 - a) for a in [-60, -30, 0, 30, 60]] + [(0, 0, 90 - a) for a in [-60, -30, 0, 30, 60]] + [(0, 0, 0), (0, 0, 0), (0, 0, 180), (0, 0, 180)], name="brackets")
+
+# ---------------------------------------------------------------- ribs
+# main arches over each column line; the groin arch follows the cut where nave meets transept
+# bar section: d deep across the glass, w wide along it
+def bar(d, w) = [(0 - d / 2, 0 - w / 2), (d / 2, 0 - w / 2), (d / 2, w / 2), (0 - d / 2, w / 2)]
+_arch = iron(sweep(bar(0.09, 0.05), [(0, R * cos(f), R * sin(f)) for f in _F]))
+nave_arches = inst(_arch, at=[(-3.6, 0, EV), (-2.7, 0, EV), (2.7, 0, EV), (3.6, 0, EV)], name="nave_arches")
+groin_arches = iron(union([sweep(bar(0.09, 0.05), [(s * XE(f), R * cos(f), EV + R * sin(f)) for f in _F]) for s in [1, -1]]))
+_merid = iron(sweep(bar(0.08, 0.045), [(R * cos(e), 0, R * sin(e)) for e in _E]))
+apse_ribs = inst(_merid, at=[(XS, 0, EV) for k in range(5)] + [(0 - XS, 0, EV) for k in range(5)],
+  rot=[(0, 0, a) for a in [-60, -30, 0, 30, 60]] + [(0, 0, 180 - a) for a in [-60, -30, 0, 30, 60]], name="apse_ribs")
+transept_arches = iron(union([sweep(bar(0.09, 0.05), [(T * cos(f), y, TS + T * sin(f)) for f in _F]) for y in [0 - YT, 0 - R, R, YT]]))
+ridges = iron(union([box(XS - 1.22, 0.05, 0.07) | move(s * (XS + 1.22) / 2, 0, EV + R) for s in [1, -1]] + [box(0.05, YT - 0.9, 0.07) | move(0, s * (YT + 0.9) / 2, TS + T) for s in [1, -1]]))
+
+# ---------------------------------------------------------------- glazing bars
+_vbar = iron(box(0.024, 0.036, 1, z0=0))
+def quad(L) = [(x, y, z) for (x, y, z) in L] + [(0 - x, y, z) for (x, y, z) in L] + [(x, 0 - y, z) for (x, y, z) in L] + [(0 - x, 0 - y, z) for (x, y, z) in L]
+wall_bars = inst(_vbar, at=quad([(T + 0.3 * k, R, PT) for k in [1, 2, 4, 5]]), scale=[(1, 1, HN)], name="wall_bars")
+_AB = [k * 7.5 - 90 for k in [1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15, 17, 18, 19, 21, 22, 23]]
+apse_bars = inst(_vbar, at=[(XS + R * cos(a * D), R * sin(a * D), PT) for a in _AB] + [(0 - XS - R * cos(a * D), R * sin(a * D), PT) for a in _AB],
+  rot=[(0, 0, a - 90) for a in _AB] + [(0, 0, 90 - a) for a in _AB], scale=[(1, 1, HN)], name="apse_bars")
+_vbart = iron(box(0.036, 0.024, 1, z0=0))
+transept_bars = inst(_vbart, at=quad([(T, R + 0.275 * k, PT) for k in [1, 2, 3]]), scale=[(1, 1, HT)], name="transept_bars")
+gable_bars = inst(_vbar, at=[(0.3 * k, YT, PT) for k in range(-5, 6)] + [(-1.5, 0 - YT, PT), (-1.2, 0 - YT, PT), (1.2, 0 - YT, PT), (1.5, 0 - YT, PT)], scale=[(1, 1, HT)], name="gable_bars")
+
+# roof bars follow the curve of each vault
+_arc = iron(sweep(bar(0.036, 0.02), [(0, R * cos(f), R * sin(f)) for f in _F]))
+nave_arcs = inst(_arc, at=[(s * (T + 0.3 * k), 0, EV) for (s, k) in [(1, 1), (1, 2), (1, 4), (1, 5), (-1, 1), (-1, 2), (-1, 4), (-1, 5)]], name="nave_arcs")
+_mer = iron(sweep(bar(0.036, 0.02), [(R * cos(e), 0, R * sin(e)) for e in _E]))
+_mers = iron(sweep(bar(0.036, 0.02), [(R * cos(k * 7.3 * D), 0, R * sin(k * 7.3 * D)) for k in range(9)]))
+apse_arcs = inst(_mer, at=[(XS, 0, EV) for k in range(6)] + [(0 - XS, 0, EV) for k in range(6)],
+  rot=[(0, 0, a) for a in [-75, -45, -15, 15, 45, 75]] + [(0, 0, 180 - a) for a in [-75, -45, -15, 15, 45, 75]], name="apse_arcs")
+apse_arcs_short = inst(_mers, at=[(XS, 0, EV) for k in range(12)] + [(0 - XS, 0, EV) for k in range(12)],
+  rot=[(0, 0, 15 * k - 82.5) for k in range(12)] + [(0, 0, 262.5 - 15 * k) for k in range(12)], name="apse_arcs_short")
+# purlins run along the nave vault and on around each apse
+def purlin(s, e) = sweep(bar(0.036, 0.03), [(s * XE(e), R * cos(e), EV + R * sin(e))] + [(s * (XS + R * cos(e) * cos(a)), 0 - R * cos(e) * sin(a), EV + R * sin(e)) for a in _A] + [(s * XE(e), 0 - R * cos(e), EV + R * sin(e))])
+purlins = iron(union([purlin(1, 29.2 * D), purlin(1, 58.4 * D), purlin(-1, 29.2 * D), purlin(-1, 58.4 * D)]))
+_TA = [(k * 0.3, asin(clamp((EV + sqrt(R * R - k * k * 0.09) - TS) / T, 0, 1))) for k in range(-7, 8)] + [(s * (R + 0.275 * k), 0) for (s, k) in [(1, 1), (1, 2), (1, 3), (-1, 1), (-1, 2), (-1, 3)]]
+transept_arcs = iron(union([sweep(bar(0.036, 0.02), [(T * cos(t0 + j * (pi - 2 * t0) / 12), y, TS + T * sin(t0 + j * (pi - 2 * t0) / 12)) for j in range(13)]) for (y, t0) in _TA]))
+transept_purlins = iron(union([box(0.03, 2 * YT, 0.036) | rot(0, 0 - s * 45, 0) | move(s * T * cos(45 * D), 0, TS + T * sin(45 * D)) for s in [1, -1]]))
+# sunburst bars in the lunette of each gable
+def lunette(y) = union([sweep(bar(0.036, 0.03), [(0.55 * cos(k * 15 * D), y, TS + 0.55 * sin(k * 15 * D)) for k in range(13)])]
+  + [box(1.2, 0.03, 0.022) | rot(0, 0 - a, 0) | move(1.16 * cos(a * D), y, TS + 1.16 * sin(a * D)) for a in [15, 30, 45, 60, 75, 90, 105, 120, 135, 150, 165]])
+lunettes = iron(union([lunette(YT), lunette(0 - YT)]))
+
+# ---------------------------------------------------------------- lantern
+# An octagonal glazed drum on a curb over the crossing, under an ogee dome.
+LA = 22.5 * D
+LB = 45 * D
+curb = iron(union([cyl(1.04, 0.38, segs=8, z0=5.50), cyl(1.09, 0.04, segs=8, z0=5.88), cyl(1.10, 0.05, segs=8, z0=6.52), cyl(1.06, 0.05, segs=8, z0=6.57)]) | rot(0, 0, 22.5))
+_post = iron(cyl(0.035, 0.6, segs=8, z0=0))
+lantern_posts = inst(_post, at=[(1.01 * cos(LA + k * LB), 1.01 * sin(LA + k * LB), 5.92) for k in range(8)], name="lantern_posts")
+_lbar = iron(box(0.02, 0.02, 0.6, z0=0))
+lantern_bars = inst(_lbar, at=[(0.667 * cos(LA + k * LB) + 0.333 * cos(LA + k * LB + LB), 0.667 * sin(LA + k * LB) + 0.333 * sin(LA + k * LB + LB), 5.92) for k in range(8)]
+  + [(0.333 * cos(LA + k * LB) + 0.667 * cos(LA + k * LB + LB), 0.333 * sin(LA + k * LB) + 0.667 * sin(LA + k * LB + LB), 5.92) for k in range(8)],
+  rot=[(0, 0, 45 * k) for k in range(16)], name="lantern_bars")
+_LP = [(1.03, 6.62), (1.01, 6.78), (0.93, 6.92), (0.77, 7.03), (0.55, 7.11), (0.35, 7.18), (0.21, 7.28), (0.13, 7.40)]
+glass_lantern = glass(sheet([[(cos(LA + k * LB), sin(LA + k * LB), z) for k in range(8)] for z in [5.92, 6.52]], t=0.006, closed=true))
+glass_dome = glass(sheet([[(r * cos(LA + k * LB), r * sin(LA + k * LB), z) for k in range(8)] for (r, z) in _LP], t=0.006, closed=true))
+dome_hips = iron(sweep(bar(0.05, 0.035), [(r * cos(LA), r * sin(LA), z) for (r, z) in _LP]) | radial(8))
+lantern_finial = revolve([(0, 7.36), (0.16, 7.36), (0.17, 7.40), (0.10, 7.44), (0.06, 7.50), (0.10, 7.56), (0.11, 7.61), (0.06, 7.67), (0.025, 7.72), (0.018, 7.88), (0, 7.92)], segs=16)
+  | mat("gilt", color=(0.80, 0.62, 0.26), metallic=1, roughness=0.35)
+
+# ---------------------------------------------------------------- finials and cresting
+_fin = iron(revolve([(0, 0), (0.07, 0), (0.075, 0.03), (0.04, 0.07), (0.03, 0.12), (0.06, 0.17), (0.065, 0.21), (0.035, 0.26), (0.012, 0.30), (0.01, 0.48), (0, 0.5)], segs=10))
+finials = inst(_fin, at=[(XS, 0, EV + R + 0.04), (0 - XS, 0, EV + R + 0.04), (0, YT, TS + T + 0.03), (0, 0 - YT, TS + T + 0.03), (0, -4.58, 3.63)], name="finials")
+apse_bosses = iron(union([cone(0.24, 0.20, 0.05, segs=16) | move(s * XS, 0, EV + R - 0.03) for s in [1, -1]]))
+_crest = iron(union([cone(0.014, 0.004, 0.17, segs=4), box(0.055, 0.012, 0.055) | rot(0, 45, 0) | move(0, 0, 0.085)]))
+cresting = inst(_crest, at=[(1.3 + 0.15 * k, 0, EV + R + 0.035) for k in range(15)] + [(-1.3 - 0.15 * k, 0, EV + R + 0.035) for k in range(15)]
+  + [(0, 1.15 + 0.15 * k, TS + T + 0.035) for k in range(15)] + [(0, -1.15 - 0.15 * k, TS + T + 0.035) for k in range(15)],
+  rot=[(0, 0, 0) for k in range(30)] + [(0, 0, 90) for k in range(30)], name="cresting")
+
+# ---------------------------------------------------------------- entrance
+# Double doors with a fanlight in the front gable, under a small vaulted porch.
+YD = 0 - YT
+def leaf(cx) = union([box(0.07, 0.05, 2.2, z0=FL) | move(cx - 0.365, YD, 0), box(0.07, 0.05, 2.2, z0=FL) | move(cx + 0.365, YD, 0),
+  box(0.66, 0.05, 0.18, z0=FL) | move(cx, YD, 0), box(0.66, 0.05, 0.10, z0=FL + 0.82) | move(cx, YD, 0), box(0.66, 0.05, 0.08, z0=FL + 2.12) | move(cx, YD, 0),
+  box(0.66, 0.02, 0.64, z0=FL + 0.18) | move(cx, YD, 0), box(0.46, 0.04, 0.44, z0=FL + 0.28) | move(cx, YD, 0),
+  box(0.02, 0.03, 1.2, z0=FL + 0.92) | move(cx, YD, 0), box(0.66, 0.03, 0.02, z0=FL + 1.32) | move(cx, YD, 0), box(0.66, 0.03, 0.02, z0=FL + 1.72) | move(cx, YD, 0)])
+doors = iron(union([leaf(-0.405), leaf(0.405)]))
+door_frame = iron(union([box(0.08, 0.10, TS - FL, z0=FL) | move(-0.88, YD, 0), box(0.08, 0.10, TS - FL, z0=FL) | move(0.88, YD, 0), box(1.68, 0.10, 0.08, z0=2.5) | move(0, YD, 0),
+  sweep(bar(0.07, 0.07), [(0.86 * cos(k * 15 * D), YD, 2.58 + 0.86 * sin(k * 15 * D)) for k in range(13)]),
+  sweep(bar(0.03, 0.03), [(0.30 * cos(k * 22.5 * D), YD, 2.58 + 0.30 * sin(k * 22.5 * D)) for k in range(9)])]
+  + [box(0.53, 0.03, 0.022) | rot(0, 0 - a, 0) | move(0.565 * cos(a * D), YD, 2.58 + 0.565 * sin(a * D)) for a in [30, 60, 90, 120, 150]]))
+door_knobs = union([sphere(0.03, segs=10) | move(s * 0.075, YD - 0.07, FL + 0.95) for s in [1, -1]] + [cyl(0.012, 0.06, segs=8, axis=y) | move(s * 0.075, YD - 0.04, FL + 0.95) for s in [1, -1]])
+  | mat("brass", color=(0.80, 0.62, 0.26), metallic=1, roughness=0.3)
+over_door_bars = inst(_vbar, at=[(x, YD, z) for (x, z) in [(-0.6, 3.196), (-0.3, 3.386), (0, 3.44), (0.3, 3.386), (0.6, 3.196)]],
+  scale=[(1, 1, TS - z) for z in [3.196, 3.386, 3.44, 3.386, 3.196]], name="over_door_bars")
+
+_pcol = iron(col(2.2))
+porch_columns = inst(_pcol, at=[(-0.98, -4.55, FL), (0.98, -4.55, FL)], name="porch_columns")
+porch_frame = iron(union([box(0.08, 1.14, 0.10) | move(s * 0.98, -4.03, 2.55) for s in [1, -1]]
+  + [sweep(bar(d, 0.05), [(0.98 * cos(k * 15 * D), y, 2.6 + 0.98 * sin(k * 15 * D)) for k in range(13)]) for (y, d) in [(-4.58, 0.08), (-4.07, 0.036), (-3.58, 0.05)]]
+  + [box(0.04, 1.0, 0.05) | move(0, -4.08, 3.59)]))
+glass_porch = glass(sheet([[(0.98 * cos(k * 15 * D), y, 2.6 + 0.98 * sin(k * 15 * D)) for y in [-3.53, -4.58]] for k in range(13)], t=0.006))
+porch_brackets = inst(_brk, at=[(-0.98, -4.55, 2.5), (0.98, -4.55, 2.5)], rot=[(0, 0, 0), (0, 0, 180)], name="porch_brackets")
+steps = stone(union([box(2.4, 1.42, FL, z0=0) | move(0, -4.06, 0), box(2.7, 0.36, 0.15, z0=0) | move(0, -4.93, 0)]))
+
+# ---------------------------------------------------------------- floor
+# Buff paving with red tiles in a checker; the tiles stop short of the walls.
+paving = extrude2d(fp(-0.15), 0, FL) | mat("paving", color=(0.74, 0.68, 0.56), roughness=0.8)
+def trow(j) = [((2 * m + (j + 8) % 2) * 0.3, (j + 0.5) * 0.3, FL) for m in range(0 - floor((XS + sqrt(4.54 - (j + 0.5) * (j + 0.5) * 0.09) - 0.15) / 0.6), floor((XS + sqrt(4.54 - (j + 0.5) * (j + 0.5) * 0.09) - 0.15) / 0.6) + 1)]
+def trow2(j) = [((2 * m + (j + 12) % 2) * 0.3, (j + 0.5) * 0.3, FL) for m in range(-2 - (j + 12) % 2, 3)]
+_tile = box(0.3, 0.3, 0.012) | mat("tile", color=(0.50, 0.24, 0.17), roughness=0.75)
+tiles = inst(_tile, at=trow(-7) + trow(-6) + trow(-5) + trow(-4) + trow(-3) + trow(-2) + trow(-1) + trow(0) + trow(1) + trow(2) + trow(3) + trow(4) + trow(5) + trow(6)
+  + trow2(7) + trow2(8) + trow2(9) + trow2(10) + trow2(-8) + trow2(-9) + trow2(-10) + trow2(-11), name="tiles")
+
+# ---------------------------------------------------------------- planting beds and pool
+# A raised brick bed runs down the middle of each arm of the nave, with the path around it.
+BZ = FL + 0.38
+def terracotta(m) = m | mat("terracotta", color=(0.66, 0.34, 0.21), roughness=0.8)
+def bedp(r) = [(3.6 + r * cos(a), r * sin(a)) for a in _A] + [(2.9 - r * cos(a), 0 - r * sin(a)) for a in _A]
+_curb = extrude2d(bedp(1.10), FL, FL + 0.42, holes=[bedp(0.97)])
+_cap = extrude2d(bedp(1.13), FL + 0.42, FL + 0.47, holes=[bedp(0.94)])
+_soil = extrude2d(bedp(0.98), FL, BZ)
+bed_walls = brick(union([_curb, _curb | rot(0, 0, 180)]))
+bed_caps = stone(union([_cap, _cap | rot(0, 0, 180)]))
+bed_soil = union([_soil, _soil | rot(0, 0, 180)]) | mat("soil", color=(0.15, 0.10, 0.07), roughness=1.0)
+pool_rim = stone(revolve([(0.66, FL), (0.88, FL), (0.90, FL + 0.05), (0.86, FL + 0.10), (0.86, FL + 0.30), (0.91, FL + 0.34), (0.91, FL + 0.39), (0.66, FL + 0.39), (0.66, FL)], segs=32))
+pool_water = cyl(0.67, 0.02, segs=32, z0=FL + 0.30) | mat("water", color=(0.10, 0.26, 0.28), roughness=0.08, metallic=0.3)
+fountain = stone(revolve([(0, FL + 0.30), (0.12, FL + 0.30), (0.10, FL + 0.38), (0.05, FL + 0.44), (0.045, FL + 0.70), (0.08, FL + 0.74), (0.26, FL + 0.82), (0.28, FL + 0.86), (0.24, FL + 0.86), (0.06, FL + 0.80),
+  (0.035, FL + 0.84), (0.03, FL + 1.0), (0.055, FL + 1.04), (0.03, FL + 1.09), (0, FL + 1.11)], segs=20))
+_pad = cyl(0.085, 0.006, segs=9, z0=0) | mat("lily", color=(0.20, 0.42, 0.18), roughness=0.6)
+lily_pads = inst(_pad, at=[((0.34 + 0.25 * rand(i, 1)) * cos(i * 2.4), (0.34 + 0.25 * rand(i, 1)) * sin(i * 2.4), FL + 0.32) for i in range(11)],
+  scale=[(0.7 + 0.6 * rand(i, 2), 0.7 + 0.6 * rand(i, 2), 1) for i in range(11)], name="lily_pads")
+
+# ---------------------------------------------------------------- plants
+# Palm fronds, broad paddle leaves and small pot leaves are each one cheap sheet, instanced.
+# A frond points along +x and arches over; its toothed outline stands in for the leaflets.
+_frond = sheet([[(1.5 * u, v * w, 0.75 * u - 1.05 * u * u + 0.4 * abs(v) * w) for v in [-1, 0, 1]]
+  for (u, w) in [(0, 0.012), (0.08, 0.015), (0.13, 0.13), (0.19, 0.05), (0.26, 0.20), (0.32, 0.07), (0.40, 0.24), (0.46, 0.08), (0.54, 0.23), (0.60, 0.07), (0.68, 0.19), (0.74, 0.06), (0.82, 0.14), (0.88, 0.04), (0.94, 0.07), (1, 0.005)]], t=0.004)
+  | mat("palm", color=(0.11, 0.30, 0.12), roughness=0.6, double_sided=true)
+def cat(x, y, z, n) = [(x, y, z) for i in range(n)]
+def crot(n, sd, t0, t1) = [(24 * (rand(i, sd) - 0.5), 0 - t0 - (t1 - t0) * i / (n - 1), i * 137.5 + 24 * rand(i, sd + 1)) for i in range(n)]
+def cscl(n, sd, s) = [(s * (0.85 + 0.3 * rand(i, sd + 2)), s * (0.85 + 0.3 * rand(i, sd + 2)), s * (0.85 + 0.3 * rand(i, sd + 2))) for i in range(n)]
+fronds = inst(_frond, at=cat(3.36, 0.05, BZ + 2.55, 18) + cat(-3.05, 0.12, BZ + 2.05, 16) + cat(-4.2, -0.15, BZ + 0.75, 11) + cat(4.25, -0.1, BZ + 0.3, 12),
+  rot=crot(18, 11, 70, -22) + crot(16, 21, 70, -20) + crot(11, 31, 72, 5) + crot(12, 41, 60, -5),
+  scale=cscl(18, 11, 0.95) + cscl(16, 21, 0.85) + cscl(11, 31, 0.6) + cscl(12, 41, 0.5), name="fronds")
+def trunk(x, y, h, r, lx, ly) = sweep([(r * cos(k * 45 * D), r * sin(k * 45 * D)) for k in range(8)], bezier([(x - lx, y - ly, BZ - 0.05), (x - lx * 1.2, y - ly * 1.2, BZ + h * 0.5), (x, y, BZ + h)], segs=8), scale_end=0.62)
+trunks = union([trunk(3.36, 0.05, 2.57, 0.13, 0.14, 0.05), trunk(-3.05, 0.12, 2.07, 0.12, -0.12, 0.08), trunk(-4.2, -0.15, 0.77, 0.10, 0.03, 0), trunk(4.25, -0.1, 0.32, 0.15, 0, 0)])
+  | mat("trunk", color=(0.36, 0.28, 0.19), roughness=0.9)
+# crown shafts where the fronds leave the trunks
+_shaft = icosphere(0.13, subdiv=1) | scale(1, 1, 1.5) | mat("shaft", color=(0.30, 0.36, 0.16), roughness=0.7)
+crown_shafts = inst(_shaft, at=[(3.36, 0.05, BZ + 2.52), (-3.05, 0.12, BZ + 2.02), (-4.2, -0.15, BZ + 0.72), (4.25, -0.1, BZ + 0.3)], scale=[(1, 1, 1), (0.9, 0.9, 0.9), (0.75, 0.75, 0.75), (1.1, 1.1, 0.8)], name="crown_shafts")
+
+_paddle = sheet([[(1.25 * u, v * w, 0.55 * u - 0.75 * u * u + 0.3 * abs(v) * w + 0.012 * sin(u * 40) * v * v) for v in [-1, -0.5, 0, 0.5, 1]]
+  for (u, w) in [(0, 0.014), (0.2, 0.016), (0.26, 0.11), (0.36, 0.19), (0.48, 0.22), (0.62, 0.22), (0.76, 0.18), (0.88, 0.12), (0.96, 0.05), (1, 0.008)]], t=0.004)
+  | mat("broadleaf", color=(0.17, 0.40, 0.13), roughness=0.5, double_sided=true)
+paddles = inst(_paddle, at=cat(2.32, 0.1, BZ + 0.85, 9) + cat(-2.3, -0.1, BZ + 0.6, 8) + cat(-5.45, 0, FL + 1.02, 7),
+  rot=crot(9, 51, 82, 20) + crot(8, 61, 80, 15) + crot(7, 71, 70, 10), scale=cscl(9, 51, 1.0) + cscl(8, 61, 0.8) + cscl(7, 71, 0.5), name="paddles")
+stems = union([cone(0.10, 0.05, 0.9, segs=10) | move(2.32, 0.1, BZ - 0.02), cone(0.085, 0.045, 0.65, segs=10) | move(-2.3, -0.1, BZ - 0.02)])
+  | mat("stem", color=(0.33, 0.42, 0.17), roughness=0.7)
+
+# low planting in the beds, with a few blooms
+def scatter(n, sd, s, z) = [(s * (2.3 + 1.9 * rand(i, sd)), 1.3 * (rand(i, sd + 1) - 0.5), z) for i in range(n)]
+_bush_a = icosphere(0.24, subdiv=1) | scale(1, 1, 0.62) | mat("bush_a", color=(0.13, 0.33, 0.15), roughness=0.85)
+_bush_b = icosphere(0.20, subdiv=1) | scale(1, 1, 0.75) | mat("bush_b", color=(0.24, 0.42, 0.14), roughness=0.85)
+bushes_a = inst(_bush_a, at=scatter(9, 3, 1, BZ + 0.05) + scatter(9, 5, -1, BZ + 0.05), name="bushes_a")
+bushes_b = inst(_bush_b, at=scatter(7, 7, 1, BZ + 0.06) + scatter(7, 9, -1, BZ + 0.06), name="bushes_b")
+_bloom = icosphere(0.045, subdiv=0) | mat("bloom", color=(0.86, 0.30, 0.26), roughness=0.6)
+blooms = inst(_bloom, at=[(2.3 + 1.9 * rand(i // 3, 7) + 0.3 * (rand(i, 15) - 0.5), 1.3 * (rand(i // 3, 8) - 0.5) + 0.3 * (rand(i, 16) - 0.5), BZ + 0.21 + 0.04 * rand(i, 17)) for i in range(21)]
+  + [(-2.3 - 1.9 * rand(i // 3, 9) + 0.3 * (rand(i, 18) - 0.5), 1.3 * (rand(i // 3, 10) - 0.5) + 0.3 * (rand(i, 19) - 0.5), BZ + 0.21 + 0.04 * rand(i, 20)) for i in range(21)], name="blooms")
+
+# ---------------------------------------------------------------- pots, bench and urn
+_pots = quad([(2.25, 1.96, FL), (3.15, 1.96, FL)]) + quad([(XS + 1.96 * cos(45 * D), 1.96 * sin(45 * D), FL)])
+_pot = terracotta(revolve([(0, 0), (0.13, 0), (0.185, 0.29), (0.205, 0.29), (0.205, 0.34), (0.165, 0.34), (0.16, 0.31), (0, 0.31)], segs=14))
+pots = inst(_pot, at=_pots, name="pots")
+_potleaf = sheet([[(0.5 * u, v * w, 0.34 * u - 0.36 * u * u + 0.3 * abs(v) * w) for v in [-1, 0, 1]] for (u, w) in [(0, 0.01), (0.3, 0.07), (0.6, 0.08), (0.85, 0.045), (1, 0.005)]], t=0.003)
+  | mat("fern", color=(0.22, 0.46, 0.17), roughness=0.6, double_sided=true)
+def ring(j) = [(x, y, z + 0.32) for (x, y, z) in _pots]
+def ringrot(j) = [(0, -28 - 30 * (j % 2), j * 45 + 360 * rand(floor(x * 70 + y * 30), 5)) for (x, y, z) in _pots]
+pot_leaves = inst(_potleaf, at=ring(0) + ring(1) + ring(2) + ring(3) + ring(4) + ring(5) + ring(6) + ring(7),
+  rot=ringrot(0) + ringrot(1) + ringrot(2) + ringrot(3) + ringrot(4) + ringrot(5) + ringrot(6) + ringrot(7), name="pot_leaves")
+
+# slatted bench in the east apse, facing back down the nave
+def tobench(m) = m | rot(0, 0, -90) | move(5.48, 0, FL)
+bench_wood = tobench(union([box(1.5, 0.085, 0.025) | move(0, y, 0.44) for y in [-0.17, -0.06, 0.05, 0.16]] + [box(1.5, 0.022, 0.085) | rot(-10, 0, 0) | move(0, y, z) for (y, z) in [(0.225, 0.58), (0.245, 0.70), (0.265, 0.82)]]))
+  | mat("teak", color=(0.46, 0.31, 0.18), roughness=0.7)
+bench_iron = tobench(union([box(0.04, 0.5, 0.04) | move(sx * 0.7, 0, 0.41) for sx in [1, -1]] + [box(0.04, 0.04, 0.42, z0=0) | move(sx * 0.7, -0.2, 0) for sx in [1, -1]]
+  + [box(0.04, 0.04, 0.9, z0=0) | rot(-10, 0, 0) | move(sx * 0.7, 0.13, 0) for sx in [1, -1]] + [box(0.05, 0.5, 0.03) | move(sx * 0.7, 0.02, 0.65) for sx in [1, -1]]
+  + [box(0.04, 0.04, 0.22, z0=0.43) | move(sx * 0.7, -0.2, 0) for sx in [1, -1]]))
+  | mat("bench_iron", color=(0.10, 0.22, 0.17), roughness=0.5)
+# urn on a stone pedestal in the west apse
+pedestal = stone(union([box(0.5, 0.5, 0.08, z0=FL), box(0.4, 0.4, 0.4, z0=FL + 0.08), box(0.5, 0.5, 0.06, z0=FL + 0.48)]) | move(-5.45, 0, 0))
+urn = terracotta(revolve([(0, 0.54), (0.13, 0.54), (0.14, 0.58), (0.07, 0.62), (0.06, 0.66), (0.17, 0.74), (0.26, 0.88), (0.27, 0.98), (0.31, 1.02), (0.31, 1.05), (0.24, 1.05), (0.22, 1.0), (0, 1.0)], segs=20) | move(-5.45, 0, FL))
+
+# ---------------------------------------------------------------- outside
+# Lawn, a gravel apron and path, and clipped box balls in planters by the door.
+lawn = extrude2d([(7.7 * cos(k * 7.5 * D), 5.4 * sin(k * 7.5 * D) - 0.5) for k in range(48)], 0, 0.012) | mat("lawn", color=(0.23, 0.32, 0.17), roughness=1.0)
+gravel = union([extrude2d(fp(0.75), 0, 0.02), box(2.0, 1.9, 0.02, z0=0) | move(0, -4.9, 0)]) | mat("gravel", color=(0.62, 0.57, 0.48), roughness=1.0)
+PX = 1.72
+PY = -4.0
+planters = union([box(0.54, 0.54, 0.48, z0=0.04) | move(s * PX, PY, 0) for s in [1, -1]]) | mat("planter", color=(0.17, 0.26, 0.24), roughness=0.6)
+planter_trim = iron(union([box(0.60, 0.60, 0.05, z0=0.50) | move(s * PX, PY, 0) for s in [1, -1]] + [box(0.58, 0.58, 0.05, z0=0.02) | move(s * PX, PY, 0) for s in [1, -1]]))
+topiary_stems = union([cyl(0.028, 0.4, segs=8, z0=0.5) | move(s * PX, PY, 0) for s in [1, -1]]) | mat("trunk", color=(0.36, 0.28, 0.19), roughness=0.9)
+_ball = icosphere(0.38, subdiv=2) | mat("box", color=(0.13, 0.29, 0.14), roughness=0.9)
+topiary = inst(_ball, at=[(PX, PY, 1.2), (0 - PX, PY, 1.2)], name="topiary")
+
