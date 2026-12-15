@@ -20,10 +20,11 @@ export interface Place {
   counts: Record<ProjectView, number>;
 }
 
-/** Every place, most recently changed first, and the one the page is in. */
-export function usePlaces(): { places: Place[]; active: string | null; assets: Asset[] } {
+/** Every place, most recently changed first, and the one the page is in. `loading` while
+ *  any project's assets are still coming: until then the order can change as they arrive. */
+export function usePlaces(): { places: Place[]; active: string | null; assets: Asset[]; loading: boolean } {
   const { projects } = useProjects();
-  const { assets } = useAssets();
+  const { assets, loading } = useAssets();
   const places = useMemo(() => {
     const byPlace = new Map<string, Asset[]>();
     for (const a of assets) {
@@ -51,7 +52,7 @@ export function usePlaces(): { places: Place[]; active: string | null; assets: A
       .sort((a, b) => b.recency - a.recency);
   }, [projects, assets]);
   const active = useActivePlace();
-  return { places, active, assets };
+  return { places, active, assets, loading };
 }
 
 /** The project the page is in: a project's view, a scene in it, or one of its assets open. */

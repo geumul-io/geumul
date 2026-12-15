@@ -293,7 +293,7 @@ function useThreadPanel(): {
 } {
   useScreenContextVersion();
   const [open, setOpen] = useStoredState(THREADS_OPEN, true);
-  const { places, active } = usePlaces();
+  const { places, active, loading } = usePlaces();
   const loaded = useProjects().projects !== null;
   const ctx = readScreenContext();
   const ref = ctx ? parseRef(ctx.token) : null;
@@ -305,7 +305,15 @@ function useThreadPanel(): {
     if (inProject && inProject !== last) setLast(inProject);
   }, [inProject, last, setLast]);
   const live = (slug: string | null) => (slug ? places.find((p) => p.place === slug && !p.project.missing)?.project : undefined);
-  const project = inProject ? live(inProject) : (live(last) ?? places.find((p) => !p.project.missing && p.project.room)?.project);
+  // The most recently changed project is only known once every project's assets are in: chosen
+  // before, it could change as they arrive, and the panel would change rooms under someone typing.
+  // Once chosen it's kept as the last one, so a later change elsewhere doesn't move it either.
+  const deciding = !inProject && !live(last) && loading;
+  const newest = inProject || live(last) || loading ? undefined : places.find((p) => !p.project.missing && p.project.room)?.project;
+  useEffect(() => {
+    if (newest) setLast(newest.slug);
+  }, [newest, setLast]);
+  const project = inProject ? live(inProject) : (live(last) ?? newest);
   const room = project?.room ?? null;
   const subject = ref?.project && project ? refOf(ref.project, ref.asset ? { asset: ref.asset } : { scene: ref.scene! }) : null;
   // the versions as one string: the context is read afresh each render, so its array is new each time
@@ -329,7 +337,7 @@ function useThreadPanel(): {
   );
   usePaletteCommands(commands);
   const shown = here && open ? { project: project!.slug, room, subject, versions, versionOf } : null;
-  return { here, pending: open && !loaded, shown, toggle, close: () => setOpen(false), working };
+  return { here, pending: open && (!loaded || deciding), shown, toggle, close: () => setOpen(false), working };
 }
 
 const DOCK = THREADS_DOCK;
