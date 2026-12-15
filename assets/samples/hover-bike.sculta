@@ -1,0 +1,213 @@
+# Sci-fi hover bike on a landing pad: 2.6 m long, 0.9 m wide over the handlebars, 1.1 m tall, hovering 0.25 m up.
+# Z-up, meters. The nose points along +X; the rider's right side faces -Y.
+
+smooth(28)
+
+# ---------------------------------------------------------------- materials
+def paint(m) = m | mat("paint_orange", color=(0.78, 0.22, 0.04), roughness=0.34)
+def white(m) = m | mat("panel_white", color=(0.80, 0.78, 0.71), roughness=0.42)
+def gun(m) = m | mat("gunmetal", color=(0.34, 0.35, 0.38), metallic=0.6, roughness=0.42)
+def dark(m) = m | mat("dark_composite", color=(0.075, 0.078, 0.085), roughness=0.6)
+def steel(m) = m | mat("steel", color=(0.66, 0.67, 0.69), metallic=1, roughness=0.26)
+def copper(m) = m | mat("heat_copper", color=(0.62, 0.40, 0.24), metallic=1, roughness=0.32)
+def rubber(m) = m | mat("rubber", color=(0.035, 0.035, 0.04), roughness=0.85)
+def leather(m) = m | mat("saddle_leather", color=(0.11, 0.075, 0.06), roughness=0.62)
+def cyan(m) = m | mat("glow_cyan", color=(0.10, 0.55, 0.65), emissive=(0.15, 0.85, 1.0), roughness=0.4)
+def ember(m) = m | mat("glow_ember", color=(0.9, 0.35, 0.05), emissive=(1.0, 0.42, 0.06), roughness=0.4)
+def yellow(m) = m | mat("hazard_yellow", color=(0.80, 0.58, 0.06), roughness=0.6)
+
+# ---------------------------------------------------------------- fuselage
+# Lofted along X. Each station is (x, z top, z shoulder, z lower, z bottom, half widths at those four heights).
+# The body is four shells with gaps between them over a dark core, so the panel lines are real gaps.
+def lx(m) = m | rot(0, 90, 0)
+def ring(zt, zs, zl, zb, wt, w, w2, wb, d) = [(d - zt, wt), (d * 0.5 - zs, w - d), (0 - zl - d * 0.5, w2 - d), (0 - zb - d, wb), (0 - zb - d, 0 - wb), (0 - zl - d * 0.5, d - w2), (d * 0.5 - zs, d - w), (d - zt, 0 - wt)]
+def hull(st, d) = lx(loft([(x, ring(zt, zs, zl, zb, wt, w, w2, wb, d)) for (x, zt, zs, zl, zb, wt, w, w2, wb) in st]))
+_TAIL = [(-1.10, 0.90, 0.88, 0.84, 0.82, 0.03, 0.06, 0.05, 0.03), (-1.00, 0.93, 0.89, 0.80, 0.76, 0.06, 0.12, 0.10, 0.05), (-0.80, 0.90, 0.85, 0.72, 0.67, 0.08, 0.16, 0.14, 0.07), (-0.62, 0.85, 0.80, 0.66, 0.60, 0.09, 0.17, 0.15, 0.08), (-0.56, 0.83, 0.78, 0.65, 0.59, 0.09, 0.17, 0.15, 0.08)]
+_SEAT = [(-0.552, 0.74, 0.71, 0.63, 0.58, 0.10, 0.155, 0.14, 0.08), (-0.30, 0.73, 0.70, 0.61, 0.56, 0.10, 0.15, 0.135, 0.08), (-0.058, 0.75, 0.71, 0.61, 0.55, 0.09, 0.15, 0.14, 0.08)]
+_TANK = [(-0.05, 0.84, 0.78, 0.62, 0.55, 0.07, 0.16, 0.15, 0.08), (0.05, 0.91, 0.83, 0.62, 0.55, 0.08, 0.175, 0.155, 0.08), (0.22, 0.945, 0.86, 0.63, 0.56, 0.08, 0.19, 0.165, 0.08), (0.40, 0.935, 0.85, 0.64, 0.58, 0.075, 0.195, 0.17, 0.075), (0.452, 0.925, 0.84, 0.645, 0.585, 0.07, 0.20, 0.17, 0.07)]
+_NOSE = [(0.46, 0.925, 0.84, 0.645, 0.585, 0.07, 0.20, 0.17, 0.07), (0.62, 0.89, 0.81, 0.65, 0.59, 0.065, 0.195, 0.165, 0.07), (0.82, 0.83, 0.76, 0.645, 0.595, 0.055, 0.17, 0.14, 0.06), (1.02, 0.75, 0.70, 0.63, 0.595, 0.04, 0.125, 0.10, 0.045), (1.18, 0.685, 0.655, 0.61, 0.59, 0.025, 0.07, 0.055, 0.025), (1.28, 0.64, 0.625, 0.605, 0.595, 0.008, 0.02, 0.016, 0.008)]
+_BELLY = [(-0.34, 0.345, 0.335, 0.31, 0.30, 0.06, 0.09, 0.08, 0.04), (-0.20, 0.35, 0.34, 0.29, 0.265, 0.10, 0.14, 0.12, 0.06), (0.22, 0.35, 0.34, 0.285, 0.26, 0.10, 0.14, 0.12, 0.06), (0.34, 0.39, 0.375, 0.33, 0.31, 0.08, 0.12, 0.10, 0.05), (0.40, 0.45, 0.435, 0.41, 0.40, 0.04, 0.07, 0.06, 0.03)]
+# the tail and the nose are each split once more for a panel line
+_TAILA = [(-1.10, 0.90, 0.88, 0.84, 0.82, 0.03, 0.06, 0.05, 0.03), (-1.00, 0.93, 0.89, 0.80, 0.76, 0.06, 0.12, 0.10, 0.05), (-0.804, 0.9006, 0.8508, 0.7216, 0.6718, 0.0796, 0.1592, 0.1392, 0.0696)]
+_TAILB = [(-0.796, 0.8989, 0.8489, 0.7187, 0.6684, 0.0802, 0.1602, 0.1402, 0.0702), (-0.62, 0.85, 0.80, 0.66, 0.60, 0.09, 0.17, 0.15, 0.08), (-0.56, 0.83, 0.78, 0.65, 0.59, 0.09, 0.17, 0.15, 0.08)]
+_NOSEA = [(0.46, 0.925, 0.84, 0.645, 0.585, 0.07, 0.20, 0.17, 0.07), (0.62, 0.89, 0.81, 0.65, 0.59, 0.065, 0.195, 0.165, 0.07), (0.816, 0.8312, 0.761, 0.6451, 0.5949, 0.0552, 0.1705, 0.1405, 0.0602)]
+_NOSEB = [(0.824, 0.8284, 0.7588, 0.6447, 0.595, 0.0547, 0.1691, 0.1392, 0.0597), (1.02, 0.75, 0.70, 0.63, 0.595, 0.04, 0.125, 0.10, 0.045), (1.18, 0.685, 0.655, 0.61, 0.59, 0.025, 0.07, 0.055, 0.025), (1.28, 0.64, 0.625, 0.605, 0.595, 0.008, 0.02, 0.016, 0.008)]
+tail_cowl = paint(hull(_TAILA, 0)) | smooth(14)
+tail_shoulder = paint(hull(_TAILB, 0)) | smooth(14)
+seat_pan = gun(hull(_SEAT, 0)) | smooth(14)
+tank = paint(hull(_TANK, 0)) | smooth(14)
+nose_fairing = paint(hull(_NOSEA, 0)) | smooth(14)
+nose_cone = paint(hull(_NOSEB, 0)) | smooth(14)
+nose_probe = steel(cone(0.011, 0.003, 0.10, segs=12) | rot(0, 90, 0) | move(1.272, 0, 0.618))
+tail_cap = dark(hull([(-1.106, 0.90, 0.88, 0.84, 0.82, 0.03, 0.06, 0.05, 0.03), (-1.098, 0.90, 0.88, 0.84, 0.82, 0.03, 0.06, 0.05, 0.03)], 0.003))
+belly_pan = paint(hull(_BELLY, 0)) | smooth(14)
+core = dark(hull(_TAIL + _SEAT + _TANK + _NOSE, 0.006))
+
+# canards: small swept winglets low on the nose
+canards = white(union([extrude2d([(0.88, s * 0.09), (1.07, s * 0.07), (0.99, s * 0.25), (0.92, s * 0.25)], 0.652, 0.664) for s in [-1, 1]]))
+canard_tips = dark(union([box(0.075, 0.006, 0.022) | bevel(all, 0.002) | move(0.955, s * 0.251, 0.660) for s in [-1, 1]]))
+
+# tail fins, canted outward
+tail_fins = dark(union([extrude2d([(-1.05, 0), (-0.76, 0), (-0.97, 0.14), (-1.08, 0.15)], -0.006, 0.006) | bevel(all, 0.003) | rot(90 - s * 14, 0, 0) | move(0, s * 0.085, 0.885) for s in [-1, 1]]))
+
+# filler cap on the tank
+filler_cap = steel(revolve([(0, 0), (0.04, 0), (0.04, 0.008), (0.032, 0.014), (0.012, 0.014), (0.01, 0.02), (0, 0.02)], segs=32) | move(0.22, 0, 0.947))
+
+# side scoops on the tank, each with a slatted mouth facing forward
+def scoop(s) = lx(loft([(x, [(0 - 0.69 - 0.07 * k, s * (0.205 - 0.027 * k)), (0 - 0.69 - 0.042 * k, s * (0.205 + 0.045 * k)), (0.042 * k - 0.69, s * (0.205 + 0.045 * k)), (0.07 * k - 0.69, s * (0.205 - 0.027 * k)), (0.07 * k - 0.69, s * (0.205 - 0.06 * k)), (0 - 0.69 - 0.07 * k, s * (0.205 - 0.06 * k))]) for (x, k) in [(-0.04, 0.2), (0.08, 0.85), (0.20, 1), (0.36, 1)]]))
+scoop_right = white(scoop(-1)) | smooth(14)
+scoop_left = white(scoop(1)) | smooth(14)
+scoop_mouths = dark(union([box(0.006, 0.07, 0.12) | move(0.36, s * 0.207, 0.69) for s in [-1, 1]]))
+_scoopslat = steel(box(0.012, 0.086, 0.006))
+scoop_slats = inst(_scoopslat, at=[(0.362, 0.207, 0.64 + 0.02 * i) for i in range(6)] + [(0.362, -0.207, 0.64 + 0.02 * i) for i in range(6)], name="scoop_slats")
+
+# racing stripe: a raised strip on the top facet of each shell
+def stripe(st) = lx(loft([(x, [(0 - zt - 0.003, wt * 0.55), (0.004 - zt, wt * 0.55), (0.004 - zt, 0 - wt * 0.55), (0 - zt - 0.003, 0 - wt * 0.55)]) for (x, zt, zs, zl, zb, wt, w, w2, wb) in st]))
+stripe_tail = white(stripe(_TAIL))
+stripe_tank = white(stripe(_TANK))
+stripe_nose = white(stripe(_NOSE))
+
+# side panels: raised plates on the side facet between the shoulder and lower lines
+def plate(st, a0, a1, s) = lx(loft([(x, [(0 - zs - (zl - zs) * a0, s * (w + (w2 - w) * a0 + 0.004)), (0 - zs - (zl - zs) * a1, s * (w + (w2 - w) * a1 + 0.004)), (0 - zs - (zl - zs) * a1, s * (w + (w2 - w) * a1 - 0.004)), (0 - zs - (zl - zs) * a0, s * (w + (w2 - w) * a0 - 0.004))]) for (x, zt, zs, zl, zb, wt, w, w2, wb) in st]))
+_NPLATE = [(0.64, 0.886, 0.807, 0.65, 0.59, 0.065, 0.1935, 0.1635, 0.07), (0.82, 0.83, 0.76, 0.645, 0.595, 0.055, 0.17, 0.14, 0.06), (1.02, 0.75, 0.70, 0.63, 0.595, 0.04, 0.125, 0.10, 0.045), (1.16, 0.693, 0.661, 0.6125, 0.59, 0.027, 0.077, 0.061, 0.0275)]
+_TPLATE = [(-0.98, 0.927, 0.886, 0.792, 0.751, 0.062, 0.124, 0.104, 0.052), (-0.80, 0.90, 0.85, 0.72, 0.67, 0.08, 0.16, 0.14, 0.07), (-0.64, 0.856, 0.806, 0.667, 0.608, 0.089, 0.169, 0.149, 0.079)]
+nose_plate_right = white(plate(_NPLATE, 0.12, 0.88, -1))
+nose_plate_left = white(plate(_NPLATE, 0.12, 0.88, 1))
+tail_plate_right = white(plate(_TPLATE, 0.15, 0.8, -1))
+tail_plate_left = white(plate(_TPLATE, 0.15, 0.8, 1))
+_rivet = steel(sphere(0.006, segs=10) | scale(1, 0.6, 1))
+plate_rivets = inst(_rivet, at=[(x, s * (w + (w2 - w) * a + 0.005), zs + (zl - zs) * a) for (x, zt, zs, zl, zb, wt, w, w2, wb, a, s) in
+  [(xx + dx, zt, zs, zl, zb, wt, w, w2, wb, a, s) for (xx, zt, zs, zl, zb, wt, w, w2, wb, dx, a, s) in
+    [(0.64, 0.886, 0.807, 0.65, 0.59, 0.065, 0.1935, 0.1635, 0.07, 0.02, 0.22, 1), (0.64, 0.886, 0.807, 0.65, 0.59, 0.065, 0.1935, 0.1635, 0.07, 0.02, 0.78, 1), (0.64, 0.886, 0.807, 0.65, 0.59, 0.065, 0.1935, 0.1635, 0.07, 0.02, 0.22, -1), (0.64, 0.886, 0.807, 0.65, 0.59, 0.065, 0.1935, 0.1635, 0.07, 0.02, 0.78, -1),
+     (-0.98, 0.927, 0.886, 0.792, 0.751, 0.062, 0.124, 0.104, 0.052, 0.02, 0.28, 1), (-0.98, 0.927, 0.886, 0.792, 0.751, 0.062, 0.124, 0.104, 0.052, 0.02, 0.68, 1), (-0.98, 0.927, 0.886, 0.792, 0.751, 0.062, 0.124, 0.104, 0.052, 0.02, 0.28, -1), (-0.98, 0.927, 0.886, 0.792, 0.751, 0.062, 0.124, 0.104, 0.052, 0.02, 0.68, -1),
+     (-0.64, 0.856, 0.806, 0.667, 0.608, 0.089, 0.169, 0.149, 0.079, -0.02, 0.25, 1), (-0.64, 0.856, 0.806, 0.667, 0.608, 0.089, 0.169, 0.149, 0.079, -0.02, 0.70, 1), (-0.64, 0.856, 0.806, 0.667, 0.608, 0.089, 0.169, 0.149, 0.079, -0.02, 0.25, -1), (-0.64, 0.856, 0.806, 0.667, 0.608, 0.089, 0.169, 0.149, 0.079, -0.02, 0.70, -1)]]], name="plate_rivets")
+
+# headlights: glowing slits on the upper facets of the nose
+def slit(st, a0, a1, s) = lx(loft([(x, [(0.003 - zt - (zs - zt) * a0, s * (wt + (w - wt) * a0 + 0.002)), (0.003 - zt - (zs - zt) * a1, s * (wt + (w - wt) * a1 + 0.002)), (0 - zt - (zs - zt) * a1 - 0.004, s * (wt + (w - wt) * a1 - 0.003)), (0 - zt - (zs - zt) * a0 - 0.004, s * (wt + (w - wt) * a0 - 0.003))]) for (x, zt, zs, zl, zb, wt, w, w2, wb) in st]))
+_HL = [(1.03, 0.746, 0.697, 0.629, 0.595, 0.039, 0.122, 0.097, 0.044), (1.18, 0.685, 0.655, 0.61, 0.59, 0.025, 0.07, 0.055, 0.025), (1.23, 0.6625, 0.64, 0.6075, 0.5925, 0.0165, 0.045, 0.0355, 0.0165)]
+def lamp(m) = m | mat("headlight", color=(0.95, 0.92, 0.80), emissive=(1.0, 0.93, 0.72), roughness=0.3)
+headlight_right = lamp(slit(_HL, 0.25, 0.85, -1))
+headlight_left = lamp(slit(_HL, 0.25, 0.85, 1))
+tail_light = box(0.014, 0.10, 0.024) | bevel(all, 0.004) | move(-1.108, 0, 0.862) | mat("tail_light", color=(0.75, 0.05, 0.03), emissive=(1.0, 0.08, 0.04), roughness=0.4)
+
+# ---------------------------------------------------------------- windscreen and dash
+windscreen = sheet([[(0.87 - 0.37 * u - 0.13 * v * v * (1 - 0.4 * u) - 0.02 * sin(pi * u), v * (0.155 - 0.03 * u - 0.04 * u * u * u * u), 0.812 - 0.04 * v * v + 0.25 * u - 0.035 * u * v * v + 0.035 * sin(pi * u))
+    for v in [-1, -0.8, -0.55, -0.28, 0, 0.28, 0.55, 0.8, 1]] for u in [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.88, 0.96, 1]], t=0.005)
+  | smooth(60) | mat("screen_glass", color=(0.70, 0.84, 0.90), roughness=0.05, transmission=0.92, double_sided=true)
+dash = dark(box(0.022, 0.13, 0.07) | bevel(all, 0.005) | rot(0, 25, 0) | move(0.50, 0, 0.972))
+dash_screen = cyan(box(0.004, 0.105, 0.048) | rot(0, 25, 0) | move(0.4885, 0, 0.9775))
+
+# ---------------------------------------------------------------- saddle
+# Five padded segments, narrower toward the tank, with a line of stitches down each side.
+_pad = leather(box(0.088, 0.27, 0.06) | bevel(all, 0.016, segs=3))
+saddle = inst(_pad, at=[(-0.49 + 0.092 * i, 0, 0.765) for i in range(5)], scale=[(1, 1 - 0.045 * i, 1) for i in range(5)], name="saddle")
+bump_stop = leather(box(0.06, 0.25, 0.10) | bevel(all, 0.018, segs=3) | rot(0, -18, 0) | move(-0.548, 0, 0.80))
+_stitch = box(0.009, 0.0025, 0.0025) | mat("stitch_thread", color=(0.78, 0.62, 0.40), roughness=0.8)
+stitches_right = inst(_stitch, at=[(-0.49 + 0.092 * (k // 5) + 0.013 * (k % 5 - 2), 0 - 0.098 * (1 - 0.045 * (k // 5)), 0.7955) for k in range(25)], name="stitches_right")
+stitches_left = inst(_stitch, at=[(-0.49 + 0.092 * (k // 5) + 0.013 * (k % 5 - 2), 0.098 * (1 - 0.045 * (k // 5)), 0.7955) for k in range(25)], name="stitches_left")
+
+# ---------------------------------------------------------------- hover pods
+# A ringed disc stretched along X: gunmetal shroud, painted cap, glowing emitter underneath.
+PZ = 0.34
+def pod(m, cx) = m | scale(1.3, 1, 1) | move(cx, 0, PZ)
+def podshroud() = revolve([(0.205, -0.055), (0.25, -0.09), (0.285, -0.072), (0.30, -0.028), (0.30, 0.028), (0.285, 0.066), (0.25, 0.085), (0.215, 0.072), (0.205, 0.035), (0.205, -0.055)], segs=64)
+def podcap() = revolve([(0, 0.02), (0.206, 0.02), (0.206, 0.05), (0.19, 0.06), (0.10, 0.075), (0, 0.075)], segs=64)
+def podhub() = revolve([(0, 0.07), (0.10, 0.07), (0.10, 0.078), (0.085, 0.09), (0.075, 0.145), (0.06, 0.158), (0, 0.162)], segs=48)
+def podemit() = cyl(0.206, 0.012, segs=64) | move(0, 0, -0.05)
+def podrings() = union([pipe(0.20, 0.182, 0.014), pipe(0.135, 0.12, 0.014), cyl(0.07, 0.02, segs=32)] + [box(0.15, 0.01, 0.014) | move(0.125, 0, 0) | rot(0, 0, 30 * i) for i in range(12)]) | move(0, 0, -0.058)
+def podband() = torus(0.3005, 0.006, segs=64, rings=8)
+def podtrim() = torus(0.25, 0.007, segs=64, rings=8) | move(0, 0, 0.085)
+FX = 0.80
+RX = -0.72
+front_shroud = gun(pod(podshroud(), FX))
+front_cap = white(pod(podcap(), FX))
+front_hub = paint(pod(podhub(), FX))
+rear_hub = paint(pod(podhub(), RX))
+front_emitter = cyan(pod(podemit(), FX))
+front_vanes = dark(pod(podrings(), FX))
+front_band = cyan(pod(podband(), FX))
+front_trim = steel(pod(podtrim(), FX))
+rear_shroud = gun(pod(podshroud(), RX))
+rear_cap = white(pod(podcap(), RX))
+rear_emitter = cyan(pod(podemit(), RX))
+rear_vanes = dark(pod(podrings(), RX))
+rear_band = cyan(pod(podband(), RX))
+rear_trim = steel(pod(podtrim(), RX))
+_bolt = steel(cyl(0.008, 0.008, segs=6))
+front_bolts = inst(_bolt, at=[(FX + 1.3 * 0.165 * cos(i * pi / 6), 0.165 * sin(i * pi / 6), PZ + 0.066) for i in range(12)], name="front_bolts")
+rear_bolts = inst(_bolt, at=[(RX + 1.3 * 0.165 * cos(i * pi / 6), 0.165 * sin(i * pi / 6), PZ + 0.066) for i in range(12)], name="rear_bolts")
+
+# ---------------------------------------------------------------- front fork and handlebars
+fork_stanchions = steel(union([tube([(0.80, s * 0.268, 0.43), (0.40, s * 0.20, 0.955)], r=0.017) for s in [-1, 1]]))
+fork_sliders = gun(union([tube([(0.80, s * 0.268, 0.43), (0.60, s * 0.234, 0.6925)], r=0.027) for s in [-1, 1]]))
+fork_clamps = gun(union([box(0.09, 0.034, 0.08) | bevel(all, 0.008) | move(0.80, s * 0.268, 0.435) for s in [-1, 1]]))
+front_axle = steel(cyl(0.016, 0.57, segs=20, axis=y) | move(0.80, 0, 0.445))
+top_yoke = gun(box(0.075, 0.45, 0.026) | bevel(all, 0.008, segs=2) | move(0.40, 0, 0.958))
+_cap = steel(cyl(0.021, 0.012, segs=6))
+yoke_nuts = inst(_cap, at=[(0.40, -0.20, 0.975), (0.40, 0.20, 0.975), (0.40, -0.06, 0.975), (0.40, 0.06, 0.975)], name="yoke_nuts")
+handlebars = steel(union([tube([(0.40, s * 0.20, 0.957), (0.385, s * 0.26, 0.955), (0.345, s * 0.425, 0.93)], r=0.012) for s in [-1, 1]]))
+grips = rubber(union([tube([(0.369, s * 0.325, 0.945), (0.345, s * 0.425, 0.93)], r=0.02) for s in [-1, 1]]))
+bar_ends = steel(union([sphere(0.021, segs=16) | move(0.343, s * 0.43, 0.929) for s in [-1, 1]]))
+levers = steel(union([tube([(0.372, s * 0.30, 0.948), (0.418, s * 0.305, 0.942), (0.412, s * 0.36, 0.934), (0.392, s * 0.42, 0.926)], r=0.005) for s in [-1, 1]]))
+brake_lines = rubber(union([tube(bezier([(0.385, s * 0.29, 0.95), (0.52, s * 0.30, 0.95), (0.60, s * 0.27, 0.78), (0.70, s * 0.285, 0.60), (0.78, s * 0.29, 0.47)], segs=20), r=0.006) for s in [-1, 1]]))
+
+# ---------------------------------------------------------------- engine
+engine_block = gun(box(0.60, 0.24, 0.25) | bevel(all, 0.012, segs=2) | move(0.04, 0, 0.455))
+# flat twin: a finned barrel and bolted head on each side
+barrels = gun(union([cyl(0.062, 0.16, segs=32, axis=y) | move(0.12, s * 0.20, 0.455) for s in [-1, 1]]))
+_fin = gun(cyl(0.09, 0.006, segs=32, axis=y))
+cooling_fins = inst(_fin, at=[(0.12, 0.135 + 0.02 * i, 0.455) for i in range(7)] + [(0.12, -0.135 - 0.02 * i, 0.455) for i in range(7)], name="cooling_fins")
+heads = steel(union([cyl(0.074, 0.03, segs=32, axis=y) | bevel(all, 0.006) | move(0.12, s * 0.287, 0.455) for s in [-1, 1]]))
+_headbolt = dark(cyl(0.008, 0.008, segs=6, axis=y))
+head_bolts = inst(_headbolt, at=[(0.12 + 0.053 * cos(i * pi / 3), 0.302, 0.455 + 0.053 * sin(i * pi / 3)) for i in range(6)] + [(0.12 + 0.053 * cos(i * pi / 3), -0.302, 0.455 + 0.053 * sin(i * pi / 3)) for i in range(6)], name="head_bolts")
+# reactor window behind each barrel, behind a grille of slats
+reactor_glow = cyan(union([box(0.20, 0.004, 0.11) | move(-0.13, s * 0.1205, 0.47) for s in [-1, 1]]))
+_slat = dark(box(0.012, 0.014, 0.125))
+reactor_grille = inst(_slat, at=[(-0.22 + 0.03 * i, 0.124, 0.47) for i in range(7)] + [(-0.22 + 0.03 * i, -0.124, 0.47) for i in range(7)], name="reactor_grille")
+# radiator on the front of the block
+radiator = dark(box(0.02, 0.20, 0.17) | move(0.348, 0, 0.475))
+_radslat = steel(box(0.01, 0.19, 0.007))
+radiator_slats = inst(_radslat, at=[(0.362, 0, 0.405 + 0.02 * i) for i in range(8)], name="radiator_slats")
+# sight glass on each side of the block
+gauge_bezels = steel(union([cyl(0.03, 0.012, segs=24, axis=y) | move(0.265, s * 0.122, 0.50) for s in [-1, 1]]))
+gauge_glow = cyan(union([cyl(0.021, 0.006, segs=24, axis=y) | move(0.265, s * 0.1265, 0.50) for s in [-1, 1]]))
+# steering neck between the nose and the front pod
+steering_neck = gun(revolve([(0, 0.49), (0.07, 0.49), (0.07, 0.505), (0.05, 0.52), (0.05, 0.585), (0.075, 0.60), (0, 0.60)], segs=32) | move(FX, 0, 0))
+# header pipes sweep back from the barrels into the thrusters
+header_pipes = copper(union([tube(bezier([(0.12, s * 0.215, 0.40), (0.0, s * 0.22, 0.30), (-0.30, s * 0.22, 0.36), (-0.50, s * 0.20, 0.62), (-0.75, s * 0.13, 0.60), (-0.92, s * 0.125, 0.60)], segs=32), r=0.022) for s in [-1, 1]]))
+cables = rubber(union([tube(bezier([(-0.20, s * 0.10, 0.60), (-0.27, s * 0.20, 0.56), (-0.30, s * 0.18, 0.44), (-0.24, s * 0.115, 0.38)], segs=16), r=0.007) for s in [-1, 1]]))
+
+# ---------------------------------------------------------------- foot pegs
+peg_hangers = gun(union([tube([(-0.20, s * 0.11, 0.42), (-0.20, s * 0.175, 0.37)], r=0.012) for s in [-1, 1]]))
+foot_pegs = steel(union([cyl(0.014, 0.13, segs=16, axis=y) | move(-0.20, s * 0.235, 0.37) for s in [-1, 1]]))
+_pegring = rubber(cyl(0.018, 0.012, segs=16, axis=y))
+peg_treads = inst(_pegring, at=[(-0.20, 0.195 + 0.024 * i, 0.37) for i in range(5)] + [(-0.20, -0.195 - 0.024 * i, 0.37) for i in range(5)], name="peg_treads")
+
+# ---------------------------------------------------------------- swingarm and rear shock
+swingarm = gun(union([tube([(-0.22, s * 0.105, 0.44), (-0.45, s * 0.235, 0.46), (-0.72, s * 0.268, 0.44)], r=0.022) for s in [-1, 1]]))
+rear_clamps = gun(union([box(0.09, 0.034, 0.08) | bevel(all, 0.008) | move(-0.72, s * 0.268, 0.435) for s in [-1, 1]]))
+rear_axle = steel(cyl(0.016, 0.57, segs=20, axis=y) | move(-0.72, 0, 0.445))
+shock = steel(cyl(0.02, 0.16, segs=16, z0=0.49) | move(-0.72, 0, 0))
+_coil = yellow(torus(0.032, 0.007, segs=20, rings=6))
+shock_coils = inst(_coil, at=[(-0.72, 0, 0.515 + 0.02 * i) for i in range(6)], name="shock_coils")
+
+# ---------------------------------------------------------------- thrusters
+def nozzle(m, sy) = m | rot(0, -90, 0) | move(-0.90, sy * 0.125, 0.60)
+def nozshell() = revolve([(0, 0), (0.045, 0), (0.06, 0.02), (0.075, 0.10), (0.07, 0.14), (0.088, 0.30), (0.094, 0.36), (0.086, 0.36), (0.07, 0.20), (0.03, 0.12), (0, 0.12)], segs=40)
+def nozglow() = revolve([(0, 0.121), (0.031, 0.121), (0.068, 0.196), (0.066, 0.20), (0.028, 0.128), (0, 0.128)], segs=40)
+def nozband() = union([torus(0.078, 0.007, segs=40, rings=8) | move(0, 0, 0.10), torus(0.094, 0.006, segs=40, rings=8) | move(0, 0, 0.355)])
+thruster_right = steel(nozzle(nozshell(), -1))
+thruster_left = steel(nozzle(nozshell(), 1))
+thruster_glow_right = ember(nozzle(nozglow(), -1))
+thruster_glow_left = ember(nozzle(nozglow(), 1))
+thruster_bands = gun(union([nozzle(nozband(), -1), nozzle(nozband(), 1)]))
+thruster_yoke = gun(box(0.12, 0.30, 0.05) | bevel(all, 0.01, segs=2) | move(-0.90, 0, 0.665))
+
+# ---------------------------------------------------------------- landing pad
+pad = extrude2d([(1.40, 0.30), (1.20, 0.52), (-1.20, 0.52), (-1.40, 0.30), (-1.40, -0.30), (-1.20, -0.52), (1.20, -0.52), (1.40, -0.30)], 0, 0.04) | bevel(top_rim, 0.01)
+  | mat("pad_deck", color=(0.20, 0.21, 0.23), roughness=0.85)
+pad_ring = white(pipe(0.36, 0.335, 0.003) | scale(2.2, 1, 1) | move(0, 0, 0.0405))
+_bar = yellow(extrude2d([(-0.11, 0), (0.11, 0.08), (0.11, 0.135), (-0.11, 0.055)], 0.04, 0.043))
+hazard_bars = inst(_bar, at=[(1.25, -0.29 + 0.11 * i, 0) for i in range(5)] + [(-1.25, -0.29 + 0.11 * i, 0) for i in range(5)], name="hazard_bars")
+_padlight = cyan(cyl(0.022, 0.006, segs=16, z0=0.04))
+pad_lights = inst(_padlight, at=[(1.17, 0.44, 0), (1.17, -0.44, 0), (-1.17, 0.44, 0), (-1.17, -0.44, 0), (0, 0.47, 0), (0, -0.47, 0)], name="pad_lights")

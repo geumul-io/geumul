@@ -1,0 +1,202 @@
+# Concert grand piano with its lid raised and a tufted bench: 1.56 m wide, 2.67 m long, 0.98 m to the rim, 1.95 m to the lid's edge.
+# Z-up, meters. The keyboard faces -Y, the bass side is -X and the lid opens toward +X.
+
+smooth(40)
+
+D = pi / 180
+K = -1.03
+XR = 0.78
+ZB = 0.66
+ZT = 0.98
+LA = 38
+
+# ---------------------------------------------------------------- materials
+def lacquer(m) = m | mat("black_lacquer", color=(0.04, 0.04, 0.045), roughness=0.14)
+def satin(m) = m | mat("black_satin", color=(0.035, 0.035, 0.038), roughness=0.45)
+def gold(m) = m | mat("plate_bronze", color=(0.62, 0.45, 0.13), metallic=0.75, roughness=0.5)
+def brass(m) = m | mat("brass", color=(0.88, 0.66, 0.28), metallic=1, roughness=0.22)
+def spruce(m) = m | mat("spruce", color=(0.84, 0.70, 0.47), roughness=0.55)
+def maple(m) = m | mat("maple", color=(0.56, 0.36, 0.17), roughness=0.4)
+def felt(m) = m | mat("red_felt", color=(0.62, 0.05, 0.05), roughness=0.95)
+def nickel(m) = m | mat("nickel", color=(0.78, 0.78, 0.76), metallic=1, roughness=0.3)
+
+# ---------------------------------------------------------------- case outline
+# Seen from above and drawn counterclockwise: the treble cheek, the bent side (a tight
+# left arc, then a long right arc), the tail corner, the tail and the bass corner.
+# A left arc of radius r around (cx, cy) is c + r * (sin t, -cos t) for heading t;
+# a negative r draws a right arc. prof(d, yf) is the outline moved inward by d.
+R1 = 0.50
+R2 = 2.0
+R3 = 0.16
+R4 = 0.10
+P1 = 140
+P2 = 97
+P3 = 185
+YB = K + 0.86
+CAX = XR - R1
+CAY = YB
+CBX = CAX + (R1 + R2) * sin(P1 * D)
+CBY = CAY - (R1 + R2) * cos(P1 * D)
+CCX = CBX - (R2 + R3) * sin(P2 * D)
+CCY = CBY + (R2 + R3) * cos(P2 * D)
+PCX = CCX + R3 * sin(P3 * D)
+PCY = CCY - R3 * cos(P3 * D)
+TS = (PCX - R4 * sin(P3 * D) + XR - R4) / (0 - cos(P3 * D))
+CDX = R4 - XR
+CDY = PCY + TS * sin(P3 * D) + R4 * cos(P3 * D)
+def arc(cx, cy, r, t0, t1, n, k0) = [(cx + r * sin((t0 + (t1 - t0) * k / n) * D), cy - r * cos((t0 + (t1 - t0) * k / n) * D)) for k in range(k0, n + 1)]
+def prof(d, yf) = [(XR - d, yf)] + arc(CAX, CAY, R1 - d, 90, P1, 16, 0) + arc(CBX, CBY, 0 - R2 - d, P1, P2, 28, 1) + arc(CCX, CCY, R3 - d, P2, P3, 14, 1) + arc(CDX, CDY, R4 - d, P3, 270, 10, 1) + [(d - XR, yf)]
+def profr(d, yf) = [(d - XR, yf)] + arc(CDX, CDY, R4 - d, 270, P3, 10, 0) + arc(CCX, CCY, R3 - d, P3, P2, 14, 1) + arc(CBX, CBY, 0 - R2 - d, P2, P1, 28, 1) + arc(CAX, CAY, R1 - d, P1, 90, 16, 1) + [(XR - d, yf)]
+def ca(cx, cy, r, a0, a1, n) = [(cx + r * cos((a0 + (a1 - a0) * k / n) * D), cy + r * sin((a0 + (a1 - a0) * k / n) * D)) for k in range(n + 1)]
+def rrect(cx, cy, w, h, r, n) = ca(cx + w / 2 - r, cy + h / 2 - r, r, 0, 90, n) + ca(cx + r - w / 2, cy + h / 2 - r, r, 90, 180, n) + ca(cx + r - w / 2, cy + r - h / 2, r, 180, 270, n) + ca(cx + w / 2 - r, cy + r - h / 2, r, 270, 360, n)
+def circ(cx, cy, r, n) = [(cx + r * cos(k * 2 * pi / n), cy + r * sin(k * 2 * pi / n)) for k in range(n)]
+# local +Z becomes +X (a side profile drawn in y, z)
+def side(m) = m | rot(90, 0, 0) | rot(0, 0, 90)
+
+# ---------------------------------------------------------------- case
+rim = lacquer(extrude2d(prof(0, K + 0.13) + profr(0.05, K + 0.13), ZB, ZT))
+# arms beside the keyboard, rounded over at the front
+_arm = side(extrude2d([(K + 0.135, 0.60), (K + 0.135, ZT)] + ca(K + 0.08, ZT - 0.08, 0.08, 90, 180, 10) + [(K, 0.60)], 0, 0.05))
+arm_bass = lacquer(_arm | move(0 - XR, 0, 0))
+arm_treble = lacquer(_arm | move(XR - 0.05, 0, 0))
+keybed = lacquer(box(1.46, 0.46, 0.06, z0=0.60) | move(0, K + 0.23, 0))
+belly = satin(extrude2d(prof(0.01, K + 0.44), ZB, 0.70))
+pinblock = satin(box(1.46, 0.28, 0.20, z0=ZB) | move(0, K + 0.32, 0))
+inner_rim = maple(extrude2d(prof(0.05, K + 0.46) + profr(0.056, K + 0.46), 0.84, ZT - 0.012))
+soundboard = spruce(extrude2d(prof(0.052, K + 0.44), 0.845, 0.855))
+
+# ---------------------------------------------------------------- string scale
+# Treble and tenor strings leave the agraffe line YC at x = 0.61 - 0.94 u (u = 0 is the
+# top note). The speaking length grows by 1.807 per octave and the strings lean toward
+# the bass side by up to 7 degrees. The 20 bass strings cross above them the other way.
+YC = K + 0.50
+YF = YC + 0.012
+ZP = 0.885
+ZS = 0.900
+ZBS = 0.926
+def sl(u) = 0.055 * pow(1.807, 5.697 * u)
+def ex(u, m) = 0.61 - 0.94 * u - (sl(u) + m) * sin(7 * u * D)
+def ey(u, m) = YC + (sl(u) + m) * cos(7 * u * D)
+
+# ---------------------------------------------------------------- cast iron plate
+# One casting with a window over each string section and round holes along the bent side.
+_win_bass = [(-0.005, YF)] + [(ex(0.654 + 0.0146 * k, 0.035), ey(0.654 + 0.0146 * k, 0.035)) for k in range(11)] + [(-0.17, YC + 1.74), (-0.49, YC + 2.02), (-0.615, YC + 1.66), (-0.645, YF)]
+_win_mid = [(0.32, YF)] + [(ex(0.3085 + 0.0303 * k, 0.035), ey(0.3085 + 0.0303 * k, 0.035)) for k in range(11)] + [(0.035, YF)]
+_win_top = [(0.60, YF)] + [(ex(0.0106 + 0.0266 * k, 0.035), ey(0.0106 + 0.0266 * k, 0.035)) for k in range(11)] + [(0.35, YF)]
+_round = [circ(CBX - (R2 + 0.20) * sin(t * D), CBY + (R2 + 0.20) * cos(t * D), r, 28) for (t, r) in [(137, 0.052), (131.5, 0.058), (126, 0.056), (120.5, 0.052), (115.5, 0.046)]]
+_round_in = [circ(x, y, r, 28) for (x, y, r) in [(0.20, K + 1.13, 0.062), (0.075, K + 1.33, 0.055), (0.335, K + 0.93, 0.045)]]
+plate = gold(extrude2d(prof(0.065, K + 0.19), 0.870, ZP, holes=[_win_bass, _win_mid, _win_top] + _round + _round_in) | bevel(top_rim, 0.003))
+# struts: arched over the strings in front, then lying on the plate as ribs
+strut_bass = gold(tube([(-0.345, YC - 0.05, ZP), (-0.345, YC + 0.0, 0.948), (-0.345, YC + 0.12, 0.954), (-0.335, YC + 1.96, 0.954), (-0.33, YC + 2.03, 0.93), (-0.33, YC + 2.07, ZP)], r=0.012))
+strut_mid = gold(tube([(0.015, YC - 0.05, ZP), (0.015, YC + 0.0, 0.94), (0.01, YC + 0.10, 0.946), (-0.012, YC + 0.50, 0.946), (-0.02, YC + 0.58, 0.905), (-0.03, YC + 0.66, 0.892), (-0.06, K + 1.90, 0.892)], r=0.013))
+strut_top = gold(tube([(0.335, YC - 0.05, ZP), (0.335, YC + 0.0, 0.94), (0.335, YC + 0.08, 0.946), (0.335, YC + 0.20, 0.946), (0.335, YC + 0.27, 0.905), (0.335, YC + 0.33, 0.892), (0.33, K + 1.33, 0.892)], r=0.013))
+capo_bar = gold(tube([(0.03, YC, 0.913), (0.62, YC, 0.913)], r=0.011))
+_bolt = brass(sphere(0.009, segs=12) | scale(1, 1, 0.6))
+plate_bolts = inst(_bolt, at=[(x, y, ZP) for (x, y) in arc(CAX, CAY, R1 - 0.09, 95, P1, 3, 0) + arc(CBX, CBY, 0 - R2 - 0.09, P1, P2, 9, 1) + arc(CCX, CCY, R3 - 0.09, P2 + 30, P3, 1, 0) + [(-0.3, CDY + 0.005), (-0.5, CDY - 0.012), (-0.68, K + 2.3), (-0.68, K + 1.9), (-0.68, K + 1.5), (-0.68, K + 1.1), (-0.68, K + 0.7), (0.68, K + 0.7), (-0.68, K + 0.3), (0.68, K + 0.3), (-0.345, K + 0.22), (0.015, K + 0.22), (0.335, K + 0.22)]], name="plate_bolts")
+
+# ---------------------------------------------------------------- strings and bridges
+_string = nickel(cyl(0.0008, 1, segs=5, axis=y) | move(0, 0.5, 0))
+strings = inst(_string,
+  at=[(0.61 - 0.94 * i / 101, YC - 0.09, ZS) for i in range(102)],
+  rot=[(0, 0, 7 * i / 101) for i in range(102)],
+  scale=[(1, 0.14 + 0.055 * pow(1.807, 5.697 * i / 101), 1) for i in range(102)], name="strings")
+_bass_string = cyl(0.0021, 1, segs=6, axis=y) | move(0, 0.5, 0) | mat("copper", color=(0.80, 0.42, 0.22), metallic=1, roughness=0.32)
+bass_strings = inst(_bass_string,
+  at=[(-0.61 + 0.25 * j / 19, YC - 0.09, ZBS) for j in range(20)],
+  rot=[(0, 0, 0 - atan(0.15 / (2.03 - 0.28 * j / 19)) / D) for j in range(20)],
+  scale=[(1, 0.05 + sqrt(0.0225 + (2.03 - 0.28 * j / 19) * (2.03 - 0.28 * j / 19)), 1) for j in range(20)], name="bass_strings")
+bridge = maple(tube([(ex(k / 24, 0), ey(k / 24, 0), 0.878) for k in range(25)], r=0.02))
+bass_bridge = maple(tube([(-0.475, YC + 1.955, 0.892), (-0.40, YC + 1.90, 0.892), (-0.30, YC + 1.79, 0.892), (-0.195, YC + 1.645, 0.892)], r=0.032))
+_hitch = nickel(cyl(0.003, 0.012, segs=6, z0=0))
+hitch_pins = inst(_hitch, at=[(ex(k / 33, 0.085), ey(k / 33, 0.085), ZP) for k in range(34)], name="hitch_pins")
+
+# tuning pins: three staggered rows in the pin field, a red felt strip behind them
+_pin = nickel(cyl(0.0034, 0.03, segs=6, z0=0))
+tuning_pins = inst(_pin, at=[(-0.62 + 1.235 * (i % 75) / 74 + 0.0055 * (i // 75), K + 0.255 + 0.05 * (i // 75), ZP) for i in range(225)], name="tuning_pins")
+pin_felt = felt(box(1.25, 0.022, 0.007, z0=ZP) | move(0, YC - 0.055, 0))
+_agraffe = brass(cyl(0.0042, 0.02, segs=8, z0=0))
+agraffes = inst(_agraffe, at=[(-0.61 + 0.01305 * i + 0.022 * (i // 20) - 0.022 * (i // 40) - 0.022 * (i // 60), YC, ZP) for i in range(46)], name="agraffes")
+
+# dampers: a lacquered head on red felt for every note up to the top treble section
+_damper = union([lacquer(box(0.0095, 0.042, 0.016, z0=0.011) | bevel(top_rim, 0.003)), felt(box(0.0105, 0.036, 0.011, z0=0))])
+dampers = inst(_damper, at=[(-0.3295 + 0.01382 * i, YC + 0.05, ZS + 0.0008) for i in range(48)], name="dampers")
+bass_dampers = inst(_damper, at=[(-0.61 + 0.25 * j / 19, YC + 0.05, ZBS + 0.002) for j in range(20)], name="bass_dampers")
+
+# ---------------------------------------------------------------- keyboard
+# 52 white keys 23.5 mm apart from A0 to C8; a black key follows every white except B and E.
+KX = -0.611
+_white = box(0.0222, 0.15, 0.022, z0=0.713) | bevel(top_rim, 0.0012) | mat("ivory", color=(0.86, 0.83, 0.74), roughness=0.3)
+white_keys = inst(_white, at=[(KX + 0.0235 * (i + 0.5), K + 0.087, 0) for i in range(52)], name="white_keys")
+_black = box(0.0108, 0.095, 0.034, z0=0.713) | bevel(top_rim, 0.002) | mat("ebony", color=(0.035, 0.033, 0.033), roughness=0.3)
+black_keys = inst(_black, at=[(KX + 0.0235 * (7 * o + 1) + 0.002, K + 0.1145, 0) for o in range(8)]
+  + [(KX + 0.0235 * (7 * o + 3) - 0.0025, K + 0.1145, 0) for o in range(7)]
+  + [(KX + 0.0235 * (7 * o + 4) + 0.0025, K + 0.1145, 0) for o in range(7)]
+  + [(KX + 0.0235 * (7 * o + 6) - 0.003, K + 0.1145, 0) for o in range(7)]
+  + [(KX + 0.0235 * (7 * o + 7), K + 0.1145, 0) for o in range(7)], name="black_keys")
+key_frame = satin(box(1.224, 0.15, 0.05, z0=ZB) | move(0, K + 0.087, 0))
+key_felt = felt(box(1.224, 0.007, 0.006, z0=0.733) | move(0, K + 0.1625, 0))
+key_slip = lacquer(box(1.46, 0.016, 0.052, z0=ZB) | bevel(top_rim, 0.004) | move(0, K + 0.004, 0))
+_cheek = lacquer(box(0.118, 0.152, 0.092, z0=ZB) | bevel(top_rim, 0.008, segs=3))
+cheek_blocks = inst(_cheek, at=[(-0.671, K + 0.088, 0), (0.671, K + 0.088, 0)], name="cheek_blocks")
+fallboard = lacquer(box(1.46, 0.02, 0.185, z0=0) | rot(-4, 0, 0) | move(0, K + 0.176, 0.735))
+stretcher = lacquer(box(1.46, 0.04, 0.02, z0=0.915) | bevel(top_rim, 0.005, segs=2) | move(0, K + 0.20, 0))
+lock = brass(cyl(0.007, 0.004, segs=20, axis=y) | move(0, K - 0.004, 0.688))
+
+# ---------------------------------------------------------------- music desk
+# A tray across the case on the inner rim; the pierced desk stands on it, leaning back.
+desk_tray = lacquer(union([box(1.46, 0.03, 0.014, z0=0.952) | move(0, K + 0.245, 0), box(1.46, 0.03, 0.014, z0=0.952) | move(0, K + 0.435, 0), box(0.03, 0.22, 0.014, z0=0.952) | move(-0.44, K + 0.34, 0), box(0.03, 0.22, 0.014, z0=0.952) | move(0.44, K + 0.34, 0)]))
+desk = lacquer(union([
+  extrude2d(rrect(0, 0.14, 0.86, 0.28, 0.03, 6), 0, 0.012, holes=[rrect(-0.27, 0.15, 0.22, 0.16, 0.035, 6), rrect(0, 0.15, 0.22, 0.16, 0.035, 6), rrect(0.27, 0.15, 0.22, 0.16, 0.035, 6)]) | rot(90, 0, 0),
+  box(0.86, 0.04, 0.014, z0=0) | move(0, -0.03, 0)]) | rot(-18, 0, 0) | move(0, K + 0.275, 0.966))
+desk_hinges = inst(brass(cyl(0.005, 0.05, segs=10, axis=x)), at=[(-0.3, K + 0.268, 0.968), (0.3, K + 0.268, 0.968)], name="desk_hinges")
+
+# ---------------------------------------------------------------- lid
+# Built flat on the rim, then swung up about the hinge line on the bass side. The front
+# flap is folded back onto the main lid.
+def lidpose(m) = m | move(XR, 0, 0) | rot(0, 0 - LA, 0) | move(0 - XR, 0, ZT + 0.004)
+lid = lacquer(lidpose(extrude2d(prof(-0.008, K + 0.41), 0, 0.02) | bevel(top_rim, 0.006, segs=2)))
+lid_flap = lacquer(lidpose(box(1.576, 0.41, 0.02, z0=0.022) | bevel(top_rim, 0.006, segs=2) | move(0, K + 0.615, 0)))
+flap_hinge = brass(lidpose(cyl(0.004, 1.5, segs=8, axis=x) | move(0, K + 0.41, 0.021)))
+_hinge = brass(union([cyl(0.0065, 0.09, segs=12, axis=y), box(0.004, 0.09, 0.03) | move(0.004, 0, -0.018)]))
+lid_hinges = inst(_hinge, at=[(-0.787, K + 0.75, ZT + 0.003), (-0.787, K + 1.45, ZT + 0.003), (-0.787, K + 2.15, ZT + 0.003)], name="lid_hinges")
+# prop stick from the treble rim to its cup under the lid
+PTX = 1.30 * cos(LA * D) - XR
+PTZ = ZT + 1.30 * sin(LA * D)
+prop = lacquer(tube([(0.715, K + 0.93, ZT - 0.01), (PTX, K + 1.05, PTZ)], r=0.011))
+prop_fittings = brass(union([sphere(0.017, segs=16) | move(PTX, K + 1.05, PTZ), cyl(0.016, 0.02, segs=16, z0=ZT - 0.012) | move(0.715, K + 0.93, 0)]))
+
+# ---------------------------------------------------------------- legs and casters
+def sq(s) = [(s, s), (0 - s, s), (0 - s, 0 - s), (s, 0 - s)]
+_leg = lacquer(loft([(0.085, sq(0.036)), (0.46, sq(0.058)), (0.475, sq(0.066)), (0.49, sq(0.075)), (0.66, sq(0.075))]))
+legs = inst(_leg, at=[(-0.66, K + 0.33, 0), (0.66, K + 0.33, 0), (-0.50, K + 2.36, 0)], name="legs")
+_caster = brass(union([cyl(0.033, 0.03, segs=28, axis=x) | bevel(sharp, 0.004) | move(0, 0, 0.033), box(0.006, 0.026, 0.05, z0=0.03) | move(-0.02, 0, 0), box(0.006, 0.026, 0.05, z0=0.03) | move(0.02, 0, 0), cyl(0.026, 0.012, segs=20, z0=0.072), loft([(0.084, sq(0.039)), (0.125, sq(0.041))])]))
+casters = inst(_caster, at=[(-0.66, K + 0.33, 0), (0.66, K + 0.33, 0), (-0.50, K + 2.36, 0)], rot=[(0, 0, 25), (0, 0, -20), (0, 0, 70)], name="casters")
+
+# ---------------------------------------------------------------- lyre and pedals
+LY = K + 0.24
+pedal_box = lacquer(box(0.30, 0.13, 0.085, z0=0.055) | bevel(vertical, 0.02, segs=4) | bevel(top_rim, 0.006, segs=2) | move(0, LY, 0))
+_post = loft([(0.13, sq(0.022)), (0.30, sq(0.016)), (0.50, sq(0.022)), (0.60, sq(0.026))])
+lyre_posts = inst(lacquer(_post), at=[(-0.105, LY, 0), (0.105, LY, 0)], name="lyre_posts")
+lyre_top = lacquer(box(0.32, 0.10, 0.035, z0=0.565) | bevel(vertical, 0.015, segs=3) | move(0, LY, 0))
+_rod = brass(cyl(0.004, 0.43, segs=8, z0=0.14))
+pedal_rods = inst(_rod, at=[(-0.06, LY, 0), (0, LY, 0), (0.06, LY, 0)], name="pedal_rods")
+lyre_braces = satin(union([tube([(s * 0.10, LY + 0.04, 0.12), (s * 0.13, LY + 0.42, 0.60)], r=0.009) for s in [-1, 1]]))
+_pedal = brass(union([tube([(0, 0.02, 0.092), (0, -0.07, 0.086), (0, -0.105, 0.078)], r=0.0085), sphere(0.02, segs=20) | scale(1.05, 1.9, 0.42) | move(0, -0.118, 0.076)]))
+pedals = inst(_pedal, at=[(-0.06, LY - 0.065, 0), (0, LY - 0.065, 0), (0.06, LY - 0.065, 0)], name="pedals")
+pedal_plate = brass(box(0.19, 0.003, 0.03) | move(0, LY - 0.066, 0.092))
+
+# ---------------------------------------------------------------- bench
+BY = K - 0.42
+bench_frame = lacquer(box(0.88, 0.38, 0.065, z0=0.38) | bevel(vertical, 0.012, segs=3) | move(0, BY, 0))
+_bleg = lacquer(loft([(0.025, sq(0.016)), (0.34, sq(0.026)), (0.39, sq(0.027))]))
+bench_legs = inst(_bleg, at=[(-0.40, BY - 0.15, 0), (0.40, BY - 0.15, 0), (-0.40, BY + 0.15, 0), (0.40, BY + 0.15, 0)], name="bench_legs")
+_ferrule = brass(loft([(0, sq(0.014)), (0.03, sq(0.0175))]))
+bench_feet = inst(_ferrule, at=[(-0.40, BY - 0.15, 0), (0.40, BY - 0.15, 0), (-0.40, BY + 0.15, 0), (0.40, BY + 0.15, 0)], name="bench_feet")
+# tufted top: a pillow that swells between the buttons, 8 by 4 tufts
+def leather(m) = m | mat("black_leather", color=(0.06, 0.055, 0.055), roughness=0.42, double_sided=true)
+cushion_base = leather(box(0.87, 0.37, 0.022, z0=0.443) | bevel(vertical, 0.012, segs=3) | move(0, BY, 0))
+cushion = leather(sheet([[(-0.43 + 0.86 * a / 32, BY - 0.18 + 0.36 * b / 16,
+    0.468 + 0.026 * pow(abs(sin(pi * a / 32)) * abs(sin(pi * b / 16)), 0.25) + 0.011 * pow(abs(sin(pi * a / 4)) * abs(sin(pi * b / 4)), 0.5))
+  for a in range(33)] for b in range(17)], t=0.006) | smooth(70))
+_button = leather(sphere(0.008, segs=10) | scale(1, 1, 0.5))
+buttons = inst(_button, at=[(-0.43 + 0.1075 * (1 + i % 7), BY - 0.18 + 0.09 * (1 + i // 7), 0.468 + 0.026 * pow(abs(sin(pi * (1 + i % 7) / 8)) * abs(sin(pi * (1 + i // 7) / 4)), 0.25)) for i in range(21)], name="buttons")
