@@ -19,6 +19,11 @@ Sample models, each written as one [sculta](https://github.com/wrong-nebula/scul
 | `windmill.sculta` | architecture | A Dutch smock mill in dark green on a brick base, with a railed stage, a red-brown cap, four lattice sails (two set with canvas) and a tail pole with its winding wheel, beside a reed-fringed pond | 22.84 × 23.90 × 22.84 | 42,860 |
 | `arcade-cabinet.sculta` | video games | An upright 80s arcade cabinet with neon side art and pink edge trim, a sunset marquee, a screen showing a pixel rocket over a moonlit city, a joystick and buttons, and a coin door | 0.66 × 1.81 × 0.84 | 24,676 |
 | `sword-in-stone.sculta` | video games | A sword with a gold crossguard and a glowing blue fuller, driven into a mossy faceted boulder on a round patch of grass with tufts, white flowers and pebbles | 1.73 × 1.58 × 1.73 | 44,054 |
+| `lounge-chair.sculta` | furniture | A mid-century swivel lounge chair and its ottoman: molded walnut shells with rolled rims, deep green channeled leather rolls with cognac piping, and splayed steel bases on brass feet | 0.79 × 0.82 × 1.53 | 46,998 |
+| `ikebana.sculta` | art | A moribana arrangement: two violet irises and a bud with sword leaves, a bare winter branch with buds, and a brass-pinned kenzan in water, in a hand-thrown celadon bowl on a walnut board | 0.50 × 0.75 × 0.34 | 50,308 |
+| `violin.sculta` | instruments | A full-size violin on a walnut and brass stand, with an arched amber-red body, f-holes, a carved scroll, ebony pegs and fingerboard, a maple bridge, four strings, and its bow lying beside it | 0.74 × 0.65 × 0.28 | 36,190 |
+| `space-probe.sculta` | space | A deep-space probe on a museum stand, with a white 3.5 m dish and its feed horn, a ten-sided body in gold foil, three RTGs on a truss, a camera platform boom, a magnetometer boom and thrusters | 6.02 × 4.07 × 5.79 | 56,030 |
+| `microscope.sculta` | science | A brass compound microscope on a walnut base, with a black enamel horseshoe foot and curved arm, a tilting joint, knurled focus knobs, three objectives on a turret, a slide in spring clips and a swinging mirror | 0.16 × 0.35 × 0.20 | 32,662 |
 
 Sizes are width × height × depth of the built model, which is upright (+Y). The scripts are written Z-up in meters.
 
