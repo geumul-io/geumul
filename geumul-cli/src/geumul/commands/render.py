@@ -576,6 +576,9 @@ def render(
         raise UsageError(f'render takes one scene or model, got "{positional[1]}" as well')
     target = positional[0]
     options = render_options(flags, view or [])
+    if os.environ.get("GEUMUL_RENDER_NO_MARK"):
+        # not a flag: for `npm run samples`, whose stills stand in for the server's plain thumbnails
+        options["mark"] = False
     root = project
     png = target if not line and target.lower().endswith(".png") else None
     if not line and target.lower().endswith(".png"):

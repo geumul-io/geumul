@@ -285,8 +285,9 @@ export async function writeSamples(only: string[]): Promise<void> {
       Object.assign(line, { script: scriptSum(script), sculta: version, bytes: bytes.byteLength, ...(await statsOf(file)) });
       const rel = `models/${name}.glb`;
       await copyFile(file, join(project, rel));
-      // the server's own thumbnail (render/jobs.py's _thumb_job): iso, clean, transparent, 256 px, as WebP
-      const still = await render(server.env, project, rel, ["--view", "iso", "--fit", "0.85", "--size", "256", "--background", "transparent", "--theme", "dark", "--clean"]);
+      // the server's own thumbnail (render/jobs.py's _thumb_job): iso, clean, transparent, 256 px, as WebP,
+      // and plain like it: without the mark render puts on what it exports
+      const still = await render({ ...server.env, GEUMUL_RENDER_NO_MARK: "1" }, project, rel, ["--view", "iso", "--fit", "0.85", "--size", "256", "--background", "transparent", "--theme", "dark", "--clean"]);
       await writeFile(join(STILLS, `${name}.webp`), await sharp(still).webp({ quality: 90 }).toBuffer());
       // a render kept as an asset: light and clean, from the angle that suits it
       const size = line.portrait ? "419x558" : "558x419";

@@ -292,6 +292,9 @@ def test_the_strip_names_the_scenes_camera_not_the_studios(tmp_path: Any) -> Non
     assert out["what"] == "the scene's camera"
     # a picture render exports carries geumul's mark, a clean one too
     assert [j["mark"] for j in jobs] == [True]
+    # unless it's asked to go without, as `npm run samples` asks for its stills (GEUMUL_RENDER_NO_MARK)
+    asyncio.run(render_jobs(Engine(), target, {"clean": True, "mark": False}))  # type: ignore[arg-type]
+    assert [j["mark"] for j in jobs] == [True, False]
 
 
 def test_the_servers_thumbnails_go_without_the_mark() -> None:
