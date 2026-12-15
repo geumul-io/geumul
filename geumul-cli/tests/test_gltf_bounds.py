@@ -94,3 +94,69 @@ def test_points_that_cant_be_read_fall_back_to_the_box(tmp_path: Path) -> None:
     data[20 : 20 + text_len] = text
     r = math.sqrt(0.5)
     assert size_of(tmp_path, bytes(data))[1] == round(r + 0.1 * r, 4)
+
+
+#: A model with a long thin foot on the floor (1 m by 10 cm, along x) and a post 50 cm up.
+FOOT = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 0.1), (0.0, 0.0, 0.0), (0.0, 0.5, 0.0), (0.01, 0.0, 0.0)]  # fmt: skip
+
+
+def placed(tmp_path: Path, rotate: list[float], scale: list[float] | None = None) -> list[float]:
+    """The model's size in a scene, turned by ``rotate`` (degrees, as a scene writes it)."""
+    from geumul.scene.gltf import compose, empty_box, euler_xyz, expand_by_model
+
+    f = tmp_path / "foot.glb"
+    f.write_bytes(glb(FOOT, {}))
+    info = read_gltf(f)
+    box = empty_box()
+    expand_by_model(box, f, info, compose([3, 0, -2], euler_xyz(rotate), scale or [1, 1, 1]))
+    return [round(h - lo, 4) for lo, h in zip(box["min"], box["max"], strict=True)]
+
+
+def test_an_object_turned_in_a_scene_is_as_big_as_its_model_reaches(tmp_path: Path) -> None:
+    r = math.sqrt(0.5)
+    # about the vertical, as rows and arcs turn things: its outline seen from above
+    assert placed(tmp_path, [0, 45, 0]) == [round(r, 4), 0.5, round(r + 0.1 * r, 4)]
+    assert placed(tmp_path, [0, 45, 0], [2, 3, 1]) == [round(2 * r, 4), 1.5, round(2 * r + 0.1 * r, 4)]  # fmt: skip
+    # tipped over: every point
+    assert placed(tmp_path, [45, 0, 0]) == [1.0, round(0.5 * r + 0.1 * r, 4), round(0.5 * r, 4)]  # fmt: skip
+    # a quarter turn: its box, which is exact
+    assert placed(tmp_path, [0, 90, 0]) == [0.1, 0.5, 1.0]
+
+
+def test_many_turned_copies_of_a_model_are_measured_quickly(tmp_path: Path) -> None:
+    import time
+
+    from geumul.scene.gltf import compose, empty_box, euler_xyz, expand_by_model
+
+    # 20,000 points, 1,000 copies each turned its own way about the vertical, as an arc of seats
+    pts = [(math.cos(i) * (i % 97) / 97, (i % 13) / 13, math.sin(i) * (i % 89) / 89) for i in range(20_000)]  # fmt: skip
+    f = tmp_path / "seat.glb"
+    f.write_bytes(glb(pts, {}))
+    info = read_gltf(f)
+    start = time.perf_counter()
+    for i in range(1000):
+        expand_by_model(empty_box(), f, info, compose([i, 0, 0], euler_xyz([0, i * 0.37, 0]), [1, 1, 1]))  # fmt: skip
+    assert time.perf_counter() - start < 2
+
+
+def test_inspect_measures_a_scene_by_what_its_turned_objects_reach(
+    project: Path, geumul: Any
+) -> None:
+    (project / "models").mkdir()
+    (project / "models" / "foot.glb").write_bytes(glb(FOOT, {}))
+    assert geumul("new", "hall")[0] == 0
+    code, _, err = geumul(
+        "set",
+        "hall",
+        "objects.cube=null",
+        'objects.foot={"source":"models/foot.glb","rotate":[0,45,0]}',
+    )
+    assert code == 0, err
+    code, out, err = geumul("inspect", "hall")
+    assert code == 0, err
+    r = math.sqrt(0.5)
+    assert [round(v, 4) for v in json.loads(out)["size"]] == [
+        round(r, 4),
+        0.5,
+        round(r + 0.1 * r, 4),
+    ]
