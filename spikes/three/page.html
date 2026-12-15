@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>geumul three spike</title>
+<style>html, body { margin: 0; background: transparent; }</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./node_modules/three/build/three.module.js",
+  "three/addons/": "./node_modules/three/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<script type="module">
+  import { renderJob } from "./scene.js";
+  window.renderJob = renderJob;
+  window.geumulReady = true;
+</script>
+</body>
+</html>
