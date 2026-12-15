@@ -946,17 +946,19 @@ async def render(
             if own
             else views or [scene.data["camera"]["view"]]
         )
+        said = {"studio": cam_words, "camera": "the scene's camera"}
         paths = []
         for v in shown:
             placed = studio_camera if v == "studio" else own if v == "camera" else v
             label = ("view" if look else "studio") if v == "studio" else v if v == "camera" else file_label(v)  # fmt: skip
             file = f"{out(f'{name}.{label}')}.png"
+            # the strip names where it's seen from: the scene's camera isn't the studio's
+            seen = {"viewName": said["camera"]} if v == "camera" else {}
             r = await page.render(
-                job(scene, placed, opts.get("theme", "dark"), before=before(file))
+                job(scene, placed, opts.get("theme", "dark"), before=before(file), **seen)
             )
             note(r)
             paths.append(write(file, r["png"], r))
-        said = {"studio": cam_words, "camera": "the scene's camera"}
         return paths, ", ".join(
             said[v] if isinstance(v, str) and v in said else view_label(v) for v in shown
         )
