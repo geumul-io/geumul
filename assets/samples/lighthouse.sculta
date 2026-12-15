@@ -30,13 +30,13 @@ ledges = union([
   loft([ring(5.78, 0.755, 0, -0.25, 0.09, 33), ring(5.90, 0.74, 0, -0.25, 0.09, 33)])])
   | flat() | mat("basalt_weathered", color=(0.40, 0.38, 0.33), roughness=1.0)
 
-# loose blocks at the waterline and on the ledges
+# loose blocks at the waterline and on the ledges; the waterline ones turn only about z and rest on z = 0
 _block = icosphere(1, subdiv=1) | flat() | mat("basalt", color=(0.13, 0.13, 0.145), roughness=0.85)
 boulders = inst(_block,
-  at=[((1.04 + 0.10 * rand(i, 51)) * RX * cos(i * 0.52 + rand(i, 52)), (1.04 + 0.10 * rand(i, 51)) * RY * sin(i * 0.52 + rand(i, 52)) - 0.8, 0.35 + 0.3 * rand(i, 53)) for i in range(12)]
+  at=[((1.04 + 0.10 * rand(i, 51)) * RX * cos(i * 0.52 + rand(i, 52)), (1.04 + 0.10 * rand(i, 51)) * RY * sin(i * 0.52 + rand(i, 52)) - 0.8, 0.35 + 0.5 * rand(i, 59)) for i in range(12)]
     + [((0.925 - 0.0925 * (i % 3)) * RX * cos(i * 1.3 + 0.4), (0.925 - 0.0925 * (i % 3)) * RY * sin(i * 1.3 + 0.4) - 0.65 + 0.3 * (i % 3), 2.4 + 1.8 * (i % 3)) for i in range(9)]
-    + [(15.2, -6.6, 0.45), (16.4, -4.9, 0.3), (-13.4, 8.6, 0.4)],
-  rot=[(360 * rand(i, 54), 360 * rand(i, 55), 360 * rand(i, 56)) for i in range(21)] + [(0, 0, 20), (0, 0, 70), (0, 0, 130)],
+    + [(15.2, -6.6, 1.0), (16.4, -4.9, 0.55), (-13.4, 8.6, 0.85)],
+  rot=[(0, 0, 360 * rand(i, 56)) for i in range(12)] + [(360 * rand(i + 12, 54), 360 * rand(i + 12, 55), 360 * rand(i + 12, 56)) for i in range(9)] + [(0, 0, 20), (0, 0, 70), (0, 0, 130)],
   scale=[(0.5 + 0.9 * rand(i, 57), 0.5 + 0.7 * rand(i, 58), 0.35 + 0.5 * rand(i, 59)) for i in range(12)]
     + [(0.3 + 0.4 * rand(i, 57), 0.3 + 0.4 * rand(i, 58), 0.25 + 0.25 * rand(i, 59)) for i in range(9)]
     + [(1.9, 1.3, 1.0), (0.9, 0.8, 0.55), (1.5, 2.0, 0.85)],

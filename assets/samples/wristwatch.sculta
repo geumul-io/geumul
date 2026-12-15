@@ -5,7 +5,7 @@
 MM = 0.001
 PH = 38
 YAW = 25
-H = 41.15
+H = 41.26
 SP = sin(PH * pi / 180)
 CP = cos(PH * pi / 180)
 SYW = sin(YAW * pi / 180)
