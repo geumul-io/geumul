@@ -48,8 +48,8 @@ interface Core {
   box: THREE.Box3;
   /** Points on it, in its own space: its corners, and points spread across each face. */
   points: Float32Array;
-  /** The corners of its convex hull, in its own space: where it stands is measured by these, so a turned object's box is what it reaches, not its own box turned with it. */
-  hull: Float32Array;
+  /** The corners of its convex hull, in its own space: a turned object's box is measured by these, so it's what it reaches, not its own box turned with it. Made the first time a turned object needs them (`worldBox`), then kept: a model nothing turns never pays for it. */
+  hull?: Float32Array;
 }
 
 /** An object's box in the world, where `matrix` puts it: what its shape reaches, from its hull's corners. */
@@ -59,6 +59,7 @@ export function worldBox(core: Core, matrix: THREE.Matrix4): THREE.Box3 {
   const quarter = [0, 1, 2].every((r) => [e[r], e[4 + r], e[8 + r]].filter((v) => Math.abs(v) > 1e-9).length <= 1);
   if (quarter) return core.box.clone().applyMatrix4(matrix);
   const box = new THREE.Box3();
+  core.hull ??= hullOf(core.geometry.attributes.position.array);
   const h = core.hull;
   for (let i = 0; i < h.length; i += 3) box.expandByPoint(tmp.set(h[i], h[i + 1], h[i + 2]).applyMatrix4(matrix));
   return box;
@@ -176,7 +177,7 @@ function makeCore(geometry: THREE.BufferGeometry): Core {
   const step = Math.max(1, Math.ceil(count / MAX_POINTS));
   const points = new Float32Array(Math.ceil(count / step) * 3);
   for (let i = 0, j = 0; i < count; i += step, j++) points.set(all.slice(i * 3, i * 3 + 3), j * 3);
-  return { geometry, bvh, box: geometry.boundingBox!.clone(), points, hull: hullOf(pos) };
+  return { geometry, bvh, box: geometry.boundingBox!.clone(), points };
 }
 
 const RAYS = [new THREE.Vector3(0.577, 0.578, 0.577).normalize(), new THREE.Vector3(-0.31, 0.12, 0.94).normalize()];
