@@ -284,11 +284,11 @@ export const SHOWCASE: Partial<Record<SampleName, string>> = {};
 
 /**
  * The samples made with `geumul make` from their sculta scripts (assets/samples/),
- * added this last hour, each with a render, and two scenes of them: a garden
+ * added these last hours, each with a render, and two scenes of them: a garden
  * (the studio's screenshot) and a desk.
  */
 function showcase(): MockProject {
-  const s = new Story("showcase", { addedMinutesAgo: 90, seed: 41 });
+  const s = new Story("showcase", { addedMinutesAgo: 60 * 6, seed: 41 });
   const makers = ["design", "coder", "research", "lead"] as const;
   for (const [i, name] of SCULPTED.entries()) {
     const by = agent(makers[i % makers.length]);
