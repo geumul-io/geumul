@@ -184,7 +184,10 @@ def describe(file: str, size_bytes: int, doc: dict[str, Any], bin_: bytes | None
                     if name not in mats:
                         mats.append(name)
                 if pos.get("min") and pos.get("max"):
-                    expand_by_corners(box, pos["min"], pos["max"], world)
+                    # turned other than by quarter turns, its box's corners stick out past the
+                    # mesh: its points, read and carried through, give its true extent
+                    if _axis_aligned(world) or not expand_by_points(box, doc, bin_, pos, world):
+                        expand_by_corners(box, pos["min"], pos["max"], world)
                 else:
                     label = mesh["name"] if mesh.get("name") is not None else index
                     warnings.append(f'mesh "{label}" has a POSITION accessor without min and max')
@@ -409,6 +412,59 @@ def expand_by_corners(box: dict[str, Any], lo: list[float], hi: list[float], m: 
         for k in range(3):
             box["min"][k] = min(box["min"][k], p[k])
             box["max"][k] = max(box["max"][k], p[k])
+
+
+def _axis_aligned(m: Mat4) -> bool:
+    """Whether ``m`` turns only by quarter turns (or not at all): then a box's corners
+    carried through it make the box of what's inside. A turn of a millionth or less (a
+    float's rounding) counts as none: its corners stick out by that much of its size."""
+
+    def row(r: int) -> list[float]:
+        return [abs(m[c * 4 + r]) for c in range(3)]
+
+    return all(sum(v > 1e-6 * max(row(r)) for v in row(r)) <= 1 for r in range(3))
+
+
+def _points(
+    doc: dict[str, Any], bin_: bytes | None, acc: dict[str, Any]
+) -> list[tuple[float, ...]] | None:
+    """A POSITION accessor's points, from a GLB's own binary chunk; None where they can't be
+    read here (another buffer, sparse, or not plain floats), and the box's corners do instead."""
+    if (
+        bin_ is None
+        or acc.get("sparse")
+        or acc.get("componentType") != 5126
+        or acc.get("type") != "VEC3"
+    ):
+        return None
+    view = _get(doc.get("bufferViews"), acc.get("bufferView"))
+    buffer = _get(doc.get("buffers"), (view or {}).get("buffer"))
+    if not view or view.get("buffer") != 0 or not buffer or buffer.get("uri") is not None:
+        return None
+    start = (view.get("byteOffset") or 0) + (acc.get("byteOffset") or 0)
+    stride = view.get("byteStride") or 12
+    count = acc.get("count") or 0
+    if count <= 0 or start + stride * (count - 1) + 12 > len(bin_):
+        return None
+    if stride == 12:
+        return list(struct.iter_unpack("<3f", bin_[start : start + 12 * count]))
+    return [struct.unpack_from("<3f", bin_, start + i * stride) for i in range(count)]
+
+
+def expand_by_points(
+    box: dict[str, Any], doc: dict[str, Any], bin_: bytes | None, acc: dict[str, Any], m: Mat4
+) -> bool:
+    """Grows ``box`` by each of the accessor's points carried through ``m``: the mesh's true
+    extent however it's turned. False when they can't be read (``_points``)."""
+    pts = _points(doc, bin_, acc)
+    if pts is None:
+        return False
+    for r in range(3):
+        a, b, c, t = m[r], m[4 + r], m[8 + r], m[12 + r]
+        vals = [a * x + b * y + c * z for x, y, z in pts]
+        box["min"][r] = min(box["min"][r], min(vals) + t)
+        box["max"][r] = max(box["max"][r], max(vals) + t)
+    return True
 
 
 def expand_by_box(box: dict[str, Any], other: dict[str, Any]) -> None:
