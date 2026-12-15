@@ -48,8 +48,10 @@ import {
   PANEL_PROPERTIES,
   PANEL_VIEWPORT,
   PROPERTIES_PANEL,
+  CENTRE_PANEL_IDS,
   STUDIO_CENTRE_GROUP_ID,
   STUDIO_GROUP_ID,
+  STUDIO_PANEL_IDS,
   STUDIO_SHEET_WIDTH,
   VIEWPORT_PANEL,
   layoutStorage,
@@ -75,9 +77,6 @@ import { renderShot } from "@/lib/api";
 import { ShotCameraBar, ShotDock, ShotsSection, keyedEdit, newShot, newShotName, renamedShots, shotCamera, shownAt, useShotClock, viewKeyed, type ShotClock } from "@/studio/shots";
 import type { Path } from "@/scene/paths.ts";
 import type { Scene } from "@/scene/types.ts";
-
-const STUDIO_PANEL_IDS = [PANEL_OUTLINER, PANEL_CENTRE, PANEL_PROPERTIES];
-const CENTRE_PANEL_IDS = [PANEL_VIEWPORT, PANEL_LOG];
 
 interface Docks {
   outliner: boolean;
