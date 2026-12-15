@@ -489,6 +489,36 @@ def test_a_mujoco_model_is_served_as_urdf_and_nothing_else(served: dict[str, Any
     run(t)
 
 
+def test_a_robot_on_its_own_is_served_with_its_meshes_urls(served: dict[str, Any]) -> None:
+    """The viewer's robot (#259): where to fetch it, and each mesh as the file names it."""
+    root, slug = served["root"], served["slug"]
+    base = f"api/projects/{slug}/files"
+    (root / "robots" / "assets").mkdir(parents=True)
+    (root / "robots" / "assets" / "base.obj").write_text("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")
+    (root / "robots" / "go2.xml").write_text(
+        "<mujoco model='go2'><compiler meshdir='assets'/><asset><mesh file='base.obj'/></asset>"
+        "<worldbody><body name='b'><geom type='mesh' mesh='base'/></body></worldbody></mujoco>"
+    )
+    (root / "robots" / "notes.xml").write_text("<notes>not a robot</notes>")
+
+    async def t(server: AppServer, s: aiohttp.ClientSession) -> None:
+        r = await s.get(f"{server.url}{base}/robots/go2.xml?as=robot")
+        assert r.status == 200
+        got = await r.json()
+        assert got["url"] == f"/{base}/robots/go2.xml"
+        assert list(got["meshes"].values()) == [f"/{base}/robots/assets/base.obj"]
+        # each mesh URL serves the mesh
+        r = await s.get(f"{server.url}{next(iter(got['meshes'].values())).lstrip('/')}")
+        assert r.status == 200
+        r = await s.get(f"{server.url}{base}/robots/notes.xml?as=robot")
+        assert r.status == 422
+        assert "couldn't read it as a robot" in (await r.json())["error"]
+        r = await s.get(f"{server.url}{base}/robots/gone.xml?as=robot")
+        assert r.status == 404
+
+    run(t)
+
+
 def test_a_project_in_a_repositorys_subfolder_finds_its_models(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

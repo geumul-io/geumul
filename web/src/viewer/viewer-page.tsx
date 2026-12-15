@@ -38,6 +38,7 @@ import { OPPOSITE_ANGLES, VIEW_ANGLES } from "@/viewer/camera-rig";
 import { backdropProps, useBackdrop, type Backdrop } from "@/viewer/backdrop";
 import { ModelView, type Measure, type ModelStats, type ViewStyle } from "@/viewer/model-view";
 import { CONVERTED_FORMATS, folderUrl, shownSrc } from "@/lib/model-formats";
+import { isRobot } from "@/scene/robot";
 import { formatOf } from "@/viewer/load-model";
 import { modelLighting, type Lighting } from "@/scene/light-rig";
 import { LightingFlyout, useLightingEdits } from "@/viewer/lighting-panel";
@@ -167,6 +168,8 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
   // lit as its pictures are: its own lighting, or the default
   // lit as its pictures are: its own lighting, or the default; changed from the rail's Lighting
   const lighting = useLightingEdits(asset.slug, asset.id, asset.lighting);
+  // a robot (.urdf, or a MuJoCo .xml) is drawn from its file in the project, where its meshes are
+  const robotFile = isRobot(asset.path) ? `${folderUrl(asset.slug, asset.path)}${encodeURIComponent(asset.path.split("/").pop()!)}` : undefined;
   const lit = useMemo(() => modelLighting(lighting.raw ?? undefined, `/api/projects/${encodeURIComponent(asset.slug)}/files/`), [lighting.raw, asset.slug]);
   // a bare file on disk has no asset to save lighting to
   const canLight = asset.id.startsWith("a_");
@@ -324,12 +327,12 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
               </>
             ) : other ? (
               <>
-                <Stage key={`c${other.v}`} src={other.src} name={`${modelName} v${other.v}`} bytes={other.bytes} format={asset.format} beside={folderUrl(asset.slug, asset.path)} lighting={lit} style={style} xray={xray} backdrop={backdrop} label={<VersionLabel ver={other} />} follow={getLeader} />
+                <Stage key={`c${other.v}`} src={other.src} name={`${modelName} v${other.v}`} bytes={other.bytes} format={asset.format} beside={folderUrl(asset.slug, asset.path)} robotFile={robotFile} lighting={lit} style={style} xray={xray} backdrop={backdrop} label={<VersionLabel ver={other} />} follow={getLeader} />
                 <div className="w-px bg-border" />
-                <Stage key={`m${v}`} src={version.src} name={`${modelName} v${version.v}`} bytes={version.bytes} format={asset.format} beside={folderUrl(asset.slug, asset.path)} lighting={lit} style={style} xray={xray} backdrop={backdrop} label={<VersionLabel ver={version} />} onView={setLeader} onStats={setStats} />
+                <Stage key={`m${v}`} src={version.src} name={`${modelName} v${version.v}`} bytes={version.bytes} format={asset.format} beside={folderUrl(asset.slug, asset.path)} robotFile={robotFile} lighting={lit} style={style} xray={xray} backdrop={backdrop} label={<VersionLabel ver={version} />} onView={setLeader} onStats={setStats} />
               </>
             ) : (
-              <Stage key={`m${v}`} src={version.src} name={modelName} bytes={version.bytes} format={asset.format} beside={folderUrl(asset.slug, asset.path)} lighting={lit} style={style} xray={xray} backdrop={backdrop} measuring={measuring} onStats={setStats} onView={setLeader}
+              <Stage key={`m${v}`} src={version.src} name={modelName} bytes={version.bytes} format={asset.format} beside={folderUrl(asset.slug, asset.path)} robotFile={robotFile} lighting={lit} style={style} xray={xray} backdrop={backdrop} measuring={measuring} onStats={setStats} onView={setLeader}
                 poster={v === asset.head.v ? asset.thumb ?? undefined : undefined} />
             )}
             {!image && (
@@ -366,7 +369,7 @@ export function AssetViewer({ asset, start = asset.head.v, clip, embedded = fals
 }
 
 /** One canvas and its ModelView. `onView` receives the view; `follow` gives the view this one's camera moves with. */
-function Stage({ src, name, bytes, format = "glb", beside, lighting, style, xray = false, backdrop = "theme", measuring = false, label, onStats, onView, follow, poster }: {
+function Stage({ src, name, bytes, format = "glb", beside, robotFile, lighting, style, xray = false, backdrop = "theme", measuring = false, label, onStats, onView, follow, poster }: {
   /** Null when this machine doesn't have the version's bytes. */
   src: string | null;
   /** What the loading card calls it ("robot-spot.glb"), and its size in bytes when the server doesn't say. */
@@ -376,6 +379,8 @@ function Stage({ src, name, bytes, format = "glb", beside, lighting, style, xray
   format?: string;
   /** An OBJ's folder in the project's files, for its MTL files. */
   beside?: string;
+  /** A robot's file in the project's files: it's drawn from there, as its thumbnail is, since its meshes are the files beside it. */
+  robotFile?: string;
   /** How it's lit: the model's own lighting or the default, as its pictures are. */
   lighting?: { lighting: Lighting; files: Record<string, { url: string; mtime: number }> };
   style: ViewStyle; xray?: boolean; backdrop?: Backdrop; measuring?: boolean; label?: ReactNode; onStats?: (s: ModelStats) => void;
@@ -411,8 +416,9 @@ function Stage({ src, name, bytes, format = "glb", beside, lighting, style, xray
     v.onMeasure = setMeasure;
     if (!src) return () => v.dispose();
     const abort = new AbortController();
-    v.load(shownSrc(src, format), {
+    v.load(robotFile ?? shownSrc(src, format), {
       signal: abort.signal,
+      robot: !!robotFile,
       // an FBX or USD's GLB is made on the server, so its size isn't the version's
       bytes: CONVERTED_FORMATS.has(format) ? undefined : bytes,
       format: formatOf(format),

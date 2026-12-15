@@ -151,16 +151,33 @@ export class ModelView {
    * Loads a model, saying how far along it is: `onProgress` as its bytes arrive, then `onPreparing` while three.js
    * reads them. `format` says how to read them (glTF when not given). Throws a LoadError whose message says why, in words.
    */
-  async load(url: string, { onProgress, onPreparing, signal, bytes, format = "gltf", beside }: { onProgress?: (p: Progress) => void; onPreparing?: () => void; signal?: AbortSignal; bytes?: number; format?: ModelFormat; /** An OBJ's folder in the files route, for its MTL files. */ beside?: string } = {}): Promise<ModelStats> {
-    const buf = await fetchWithProgress(url, (p) => onProgress?.(p), { signal, size: bytes });
-    onPreparing?.();
-    // a frame for "Preparing" to show before the parse holds the thread
-    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+  async load(url: string, { onProgress, onPreparing, signal, bytes, format = "gltf", beside, robot = false }: { onProgress?: (p: Progress) => void; onPreparing?: () => void; signal?: AbortSignal; bytes?: number; format?: ModelFormat; /** An OBJ's folder in the files route, for its MTL files. */ beside?: string; /** A robot (.urdf, or a MuJoCo .xml): `url` is its file in the project's files route, and its meshes are the files beside it. */ robot?: boolean } = {}): Promise<ModelStats> {
     let gltf: ParsedModel;
-    try {
-      gltf = await parseModel(buf, format, { beside, fallback: format === "usd" ? glbOf(url) : undefined });
-    } catch (e) {
-      throw new LoadError(`it isn't a model three.js can read (${(e as Error).message})`);
+    let fileBytes: number;
+    if (robot) {
+      onPreparing?.();
+      // urdf-loader only for a robot: the studio's loader, so it draws as a scene does
+      const { loadRobotFile } = await import("@/studio/robot");
+      let loaded: Awaited<ReturnType<typeof loadRobotFile>>;
+      try {
+        loaded = await loadRobotFile(url, signal);
+      } catch (e) {
+        throw new LoadError(`it couldn't be read as a robot (${(e as Error).message})`);
+      }
+      for (const p of loaded.problems) console.warn(`robot mesh: ${p}`);
+      gltf = { scene: loaded.object, animations: [] };
+      fileBytes = bytes ?? 0;
+    } else {
+      const buf = await fetchWithProgress(url, (p) => onProgress?.(p), { signal, size: bytes });
+      onPreparing?.();
+      // a frame for "Preparing" to show before the parse holds the thread
+      await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+      try {
+        gltf = await parseModel(buf, format, { beside, fallback: format === "usd" ? glbOf(url) : undefined });
+      } catch (e) {
+        throw new LoadError(`it isn't a model three.js can read (${(e as Error).message})`);
+      }
+      fileBytes = buf.byteLength;
     }
     const model = gltf.scene;
     // stand it on the grid, centred
@@ -202,7 +219,7 @@ export class ModelView {
       this.mixer = new THREE.AnimationMixer(model);
       this.setClip(this.clipList[0].name);
     }
-    return this.stats(buf.byteLength, size);
+    return this.stats(fileBytes, size);
   }
 
   /** Light the model by a lighting setup (its own, or the default), live. */
