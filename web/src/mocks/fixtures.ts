@@ -139,6 +139,9 @@ function furnitureStudio(): MockProject {
   s.version(crate, "treasure-chest", agent("coder"), 4990, "fixed the normals");
   s.event({ id: crate, op: "rename", by: JULIA, path: "models/chest.glb", was: "models/storage-chest.glb", minutesAgo: 4000 });
 
+  s.add("models/violin.glb", "violin", agent("research"), 320, "for the music corner", ["instrument"]);
+  s.add("models/headphones.glb", "headphones", agent("research"), 310, "for the music corner", ["audio"]);
+
   const stool = s.add("models/footstool.glb", "lounge-chair", agent("design"), 7000, "a footstool, from the chair's first pass", ["seating"]);
   s.event({ id: stool, op: "remove", by: JULIA, minutesAgo: 6800 });
 
@@ -218,17 +221,19 @@ function furnitureStudio(): MockProject {
   );
   // a scene just made (an agent wrote the file), with no changes yet
   s.scene(
-    "side-table",
+    "music-corner",
     `{
   "geumul": 1,
   "units": "cm",
   "objects": {
-    "top": { "build": { "primitive": "cylinder", "radius": 25, "height": 3 }, "at": [0, 55, 0], "material": "oak" },
-    "leg": { "build": { "primitive": "cylinder", "radius": 2.5, "height": 54 }, "at": [0, 27, 0], "material": "oak" }
+    "violin": { "source": "models/violin.glb", "at": [0, 0, 0], "rotate": [0, -25, 0] },
+    "headphones": { "source": "models/headphones.glb", "at": [55, 0, 15], "rotate": [0, 30, 0] },
+    "rug": { "build": { "primitive": "plane", "size": [160, 110] }, "at": [20, 0, 5], "material": "wool" }
   },
-  "materials": { "oak": { "baseColor": "#b8875a", "roughness": 0.6 } },
-  "lights": { "key": { "type": "directional", "intensity": 3 } },
-  "environment": { "hdri": "studio" }
+  "materials": { "wool": { "baseColor": "#c9b79c", "roughness": 1 } },
+  "lights": { "key": { "type": "directional", "intensity": 3, "direction": [-0.5, -1, -0.4], "shadow": true } },
+  "environment": { "hdri": "studio" },
+  "camera": { "view": [30, 25], "fit": 0.8, "fov": 30 }
 }
 `,
     [],
@@ -410,9 +415,10 @@ function busyProject(slug: string, i: number): MockProject {
     const sample: SampleName = format === "png" ? RENDER_OF[base]! : base;
     // most have a few versions; about one in six has dozens, up to 100
     const n = r() < 0.17 ? 20 + Math.floor(r() * 81) : 1 + Math.floor(r() ** 2 * 8);
-    // the animated ones (the only models the samples don't cover) were last touched days ago, so the
-    // first screens of Home and the Library are all samples
-    const newest = (animated ? 60 * 24 * 4 : 5) + Math.floor(r() ** 1.6 * span);
+    // the animated ones (the only models the samples don't cover) and the files without a picture
+    // were last touched days ago, so the first screens of Home and the Library are all samples
+    // other formats (FBX, OBJ…) preview only with Blender; they're older too
+    const newest = (animated || format !== "glb" && format !== "png" ? 60 * 24 * 4 : 5) + Math.floor(r() ** 1.6 * span);
     const who = () => (r() < 0.65 ? agent(pick(r, AGENTS)) : JULIA);
     // versions come in sessions: one author, a run a few minutes apart, then a
     // pause (the project home merges a session into one card)

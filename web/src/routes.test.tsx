@@ -81,14 +81,14 @@ describe("Home", () => {
     const changed = await screen.findByRole("region", { name: "Recently changed" }, { timeout: 5000 });
     const rows = await waitFor(() => {
       const found = within(changed).getAllByRole("listitem").map((li) => li.textContent ?? "");
-      expect(found.some((t) => t.includes("side-table") && t.includes("added"))).toBe(true);
+      expect(found.some((t) => t.includes("music-corner") && t.includes("added"))).toBe(true);
       return found;
     }, { timeout: 5000 });
     expect(rows.some((t) => t.includes("windmill") && t.includes("changed on disk"))).toBe(true);
     // newest first: the scene made 2 minutes ago, then the windmill written 3 minutes ago
     const at = (name: string, what: string) => rows.findIndex((t) => t.includes(name) && t.includes(what));
-    expect(at("side-table", "added")).toBeLessThan(at("windmill", "changed on disk"));
-    expect(within(changed).getByRole("link", { name: /side-table/ })).toHaveAttribute("href", "/studio/furniture-studio/side-table");
+    expect(at("music-corner", "added")).toBeLessThan(at("windmill", "changed on disk"));
+    expect(within(changed).getByRole("link", { name: /music-corner/ })).toHaveAttribute("href", "/studio/furniture-studio/music-corner");
   }, 15_000);
 
   it("Home says a whole move as one row, which opens the folder it went to (dev:mock)", async () => {
