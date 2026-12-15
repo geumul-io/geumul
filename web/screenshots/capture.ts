@@ -38,6 +38,7 @@ import sharp, { type OverlayOptions } from "sharp";
 import { capture, shutdown } from "shotkit";
 // Not among shotkit's exports: its mock-server half, reached by path.
 import { ensureMockServer, stopMockServer } from "../../node_modules/shotkit/src/app.mjs";
+import { savedLayoutKeys } from "../src/lib/panel-layout.ts";
 import { optimizePng } from "./optimize.ts";
 import { SCENES, SHOTS, VIEWPORTS, type Shot } from "./shots.ts";
 import { DOCS_DIR, SHEET, TARGETS, hasSite, type Target } from "./targets.ts";
@@ -98,15 +99,15 @@ function specFor(shot: Shot, baseUrl: string, offline: boolean) {
     actionTimeout: 45_000,
     // The theme is read from localStorage before first paint; seed it. Shots
     // share a browser's storage, so each says everything it depends on: the
-    // rail open, no folders, no remembered panels or recent commands.
+    // rail open, no folders, no remembered panels or recent commands. A
+    // panel group's dragged widths are under the library's own key, not its
+    // group id: left in, the studio would start from the last shot's widths.
     storage: {
+      ...Object.fromEntries(savedLayoutKeys().map((key) => [key, ""])),
       "geumul:theme": shot.theme,
       "geumul:rail-open": "",
       "geumul:project-folders": "",
       "geumul:palette-recent": "",
-      "geumul:shell": "",
-      "geumul:studio": "",
-      "geumul:studio-centre": "",
       "geumul:studio-docks": "",
     },
     offline,

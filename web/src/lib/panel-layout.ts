@@ -41,6 +41,23 @@ export const PANEL_LOG = "log";
  * storage on the identity of this array.
  */
 export const SHELL_PANEL_IDS = [PANEL_RAIL, PANEL_WORKSPACE];
+export const STUDIO_PANEL_IDS = [PANEL_OUTLINER, PANEL_CENTRE, PANEL_PROPERTIES];
+export const CENTRE_PANEL_IDS = [PANEL_VIEWPORT, PANEL_LOG];
+
+/**
+ * The localStorage key a group's dragged widths are saved under: the library
+ * keys a layout by its group id and the ids of the panels in it, not by the
+ * group id alone. The screenshots clear these, so a shot never starts from
+ * the widths the one before it left.
+ */
+export const savedLayoutKeys = () =>
+  (
+    [
+      [SHELL_GROUP_ID, SHELL_PANEL_IDS],
+      [STUDIO_GROUP_ID, STUDIO_PANEL_IDS],
+      [STUDIO_CENTRE_GROUP_ID, CENTRE_PANEL_IDS],
+    ] as const
+  ).map(([group, ids]) => ["react-resizable-panels", group, ...ids].join(":"));
 
 /** The navigation rail: pages, then projects and their scenes. Folds to a
  *  strip of page icons and project monograms rather than to nothing. */
