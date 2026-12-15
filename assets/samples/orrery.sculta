@@ -1,0 +1,199 @@
+# Brass orrery, a geared tabletop model of the solar system: 0.55 m across, 0.41 m tall.
+# Z-up, meters. The front faces -Y; the crank comes out at the front right.
+
+smooth(40)
+
+# ---------------------------------------------------------------- materials
+def brass(m) = m | mat("brass", color=(0.88, 0.66, 0.30), metallic=1, roughness=0.25)
+def aged(m) = m | mat("aged_brass", color=(0.60, 0.43, 0.20), metallic=1, roughness=0.42)
+def blued(m) = m | mat("blued_steel", color=(0.14, 0.24, 0.52), metallic=1, roughness=0.3)
+def silvered(m) = m | mat("silvered", color=(0.80, 0.79, 0.74), metallic=1, roughness=0.45)
+def wood(m) = m | mat("mahogany", color=(0.17, 0.072, 0.038), roughness=0.35)
+def ink(m) = m | mat("engraving", color=(0.045, 0.038, 0.03), roughness=0.6)
+def enamel(m, n, c) = m | mat("enamel_" + n, color=c, roughness=0.3)
+
+# ---------------------------------------------------------------- helpers
+def arcp(r, a0, a1, n) = [(r * cos(a0 + (a1 - a0) * k / n), r * sin(a0 + (a1 - a0) * k / n)) for k in range(n + 1)]
+# window between two spokes of half-width w, from radius r1 out to r2
+def sector(r1, r2, a0, a1, w) = arcp(r2, a0 + w / r2, a1 - w / r2, 8) + arcp(r1, a1 - w / r1, a0 + w / r1, 4)
+# clock wheel: n teeth on pitch radius R, a tooth centered at angle a0, ns crossed-out windows
+def wheel(n, R, h, a0, ns) = extrude2d(
+  [((R - 0.0024 + 0.0044 * (k % 4) * (3 - k % 4) / 2) * cos(a0 + (k // 4 + 0.1833 * (k % 4) - 0.275) * 2 * pi / n),
+    (R - 0.0024 + 0.0044 * (k % 4) * (3 - k % 4) / 2) * sin(a0 + (k // 4 + 0.1833 * (k % 4) - 0.275) * 2 * pi / n)) for k in range(4 * n)],
+  0 - h / 2, h / 2, holes=[sector(0.0085, R - 0.0064, a0 + j * 2 * pi / ns, a0 + (j + 1) * 2 * pi / ns, 0.0018) for j in range(ns)])
+def knurl(r, n) = [(r * (1 + 0.08 * (k % 2)) * cos(k * pi / n), r * (1 + 0.08 * (k % 2)) * sin(k * pi / n)) for k in range(2 * n)]
+
+# ---------------------------------------------------------------- base
+# Turned mahogany plinth on three brass bun feet, with a brass stringing line.
+plinth = wood(revolve([(0, 0.022), (0.150, 0.022), (0.170, 0.023), (0.1745, 0.0255), (0.176, 0.029), (0.1745, 0.0325), (0.170, 0.035), (0.1685, 0.0365),
+  (0.166, 0.0375), (0.1635, 0.040), (0.1625, 0.044), (0.1625, 0.056), (0.1635, 0.060), (0.166, 0.0625), (0.1685, 0.0635),
+  (0.1705, 0.0655), (0.171, 0.068), (0.1695, 0.0705), (0.166, 0.072), (0.160, 0.0725), (0, 0.0725)], segs=96))
+stringing = brass(revolve([(0.1620, 0.0485), (0.1632, 0.0485), (0.1632, 0.0515), (0.1620, 0.0515), (0.1620, 0.0485)], segs=96))
+_foot = brass(revolve([(0, 0), (0.009, 0), (0.0145, 0.003), (0.0175, 0.008), (0.0175, 0.011), (0.0145, 0.016), (0.0105, 0.0185), (0.0125, 0.0200), (0.0135, 0.0215), (0.0135, 0.0235), (0, 0.0235)], segs=32))
+feet = inst(_foot, at=[(0.145 * cos((90 + 120 * j) * pi / 180), 0.145 * sin((90 + 120 * j) * pi / 180), 0) for j in range(3)], name="feet")
+
+# ---------------------------------------------------------------- calendar ring
+# Silvered scale ring between two brass bezels; the divisions are filled with black wax.
+ZR = 0.0742
+scale_ring = silvered(revolve([(0.114, 0.0725), (0.156, 0.0725), (0.156, ZR), (0.114, ZR), (0.114, 0.0725)], segs=96))
+bezel_outer = brass(revolve([(0.1545, 0.0725), (0.1600, 0.0725), (0.1600, 0.0745), (0.1590, 0.0758), (0.1572, 0.0763), (0.1555, 0.0758), (0.1545, 0.0745), (0.1545, 0.0725)], segs=96))
+bezel_inner = brass(revolve([(0.1100, 0.0725), (0.1155, 0.0725), (0.1155, 0.0745), (0.1145, 0.0758), (0.1128, 0.0763), (0.1110, 0.0758), (0.1100, 0.0745), (0.1100, 0.0725)], segs=96))
+scale_lines = ink(union([revolve([(r, ZR), (r + 0.0006, ZR), (r + 0.0006, ZR + 0.0002), (r, ZR + 0.0002), (r, ZR)], segs=96) for r in [0.1385, 0.1455, 0.1275]]))
+_tick1 = ink(box(0.0068, 0.0008, 0.0004))
+_tick10 = ink(box(0.0110, 0.0013, 0.0005))
+_tick30 = ink(box(0.0150, 0.0018, 0.0006))
+ticks_2deg = inst(_tick1, at=[(0.1492 * cos(i * pi / 90), 0.1492 * sin(i * pi / 90), ZR) for i in range(180)], rot=[(0, 0, i * 2) for i in range(180)], name="ticks_2deg")
+ticks_10deg = inst(_tick10, at=[(0.1333 * cos(i * pi / 18), 0.1333 * sin(i * pi / 18), ZR) for i in range(36)], rot=[(0, 0, i * 10) for i in range(36)], name="ticks_10deg")
+ticks_30deg = inst(_tick30, at=[(0.1352 * cos(i * pi / 6), 0.1352 * sin(i * pi / 6), ZR) for i in range(12)], rot=[(0, 0, i * 30) for i in range(12)], name="ticks_30deg")
+_stud = brass(revolve([(0, 0), (0.0022, 0), (0.0022, 0.0004), (0.0014, 0.0012), (0, 0.0015)], segs=12))
+studs = inst(_stud, at=[(0.1215 * cos((i + 0.5) * pi / 6), 0.1215 * sin((i + 0.5) * pi / 6), ZR) for i in range(12)], name="studs")
+
+# ---------------------------------------------------------------- screws and thumb nuts
+_screw = blued(revolve([(0, 0), (0.0032, 0), (0.0032, 0.0007), (0.0023, 0.0017), (0, 0.0020)], segs=16) | cut(box(0.008, 0.0007, 0.0012) | move(0, 0, 0.0019)))
+# thumb nut pointing along +X from its seat at the origin
+_nut = brass(union([cyl(0.0019, 0.005, segs=12, z0=0), extrude2d(knurl(0.0046, 14), 0.0035, 0.0068) | bevel(top_rim, 0.0006), sphere(0.0022, segs=12) | scale(1, 1, 0.6) | move(0, 0, 0.0068)]) | rot(0, 90, 0))
+
+# ---------------------------------------------------------------- movement
+# Built with the layshaft on +X and the crank on +Y, then turned to the front.
+LA = -100
+def turn(m) = m | rot(0, 0, LA)
+ZP = 0.0775
+ZT = 0.170
+bottom_plate = brass(revolve([(0, 0.0725), (0.106, 0.0725), (0.1075, 0.0735), (0.1075, 0.0760), (0.106, 0.0775), (0.1045, ZP), (0, ZP)], segs=96))
+plate_lines = ink(union([revolve([(r, ZP), (r + 0.0006, ZP), (r + 0.0006, ZP + 0.0002), (r, ZP + 0.0002), (r, ZP)], segs=96) for r in [0.1005, 0.0790, 0.0770]]))
+plate_screws = inst(_screw, at=[(0.089 * cos((LA + 15 + 60 * j) * pi / 180), 0.089 * sin((LA + 15 + 60 * j) * pi / 180), ZP) for j in range(6)], rot=[(0, 0, 25 + 70 * j) for j in range(6)], name="plate_screws")
+top_frame = turn(brass(extrude2d(arcp(0.106, 0, 2 * pi * 71 / 72, 71), ZT, ZT + 0.005, holes=[sector(0.024, 0.088, j * 2 * pi / 3, (j + 1) * 2 * pi / 3, 0.009) for j in range(3)]) | bevel(top_rim, 0.0008)))
+_pillar = revolve([(0, 0), (0.0085, 0), (0.0085, 0.003), (0.006, 0.005), (0.0045, 0.008), (0.0045, 0.012), (0.0065, 0.014), (0.0065, 0.016), (0.0048, 0.018), (0.0058, 0.035), (0.0062, 0.046),
+  (0.0058, 0.057), (0.0048, 0.0745), (0.0065, 0.0765), (0.0065, 0.0785), (0.0045, 0.0805), (0.0045, 0.0845), (0.006, 0.0875), (0.0085, 0.0895), (0.0085, 0.0925), (0, 0.0925)], segs=24)
+pillars = turn(brass(union([_pillar | move(0.097 * cos(a * pi / 180), 0.097 * sin(a * pi / 180), ZP) for a in [60, 180, 300]])))
+pillar_screws = inst(_screw, at=[(0.097 * cos((LA + 60 + 120 * j) * pi / 180), 0.097 * sin((LA + 60 + 120 * j) * pi / 180), ZT + 0.005) for j in range(3)], rot=[(0, 0, 40 + 75 * j) for j in range(3)], name="pillar_screws")
+
+# Going train: four wheels on the center arbor mesh with four on the layshaft.
+DL = 0.058
+center_wheels = turn(aged(union([wheel(n, n * 0.001, 0.004, 0, ns) | move(0, 0, z) for (n, z, ns) in [(42, 0.090, 5), (34, 0.106, 5), (26, 0.122, 4), (18, 0.138, 3)]])))
+lay_wheels = turn(aged(union([wheel(n, n * 0.001, 0.004, pi + pi / n, ns) | move(DL, 0, z) for (n, z, ns) in [(16, 0.090, 0), (24, 0.106, 4), (32, 0.122, 5), (40, 0.138, 5)]])))
+worm_wheel = turn(aged(wheel(18, 0.018, 0.005, pi / 18, 3) | move(DL, 0, 0.156)))
+arbors = turn(blued(union([cyl(0.0045, ZT - ZP, segs=20, z0=ZP), cyl(0.0032, ZT - ZP, segs=16, z0=ZP) | move(DL, 0, 0)])))
+hubs = turn(brass(union([cyl(0.0085, 0.009, segs=24) | move(0, 0, z) for z in [0.090, 0.106, 0.122, 0.138]]
+  + [cyl(0.0065, 0.009, segs=20) | move(DL, 0, z) for z in [0.090, 0.106, 0.122, 0.138, 0.156]])))
+lay_bearing = turn(brass(revolve([(0, 0), (0.0075, 0), (0.0075, 0.0012), (0.0055, 0.0028), (0, 0.0028)], segs=24) | move(DL, 0, ZT + 0.005)))
+lay_pivot = turn(blued(sphere(0.0028, segs=12) | scale(1, 1, 0.6) | move(DL, 0, ZT + 0.0078)))
+
+# Worm drive: the crank turns a worm that drives the layshaft.
+WX = DL + 0.018 + 0.0062
+ZW = 0.156
+worm = turn(brass(thread(0.0045, 0.0072, 0.005, 5) | move(0, 0, -0.0125) | rot(-90, 0, 0) | move(WX, 0, ZW)))
+worm_shaft = turn(blued(cyl(0.0026, 0.204, segs=16, axis=y) | move(WX, 0.050, ZW)))
+worm_cocks = turn(brass(union([union([cyl(0.003, ZT - ZP, segs=16, z0=ZP), sphere(0.0068, segs=20) | move(0, 0, ZW),
+  cyl(0.0048, 0.006, segs=16, axis=y) | move(0, 0, ZW), cone(0.0065, 0.003, 0.006, segs=16) | move(0, 0, ZP)]) | move(WX, v, 0) for v in [-0.046, 0.052]])))
+shaft_collars = turn(brass(union([cyl(0.0045, 0.004, segs=16, axis=y) | move(WX, v, ZW) for v in [-0.020, 0.020, 0.100]])))
+
+# ---------------------------------------------------------------- crank
+CY = 0.152
+CA = -32 * pi / 180
+CL = 0.040
+crank_arm = turn(brass(union([cyl(0.0062, 0.008, segs=20, axis=y) | move(WX, CY, ZW),
+  tube([(WX, CY, ZW), (WX + CL * cos(CA), CY, ZW + CL * sin(CA))], r=0.0031),
+  cyl(0.0055, 0.007, segs=20, axis=y) | move(WX + CL * cos(CA), CY, ZW + CL * sin(CA)),
+  revolve([(0, 0.002), (0.0052, 0.002), (0.0056, 0.0045), (0.0048, 0.0065), (0, 0.0065)], segs=20) | rot(-90, 0, 0) | move(WX + CL * cos(CA), CY, ZW + CL * sin(CA))])))
+crank_knob = turn(wood(revolve([(0, 0.006), (0.0048, 0.006), (0.0062, 0.010), (0.0082, 0.018), (0.0094, 0.028), (0.0092, 0.036), (0.0075, 0.042), (0.0045, 0.0455), (0, 0.0465)], segs=28)
+  | rot(-90, 0, 0) | move(WX + CL * cos(CA), CY, ZW + CL * sin(CA))))
+crank_screw = turn(blued(sphere(0.0030, segs=12) | scale(1, 0.6, 1) | move(WX, CY + 0.0045, ZW)))
+
+# ---------------------------------------------------------------- center column
+# Eight nested tubes, one per planet: the outermost planet turns on the widest, lowest tube.
+Z0 = 0.192
+DZ = 0.014
+ZE = 0.375
+column_foot = brass(revolve([(0, ZT + 0.005), (0.026, ZT + 0.005), (0.026, ZT + 0.0075), (0.0245, ZT + 0.0085), (0.020, ZT + 0.0095), (0.0165, ZT + 0.0135), (0.0150, ZT + 0.0150), (0, ZT + 0.0150)], segs=48))
+foot_screws = inst(_screw, at=[(0.0215 * cos((45 + 90 * j) * pi / 180), 0.0215 * sin((45 + 90 * j) * pi / 180), ZT + 0.0077) for j in range(4)], rot=[(0, 0, 20 + 50 * j) for j in range(4)], name="foot_screws")
+column = brass(union([cyl(0.0135 - 0.001 * i, DZ, segs=32, z0=Z0 - 0.008 + DZ * i) for i in range(8)]))
+spindle = blued(cyl(0.0036, 0.050, segs=16, z0=Z0 + DZ * 7 + 0.004))
+sun_cup = brass(revolve([(0, 0.330), (0.0055, 0.330), (0.0062, 0.3315), (0.0055, 0.333), (0.0048, 0.336), (0.0075, 0.3395), (0.0125, 0.3425), (0.0135, 0.3445), (0, 0.3445)], segs=32))
+sun = sphere(0.036, segs=56) | move(0, 0, ZE) | mat("sun_gold", color=(1.0, 0.74, 0.28), metallic=1, roughness=0.16, emissive=(0.30, 0.17, 0.035))
+
+# ---------------------------------------------------------------- planet arms
+# Collar on its tube, rod out to the orbit radius R, post up to the cup that holds the planet.
+def arm(i, R, a, rr, zt, cs) = brass(union([
+  revolve([(0.0125 - 0.001 * i, -0.0045), (0.0175 - 0.001 * i, -0.0045), (0.0185 - 0.001 * i, -0.0035), (0.0185 - 0.001 * i, -0.0012), (0.0177 - 0.001 * i, 0), (0.0185 - 0.001 * i, 0.0012),
+    (0.0185 - 0.001 * i, 0.0035), (0.0175 - 0.001 * i, 0.0045), (0.0125 - 0.001 * i, 0.0045), (0.0125 - 0.001 * i, -0.0045)], segs=32) | move(0, 0, Z0 + DZ * i),
+  cyl(rr + 0.0015, 0.010, segs=16, axis=x) | move(0.0215 - 0.001 * i, 0, Z0 + DZ * i),
+  tube([(0.015 - 0.001 * i, 0, Z0 + DZ * i), (R, 0, Z0 + DZ * i)], r=rr),
+  sphere(rr * 2.0, segs=16) | move(R, 0, Z0 + DZ * i),
+  cyl(rr * 1.45, 0.008, segs=16, z0=Z0 + DZ * i + rr) | move(R, 0, 0),
+  tube([(R, 0, Z0 + DZ * i), (R, 0, zt - 0.002)], r=rr * 0.82),
+  revolve([(0, -0.0055), (rr * 1.3, -0.0055), (rr * 1.5, -0.0045), (rr * 1.3, -0.0035), (cs, -0.0006), (cs, 0), (0, 0)], segs=24) | move(R, 0, zt)]) | rot(0, 0, a))
+# counterweight on a stub opposite the arm, locked with a knurled nut
+def weight(i, L, a, wr) = brass(union([
+  tube([(0.004 - 0.015, 0, Z0 + DZ * i), (0 - L - wr * 1.6, 0, Z0 + DZ * i)], r=0.0022),
+  cyl(0.0037, 0.010, segs=16, axis=x) | move(0.001 * i - 0.0215, 0, Z0 + DZ * i),
+  revolve([(0, 0 - wr), (wr * 0.55, 0 - wr), (wr * 0.62, -0.82 * wr), (wr * 0.93, -0.72 * wr), (wr, -0.55 * wr), (wr, -0.08 * wr), (wr * 0.94, 0), (wr, 0.08 * wr), (wr, 0.55 * wr), (wr * 0.93, 0.72 * wr), (wr * 0.62, 0.82 * wr), (wr * 0.55, wr), (0, wr)], segs=32)
+    | rot(0, 90, 0) | move(0 - L, 0, Z0 + DZ * i),
+  extrude2d(knurl(wr * 0.5, 12), 0, 0.004) | rot(0, -90, 0) | move(0 - L - wr * 1.15, 0, Z0 + DZ * i)]) | rot(0, 0, a))
+def place(m, R, a) = m | move(R, 0, ZE) | rot(0, 0, a)
+def band(R, l0, l1) = revolve([(0, R * sin(l0 * pi / 180))] + [(R * cos((l0 + (l1 - l0) * k / 4) * pi / 180), R * sin((l0 + (l1 - l0) * k / 4) * pi / 180)) for k in range(5)] + [(0, R * sin(l1 * pi / 180))], segs=48)
+# a small sphere set just under a planet's surface shows as a round patch
+def patch(m, d, lat, lon) = m | move(d, 0, 0) | rot(0, 0 - lat, 0) | rot(0, 0, lon)
+
+A_ME = 200
+A_VE = 60
+A_EA = 280
+A_MA = 130
+A_JU = 240
+A_SA = 355
+A_UR = 75
+A_NE = 150
+
+arm_neptune = arm(0, 0.300, A_NE, 0.0022, ZE - 0.0125 * 0.9, 0.0055)
+arm_uranus = arm(1, 0.272, A_UR, 0.0022, ZE - 0.0130 * 0.9, 0.0057)
+arm_saturn = arm(2, 0.238, A_SA, 0.0022, ZE - 0.0190 * 0.9, 0.0080)
+arm_jupiter = arm(3, 0.196, A_JU, 0.0022, ZE - 0.0240 * 0.9, 0.0100)
+arm_mars = arm(4, 0.152, A_MA, 0.0020, ZE - 0.0075 * 0.9, 0.0034)
+arm_earth = arm(5, 0.120, A_EA, 0.0020, ZE - 0.0165, 0.0030)
+arm_venus = arm(6, 0.090, A_VE, 0.0020, ZE - 0.0095 * 0.9, 0.0042)
+arm_mercury = arm(7, 0.064, A_ME, 0.0020, ZE - 0.0062 * 0.9, 0.0030)
+weight_neptune = weight(0, 0.078, A_NE, 0.0125)
+weight_uranus = weight(1, 0.068, A_UR, 0.0110)
+weight_saturn = weight(2, 0.058, A_SA, 0.0100)
+weight_jupiter = weight(3, 0.048, A_JU, 0.0088)
+collar_nuts = inst(_nut, at=[((0.0185 - 0.001 * i) * cos((a + 180) * pi / 180), (0.0185 - 0.001 * i) * sin((a + 180) * pi / 180), Z0 + DZ * i) for (i, a) in [(4, A_MA), (5, A_EA), (6, A_VE), (7, A_ME)]],
+  rot=[(0, 0, a + 180) for a in [A_MA, A_EA, A_VE, A_ME]], name="collar_nuts")
+
+# ---------------------------------------------------------------- planets
+mercury = enamel(place(sphere(0.0062, segs=24), 0.064, A_ME), "mercury", (0.50, 0.49, 0.47))
+venus = enamel(place(sphere(0.0095, segs=28), 0.090, A_VE), "venus", (0.90, 0.82, 0.62))
+mars = enamel(place(sphere(0.0075, segs=24), 0.152, A_MA), "mars", (0.66, 0.24, 0.10))
+mars_cap = enamel(place(patch(sphere(0.0032, segs=16), 0.0047, 78, 0), 0.152, A_MA), "white", (0.90, 0.90, 0.86))
+
+# Earth on its tilted axis in a meridian arc; the Moon rides an arm from a small wheel below.
+ET = 23.4
+earth = enamel(place(sphere(0.011, segs=32) | rot(0, ET, 0), 0.120, A_EA), "ocean", (0.08, 0.24, 0.62))
+earth_land = enamel(place(union([patch(sphere(r, segs=14), 0.0112 - r, lat, lon) for (r, lat, lon) in [(0.0050, 28, 10), (0.0042, -12, 28), (0.0046, 42, 95), (0.0034, 18, 128), (0.0030, -26, 150),
+  (0.0045, 42, -105), (0.0038, -14, -62), (0.0028, 12, -85), (0.0026, 58, 50)]]) | rot(0, ET, 0), 0.120, A_EA), "land", (0.22, 0.46, 0.20))
+earth_ice = enamel(place(union([patch(sphere(0.0050, segs=16), 0.0066, 90, 0), patch(sphere(0.0046, segs=16), 0.0069, -90, 0)]) | rot(0, ET, 0), 0.120, A_EA), "white", (0.90, 0.90, 0.86))
+earth_mount = brass(place(union([arc_tube(center=(0, 0, 0), rx=0.0148, rz=0.0148, start=-90, end=90, r=0.0011) | rot(0, ET, 0),
+  cyl(0.0009, 0.0296, segs=8) | rot(0, ET, 0), sphere(0.0019, segs=10) | move(0, 0, 0.0148) | rot(0, ET, 0), sphere(0.0019, segs=10) | move(0, 0, -0.0148) | rot(0, ET, 0)]), 0.120, A_EA))
+moon_wheel = aged(place(gear(18, m=0.001, h=0.002) | move(0, 0, -0.034), 0.120, A_EA))
+moon_arm = brass(place(union([tube([(0, 0, -0.0315), (0.020, 0, -0.0315), (0.0245, 0, -0.029), (0.026, 0, -0.024), (0.026, 0, -0.004)], r=0.0012), cyl(0.0042, 0.003, segs=16) | move(0, 0, -0.0315)]) | rot(0, 0, 135), 0.120, A_EA))
+moon = enamel(place(sphere(0.0038, segs=16) | move(0.026, 0, 0) | rot(0, 0, 135), 0.120, A_EA), "moon", (0.78, 0.77, 0.73))
+
+# Jupiter: enamel belts and zones, with the red spot.
+RJ = 0.024
+jupiter_zones = enamel(place(union([band(RJ, l0, l1) for (l0, l1) in [(-62, -44), (-10, 7), (40, 60)]]), 0.196, A_JU), "jupiter_zone", (0.86, 0.76, 0.58))
+jupiter_belts = enamel(place(union([band(RJ, l0, l1) for (l0, l1) in [(-24, -10), (7, 21), (60, 72)]]), 0.196, A_JU), "jupiter_belt", (0.56, 0.34, 0.19))
+jupiter_tan = enamel(place(union([band(RJ, l0, l1) for (l0, l1) in [(-90, -62), (-44, -24), (21, 40), (72, 90)]]), 0.196, A_JU), "jupiter_tan", (0.74, 0.58, 0.40))
+jupiter_spot = enamel(place(patch(sphere(0.0062, segs=16) | scale(1, 1.5, 0.8), 0.0184, -18, -70), 0.196, A_JU), "jupiter_spot", (0.62, 0.20, 0.10))
+
+# Saturn, tilted, with its ring plate: the dark line is the Cassini division.
+RS = 0.019
+ST = 26.7
+def saturn_at(m) = place(m | rot(ST, 0, 0) | rot(0, 0, 25), 0.238, A_SA)
+saturn = enamel(saturn_at(union([band(RS, l0, l1) for (l0, l1) in [(-90, -50), (-22, 22), (50, 90)]])), "saturn", (0.86, 0.74, 0.46))
+saturn_bands = enamel(saturn_at(union([band(RS, l0, l1) for (l0, l1) in [(-50, -22), (22, 50)]])), "saturn_band", (0.76, 0.62, 0.38))
+saturn_ring = saturn_at(union([revolve([(r0, -0.0005), (r1, -0.0005), (r1, 0.0005), (r0, 0.0005), (r0, -0.0005)], segs=64) for (r0, r1) in [(0.0245, 0.0322), (0.0336, 0.0395)]]))
+  | mat("ring_gilt", color=(0.92, 0.78, 0.48), metallic=1, roughness=0.3)
+saturn_ring_dark = saturn_at(union([revolve([(r0, -0.0004), (r1, -0.0004), (r1, 0.0004), (r0, 0.0004), (r0, -0.0004)], segs=64) for (r0, r1) in [(0.0180, 0.0245), (0.0322, 0.0336)]]))
+  | mat("ring_shadow", color=(0.42, 0.33, 0.20), metallic=1, roughness=0.45)
+
+uranus = enamel(place(sphere(0.0130, segs=28), 0.272, A_UR), "uranus", (0.56, 0.80, 0.80))
+neptune = enamel(place(sphere(0.0125, segs=28), 0.300, A_NE), "neptune", (0.13, 0.25, 0.66))

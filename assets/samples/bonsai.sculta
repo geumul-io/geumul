@@ -1,0 +1,194 @@
+# Bonsai: an old Japanese maple (Acer palmatum) in autumn color, informal upright style, 0.55 m tall in a celadon pot on a wood stand.
+# Z-up, meters. The tree's front faces -y. The stand sits on z = 0 and the soil is near z = 0.11.
+
+GA = pi * (3 - sqrt(5))
+GD = 137.508
+
+# ---------------------------------------------------------------- display stand
+stand_top = box(0.47, 0.33, 0.012, z0=0.024) | bevel(vertical, 0.02, segs=4) | bevel(top_rim, 0.003)
+  | smooth(40) | mat("rosewood", color=(0.25, 0.115, 0.07), roughness=0.4)
+stand_apron = box(0.42, 0.28, 0.012, z0=0.013) | bevel(vertical, 0.012, segs=3)
+  | smooth(40) | mat("rosewood_dark", color=(0.16, 0.07, 0.045), roughness=0.5)
+stand_legs = union([box(0.05, 0.036, 0.024, z0=0) | bevel(vertical, 0.008, segs=2) | move(x, y, 0)
+  for (x, y) in [(0.19, 0.127), (-0.19, 0.127), (0.19, -0.127), (-0.19, -0.127)]])
+  | smooth(40) | mat("rosewood", color=(0.25, 0.115, 0.07), roughness=0.4)
+
+# ---------------------------------------------------------------- pot
+# A shallow oval: a turned profile squeezed in y. Lip, incised belt line, unglazed feet.
+pot = revolve([(0, 0.047), (0.150, 0.047), (0.158, 0.050), (0.176, 0.076), (0.186, 0.094), (0.1885, 0.0955), (0.1865, 0.097),
+    (0.190, 0.103), (0.200, 0.106), (0.203, 0.1095), (0.201, 0.113), (0.191, 0.114), (0.187, 0.111), (0.186, 0.102), (0, 0.102)], segs=72)
+  | scale(1, 0.7, 1) | smooth(50) | mat("celadon", color=(0.36, 0.56, 0.50), roughness=0.18)
+pot_feet = union([box(0.06, 0.034, 0.013, z0=0.036) | bevel(vertical, 0.008, segs=2) | move(x, y, 0)
+  for (x, y) in [(0.105, 0.068), (-0.105, 0.068), (0.105, -0.068), (-0.105, -0.068)]])
+  | smooth(40) | mat("clay", color=(0.30, 0.20, 0.15), roughness=0.8)
+
+# ---------------------------------------------------------------- soil
+# Mounded toward the middle: z = 0.104 + 0.014 * (1 - (r / 0.186)^2) before the squeeze.
+soil = revolve([(0, 0.118), (0.04, 0.1174), (0.08, 0.1154), (0.12, 0.1122), (0.16, 0.1076), (0.186, 0.104), (0.186, 0.099), (0, 0.099)], segs=48)
+  | scale(1, 0.7, 1) | smooth(50) | mat("soil", color=(0.20, 0.14, 0.10), roughness=1.0)
+def gz(x, y) = 0.104 + 0.014 * (1 - (x * x + y * y / 0.49) / 0.0346)
+
+# fine gravel in two tones
+_grit_a = icosphere(1, subdiv=0) | flat() | mat("gravel_warm", color=(0.56, 0.50, 0.43), roughness=0.9)
+_grit_b = icosphere(1, subdiv=0) | flat() | mat("gravel_pale", color=(0.72, 0.68, 0.60), roughness=0.9)
+gravel_warm = inst(_grit_a, at=[(0.176 * sqrt(rand(i, 201)) * cos(6.2832 * rand(i, 202)), 0.7 * 0.176 * sqrt(rand(i, 201)) * sin(6.2832 * rand(i, 202)), 0.1185 - 0.0128 * rand(i, 201)) for i in range(90)],
+  rot=[(360 * rand(i, 203), 360 * rand(i, 204), 0) for i in range(90)],
+  scale=[(0.0035 + 0.003 * rand(i, 205), 0.003 + 0.003 * rand(i, 206), 0.0025 + 0.002 * rand(i, 205)) for i in range(90)], name="grit_a")
+gravel_pale = inst(_grit_b, at=[(0.176 * sqrt(rand(i, 211)) * cos(6.2832 * rand(i, 212)), 0.7 * 0.176 * sqrt(rand(i, 211)) * sin(6.2832 * rand(i, 212)), 0.1185 - 0.0128 * rand(i, 211)) for i in range(90)],
+  rot=[(360 * rand(i, 213), 360 * rand(i, 214), 0) for i in range(90)],
+  scale=[(0.003 + 0.003 * rand(i, 215), 0.003 + 0.0025 * rand(i, 216), 0.002 + 0.002 * rand(i, 215)) for i in range(90)], name="grit_b")
+
+# moss: low mounds between the roots, with a scatter of small cushions around them
+_mound = sphere(1, segs=14, rings=7) | smooth(60) | mat("moss", color=(0.25, 0.45, 0.10), roughness=1.0)
+moss_mounds = inst(_mound, at=[(x, y, gz(x, y) - 0.002) for (x, y, s) in [(-0.115, -0.04, 0.032), (-0.095, 0.045, 0.027), (0.045, 0.062, 0.029), (0.055, -0.06, 0.030), (-0.04, -0.085, 0.024),
+    (0.115, 0.025, 0.022), (-0.152, 0.005, 0.02), (-0.005, 0.092, 0.021), (0.145, -0.05, 0.018), (0.09, -0.085, 0.016)]],
+  scale=[(s, 0.85 * s, 0.55 * s) for (x, y, s) in [(-0.115, -0.04, 0.032), (-0.095, 0.045, 0.027), (0.045, 0.062, 0.029), (0.055, -0.06, 0.030), (-0.04, -0.085, 0.024),
+    (0.115, 0.025, 0.022), (-0.152, 0.005, 0.02), (-0.005, 0.092, 0.021), (0.145, -0.05, 0.018), (0.09, -0.085, 0.016)]], name="mound")
+_cushion = icosphere(1, subdiv=1) | smooth(70) | mat("moss_light", color=(0.36, 0.56, 0.13), roughness=1.0)
+moss_cushions = inst(_cushion, at=[(-0.03 + (0.055 + 0.085 * rand(i, 221)) * cos(i * GA), 0.72 * (0.055 + 0.085 * rand(i, 221)) * sin(i * GA),
+    0.1165 - 0.008 * (0.3 + 0.7 * rand(i, 221))) for i in range(40)],
+  scale=[(0.007 + 0.008 * rand(i, 222), 0.007 + 0.007 * rand(i, 223), 0.006 + 0.005 * rand(i, 222)) for i in range(40)], name="cushion")
+
+# a weathered stone to the right of the trunk
+stone = loft([(0.108, [(0.125 + 0.022 * (1 + 0.3 * (rand(k, 231) - 0.5)) * cos(k * pi / 4.5), -0.052 + 0.016 * (1 + 0.3 * (rand(k, 231) - 0.5)) * sin(k * pi / 4.5)) for k in range(9)]),
+  (0.118, [(0.125 + 0.024 * (1 + 0.3 * (rand(k, 232) - 0.5)) * cos(k * pi / 4.5), -0.052 + 0.017 * (1 + 0.3 * (rand(k, 232) - 0.5)) * sin(k * pi / 4.5)) for k in range(9)]),
+  (0.130, [(0.123 + 0.019 * (1 + 0.4 * (rand(k, 233) - 0.5)) * cos(k * pi / 4.5), -0.051 + 0.013 * (1 + 0.4 * (rand(k, 233) - 0.5)) * sin(k * pi / 4.5)) for k in range(9)]),
+  (0.139, [(0.120 + 0.010 * (1 + 0.4 * (rand(k, 234) - 0.5)) * cos(k * pi / 4.5), -0.050 + 0.007 * (1 + 0.4 * (rand(k, 234) - 0.5)) * sin(k * pi / 4.5)) for k in range(9)])])
+  | flat() | mat("stone", color=(0.50, 0.50, 0.47), roughness=0.85)
+
+# ---------------------------------------------------------------- trunk
+# One loft. The centerline bends right, then left, then back over the base and toward the
+# viewer. The section is lumpy and flares into root buttresses at the soil. Broken ridges
+# run up the bark, and the darker core shows in the furrows between them.
+ZB = 0.100
+TH = 0.365
+def cxf(t) = 0.05 * (1 - 0.5 * t) * sin(8.17 * pow(t, 1.25) - 0.3) - 0.015
+def cyf(t) = 0.014 * sin(5.0 * t + 0.5) - 0.035 * t * t
+def rf(t) = 0.005 + 0.032 * pow(1 - t, 1.3) + 0.020 * pow(1 - t, 9)
+# ring at fraction t with center (X, Y) and radius R; rg scales the bark ridges
+def tring(t, X, Y, R, rg, n) = (ZB + t * TH, [(X + R * w * cos(a), Y + R * w * sin(a)) for (a, w) in [(k * 2 * pi / n,
+  1 + 0.07 * sin(2 * k * 2 * pi / n + 3 * t) + 0.05 * sin(3 * k * 2 * pi / n + 1 + 5 * t) + 0.20 * pow(1 - t, 9) * sin(6 * k * 2 * pi / n + 0.5)
+  + rg * (0.036 * sin(8 * k * 2 * pi / n + 6 * t + 1.2 * sin(21 * t)) * (0.55 + 0.45 * sin(27 * t + 3 * k * 2 * pi / n))
+    + 0.022 * sin(11 * k * 2 * pi / n - 5 * t + 1 + 1.5 * sin(15 * t))) - 0.019 * (1 - rg)) for k in range(n)]])
+trunk = loft([tring(j / 35, cxf(j / 35), cyf(j / 35), rf(j / 35), 1, 48) for j in range(36)])
+  | smooth(50) | mat("bark", color=(0.45, 0.38, 0.32), roughness=0.9)
+trunk_furrows = loft([tring(j / 17, cxf(j / 17), cyf(j / 17), rf(j / 17), 0, 20) for j in range(18)])
+  | smooth(50) | mat("bark_dark", color=(0.25, 0.19, 0.155), roughness=1.0)
+
+# a point on the trunk centerline at height fraction t, plus an offset
+def tp(t, dx, dy, dz) = (cxf(t) + dx, cyf(t) + dy, ZB + t * TH + dz)
+def limb(pts, r, e) = sweep([(r * cos(k * pi / 4) * (1 + 0.12 * cos(k * pi * 3 / 4)), r * sin(k * pi / 4)) for k in range(8)], bezier(pts, segs=10), scale_end=e)
+
+# ---------------------------------------------------------------- surface roots (nebari)
+def root(a, L, r) = limb([tp(0.07, 0.022 * cos(a), 0.022 * sin(a), 0.004), tp(0, 0.055 * cos(a), 0.055 * sin(a), 0.022),
+  tp(0, (0.055 + 0.6 * L) * cos(a + 0.15), (0.055 + 0.6 * L) * sin(a + 0.15), 0.012), tp(0, (0.055 + L) * cos(a - 0.1), (0.055 + L) * sin(a - 0.1), -0.006)], r, 0.3)
+roots = union([root(a, L, r) for (a, L, r) in [(0.2, 0.065, 0.013), (1.1, 0.04, 0.010), (2.0, 0.05, 0.012), (2.9, 0.06, 0.013),
+    (3.8, 0.045, 0.011), (4.6, 0.05, 0.012), (5.5, 0.06, 0.012)]])
+  | smooth(60) | mat("bark", color=(0.45, 0.38, 0.32), roughness=0.9)
+
+# ---------------------------------------------------------------- branches
+# Seven main branches leave on the outside of the bends; each divides toward its pad.
+branches = union([
+  # 1 right, the longest and lowest
+  limb([tp(0.31, 0.01, 0, 0), (0.09, 0.0, 0.238), (0.14, -0.02, 0.222), (0.20, -0.02, 0.262)], 0.011, 0.3),
+  limb([(0.105, -0.005, 0.232), (0.14, 0.02, 0.24), (0.17, 0.035, 0.262)], 0.005, 0.4),
+  limb([(0.125, -0.012, 0.228), (0.16, -0.05, 0.24), (0.20, -0.055, 0.262)], 0.005, 0.4),
+  limb([(0.17, -0.02, 0.238), (0.22, -0.01, 0.245), (0.255, -0.005, 0.258)], 0.004, 0.4),
+  # 2 left
+  limb([tp(0.55, -0.008, 0, 0), (-0.08, -0.005, 0.325), (-0.12, 0.0, 0.295), (-0.17, -0.005, 0.315)], 0.009, 0.3),
+  limb([(-0.095, -0.003, 0.312), (-0.12, 0.03, 0.305), (-0.15, 0.035, 0.318)], 0.004, 0.4),
+  limb([(-0.11, -0.002, 0.303), (-0.14, -0.04, 0.30), (-0.17, -0.04, 0.316)], 0.004, 0.4),
+  limb([(-0.14, -0.003, 0.302), (-0.19, 0.0, 0.30), (-0.22, -0.005, 0.312)], 0.0035, 0.4),
+  # 3 back, for depth
+  limb([tp(0.45, 0, 0.008, 0), (0.005, 0.05, 0.29), (0.02, 0.08, 0.285), (0.03, 0.115, 0.305)], 0.008, 0.3),
+  limb([(0.012, 0.065, 0.288), (0.05, 0.09, 0.292), (0.07, 0.115, 0.306)], 0.004, 0.4),
+  limb([(0.012, 0.065, 0.288), (-0.01, 0.10, 0.292), (-0.015, 0.13, 0.306)], 0.004, 0.4),
+  # 4 upper right
+  limb([tp(0.84, 0.004, 0, 0), (0.03, -0.035, 0.425), (0.07, -0.025, 0.40), (0.105, -0.02, 0.416)], 0.006, 0.35),
+  limb([(0.05, -0.03, 0.412), (0.08, 0.0, 0.408), (0.10, 0.012, 0.418)], 0.003, 0.5),
+  limb([(0.06, -0.027, 0.407), (0.10, -0.045, 0.407), (0.135, -0.03, 0.416)], 0.003, 0.5),
+  # 5 upper left
+  limb([tp(0.70, -0.005, 0, 0), (-0.08, -0.02, 0.385), (-0.10, -0.005, 0.378), (-0.125, 0.0, 0.396)], 0.006, 0.35),
+  limb([(-0.085, -0.015, 0.383), (-0.11, 0.02, 0.385), (-0.13, 0.025, 0.397)], 0.003, 0.5),
+  limb([(-0.095, -0.01, 0.381), (-0.13, -0.025, 0.385), (-0.16, -0.01, 0.396)], 0.003, 0.5),
+  # 6 front, short
+  limb([tp(0.62, 0.004, -0.004, 0), (0.0, -0.05, 0.345), (0.02, -0.075, 0.335), (0.035, -0.10, 0.351)], 0.005, 0.35),
+  limb([(0.012, -0.065, 0.339), (0.045, -0.08, 0.342), (0.06, -0.095, 0.352)], 0.003, 0.5),
+  # 7 back left under the crown, and the leader into the apex
+  limb([tp(0.90, 0, 0.003, 0), (-0.03, 0.0, 0.445), (-0.04, 0.02, 0.44), (-0.045, 0.03, 0.456)], 0.005, 0.4),
+  limb([tp(0.97, 0, 0, 0), (0.02, -0.045, 0.475), (0.03, -0.05, 0.49)], 0.004, 0.4),
+  limb([tp(0.97, 0, 0, 0), (-0.01, -0.05, 0.48), (-0.025, -0.055, 0.492)], 0.004, 0.4),
+  limb([tp(0.95, 0, 0, 0), (0.012, -0.03, 0.48), (0.012, -0.03, 0.505)], 0.004, 0.4)])
+  | smooth(60) | mat("bark", color=(0.45, 0.38, 0.32), roughness=0.9)
+
+# ---------------------------------------------------------------- leaves
+# A five-lobed leaf, stalk end at the origin, tip along +x. Four leaves make a sprig.
+def leaf(L) = extrude2d([(1.00, 0), (0.46, 0.11), (0.76, 0.48), (0.30, 0.19), (0.20, 0.66), (0.06, 0.14), (-0.05, 0),
+  (0.06, -0.14), (0.20, -0.66), (0.30, -0.19), (0.76, -0.48), (0.46, -0.11)], 0, 0.03) | scale(L, L, L)
+def sprig(q) = union([leaf(0.024) | rot(8, 14, 0) | move(0.003, 0, 0) | rot(0, 0, 10 + q),
+  leaf(0.021) | rot(-10, 4, 0) | move(0.003, 0, 0.002) | rot(0, 0, 105 + q),
+  leaf(0.025) | rot(6, 22, 0) | move(0.003, 0, 0.001) | rot(0, 0, 195 - q),
+  leaf(0.019) | rot(-6, -8, 0) | move(0.003, 0, 0.003) | rot(0, 0, 280 + q)]) | flat()
+_sp_a = sprig(0) | mat("leaf_crimson", color=(0.52, 0.06, 0.06), roughness=0.6)
+_sp_b = sprig(20) | mat("leaf_red", color=(0.76, 0.12, 0.06), roughness=0.6)
+_sp_c = sprig(-15) | mat("leaf_scarlet", color=(0.90, 0.30, 0.07), roughness=0.6)
+_sp_d = sprig(35) | mat("leaf_orange", color=(0.95, 0.50, 0.11), roughness=0.6)
+_sp_e = sprig(-30) | mat("leaf_gold", color=(0.96, 0.72, 0.22), roughness=0.6)
+
+# A pad is a low dome: sprig i of n sits on a golden-angle spiral, tilted to follow the dome
+# and hanging at the rim. k tips the whole pad along x. Three shades take every third sprig.
+def pat(cx, cy, cz, a, b, h, k, n, i0, sd) = [(
+  cx + a * sqrt((i + 0.5) / n) * (1 + 0.13 * sin(3 * i * GA + sd)) * cos(i * GA),
+  cy + b * sqrt((i + 0.5) / n) * (1 + 0.13 * sin(3 * i * GA + sd)) * sin(i * GA),
+  cz + h * (1 - (i + 0.5) / n) - 0.012 * pow((i + 0.5) / n, 3) + k * a * sqrt((i + 0.5) / n) * cos(i * GA) + 0.008 * (rand(i, sd) - 0.5)) for i in range(i0, n, 3)]
+def prot(n, i0, sd) = [(26 * (rand(i, sd + 1) - 0.5), 62 * pow((i + 0.5) / n, 1.5) + 22 * (rand(i, sd + 2) - 0.5), i * GD + 50 * (rand(i, sd + 4) - 0.5)) for i in range(i0, n, 3)]
+def psc(n, i0, sd) = [(0.8 + 0.45 * rand(i, sd + 3), 0.8 + 0.45 * rand(i, sd + 3), 0.8 + 0.45 * rand(i, sd + 3)) for i in range(i0, n, 3)]
+
+# pad 1: right, low
+pad1_a = inst(_sp_a, at=pat(0.185, -0.015, 0.262, 0.105, 0.08, 0.030, -0.08, 66, 0, 11), rot=prot(66, 0, 11), scale=psc(66, 0, 11), name="pad1_a")
+pad1_b = inst(_sp_b, at=pat(0.185, -0.015, 0.262, 0.105, 0.08, 0.030, -0.08, 66, 1, 11), rot=prot(66, 1, 11), scale=psc(66, 1, 11), name="pad1_b")
+pad1_c = inst(_sp_c, at=pat(0.185, -0.015, 0.262, 0.105, 0.08, 0.030, -0.08, 66, 2, 11), rot=prot(66, 2, 11), scale=psc(66, 2, 11), name="pad1_c")
+# pad 2: left
+pad2_a = inst(_sp_a, at=pat(-0.165, -0.005, 0.315, 0.085, 0.07, 0.026, 0.08, 45, 0, 21), rot=prot(45, 0, 21), scale=psc(45, 0, 21), name="pad2_a")
+pad2_b = inst(_sp_b, at=pat(-0.165, -0.005, 0.315, 0.085, 0.07, 0.026, 0.08, 45, 1, 21), rot=prot(45, 1, 21), scale=psc(45, 1, 21), name="pad2_b")
+pad2_c = inst(_sp_c, at=pat(-0.165, -0.005, 0.315, 0.085, 0.07, 0.026, 0.08, 45, 2, 21), rot=prot(45, 2, 21), scale=psc(45, 2, 21), name="pad2_c")
+# pad 3: back
+pad3_a = inst(_sp_a, at=pat(0.03, 0.115, 0.305, 0.075, 0.065, 0.024, 0, 39, 0, 31), rot=prot(39, 0, 31), scale=psc(39, 0, 31), name="pad3_a")
+pad3_b = inst(_sp_b, at=pat(0.03, 0.115, 0.305, 0.075, 0.065, 0.024, 0, 39, 1, 31), rot=prot(39, 1, 31), scale=psc(39, 1, 31), name="pad3_b")
+pad3_c = inst(_sp_a, at=pat(0.03, 0.115, 0.305, 0.075, 0.065, 0.024, 0, 39, 2, 31), rot=prot(39, 2, 31), scale=psc(39, 2, 31), name="pad3_c")
+# pad 4: upper right
+pad4_a = inst(_sp_b, at=pat(0.105, -0.02, 0.415, 0.07, 0.06, 0.024, -0.06, 33, 0, 41), rot=prot(33, 0, 41), scale=psc(33, 0, 41), name="pad4_a")
+pad4_b = inst(_sp_c, at=pat(0.105, -0.02, 0.415, 0.07, 0.06, 0.024, -0.06, 33, 1, 41), rot=prot(33, 1, 41), scale=psc(33, 1, 41), name="pad4_b")
+pad4_c = inst(_sp_d, at=pat(0.105, -0.02, 0.415, 0.07, 0.06, 0.024, -0.06, 33, 2, 41), rot=prot(33, 2, 41), scale=psc(33, 2, 41), name="pad4_c")
+# pad 5: upper left
+pad5_a = inst(_sp_b, at=pat(-0.125, 0.0, 0.395, 0.065, 0.055, 0.022, 0.06, 27, 0, 51), rot=prot(27, 0, 51), scale=psc(27, 0, 51), name="pad5_a")
+pad5_b = inst(_sp_c, at=pat(-0.125, 0.0, 0.395, 0.065, 0.055, 0.022, 0.06, 27, 1, 51), rot=prot(27, 1, 51), scale=psc(27, 1, 51), name="pad5_b")
+pad5_c = inst(_sp_a, at=pat(-0.125, 0.0, 0.395, 0.065, 0.055, 0.022, 0.06, 27, 2, 51), rot=prot(27, 2, 51), scale=psc(27, 2, 51), name="pad5_c")
+# pad 6: front
+pad6_a = inst(_sp_c, at=pat(0.035, -0.10, 0.35, 0.05, 0.048, 0.02, 0, 21, 0, 61), rot=prot(21, 0, 61), scale=psc(21, 0, 61), name="pad6_a")
+pad6_b = inst(_sp_b, at=pat(0.035, -0.10, 0.35, 0.05, 0.048, 0.02, 0, 21, 1, 61), rot=prot(21, 1, 61), scale=psc(21, 1, 61), name="pad6_b")
+pad6_c = inst(_sp_d, at=pat(0.035, -0.10, 0.35, 0.05, 0.048, 0.02, 0, 21, 2, 61), rot=prot(21, 2, 61), scale=psc(21, 2, 61), name="pad6_c")
+# pad 7: back left, under the crown
+pad7_a = inst(_sp_b, at=pat(-0.045, 0.03, 0.455, 0.055, 0.05, 0.022, 0.05, 21, 0, 71), rot=prot(21, 0, 71), scale=psc(21, 0, 71), name="pad7_a")
+pad7_b = inst(_sp_c, at=pat(-0.045, 0.03, 0.455, 0.055, 0.05, 0.022, 0.05, 21, 1, 71), rot=prot(21, 1, 71), scale=psc(21, 1, 71), name="pad7_b")
+pad7_c = inst(_sp_d, at=pat(-0.045, 0.03, 0.455, 0.055, 0.05, 0.022, 0.05, 21, 2, 71), rot=prot(21, 2, 71), scale=psc(21, 2, 71), name="pad7_c")
+# pad 8: the apex, the first to turn gold
+pad8_a = inst(_sp_c, at=pat(0.01, -0.045, 0.492, 0.08, 0.07, 0.040, 0, 48, 0, 81), rot=prot(48, 0, 81), scale=psc(48, 0, 81), name="pad8_a")
+pad8_b = inst(_sp_d, at=pat(0.01, -0.045, 0.492, 0.08, 0.07, 0.040, 0, 48, 1, 81), rot=prot(48, 1, 81), scale=psc(48, 1, 81), name="pad8_b")
+pad8_c = inst(_sp_e, at=pat(0.01, -0.045, 0.492, 0.08, 0.07, 0.040, 0, 48, 2, 81), rot=prot(48, 2, 81), scale=psc(48, 2, 81), name="pad8_c")
+
+# the dark mass inside each pad, so no pad is hollow
+_core = sphere(1, segs=16, rings=8) | smooth(60) | mat("leaf_shadow", color=(0.36, 0.055, 0.05), roughness=0.9)
+pad_cores = inst(_core, at=[(0.185, -0.015, 0.268), (-0.165, -0.005, 0.321), (0.03, 0.115, 0.311), (0.105, -0.02, 0.421), (-0.125, 0.0, 0.401), (0.035, -0.10, 0.355), (-0.045, 0.03, 0.460), (0.01, -0.045, 0.498)],
+  scale=[(0.072, 0.054, 0.016), (0.058, 0.048, 0.014), (0.052, 0.045, 0.013), (0.048, 0.041, 0.013), (0.044, 0.037, 0.012), (0.034, 0.032, 0.011), (0.037, 0.033, 0.012), (0.056, 0.049, 0.026)], name="core")
+
+# ---------------------------------------------------------------- fallen leaves
+_lf_gold = leaf(0.023) | flat() | mat("leaf_gold", color=(0.96, 0.72, 0.22), roughness=0.6)
+_lf_orange = leaf(0.024) | flat() | mat("leaf_orange", color=(0.95, 0.50, 0.11), roughness=0.6)
+_lf_red = leaf(0.022) | flat() | mat("leaf_red", color=(0.76, 0.12, 0.06), roughness=0.6)
+fallen_gold = inst(_lf_gold, at=[(0.085, -0.02, gz(0.085, -0.02) + 0.003), (-0.13, -0.07, gz(-0.13, -0.07) + 0.003), (0.03, 0.10, gz(0.03, 0.10) + 0.003), (0.205, -0.125, 0.0362), (-0.06, -0.142, 0.0362)],
+  rot=[(8, -6, 40), (-5, 10, 200), (6, 4, 310), (0, 0, 75), (0, 0, 250)], name="fallen_gold")
+fallen_orange = inst(_lf_orange, at=[(0.155, 0.01, gz(0.155, 0.01) + 0.003), (-0.07, -0.098, gz(-0.07, -0.098) + 0.003), (-0.16, 0.04, gz(-0.16, 0.04) + 0.003), (0.175, -0.14, 0.0362)],
+  rot=[(5, 8, 120), (-8, 5, 20), (4, -6, 265), (0, 0, 160)], name="fallen_orange")
+fallen_red = inst(_lf_red, at=[(0.10, -0.095, gz(0.10, -0.095) + 0.003), (-0.10, 0.08, gz(-0.10, 0.08) + 0.003), (0.01, -0.108, gz(0.01, -0.108) + 0.003), (-0.215, -0.10, 0.0362), (0.215, 0.06, 0.0362)],
+  rot=[(6, -4, 300), (-6, 6, 95), (10, 0, 180), (0, 0, 15), (0, 0, 210)], name="fallen_red")

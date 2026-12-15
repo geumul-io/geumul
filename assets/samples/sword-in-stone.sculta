@@ -1,0 +1,165 @@
+# A legendary sword driven into a mossy boulder, a game prop about 1.7 m across the grass patch and 1.6 m tall.
+# Z-up, meters. The boulder is about 1.2 m across and the sword 1.12 m long, its flat turned toward the 3/4 view.
+
+# ---------------------------------------------------------------- ground patch
+PR = 0.86
+NG = 36
+# Wavy outline of the turf, a little inside the soil disk.
+def turf(r, j, sd) = [(r * (1 + 0.035 * sin(3 * k * 2 * pi / NG + 0.4) + j * (rand(k, sd) - 0.5)) * cos(k * 2 * pi / NG),
+  r * (1 + 0.035 * sin(3 * k * 2 * pi / NG + 0.4) + j * (rand(k, sd) - 0.5)) * sin(k * 2 * pi / NG)) for k in range(NG)]
+soil = revolve([(0, 0), (PR - 0.02, 0), (PR, 0.008), (PR + 0.004, 0.022), (PR - 0.01, 0.036), (0, 0.036)], segs=72) | smooth(50)
+  | mat("soil", color=(0.30, 0.20, 0.13), roughness=1.0)
+turf_bed = extrude2d(turf(PR - 0.035, 0.05, 3), 0.03, 0.048) | bevel(top_rim, 0.006, segs=2) | smooth(40)
+  | mat("grass", color=(0.36, 0.56, 0.20), roughness=0.95)
+
+# ---------------------------------------------------------------- boulder
+# One ring of the boulder at height z: radius s centered at (cx, cy), lumpy by two low waves,
+# ragged by jitter j. g scales the ring and gj adds a second jitter, which the moss uses
+# to wander in and out of the rock.
+NR = 20
+def ring(z, s, cx, cy, j, sd, g, gj, gs) = (z, [(
+  g * (1 + gj * (rand(k, gs) - 0.5)) * s * (1 + 0.14 * sin(2 * k * 2 * pi / NR + 0.5) + 0.08 * sin(3 * k * 2 * pi / NR + 1.7)) * (1 + j * (rand(k, sd) - 0.5)) * cos(k * 2 * pi / NR) + cx,
+  g * (1 + gj * (rand(k, gs) - 0.5)) * s * (1 + 0.14 * sin(2 * k * 2 * pi / NR + 0.5) + 0.08 * sin(3 * k * 2 * pi / NR + 1.7)) * (1 + j * (rand(k, sd) - 0.5)) * sin(k * 2 * pi / NR) + cy)
+  for k in range(NR)])
+def rk(z, s, cx, cy, j, sd) = ring(z, s, cx, cy, j, sd, 1, 0, 0)
+def mk(z, s, cx, cy, j, sd, g, gj, gs) = ring(z, s, cx, cy, j, sd, g, gj, gs)
+
+boulder = loft([rk(0.02, 0.50, 0, 0, 0.10, 11), rk(0.10, 0.56, 0, 0, 0.16, 12), rk(0.22, 0.55, 0.02, 0, 0.20, 13),
+  rk(0.34, 0.50, 0.03, 0.02, 0.22, 14), rk(0.46, 0.44, 0.02, 0.03, 0.22, 15), rk(0.56, 0.36, 0, 0.03, 0.24, 16),
+  rk(0.64, 0.27, -0.02, 0.02, 0.26, 17), rk(0.70, 0.17, -0.02, 0, 0.26, 18), rk(0.73, 0.06, -0.01, 0, 0.3, 19)])
+  | flat() | mat("stone", color=(0.50, 0.50, 0.52), roughness=0.85)
+# Smaller angular rocks fused to its flanks break up the outline.
+_chunk = icosphere(1, subdiv=0) | flat() | mat("stone_dark", color=(0.42, 0.42, 0.45), roughness=0.9)
+flank_rocks = inst(_chunk, at=[(-0.46, 0.26, 0.22), (0.56, -0.08, 0.14), (0.30, 0.44, 0.18)],
+  rot=[(10, 20, 35), (30, 0, 70), (0, 40, 10)],
+  scale=[(0.30, 0.24, 0.24), (0.18, 0.15, 0.13), (0.20, 0.18, 0.18)], name="flank_rocks")
+
+# Crags: long angular slabs half sunk into the rock, lighter where they stand out.
+_crag = icosphere(1, subdiv=0) | flat() | mat("stone_light", color=(0.56, 0.56, 0.58), roughness=0.85)
+crags = inst(_crag, at=[(0.10, -0.48, 0.30), (-0.42, -0.30, 0.40), (0.47, 0.12, 0.42), (-0.20, 0.45, 0.46), (0.36, -0.34, 0.50), (-0.50, 0.05, 0.18)],
+  rot=[(70, 10, 10), (60, 0, 130), (20, 70, 80), (50, 20, 200), (40, 30, 40), (10, 80, 0)],
+  scale=[(0.16, 0.10, 0.06), (0.17, 0.10, 0.06), (0.18, 0.09, 0.07), (0.16, 0.10, 0.06), (0.12, 0.07, 0.05), (0.20, 0.10, 0.08)], name="crags")
+
+# ---------------------------------------------------------------- moss
+# Bands over the upper rock. Each ring wanders in and out of the rock, so the moss lies in patches.
+moss = loft([mk(0.34, 0.50, 0.03, 0.02, 0.22, 14, 0.96, 0.14, 31), mk(0.46, 0.44, 0.02, 0.03, 0.22, 15, 0.99, 0.10, 32),
+  mk(0.56, 0.36, 0, 0.03, 0.24, 16, 1.0, 0.10, 33), mk(0.64, 0.27, -0.02, 0.02, 0.26, 17, 1.01, 0.12, 34),
+  mk(0.70, 0.17, -0.02, 0, 0.26, 18, 0.98, 0.2, 35), mk(0.715, 0.06, -0.01, 0, 0.3, 19, 1, 0, 0)])
+  | flat() | mat("moss", color=(0.27, 0.45, 0.12), roughness=1.0)
+
+# ---------------------------------------------------------------- sword
+# Built upright with the middle of the crossguard at the origin and the blade pointing down,
+# then tilted and set into the rock by pose().
+BL = 0.86
+BW = 0.029
+BT = 0.0042
+SX = 0.0
+SY = 0.0
+SZ = 1.31
+def pose(m) = m | rot(-3, 6, 40) | move(SX, SY, SZ)
+
+# Blade section at height z: half width w, half thickness t, and a fuller of depth f
+# (0 to 1) running down the middle of both faces.
+def bsec(z, w, t, f) = (z, [(w, 0), (0.55 * w, t), (0.24 * w, t), (0.12 * w, t - 0.5 * f * t), (0, t - 0.6 * f * t),
+  (-0.12 * w, t - 0.5 * f * t), (-0.24 * w, t), (-0.55 * w, t), (-w, 0), (-0.55 * w, -t), (-0.24 * w, -t), (-0.12 * w, f * 0.5 * t - t),
+  (0, f * 0.6 * t - t), (0.12 * w, f * 0.5 * t - t), (0.24 * w, -t), (0.55 * w, -t)])
+blade = pose(loft([bsec(0 - BL, 0.0015, 0.0008, 0), bsec(0.04 - BL, 0.011, 0.0028, 0), bsec(0.12 - BL, 0.019, 0.0036, 0),
+  bsec(0.22 - BL, 0.0225, 0.0039, 0.1), bsec(0.32 - BL, 0.024, 0.004, 0.9), bsec(-0.30, 0.0265, BT, 1), bsec(-0.08, BW, BT, 1),
+  bsec(-0.04, BW, BT, 0.4), bsec(0.01, BW - 0.002, BT, 0)]))
+  | smooth(25) | mat("steel", color=(0.86, 0.88, 0.92), metallic=0.9, roughness=0.32)
+# A thin glowing inlay lies at the bottom of each fuller.
+def inlay(z, w, t) = (z, [(w, t), (-w, t), (-w, -t), (w, -t)])
+fuller_glow = pose(loft([inlay(-0.50, 0.0008, 0.0021), inlay(-0.46, 0.0017, 0.0022), inlay(-0.14, 0.0021, 0.0024), inlay(-0.10, 0.0012, 0.0024)]))
+  | smooth(30) | mat("rune_glow", color=(0.35, 0.95, 1.0), emissive=(0.25, 0.85, 1.0), roughness=0.3)
+
+# Crossguard: lofted along its length (z here, x once turned), its arms thinning out and
+# bending down toward the blade, with a knob at each end.
+GL = 0.15
+def gsec(u, a, b) = (u, [(a * cos(k * pi / 8) + 0.028 * pow(u / GL, 2), b * sin(k * pi / 8)) for k in range(16)])
+guard = pose(loft([gsec(0 - GL, 0.006, 0.006), gsec(-0.145, 0.0105, 0.0095), gsec(-0.13, 0.009, 0.0085), gsec(-0.10, 0.0085, 0.008),
+  gsec(-0.05, 0.010, 0.010), gsec(-0.025, 0.013, 0.013), gsec(0.025, 0.013, 0.013), gsec(0.05, 0.010, 0.010), gsec(0.10, 0.0085, 0.008),
+  gsec(0.13, 0.009, 0.0085), gsec(0.145, 0.0105, 0.0095), gsec(GL, 0.006, 0.006)]) | rot(0, 90, 0))
+  | smooth(50) | mat("gold", color=(0.92, 0.70, 0.30), metallic=1, roughness=0.25)
+guard_knobs = pose(union([sphere(0.012, segs=20, rings=12) | move(0 - GL - 0.004, 0, -0.030), sphere(0.012, segs=20, rings=12) | move(GL + 0.004, 0, -0.030)]))
+  | smooth(60) | mat("gold", color=(0.92, 0.70, 0.30), metallic=1, roughness=0.25)
+# The block at the middle of the guard, and a pointed langet over the blade on each face.
+guard_block = pose(box(0.056, 0.032, 0.040) | bevel(all, 0.006, segs=2) | move(0, 0, -0.004))
+  | smooth(40) | mat("gold", color=(0.92, 0.70, 0.30), metallic=1, roughness=0.25)
+langets = pose(extrude2d([(-0.022, 0), (0.022, 0), (0.010, -0.035), (0, -0.065), (-0.010, -0.035)], -0.0062, 0.0062) | bevel(top_rim, 0.0015) | bevel(bottom_rim, 0.0015)
+  | rot(90, 0, 0) | move(0, 0, -0.018))
+  | smooth(30) | mat("gold_dark", color=(0.78, 0.55, 0.22), metallic=1, roughness=0.3)
+
+# Grip: a leather core wound with a strap, a twisted gold wire in the strap's groove,
+# and a gold ferrule at each end.
+GR = 0.0135
+G0 = 0.034
+G1 = 0.176
+PITCH = 0.0115
+NW = floor((G1 - G0) / PITCH * 14)
+grip = pose(revolve([(0, 0.02), (GR - 0.001, 0.02), (GR, 0.06), (GR + 0.0008, 0.11), (GR - 0.0004, 0.17), (GR - 0.001, 0.19), (0, 0.19)], segs=32))
+  | smooth(40) | mat("leather", color=(0.30, 0.15, 0.08), roughness=0.75)
+grip_wrap = pose(tube([((GR + 0.0004) * cos(k * 2 * pi / 14), (GR + 0.0004) * sin(k * 2 * pi / 14), G0 + k * PITCH / 14) for k in range(NW + 1)], r=0.0041))
+  | smooth(60) | mat("leather_strap", color=(0.42, 0.22, 0.11), roughness=0.7)
+grip_wire = pose(tube([((GR + 0.0024) * cos(k * 2 * pi / 14 + pi), (GR + 0.0024) * sin(k * 2 * pi / 14 + pi), G0 + k * PITCH / 14) for k in range(NW + 1)], r=0.0012))
+  | smooth(60) | mat("gold", color=(0.92, 0.70, 0.30), metallic=1, roughness=0.25)
+ferrules = pose(union([revolve([(0, 0.012), (0.019, 0.012), (0.0205, 0.016), (0.0185, 0.024), (0.0165, 0.032), (0, 0.032)], segs=40),
+  revolve([(0, 0.176), (0.0165, 0.176), (0.0185, 0.184), (0.0205, 0.192), (0.019, 0.198), (0, 0.198)], segs=40)]))
+  | smooth(40) | mat("gold", color=(0.92, 0.70, 0.30), metallic=1, roughness=0.25)
+
+# Pommel: a gold wheel whose faces look front and back, each set with a gem, and a peen button on top.
+PZ = 0.228
+pommel = pose(union([revolve([(0, -0.012), (0.022, -0.012), (0.029, -0.0095), (0.0335, -0.004), (0.0335, 0.004), (0.029, 0.0095), (0.022, 0.012), (0, 0.012)], segs=48)
+  | rot(90, 0, 0) | move(0, 0, PZ),
+  revolve([(0, 0.196), (0.012, 0.196), (0.009, 0.2), (0.0085, 0.2), (0, 0.2)], segs=32),
+  sphere(0.0075, segs=20, rings=10) | move(0, 0, PZ + 0.0335)]))
+  | smooth(45) | mat("gold", color=(0.92, 0.70, 0.30), metallic=1, roughness=0.25)
+bezels = pose(union([torus(0.0155, 0.0024, segs=40, rings=10) | rot(90, 0, 0) | move(0, -0.0122, PZ),
+  torus(0.0155, 0.0024, segs=40, rings=10) | rot(90, 0, 0) | move(0, 0.0122, PZ),
+  torus(0.0118, 0.0019, segs=32, rings=8) | rot(90, 0, 0) | move(0, -0.0160, -0.004),
+  torus(0.0118, 0.0019, segs=32, rings=8) | rot(90, 0, 0) | move(0, 0.0160, -0.004)]))
+  | smooth(60) | mat("gold_dark", color=(0.78, 0.55, 0.22), metallic=1, roughness=0.3)
+
+# ---------------------------------------------------------------- gems
+# A cut stone: a crown of facets on a short girdle. One color glows through the whole sword.
+_cut = revolve([(0, 0), (0.0145, 0), (0.0145, 0.0025), (0.0095, 0.0065), (0, 0.0075)], segs=10) | flat()
+gems = pose(union([_cut | rot(90, 0, 0) | move(0, -0.0115, PZ), _cut | rot(-90, 0, 0) | move(0, 0.0115, PZ),
+  _cut | scale(0.75, 0.75, 0.9) | rot(90, 0, 0) | move(0, -0.0155, -0.004), _cut | scale(0.75, 0.75, 0.9) | rot(-90, 0, 0) | move(0, 0.0155, -0.004)]))
+  | mat("gem", color=(0.30, 0.90, 1.0), emissive=(0.20, 0.80, 1.0), roughness=0.1)
+
+# ---------------------------------------------------------------- around the base
+# Points on a ring around the boulder: n of them, starting at angle a0, with radius r plus up to dr.
+def around(n, a0, r, dr, sd) = [((r + dr * rand(i, sd)) * cos(a0 + i * 2 * pi / n + 0.3 * rand(i, sd + 1)),
+  (r + dr * rand(i, sd)) * sin(a0 + i * 2 * pi / n + 0.3 * rand(i, sd + 1)), 0.044) for i in range(n)]
+def spins(n, sd) = [(0, 0, 360 * rand(i, sd)) for i in range(n)]
+def sizes(n, s, ds, sd) = [(s + ds * rand(i, sd), s + ds * rand(i, sd), s + ds * rand(i, sd + 7)) for i in range(n)]
+
+# Grass tufts: nine thin blades fanning out from one point.
+_tuft = union([cone(0.0055, 0.0006, 0.075 + 0.06 * rand(i, 41), segs=4, z0=0) | rot(12 + 22 * rand(i, 42), 0, i * 40 + 20 * rand(i, 43)) for i in range(9)])
+  | smooth(40) | mat("grass_blade", color=(0.42, 0.66, 0.20), roughness=0.9)
+tufts = inst(_tuft, at=around(24, 0.1, 0.64, 0.12, 51), rot=spins(24, 52), scale=sizes(24, 0.8, 0.6, 53), name="tufts")
+_tuft_dark = union([cone(0.005, 0.0006, 0.06 + 0.05 * rand(i, 44), segs=4, z0=0) | rot(10 + 25 * rand(i, 45), 0, i * 51 + 20 * rand(i, 46)) for i in range(7)])
+  | smooth(40) | mat("grass_dark", color=(0.28, 0.48, 0.14), roughness=0.9)
+tufts_dark = inst(_tuft_dark, at=around(18, 0.4, 0.60, 0.16, 54), rot=spins(18, 55), scale=sizes(18, 0.8, 0.6, 56), name="tufts_dark")
+
+# Small flowers: a stem, five petals and a yellow eye.
+_stem = cyl(0.0012, 0.07, segs=6, z0=0) | smooth(60) | mat("grass_dark", color=(0.28, 0.48, 0.14), roughness=0.9)
+_petals = union([sphere(1, segs=12, rings=6) | scale(0.0075, 0.004, 0.0015) | move(0.0066, 0, 0.07) | rot(0, 0, k * 72) for k in range(5)])
+  | smooth(60) | mat("petal", color=(0.95, 0.94, 0.90), roughness=0.6)
+_eye = sphere(0.0035, segs=12, rings=6) | move(0, 0, 0.0715) | smooth(60) | mat("flower_eye", color=(0.98, 0.74, 0.16), roughness=0.6)
+_fl = around(12, 0.9, 0.68, 0.10, 61)
+_fr = [(8 * rand(i, 62) - 4, 8 * rand(i, 63) - 4, 360 * rand(i, 64)) for i in range(12)]
+_fs = sizes(12, 1.4, 0.6, 65)
+stems = inst(_stem, at=_fl, rot=_fr, scale=_fs, name="stems")
+petals = inst(_petals, at=_fl, rot=_fr, scale=_fs, name="petals")
+flower_eyes = inst(_eye, at=_fl, rot=_fr, scale=_fs, name="flower_eyes")
+
+# Chips of rock knocked loose where the blade went in.
+_chip = icosphere(1, subdiv=0) | flat() | mat("stone_dark", color=(0.42, 0.42, 0.45), roughness=0.9)
+chips = inst(_chip, at=[(0.07, -0.05, 0.715), (-0.06, -0.07, 0.71), (-0.08, 0.05, 0.705), (0.05, 0.08, 0.71), (0.11, 0.02, 0.70)],
+  rot=[(20, 10, 0), (0, 30, 40), (40, 0, 20), (10, 50, 70), (30, 20, 10)],
+  scale=[(0.030, 0.022, 0.014), (0.024, 0.018, 0.012), (0.020, 0.016, 0.012), (0.026, 0.020, 0.012), (0.016, 0.012, 0.010)], name="chips")
+
+# Pebbles and a few stones broken off the boulder.
+_pebble = icosphere(1, subdiv=1) | flat() | mat("stone", color=(0.50, 0.50, 0.52), roughness=0.85)
+pebbles = inst(_pebble, at=around(14, 0.2, 0.62, 0.18, 71), rot=[(360 * rand(i, 72), 360 * rand(i, 73), 0) for i in range(14)],
+  scale=[(0.018 + 0.03 * rand(i, 74), 0.016 + 0.025 * rand(i, 75), 0.010 + 0.014 * rand(i, 76)) for i in range(14)], name="pebbles")
