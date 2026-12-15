@@ -49,6 +49,7 @@ export const SAMPLES = {
   lamp: model("lamp", 43804, 632, 1152, [0.3, 0.55, 0.3], 2),
   "robot-arm": model("robot-arm", 93288, 900, 1664, [0.32, 0.68, 0.74], 4, clips([["Idle", 4.042, 18], ["Wave", 2.042, 18], ["Pick", 4.708, 18]])),
   rock: model("rock", 131840, 1280, 3838, [0.754191, 0.429273, 0.61789], 1),
+  sunflower: model("sunflower", 1264032, 157928, 392114, [0.756319, 1.850644, 0.640343], 57),
   vase: model("vase", 25876, 1248, 722, [0.3, 0.4, 0.3], 1),
   // Renders kept as assets: images, which preview as themselves.
   "chair-render": image("chair", 27699),
@@ -56,11 +57,12 @@ export const SAMPLES = {
   "lamp-render": image("lamp", 19800),
   "vase-render": image("vase", 43656),
   "arm-render": image("robot-arm", 19729),
+  "sunflower-render": image("sunflower", 55788),
   "logo-render": image("geumul-logo", 129714),
 } satisfies Record<string, Sample>;
 
 export type SampleName = keyof typeof SAMPLES;
 
 /** The models the generated assets are made from. */
-export const MODELS = ["chair", "lamp", "vase", "gear", "crate", "rock"] as const satisfies readonly SampleName[];
+export const MODELS = ["chair", "lamp", "vase", "gear", "crate", "rock", "sunflower"] as const satisfies readonly SampleName[];
 export const ANIMATED = ["robot-arm", "ball"] as const satisfies readonly SampleName[];
